@@ -8,10 +8,9 @@ use crate::ui::accessibility;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::time_text::{compact_text, date_text, time_text};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
+use crate::ui::shortcut;
 use crate::ui::theme;
-use eframe::egui::{
-    self, Align2, Color32, FontId, Key, Modifiers, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2,
-};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2};
 
 /// Below this width the timeline drops to a second row.
 const WIDE_ROW_MIN_WIDTH: f32 = 1_040.0;
@@ -227,13 +226,13 @@ fn shortcuts(ui: &egui::Ui, input: &ReplayBarInput, actions: &mut Vec<ReplayBarA
         return;
     }
     ui.input_mut(|state| {
-        if state.consume_key(Modifiers::SHIFT, Key::ArrowLeft) && can_step_back(input.engine) {
+        if shortcut::REPLAY_STEP_BACK.consume(state) && can_step_back(input.engine) {
             actions.push(ReplayBarAction::StepBack);
         }
-        if state.consume_key(Modifiers::SHIFT, Key::ArrowRight) && can_advance(input.engine) {
+        if shortcut::REPLAY_STEP_FORWARD.consume(state) && can_advance(input.engine) {
             actions.push(ReplayBarAction::StepForward);
         }
-        if state.consume_key(Modifiers::SHIFT, Key::ArrowDown) {
+        if shortcut::REPLAY_PLAY_PAUSE.consume(state) {
             toggle_actions(input.engine, actions);
         }
     });
@@ -1630,7 +1629,7 @@ mod tests {
                 pos: chip,
                 button: egui::PointerButton::Primary,
                 pressed,
-                modifiers: Modifiers::NONE,
+                modifiers: egui::Modifiers::NONE,
             };
             let mut last = None;
             for step in 0..6 {

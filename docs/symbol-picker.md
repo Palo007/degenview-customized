@@ -5,6 +5,8 @@ prediction market, a CoinMarketCap index or a view of the user's portfolios. It 
 
 - the symbol button at the left of the toolbar and ⌘K / Ctrl+K (`shortcut::SYMBOL_SEARCH`, handled in
   `workspace/input.rs`): **Chart** mode, a pick replaces the focused chart's market;
+- a letter typed on the chart: **Chart** mode searching for what was typed, the caret after it
+  (`SymbolPicker::open_typed`; when it applies: [Keyboard shortcuts](keyboard-shortcuts.md#typing-on-the-chart));
 - the new-tab page's search launcher: **Add** mode, a pick adds a chart
   (`ChartWorkspace::open_add_picker`); the toolbar has no Add Chart button, ⇧Return and the row's plus
   add from Chart mode;

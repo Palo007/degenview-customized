@@ -5,6 +5,7 @@ pub mod chart;
 pub mod drawing;
 pub mod editor_appearance;
 pub mod icons;
+pub mod keyboard;
 pub mod kit;
 pub mod mcp;
 pub mod paper;

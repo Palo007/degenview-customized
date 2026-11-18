@@ -77,6 +77,27 @@ impl Filter {
 /// Market flags by `InstrumentId::key()`.
 pub type Flags = HashMap<String, WatchlistFlag>;
 
+/// The market row `forward` (or back) of the row holding `from`, among `rows` as drawn: Space and
+/// Shift+Space on the chart. With no row held it starts at the first market (forward) or the
+/// last. It stops at either end rather than going round, and skips section headings.
+pub fn step(rows: &[Row], from: Option<EntryId>, forward: bool) -> Option<&WatchlistInstrument> {
+    let markets: Vec<&WatchlistInstrument> = rows
+        .iter()
+        .filter_map(|row| match row {
+            Row::Instrument { item, .. } => Some(item),
+            Row::Section { .. } | Row::EmptySection { .. } => None,
+        })
+        .collect();
+    let at = from.and_then(|id| markets.iter().position(|item| item.id == id));
+    let next = match (at, forward) {
+        (None, true) => 0,
+        (None, false) => markets.len().checked_sub(1)?,
+        (Some(at), true) => at + 1,
+        (Some(at), false) => at.checked_sub(1)?,
+    };
+    markets.get(next).copied()
+}
+
 pub fn rows(
     list: &Watchlist,
     filter: &Filter,
@@ -373,6 +394,31 @@ mod tests {
     use super::*;
     use crate::model::DataSource;
     use crate::model::watchlist::quote::Freshness;
+
+    #[test]
+    fn step_walks_the_markets_as_drawn_and_stops_at_either_end() {
+        let (list, ids) = sample();
+        let rows = manual(&list);
+        let markets: Vec<EntryId> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Instrument { item, .. } => Some(item.id),
+                _ => None,
+            })
+            .collect();
+        let id = |found: Option<&WatchlistInstrument>| found.map(|item| item.id);
+        // Nothing held: forward starts at the top, back at the bottom.
+        assert_eq!(id(step(&rows, None, true)), markets.first().copied());
+        assert_eq!(id(step(&rows, None, false)), markets.last().copied());
+        // Over a section heading to the market under it.
+        assert_eq!(id(step(&rows, Some(ids[1]), true)), Some(ids[3]));
+        assert_eq!(id(step(&rows, Some(ids[3]), false)), Some(ids[1]));
+        // No wrapping round.
+        assert_eq!(step(&rows, markets.last().copied(), true), None);
+        assert_eq!(step(&rows, markets.first().copied(), false), None);
+        assert_eq!(step(&[], None, true), None);
+        assert_eq!(step(&[], None, false), None);
+    }
 
     fn item(symbol: &str) -> WatchlistInstrument {
         WatchlistInstrument::new(

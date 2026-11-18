@@ -192,6 +192,7 @@ impl Default for Facts {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Hint {
     Paste,
+    ResetChartView,
 }
 
 /// What choosing an entry asks the workspace to do.
@@ -723,10 +724,8 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
 }
 
 fn time_axis() -> Vec<Entry> {
-    grouped(vec![vec![Item::new(
-        Command::ResetChartView,
-        "Reset chart view",
-    )]])
+    let reset = Item::new(Command::ResetChartView, "Reset chart view").hint(Hint::ResetChartView);
+    grouped(vec![vec![reset]])
 }
 
 fn pane(instance: u64, facts: &Facts) -> Vec<Entry> {

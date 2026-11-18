@@ -225,6 +225,7 @@ fn show_window(
         if let Some(forward) = cycle {
             env.tabs.windows().cycle_window(window_id, forward);
         }
+        crate::ui::keyboard::show(&ctx, egui::Id::new(("keyboard-shortcuts", window_id)));
     }
     if !events.is_empty() {
         env.tabs.windows().apply(window_id, events);

@@ -101,6 +101,8 @@ fn key_name(key: Key) -> &'static str {
     match key {
         Key::ArrowUp => "↑",
         Key::ArrowDown => "↓",
+        Key::ArrowLeft => "←",
+        Key::ArrowRight => "→",
         Key::Slash => "/",
         Key::Space => "Space",
         Key::Escape => "Esc",
@@ -128,6 +130,7 @@ fn key_name(key: Key) -> &'static str {
         Key::X => "X",
         Key::Y => "Y",
         Key::Z => "Z",
+        Key::F1 => "F1",
         Key::F2 => "F2",
         Key::F3 => "F3",
         Key::F5 => "F5",
@@ -537,6 +540,53 @@ pub fn scale_mode(mode: crate::model::chart::price_scale::PriceScaleMode) -> Opt
     }
 }
 
+/// Puts the focused chart back on its latest bars at the default zoom. TradingView's Alt+R.
+pub const RESET_CHART_VIEW: Shortcut =
+    Shortcut::new(&[Chord::new(Key::R).alt()], &[Chord::new(Key::R).alt()]);
+
+/// Adds the focused chart's market to the watchlist the sidebar shows. TradingView's Alt+W.
+pub const WATCHLIST_ADD: Shortcut =
+    Shortcut::new(&[Chord::new(Key::W).alt()], &[Chord::new(Key::W).alt()]);
+
+/// Shows or hides the watchlist sidebar. TradingView has no default for it; this is Alt+W's
+/// neighbour, clear of the Close Tab keys.
+pub const WATCHLIST_TOGGLE: Shortcut = Shortcut::new(
+    &[Chord::new(Key::W).alt().shift()],
+    &[Chord::new(Key::W).alt().shift()],
+);
+
+/// Opens the watchlist's next market on the focused chart. TradingView's Space.
+pub const WATCHLIST_NEXT: Shortcut =
+    Shortcut::new(&[Chord::new(Key::Space)], &[Chord::new(Key::Space)]);
+
+/// Opens the watchlist's previous market on the focused chart. TradingView's Shift+Space.
+pub const WATCHLIST_PREVIOUS: Shortcut = Shortcut::new(
+    &[Chord::new(Key::Space).shift()],
+    &[Chord::new(Key::Space).shift()],
+);
+
+/// Shows or hides the sheet that lists every shortcut, in any tab. F1 is Help on Windows and Linux;
+/// on a Mac it is a media key unless Fn is held, and the sheet says so by naming the same key.
+pub const SHOW_SHORTCUTS: Shortcut = Shortcut::new(&[Chord::new(Key::F1)], &[Chord::new(Key::F1)]);
+
+/// Steps an open replay one bar back. TradingView's Shift+Left.
+pub const REPLAY_STEP_BACK: Shortcut = Shortcut::new(
+    &[Chord::new(Key::ArrowLeft).shift()],
+    &[Chord::new(Key::ArrowLeft).shift()],
+);
+
+/// Steps an open replay one bar forward. TradingView's Shift+Right.
+pub const REPLAY_STEP_FORWARD: Shortcut = Shortcut::new(
+    &[Chord::new(Key::ArrowRight).shift()],
+    &[Chord::new(Key::ArrowRight).shift()],
+);
+
+/// Plays or pauses an open replay. TradingView's Shift+Down.
+pub const REPLAY_PLAY_PAUSE: Shortcut = Shortcut::new(
+    &[Chord::new(Key::ArrowDown).shift()],
+    &[Chord::new(Key::ArrowDown).shift()],
+);
+
 pub const UNDO: Shortcut = Shortcut::new(
     &[Chord::new(Key::Z).primary()],
     &[Chord::new(Key::Z).primary()],
@@ -551,10 +601,21 @@ pub const REDO: Shortcut = Shortcut::new(
 );
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    const ALL: [(&str, Shortcut); 54] = [
+    /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
+    /// lists each of them.
+    pub(crate) const ALL: [(&str, Shortcut); 63] = [
+        ("show shortcuts", SHOW_SHORTCUTS),
+        ("replay step back", REPLAY_STEP_BACK),
+        ("replay step forward", REPLAY_STEP_FORWARD),
+        ("replay play pause", REPLAY_PLAY_PAUSE),
+        ("reset chart view", RESET_CHART_VIEW),
+        ("watchlist add", WATCHLIST_ADD),
+        ("watchlist toggle", WATCHLIST_TOGGLE),
+        ("watchlist next", WATCHLIST_NEXT),
+        ("watchlist previous", WATCHLIST_PREVIOUS),
         ("debug continue", DEBUG_CONTINUE),
         ("debug pause", DEBUG_PAUSE),
         ("debug step over", DEBUG_STEP_OVER),

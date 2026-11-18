@@ -243,6 +243,7 @@ impl SelectorRig {
         let flags = Flags::default();
         let quote = |_: &InstrumentId| None;
         let input = WatchlistSidebarInput {
+            keyboard: false,
             lists: &self.lists,
             flags: &flags,
             quote: &quote,
@@ -333,9 +334,21 @@ fn show_frame(
     lists: &[Watchlist],
     events: Vec<egui::Event>,
 ) -> Vec<WatchlistAction> {
+    show_frame_with(ctx, state, lists, events, false)
+}
+
+/// [`show_frame`], with the tab's keyboard free (`keyboard`) or held by something else.
+fn show_frame_with(
+    ctx: &egui::Context,
+    state: &mut WatchlistSidebarState,
+    lists: &[Watchlist],
+    events: Vec<egui::Event>,
+    keyboard: bool,
+) -> Vec<WatchlistAction> {
     let flags = Flags::default();
     let quote = |_: &InstrumentId| None;
     let input = WatchlistSidebarInput {
+        keyboard,
         lists,
         flags: &flags,
         quote: &quote,
@@ -369,13 +382,77 @@ fn primed(ctx: &egui::Context, lists: &[Watchlist], selected: EntryId) -> Watchl
 }
 
 fn key(key: egui::Key) -> Vec<egui::Event> {
+    key_with(key, egui::Modifiers::NONE)
+}
+
+fn key_with(key: egui::Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
     vec![egui::Event::Key {
         key,
         physical_key: Some(key),
         pressed: true,
         repeat: false,
-        modifiers: egui::Modifiers::NONE,
+        modifiers,
     }]
+}
+
+/// The market Space (or Shift+Space, `back`) opened this frame.
+fn stepped(
+    ctx: &egui::Context,
+    state: &mut WatchlistSidebarState,
+    lists: &[Watchlist],
+    back: bool,
+    keyboard: bool,
+) -> Option<EntryId> {
+    let modifiers = if back {
+        egui::Modifiers::SHIFT
+    } else {
+        egui::Modifiers::NONE
+    };
+    let events = key_with(egui::Key::Space, modifiers);
+    show_frame_with(ctx, state, lists, events, keyboard)
+        .into_iter()
+        .find_map(|action| match action {
+            WatchlistAction::Open(item) => Some(item.id),
+            _ => None,
+        })
+}
+
+#[test]
+fn space_and_shift_space_step_through_the_markets_and_stop_at_the_ends() {
+    let (list, [btc, eth, sol], _) = sample_list();
+    let lists = vec![list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, btc);
+    assert_eq!(stepped(&ctx, &mut state, &lists, false, true), Some(eth));
+    // Over the section heading to the market under it, and the highlight goes along.
+    assert_eq!(stepped(&ctx, &mut state, &lists, false, true), Some(sol));
+    assert_eq!(state.selected_entry, Some(sol));
+    assert_eq!(stepped(&ctx, &mut state, &lists, false, true), None);
+    assert_eq!(stepped(&ctx, &mut state, &lists, true, true), Some(eth));
+    assert_eq!(stepped(&ctx, &mut state, &lists, true, true), Some(btc));
+    assert_eq!(stepped(&ctx, &mut state, &lists, true, true), None);
+}
+
+#[test]
+fn space_starts_at_an_end_when_no_row_is_lit() {
+    let (list, [btc, _, sol], _) = sample_list();
+    let lists = vec![list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, btc);
+    state.selected_entry = None;
+    assert_eq!(stepped(&ctx, &mut state, &lists, false, true), Some(btc));
+    state.selected_entry = None;
+    assert_eq!(stepped(&ctx, &mut state, &lists, true, true), Some(sol));
+}
+
+#[test]
+fn space_does_nothing_while_something_else_has_the_keyboard() {
+    let (list, [btc, ..], _) = sample_list();
+    let lists = vec![list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, btc);
+    assert_eq!(stepped(&ctx, &mut state, &lists, false, false), None);
+    assert_eq!(state.selected_entry, Some(btc));
 }
 
 /// BTC and ETH at the root, then a section holding SOL.
@@ -524,6 +601,7 @@ fn detail_card_height(quote: Option<WatchlistQuote>) -> f32 {
     let flags = Flags::default();
     let lookup = |_: &InstrumentId| quote.clone();
     let input = WatchlistSidebarInput {
+        keyboard: false,
         lists: &lists,
         flags: &flags,
         quote: &lookup,

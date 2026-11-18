@@ -10,6 +10,7 @@ use crate::model::watchlist::layout::Row;
 use crate::model::watchlist::{Watchlist, WatchlistSortKey};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
+use crate::ui::shortcut;
 use crate::ui::theme;
 use crate::ui::watchlist::rows::{self, RowStyle};
 use crate::ui::watchlist::style::{LEADING_INSET, TRAILING_INSET};
@@ -90,6 +91,9 @@ pub(super) fn content(
                             divider: previous_symbol_unlit,
                         };
                         let response = rows::instrument_row(ui, item, &style);
+                        if selected && std::mem::take(&mut state.reveal_selected) {
+                            response.scroll_to_me(None);
+                        }
                         symbol_unlit = !selected && !response.hovered();
                         let more_rect = Rect::from_center_size(
                             Pos2::new(
@@ -178,6 +182,7 @@ pub(super) fn content(
             state.drag = None;
         }
     }
+    step_from_keyboard(ui, state, input, rows, actions);
     // Only a row that is drawn can be opened or removed from the keyboard, and not on the
     // frame the filter box lets go of focus (its Enter confirms the filter, not a row).
     if !ui.ctx().egui_wants_keyboard_input()
@@ -201,6 +206,38 @@ pub(super) fn content(
             });
             state.selected_entry = None;
         }
+    }
+}
+
+/// Space and Shift+Space, as on TradingView: the next or previous market opens on the focused
+/// chart and its row lights up, whether or not the pointer is over the sidebar. Not while
+/// anything else has the keyboard (a field, a menu, a sheet), nor on the frame the filter box
+/// lets go of it.
+fn step_from_keyboard(
+    ui: &egui::Ui,
+    state: &mut WatchlistSidebarState,
+    input: &WatchlistSidebarInput,
+    rows: &[Row],
+    actions: &mut Vec<WatchlistAction>,
+) {
+    if !input.keyboard || state.filter_blurred {
+        return;
+    }
+    let forward = ui.input_mut(|keys| {
+        if shortcut::WATCHLIST_NEXT.consume(keys) {
+            Some(true)
+        } else if shortcut::WATCHLIST_PREVIOUS.consume(keys) {
+            Some(false)
+        } else {
+            None
+        }
+    });
+    if let Some(forward) = forward
+        && let Some(item) = watchlist::layout::step(rows, state.selected_entry, forward)
+    {
+        state.selected_entry = Some(item.id);
+        state.reveal_selected = true;
+        actions.push(WatchlistAction::Open(item.clone()));
     }
 }
 

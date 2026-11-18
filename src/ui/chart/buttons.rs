@@ -10,6 +10,7 @@ use super::canvas::CanvasStyle;
 use crate::model::chart::canvas::ButtonVisibility;
 use crate::ui::accessibility;
 use crate::ui::icons::{self, Icon};
+use crate::ui::shortcut;
 use crate::ui::theme;
 use eframe::egui::{self, CursorIcon, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
 
@@ -47,6 +48,14 @@ impl NavAction {
             Self::ScrollLeft => "Scroll to the left",
             Self::ScrollRight => "Scroll to the right",
             Self::Reset => "Reset chart view",
+        }
+    }
+
+    /// The label, with the key that does the same where there is one.
+    fn tooltip(self) -> String {
+        match self {
+            Self::Reset => shortcut::RESET_CHART_VIEW.hint(self.label()),
+            _ => self.label().to_owned(),
         }
     }
 
@@ -268,7 +277,7 @@ pub fn navigation(
         let response = ui
             .interact(rect, id.with(action.label()), Sense::click())
             .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(action.label());
+            .on_hover_text(action.tooltip());
         let response = accessibility::label(response, action.label());
         paint_button(ui, rect, action.icon(), response.hovered(), true, opacity);
         if response.clicked() && opacity >= CLICKABLE {

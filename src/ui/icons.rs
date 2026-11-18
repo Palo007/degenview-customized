@@ -139,6 +139,8 @@ pub enum Icon {
     ArrowLeftRight,
     SpeakerWave,
     MacWindow,
+    /// A keyboard: rows of keys over a space bar, for the keyboard shortcuts sheet.
+    Keyboard,
     InfoCircle,
     /// A ring around a dot: where a take-profit sits.
     Target,
@@ -2230,6 +2232,20 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 circle(p(x, 4.05), 0.55, true);
             }
         }
+        Icon::Keyboard => {
+            painter.rect_stroke(
+                rect_of(p(1.0, 3.5), p(15.0, 12.5)),
+                round(1.8),
+                stroke,
+                StrokeKind::Middle,
+            );
+            for y in [6.0, 8.2] {
+                for x in [3.4, 5.7, 8.0, 10.3, 12.6] {
+                    circle(p(x, y), 0.65, true);
+                }
+            }
+            line(&[p(5.2, 10.4), p(10.8, 10.4)]);
+        }
         Icon::InfoCircle => {
             circle(p(8.0, 8.0), 7.0, true);
             let knock = Stroke::new((1.6 * scale).max(1.0), Color32::from_black_alpha(200));
@@ -2556,6 +2572,7 @@ mod tests {
             ArrowLeftRight,
             SpeakerWave,
             MacWindow,
+            Keyboard,
             InfoCircle,
             Target,
             Shield,

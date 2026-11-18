@@ -18,4 +18,5 @@ pub mod sync;
 pub mod synthetic;
 pub mod table;
 pub mod template;
+pub mod type_ahead;
 pub mod viewport;

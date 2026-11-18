@@ -144,6 +144,9 @@ pub enum WatchlistAction {
 }
 
 pub struct WatchlistSidebarInput<'a> {
+    /// Nothing else in the tab has the keyboard (no text field, menu or sheet), so Space and
+    /// Shift+Space step through the rows.
+    pub keyboard: bool,
     pub lists: &'a [Watchlist],
     pub flags: &'a Flags,
     pub quote: &'a dyn Fn(&InstrumentId) -> Option<WatchlistQuote>,
@@ -213,6 +216,8 @@ pub struct WatchlistSidebarState {
     pub filter_visible: bool,
     focus_filter: bool,
     pub selected_entry: Option<EntryId>,
+    /// The keyboard moved the highlight: scroll its row into view.
+    reveal_selected: bool,
     prompt: Option<PromptKind>,
     prompt_text: String,
     confirm_delete: bool,
@@ -239,6 +244,7 @@ impl Default for WatchlistSidebarState {
             filter_visible: false,
             focus_filter: false,
             selected_entry: None,
+            reveal_selected: false,
             prompt: None,
             prompt_text: String::new(),
             confirm_delete: false,
@@ -273,6 +279,11 @@ impl WatchlistSidebarState {
 
     #[cfg(test)]
     pub fn selected_list_id(&self) -> Option<EntryId> {
+        self.selected_list
+    }
+
+    /// The list the sidebar showed last, if it has shown one.
+    pub fn shown_list(&self) -> Option<EntryId> {
         self.selected_list
     }
 

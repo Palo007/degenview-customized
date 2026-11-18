@@ -53,10 +53,12 @@ impl ChartWorkspace {
             .filter(|chart| chart.is_market())
             .map(|chart| chart.source)
             .collect();
+        let typed_timeframe = self.typed_timeframe.take();
         let input = toolbar::ToolbarInput {
             timeframe: self.timeframe,
             pinned: &pinned,
             sources: &sources,
+            typed_timeframe: typed_timeframe.as_deref(),
             layout_name: self.layout.active_view_name().unwrap_or("Unnamed"),
             // Autosave keeps a layout clean in the user's eyes: "(unsaved)" only shows while
             // nothing is going to save it.

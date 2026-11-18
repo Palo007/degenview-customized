@@ -160,6 +160,8 @@ pub struct ChartWorkspace {
     next_id: u64,
     indicator_picker: IndicatorPicker,
     symbol_picker: SymbolPicker,
+    /// A timeframe typed on the chart, for the toolbar's picker to open with next frame.
+    typed_timeframe: Option<String>,
     /// How portfolio cards reach the app's portfolios; set by the window that draws this tab.
     card_env: Option<PortfolioCardEnv>,
     live_feeds: HashMap<DataSource, LiveFeed>,
@@ -298,6 +300,7 @@ impl ChartWorkspace {
             next_id: 1,
             indicator_picker: IndicatorPicker::new(Some(store.clone())),
             symbol_picker: SymbolPicker::new(store.clone()),
+            typed_timeframe: None,
             card_env: None,
             live_feeds: HashMap::new(),
             overlay_hub: overlay::OverlayHub::new(),
@@ -676,6 +679,8 @@ impl ChartWorkspace {
                     .inner_margin(egui::Margin::same(10)),
             )
             .show(ui, |ui| self.render_grid(ui, &mut lock(paper)));
+        // After the charts, so a drawing that takes typed text (a table's cell) has had it.
+        self.handle_type_ahead(&ctx);
         if let Some(item) = self.watchlist_pane.take_new_tab_request() {
             actions.push(WorkspaceAction::OpenWatchlistInNewTab(item));
         }

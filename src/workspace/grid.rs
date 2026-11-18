@@ -43,7 +43,7 @@ fn freeze(previous: Option<CrosshairInfo>, chart_id: u64) -> Option<CrosshairInf
 
 /// What a star or membership toggle has to report: finding the market already in (or already out
 /// of) the list is no failure; anything else says why it was refused.
-fn star_result(result: Result<bool, WatchlistError>) -> Result<(), WatchlistError> {
+pub(super) fn star_result(result: Result<bool, WatchlistError>) -> Result<(), WatchlistError> {
     match result {
         Err(WatchlistError::Duplicate(_) | WatchlistError::NotFound) => Ok(()),
         other => other.map(|_| ()),

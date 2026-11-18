@@ -158,6 +158,7 @@ impl ChartWorkspace {
                 .last_error()
                 .map(|message| WatchlistNotice::new("Couldn\u{2019}t Save", message));
             let input = WatchlistSidebarInput {
+                keyboard: self.keyboard_free(ctx),
                 lists,
                 flags,
                 quote: &quote,
@@ -185,6 +186,31 @@ impl ChartWorkspace {
             Arc::new(move || repaint.request_repaint()),
         );
         self.apply_watchlist_actions(actions, ctx);
+    }
+
+    /// Alt+W: the focused chart's market (or card) joins the list the sidebar shows, Favorites
+    /// before the sidebar has shown one, and the sidebar opens on it. A market already there is
+    /// left as it is; its row lights up as the focused chart's does.
+    pub(super) fn add_focused_to_watchlist(&mut self) {
+        let Some(item) = self
+            .resolved_focused_id()
+            .and_then(|id| self.charts.iter().find(|chart| chart.id == id))
+            .map(|chart| self.favorite_item(chart))
+        else {
+            return;
+        };
+        let result = {
+            let mut store = lock(&self.watchlist);
+            let shown = self
+                .watchlist_pane
+                .sidebar
+                .shown_list()
+                .filter(|id| store.lists().iter().any(|list| list.id == *id));
+            let list = shown.unwrap_or_else(|| store.favorites());
+            store.add_to_list(list, item)
+        };
+        self.watchlist_pane.report(super::grid::star_result(result));
+        self.watchlist_pane.set_visible(true);
     }
 
     /// Closing the sidebar stops its quote demand at once; a background tab or a covered

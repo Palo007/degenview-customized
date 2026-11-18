@@ -23,6 +23,8 @@ pub struct ToolbarInput<'a> {
     /// The market sources of the tab's charts: the picker warns of one that cannot draw a
     /// timeframe.
     pub sources: &'a [DataSource],
+    /// A timeframe typed on the chart this frame ("4h"): the picker opens holding it.
+    pub typed_timeframe: Option<&'a str>,
     pub layout_name: &'a str,
     pub unsaved: bool,
     pub autosave: AutosaveState,
@@ -147,6 +149,9 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                 }
             }
             Menu::Timeframe => {
+                if let Some(typed) = input.typed_timeframe {
+                    timeframe_picker::open_with(ui, response, typed);
+                }
                 let picker = timeframe_picker::TimeframePickerInput {
                     current: input.timeframe,
                     pinned: input.pinned,
@@ -211,7 +216,8 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     ));
     items.push(Item::Separator);
     // One button for the tab's timeframe; its popover lists the presets and the pinned ones.
-    let mut timeframe = Button::new("timeframe", "Timeframe")
+    let tip = "Timeframe: or type one on the chart, like 15 or 4h";
+    let mut timeframe = Button::new("timeframe", tip)
         .label(input.timeframe.label())
         .chevron()
         .with_menu(Menu::Timeframe);
@@ -310,11 +316,11 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
         .busy(input.snapshot.working);
     snapshot.menu = Some(Menu::Snapshot);
 
-    let watchlist_tip = if input.watchlist_visible {
+    let watchlist_tip = shortcut::WATCHLIST_TOGGLE.hint(if input.watchlist_visible {
         "Hide Watchlists"
     } else {
         "Show Watchlists"
-    };
+    });
     vec![
         Item::Button(layout),
         Item::Button(
@@ -575,6 +581,7 @@ mod tests {
             timeframe: Timeframe::DAY_1,
             pinned: &[],
             sources: &[DataSource::Binance],
+            typed_timeframe: None,
             layout_name: "Morning",
             unsaved: false,
             autosave: AutosaveState::default(),

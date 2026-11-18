@@ -57,6 +57,29 @@ pub enum TimeframePick {
     Unpin(Timeframe),
 }
 
+/// Opens the popover under `button` with `query` in its field and the caret after it, for a
+/// timeframe typed on the chart ("4h"). Call before [`show`] in the same frame.
+pub fn open_with(ui: &Ui, button: &Response, query: &str) {
+    use egui::text::{CCursor, CCursorRange};
+    let popup_id = egui::Popup::default_response_id(button);
+    let state_id = popup_id.with("timeframe-picker");
+    let state = State {
+        query: query.to_owned(),
+        ..State::default()
+    };
+    ui.data_mut(|data| data.insert_temp(state_id, state));
+    let field_id = field_id(state_id);
+    let end = CCursor::new(query.chars().count());
+    let mut edit = egui::TextEdit::load_state(ui.ctx(), field_id).unwrap_or_default();
+    edit.cursor.set_char_range(Some(CCursorRange::one(end)));
+    edit.store(ui.ctx(), field_id);
+    egui::Popup::open_id(ui.ctx(), popup_id);
+}
+
+fn field_id(state_id: Id) -> Id {
+    state_id.with("field")
+}
+
 /// The popover under `button`, open while the button's popup is. Returns what was picked this
 /// frame; a pick closes it.
 pub fn show(ui: &Ui, button: &Response, input: &TimeframePickerInput) -> Option<TimeframePick> {
@@ -97,7 +120,7 @@ pub fn show(ui: &Ui, button: &Response, input: &TimeframePickerInput) -> Option<
                 grid: &grid,
                 chip,
             }
-            .show(ui, &mut state, state_id.with("field"))
+            .show(ui, &mut state, field_id(state_id))
         })
         .and_then(|shown| shown.inner);
     ui.data_mut(|data| data.insert_temp(state_id, state));

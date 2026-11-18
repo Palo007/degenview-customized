@@ -92,6 +92,9 @@ one per tab: `Chart` is `ToolbarAction::SetTimeframe` (`reload_for_timeframe`, t
 - **Chips** by section (`Timeframe::section`): MINUTES `1m 5m 15m 30m`, HOURS `1h 4h 8h 12h`, DAYS AND
   UP `1D 1W 1M 1Y` (`Timeframe::PRESETS`), four to a row (a fifth wraps). `3M` is typed or pinned. Pinned timeframes join their section; each
   section is sorted by duration. The current one is lit and semibold.
+- **Typed on the chart**: a digit or a comma typed on the chart opens the picker holding the text,
+  caret after it (`open_with`, fed by `ToolbarInput::typed_timeframe` a frame after the key); see
+  [Keyboard shortcuts](keyboard-shortcuts.md#typing-on-the-chart).
 - **Keys**: Return charts the highlighted timeframe, ⇧Return charts it and pins it (a preset or an
   already pinned one is not added again), ↑↓ move between rows keeping the column, ←→ walk the chips
   while the field is empty (with text they move the caret), Esc closes. Typing takes the highlight back

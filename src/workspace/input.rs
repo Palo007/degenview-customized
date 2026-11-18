@@ -4,6 +4,7 @@ use super::ChartWorkspace;
 use crate::model::Tool;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::snapshot::SnapshotAction;
+use crate::model::chart::type_ahead::TypeAhead;
 use crate::ui::shortcut;
 use eframe::egui;
 
@@ -35,6 +36,17 @@ impl ChartWorkspace {
         }
         if !typing && ui.input_mut(|input| shortcut::HIDE_DRAWINGS.consume(input)) {
             self.tools.toggle_hide_all();
+        }
+        // TradingView's Alt+R and Alt+W, and the sidebar's own toggle. Option+letter types a
+        // character on a Mac, so a text field keeps them.
+        if !typing && ui.input_mut(|input| shortcut::RESET_CHART_VIEW.consume(input)) {
+            self.reset_focused_view();
+        }
+        if !typing && ui.input_mut(|input| shortcut::WATCHLIST_ADD.consume(input)) {
+            self.add_focused_to_watchlist();
+        }
+        if !typing && ui.input_mut(|input| shortcut::WATCHLIST_TOGGLE.consume(input)) {
+            self.watchlist_pane.toggle();
         }
         // Alt (Option) and a letter arm a line tool, like the strip's tile does. Option+letter
         // types a character on a Mac, so a text field keeps it.
@@ -83,6 +95,67 @@ impl ChartWorkspace {
             && ui.input_mut(|input| shortcut::SAVE.consume(input))
         {
             self.save_layout(ui.ctx());
+        }
+    }
+
+    /// Whether nothing but the charts has the keyboard: no text field, menu, sheet, picker or
+    /// dialog, so a bare key (a letter, Space) is the person talking to the chart.
+    pub(super) fn keyboard_free(&self, ctx: &egui::Context) -> bool {
+        !self.studio_open()
+            && !self.symbol_picker.is_open()
+            && !self.indicator_picker.is_open()
+            && !self.tools.has_dialog()
+            && !self.content.sheet_open()
+            && !self.context_menu_open()
+            && !self.layout.is_prompting()
+            && !ctx.egui_wants_keyboard_input()
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.memory(|memory| memory.top_modal_layer()).is_none()
+    }
+
+    /// Typing on the chart, as on TradingView: a number opens the timeframe picker holding it
+    /// ("4h"), a letter the symbol search ("btc"). Only text nothing else took this frame, with no
+    /// modifier held (an Alt shortcut types a symbol on a Mac), on a tab with charts (the new-tab
+    /// page has its own search).
+    pub(super) fn handle_type_ahead(&mut self, ctx: &egui::Context) {
+        if self.charts.is_empty() || !self.keyboard_free(ctx) {
+            return;
+        }
+        let typed = ctx.input_mut(|input| {
+            let held = input.modifiers;
+            if held.command || held.ctrl || held.alt || held.mac_cmd {
+                return None;
+            }
+            let text: String = input
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::Text(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let launch = TypeAhead::of(&text)?;
+            input.events.retain(|event| !matches!(event, egui::Event::Text(_)));
+            Some(launch)
+        });
+        match typed {
+            Some(TypeAhead::Timeframe(text)) => {
+                // The toolbar is drawn before the charts, so its picker opens next frame.
+                self.typed_timeframe = Some(text);
+                ctx.request_repaint();
+            }
+            Some(TypeAhead::Symbol(text)) => self.symbol_picker.open_typed(&text),
+            None => {}
+        }
+    }
+
+    /// Alt+R: the focused chart back on its latest bars at the default zoom, as the context
+    /// menu's Reset chart view does.
+    fn reset_focused_view(&mut self) {
+        if let Some(id) = self.resolved_focused_id()
+            && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == id)
+        {
+            chart.chart.reset_view();
         }
     }
 }

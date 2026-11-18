@@ -193,7 +193,8 @@ pub struct SymbolPicker {
     /// The highlight moved by key: scroll its row into view.
     reveal: bool,
     focus_frames: u8,
-    select_all: bool,
+    /// Where the field's caret goes once it has the keyboard; `None` once placed.
+    caret: Option<Caret>,
     /// The user's watchlists, fed by the workspace while the Watchlists tab shows.
     watchlists: Vec<WatchlistGroup>,
     needs_alpaca: bool,
@@ -228,7 +229,7 @@ impl SymbolPicker {
             highlighted: None,
             reveal: false,
             focus_frames: 0,
-            select_all: false,
+            caret: None,
             watchlists: Vec::new(),
             needs_alpaca: false,
             settings_requested: false,
@@ -243,6 +244,13 @@ impl SymbolPicker {
     /// text selected so typing replaces it.
     pub fn open(&mut self, current: &str) {
         self.open_for(current, PickMode::Chart);
+    }
+
+    /// Opens a fresh picker searching for `typed`, the letters struck on the chart, with the
+    /// caret after them so the rest of the name follows.
+    pub fn open_typed(&mut self, typed: &str) {
+        self.open_for(typed, PickMode::Chart);
+        self.caret = Some(Caret::End);
     }
 
     /// Opens the picker to add a chart: nothing is searched for at first (recent and popular
@@ -280,7 +288,7 @@ impl SymbolPicker {
             .unwrap_or_default();
         self.query = current.to_owned();
         self.search.ask_now();
-        self.select_all = !current.is_empty();
+        self.caret = (!current.is_empty()).then_some(Caret::SelectAll);
         self.focus_frames = FOCUS_FRAMES;
         self.mode = mode;
         self.open = true;
@@ -401,9 +409,11 @@ impl SymbolPicker {
         if let Some((pick, kind)) = picked {
             output = output.or_else(|| self.commit(pick, kind, env));
         }
-        if self.select_all && ctx.memory(|memory| memory.has_focus(search_id)) {
-            select_all(ctx, search_id, &self.query);
-            self.select_all = false;
+        if let Some(caret) = self.caret
+            && ctx.memory(|memory| memory.has_focus(search_id))
+        {
+            place_caret(ctx, search_id, &self.query, caret);
+            self.caret = None;
         }
         if std::mem::take(&mut self.settings_requested) {
             output = Some(Output::OpenAlpacaSettings);
@@ -1812,14 +1822,26 @@ fn note_line(ui: &mut Ui, text: &str) {
     );
 }
 
-/// Selects all of `text` in the text field `id`, replacing a cursor left over from an earlier sheet.
-fn select_all(ctx: &egui::Context, id: Id, text: &str) {
+/// Where the search field's caret goes when the picker opens.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Caret {
+    /// Over the whole text, so typing replaces it (the focused chart's market).
+    SelectAll,
+    /// After the text, so typing goes on with it (letters struck on the chart).
+    End,
+}
+
+/// Puts the caret of the text field `id`, holding `text`, where `caret` says, replacing a cursor
+/// left over from an earlier sheet.
+fn place_caret(ctx: &egui::Context, id: Id, text: &str, caret: Caret) {
     use egui::text::{CCursor, CCursorRange};
+    let end = CCursor::new(text.chars().count());
+    let range = match caret {
+        Caret::SelectAll => CCursorRange::two(CCursor::new(0), end),
+        Caret::End => CCursorRange::one(end),
+    };
     let mut edit = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
-    edit.cursor.set_char_range(Some(CCursorRange::two(
-        CCursor::new(0),
-        CCursor::new(text.chars().count()),
-    )));
+    edit.cursor.set_char_range(Some(range));
     edit.store(ctx, id);
 }
 

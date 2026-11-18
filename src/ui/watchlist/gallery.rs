@@ -211,6 +211,7 @@ fn gallery_of_the_sidebar() {
             let mut state = WatchlistSidebarState::default();
             state.selected_entry = second;
             let input = WatchlistSidebarInput {
+                keyboard: false,
                 lists: &lists,
                 flags: &flags,
                 quote: &lookup,
