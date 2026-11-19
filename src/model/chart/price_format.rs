@@ -405,6 +405,19 @@ mod tests {
     }
 
     #[test]
+    fn an_axis_below_one_keeps_its_places_across_a_decade() {
+        // 0.11 and 0.09 sit on one axis: the column must not go from two places to three.
+        let labels: Vec<_> = [0.11, 0.10, 0.09, 0.08]
+            .into_iter()
+            .map(|value| AUTO.format_tick(value, 0.01))
+            .collect();
+        assert_eq!(labels, ["0.1100", "0.1000", "0.0900", "0.0800"]);
+        // A finer step is not cut to the coarser column.
+        assert_eq!(AUTO.format_tick(0.058_5, 0.000_5), "0.05850");
+        assert_eq!(AUTO.format_tick(0.058_55, 0.000_05), "0.05855");
+    }
+
+    #[test]
     fn the_step_places() {
         assert_eq!(places_for_step(5.0), 0);
         assert_eq!(places_for_step(0.5), 1);
