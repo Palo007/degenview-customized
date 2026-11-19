@@ -35,6 +35,7 @@ pub struct ToolbarInput<'a> {
     pub watchlist_visible: bool,
     /// The Object tree is open on the focused chart.
     pub tree_open: bool,
+    pub liquidations_visible: bool,
     /// The market the focused chart shows, as its exchange names it; `None` with no chart.
     pub symbol: Option<&'a str>,
     /// The focused market chart the chart type, Indicators and settings buttons act on; `None`
@@ -99,6 +100,7 @@ pub enum ToolbarAction {
     OpenLayout(u64),
     DeleteLayout(u64),
     ToggleWatchlist,
+    ToggleLiquidations,
     OpenPortfolio,
     OpenPineStudio,
     /// Open the indicator picker for the focused chart.
@@ -381,6 +383,11 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     } else {
         "Show Watchlists"
     });
+    let liquidations_tip = if input.liquidations_visible {
+        "Hide Market Flow"
+    } else {
+        "Show Market Flow"
+    };
     vec![
         Item::Button(layout),
         Item::Button(
@@ -420,6 +427,12 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
                 .icon(Icon::List)
                 .active(input.watchlist_visible)
                 .on_click(ToolbarAction::ToggleWatchlist),
+        ),
+        Item::Button(
+            Button::new("liquidations", liquidations_tip)
+                .icon(Icon::Flame)
+                .active(input.liquidations_visible)
+                .on_click(ToolbarAction::ToggleLiquidations),
         ),
     ]
 }
@@ -663,6 +676,7 @@ mod tests {
             active_layout: None,
             watchlist_visible: true,
             tree_open: false,
+            liquidations_visible: false,
             symbol: focused.then_some("BTCUSDT"),
             chart: focused.then_some(ToolbarChart {
                 id: 1,
