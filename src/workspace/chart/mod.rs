@@ -102,6 +102,8 @@ pub(super) struct MarketState {
 /// market each choice's own history.
 pub(super) struct Fetched {
     candles: Vec<Kline>,
+    /// The base candles of the newest candle's bucket (see [`service::LiveCandles`]).
+    bars: Vec<Kline>,
     series: Vec<(String, Vec<Kline>)>,
     /// The session windows the source reported with the candles.
     sessions: Option<MarketSessions>,
@@ -117,6 +119,7 @@ impl Fetched {
             .ok_or_else(|| ProviderError::other("No price history for these choices"))?;
         Ok(Self {
             candles,
+            bars: Vec::new(),
             series: histories,
             sessions: None,
         })
@@ -410,9 +413,10 @@ impl Chart {
                 return;
             }
             let result = if choices.is_empty() {
-                service::fetch_klines_session(source, &symbol, timeframe, CANDLE_LIMIT, mode).map(
-                    |(candles, sessions)| Fetched {
-                        candles,
+                service::fetch_klines_live(source, &symbol, timeframe, CANDLE_LIMIT, mode).map(
+                    |(live, sessions)| Fetched {
+                        candles: live.candles,
+                        bars: live.bars,
                         series: Vec::new(),
                         sessions,
                     },
@@ -558,7 +562,7 @@ impl Chart {
         }
     }
 
-    pub(super) fn receive_fetch(&mut self) {
+    pub(super) fn receive_fetch(&mut self, timeframe: Timeframe) {
         let Some(receiver) = &self.inbox else {
             return;
         };
@@ -575,12 +579,10 @@ impl Chart {
         match result {
             Ok(fetched) => {
                 let live_open = self.live.and_then(|mark| mark.guard_for(self.last_fetch));
-                if live_open.is_none() {
-                    // The answer replaces the forming bucket: the socket's bars are of the past.
-                    self.live_fold.reset();
-                }
-                let fresh = market::live::merge_fetched(
+                let fresh = self.live_fold.merge_fetched(
+                    timeframe,
                     fetched.candles,
+                    fetched.bars,
                     &self.candles,
                     live_open,
                     CANDLE_LIMIT as usize,
@@ -648,12 +650,13 @@ mod tests {
             sender
                 .send(Ok(Fetched {
                     candles: vec![candle(1, 1.0)],
+                    bars: Vec::new(),
                     series: Vec::new(),
                     sessions: sessions.clone(),
                 }))
                 .unwrap();
             chart.inbox = Some(receiver);
-            chart.receive_fetch();
+            chart.receive_fetch(Timeframe::HOUR_1);
             assert_eq!(chart.sessions.is_some(), sessions.is_some());
         }
     }
@@ -710,7 +713,7 @@ mod tests {
         let unsupported = ProviderError::unsupported(DataSource::CoinGecko, Timeframe::MINUTE_1);
         sender.send(Err(unsupported.clone())).unwrap();
         chart.inbox = Some(receiver);
-        chart.receive_fetch();
+        chart.receive_fetch(Timeframe::HOUR_1);
         // The chart says why, in the slot every error uses.
         assert_eq!(chart.error, Some(unsupported));
         assert_eq!(
@@ -746,12 +749,13 @@ mod tests {
         sender
             .send(Ok(Fetched {
                 candles: vec![candle(11, 2.0), candle(12, 2.0), candle(13, 2.0)],
+                bars: Vec::new(),
                 series: Vec::new(),
                 sessions: None,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
-        chart.receive_fetch();
+        chart.receive_fetch(Timeframe::HOUR_1);
         assert_eq!(open_times(&chart), vec![7, 8, 10, 11, 12, 13]);
     }
 
@@ -763,12 +767,13 @@ mod tests {
         sender
             .send(Ok(Fetched {
                 candles: vec![candle(2, 2.0), candle(3, 2.0)],
+                bars: Vec::new(),
                 series: Vec::new(),
                 sessions: None,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
-        chart.receive_fetch();
+        chart.receive_fetch(Timeframe::HOUR_1);
         assert_eq!(open_times(&chart), vec![2, 3]);
     }
 
@@ -789,12 +794,13 @@ mod tests {
         sender
             .send(Ok(Fetched {
                 candles: vec![candle(1, 1.0), candle(2, 2.0)],
+                bars: Vec::new(),
                 series: Vec::new(),
                 sessions: None,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
-        chart.receive_fetch();
+        chart.receive_fetch(Timeframe::HOUR_1);
         chart
     }
 
