@@ -609,15 +609,16 @@ pub fn candle_index_for_bar(bar: i64, bar_count: usize, candle_count: usize) -> 
 // MARK: Value range
 
 /// Prices of plots, plotcandles and the baseline of filled styles that show in the pane.
-fn series_values(pine: &VisualOutput, candle_count: usize) -> Vec<f64> {
+fn series_values(pine: &VisualOutput, window: PaneWindow, baselines: bool) -> Vec<f64> {
     let mut values = Vec::new();
     for output in pine.plots.iter().filter(|o| o.display & DISPLAY_PANE != 0) {
-        let skip = output.values.len().saturating_sub(candle_count);
-        values.extend(output.values[skip..].iter().flatten().copied());
-        if matches!(
-            output.style,
-            PlotStyle::Histogram | PlotStyle::Columns | PlotStyle::Area
-        ) {
+        values.extend(window.slice(&output.values).iter().flatten().copied());
+        if baselines
+            && matches!(
+                output.style,
+                PlotStyle::Histogram | PlotStyle::Columns | PlotStyle::Area
+            )
+        {
             values.push(output.hist_base);
         }
     }
@@ -626,8 +627,7 @@ fn series_values(pine: &VisualOutput, candle_count: usize) -> Vec<f64> {
         .iter()
         .filter(|o| o.display & DISPLAY_PANE != 0)
     {
-        let skip = output.bars.len().saturating_sub(candle_count);
-        for bar in output.bars[skip..].iter().flatten() {
+        for bar in window.slice(&output.bars).iter().flatten() {
             let (high, low) =
                 crate::model::chart::look::drawn_extremes(bar.open, bar.high, bar.low, bar.close);
             values.extend([high, low]);
@@ -638,11 +638,17 @@ fn series_values(pine: &VisualOutput, candle_count: usize) -> Vec<f64> {
 
 /// Boxes, lines, labels and polylines that overlap the visible bars (and `future_bars` past them).
 pub fn drawing_values(pine: &VisualOutput, candle_count: usize, future_bars: usize) -> Vec<f64> {
-    if candle_count == 0 {
+    drawing_values_in(pine, PaneWindow::latest(candle_count), future_bars)
+}
+
+/// [`drawing_values`] for the bars of `window`, which may end before the latest one.
+fn drawing_values_in(pine: &VisualOutput, window: PaneWindow, future_bars: usize) -> Vec<f64> {
+    if window.count == 0 {
         return Vec::new();
     }
-    let first = pine.bar_count as i64 - candle_count as i64;
-    let last = pine.bar_count as i64 - 1 + future_bars as i64;
+    let newest = pine.bar_count as i64 - 1 - window.tail as i64;
+    let first = newest + 1 - window.count as i64;
+    let last = newest + future_bars as i64;
     let in_view = |a: i64, b: i64| a.min(b) <= last && a.max(b) >= first;
     let mut values = Vec::new();
     for item in pine
@@ -678,13 +684,55 @@ pub fn drawing_values(pine: &VisualOutput, candle_count: usize, future_bars: usi
     values
 }
 
-/// Vertical domain for a script pane: every value-anchored output in view, padded so nothing
-/// touches the frame (`padding` is a share of the range, as for the chart's price range).
-pub fn pane_value_range(pine: &VisualOutput, candle_count: usize, padding: f64) -> (f64, f64) {
-    let mut values = series_values(pine, candle_count);
-    values.extend(drawing_values(pine, candle_count, 0));
-    values.extend(pine.hlines.iter().map(|line| line.value));
+/// The bars a pane shows: `count` candles, the last of them `tail` bars before the newest. Per-bar
+/// series are right-aligned with the candles, so this picks their values in view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaneWindow {
+    pub count: usize,
+    pub tail: usize,
+}
+
+impl PaneWindow {
+    /// The `count` newest bars.
+    pub fn latest(count: usize) -> Self {
+        Self { count, tail: 0 }
+    }
+
+    /// The part of a per-bar `series` that lies in the window.
+    fn slice<'a, T>(&self, series: &'a [T]) -> &'a [T] {
+        let end = series.len().saturating_sub(self.tail);
+        &series[end.saturating_sub(self.count)..end]
+    }
+}
+
+/// What a pane's value range is fitted to.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PaneFit {
+    /// Everything the pane draws in view: plots, drawings and horizontal lines, and the baseline
+    /// of filled plots.
+    #[default]
+    Everything,
+    /// The plotted values in view only, so a line that stays between 30 and 50 fills the pane
+    /// whatever level lines or drawings lie outside. A script with no plots in view falls back to
+    /// everything.
+    Visible,
+}
+
+/// Vertical domain for a script pane: the outputs in view, padded so nothing touches the frame
+/// (`padding` is a share of the range, as for the chart's price range).
+pub fn pane_value_range(
+    pine: &VisualOutput,
+    window: PaneWindow,
+    fit: PaneFit,
+    padding: f64,
+) -> (f64, f64) {
+    let mut values = series_values(pine, window, fit == PaneFit::Everything);
     values.retain(|value| value.is_finite());
+    if fit == PaneFit::Everything || values.is_empty() {
+        values.extend(drawing_values_in(pine, window, 0));
+        values.extend(pine.hlines.iter().map(|line| line.value));
+        values.retain(|value| value.is_finite());
+    }
     let (Some(low), Some(high)) = (
         values.iter().copied().reduce(f64::min),
         values.iter().copied().reduce(f64::max),
@@ -1250,23 +1298,27 @@ mod tests {
             title: None,
             style: LineStyle::Dashed,
         });
-        let (low, high) = pane_value_range(&output, 3, 0.1);
+        let (low, high) =
+            pane_value_range(&output, PaneWindow::latest(3), PaneFit::Everything, 0.1);
         // The plot's last three values (nan, 20, 15) plus the hline at 30.
         assert_eq!((low, high), (15.0 - 1.5, 30.0 + 1.5));
         assert_eq!(
-            pane_value_range(&visual(3), 3, 0.1),
+            pane_value_range(&visual(3), PaneWindow::latest(3), PaneFit::Everything, 0.1),
             (0.0, 1.0),
             "nothing to show"
         );
         let mut flat = visual(3);
         flat.plots.push(plot(vec![Some(100.0)], PlotStyle::Line));
-        assert_eq!(pane_value_range(&flat, 3, 0.1), (99.0, 101.0));
+        assert_eq!(
+            pane_value_range(&flat, PaneWindow::latest(3), PaneFit::Everything, 0.1),
+            (99.0, 101.0)
+        );
         let mut histogram = visual(3);
         histogram
             .plots
             .push(plot(vec![Some(5.0), Some(8.0)], PlotStyle::Histogram));
         assert_eq!(
-            pane_value_range(&histogram, 3, 0.0),
+            pane_value_range(&histogram, PaneWindow::latest(3), PaneFit::Everything, 0.0),
             (0.0, 8.0),
             "the baseline counts"
         );
@@ -1293,7 +1345,92 @@ mod tests {
             show_last: None,
             force_overlay: false,
         });
-        assert_eq!(pane_value_range(&output, 3, 0.0), (1.0, 9.0));
+        assert_eq!(
+            pane_value_range(&output, PaneWindow::latest(3), PaneFit::Everything, 0.0),
+            (1.0, 9.0)
+        );
+    }
+
+    fn rsi_like() -> VisualOutput {
+        let mut output = visual(6);
+        output.plots.push(plot(
+            vec![
+                Some(80.0),
+                Some(75.0),
+                Some(40.0),
+                Some(30.0),
+                Some(50.0),
+                Some(45.0),
+            ],
+            PlotStyle::Line,
+        ));
+        for value in [30.0, 70.0] {
+            output.hlines.push(HorizontalLine {
+                id: 0,
+                value,
+                color: 0,
+                title: None,
+                style: LineStyle::Dashed,
+            });
+        }
+        output
+    }
+
+    #[test]
+    fn fitting_to_visible_data_ignores_level_lines() {
+        let output = rsi_like();
+        let window = PaneWindow::latest(4);
+        assert_eq!(
+            pane_value_range(&output, window, PaneFit::Everything, 0.0),
+            (30.0, 70.0),
+            "the level lines count by default"
+        );
+        assert_eq!(
+            pane_value_range(&output, window, PaneFit::Visible, 0.0),
+            (30.0, 50.0),
+            "the plotted values fill the pane"
+        );
+    }
+
+    #[test]
+    fn fitting_to_visible_data_falls_back_when_nothing_is_plotted() {
+        let mut output = visual(3);
+        output.hlines.push(HorizontalLine {
+            id: 0,
+            value: 50.0,
+            color: 0,
+            title: None,
+            style: LineStyle::Solid,
+        });
+        let (low, high) = pane_value_range(&output, PaneWindow::latest(3), PaneFit::Visible, 0.0);
+        assert!(low < 50.0 && high > 50.0, "{low} {high}");
+    }
+
+    #[test]
+    fn the_range_follows_the_bars_in_view_when_scrolled_back() {
+        let output = rsi_like();
+        // Two bars shown, the newest two bars off to the right: bars 2 and 3 (40, 30).
+        let scrolled = PaneWindow { count: 2, tail: 2 };
+        assert_eq!(
+            pane_value_range(&output, scrolled, PaneFit::Visible, 0.0),
+            (30.0, 40.0)
+        );
+        // A window past the oldest bar takes what exists.
+        let past = PaneWindow { count: 10, tail: 4 };
+        assert_eq!(
+            pane_value_range(&output, past, PaneFit::Visible, 0.0),
+            (75.0, 80.0)
+        );
+    }
+
+    #[test]
+    fn a_scrolled_window_reads_the_drawings_over_its_own_bars() {
+        let mut output = visual(10);
+        output.lines.push(line(0, 11.0, 1, 12.0));
+        let at_the_end = drawing_values_in(&output, PaneWindow::latest(3), 0);
+        let scrolled = drawing_values_in(&output, PaneWindow { count: 3, tail: 8 }, 0);
+        assert!(at_the_end.is_empty());
+        assert!(scrolled.contains(&11.0));
     }
 
     #[test]

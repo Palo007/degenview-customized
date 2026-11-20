@@ -696,6 +696,28 @@ fn removing_a_script_leaves_its_alert_subscriptions_and_source_alone() {
 }
 
 #[test]
+fn a_pane_menu_toggles_fitting_its_axis_to_the_visible_data() {
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.chart_mut(chart)
+        .chart
+        .add_pine_instance(None, "RSI", "//@version=6");
+    let mut pane = rig.open(chart, 100.0);
+    pane.target = Target::Pane { instance: 1 };
+    let facts = rig
+        .workspace
+        .context_facts(&rig.ctx, &pane, &[])
+        .expect("facts")
+        .pane
+        .expect("the pane");
+    assert!(!facts.fit_visible && !facts.scale_adjusted);
+    rig.run(pane.clone(), Command::PaneFitVisible(1));
+    assert!(rig.chart_mut(chart).chart.pine_instances()[0].pane_fit_visible);
+    rig.run(pane, Command::PaneFitVisible(1));
+    assert!(!rig.chart_mut(chart).chart.pine_instances()[0].pane_fit_visible);
+}
+
+#[test]
 fn facts_count_what_the_menu_will_remove() {
     let mut rig = Rig::new().with_account();
     let chart = rig.chart("BTCUSDT", 100.0);

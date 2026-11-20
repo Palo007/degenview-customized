@@ -69,6 +69,32 @@ the OHLC legend, alert tags and paper order/position pills (trading semantics), 
 arrow and price-label text, high/low markers, "Copy price", the order and alert entries, indicator
 panes (they have a scale of their own that the mode never touches) and Pine labels.
 
+## Script panes
+
+A script pane (an indicator in its own pane: RSI, MACD, any `overlay=false` script) has a value
+axis of its own that the mode above never touches. The range it draws is
+`ui::pine::geometry::pane_value_range` over the bars in view (`PaneWindow`: the candles shown and the
+`tail` of bars after them, so scrolling back reads the bars on screen), then the user's zoom
+(`PaneScale`, view state: wheel or drag on the axis, double click to reset, not saved).
+
+**Fit to visible data** (`PineInstance::pane_fit_visible`, per pane, default off, saved with the
+chart's script instances and so with the session and saved layouts; old rows decode as off) chooses what the
+fit takes in:
+
+| | Takes in | Padding |
+|---|---|---|
+| Off (`PaneFit::Everything`) | plotted values, the baseline of histogram, column and area plots, drawings overlapping the bars in view, and every `hline` | 10% |
+| On (`PaneFit::Visible`) | the plotted values (plots and `plotcandle` wicks) in view only | 5% |
+
+With it on an RSI that stays between 30 and 50 in view fills the pane; its 30/70 level lines may fall
+outside the pane, and a histogram's zero line too. A script with nothing plotted in view keeps the
+"everything" fit so the pane is never empty. It follows scrolling and zooming each frame; there is no
+cached range. The right-click menu of the pane (anywhere in it, axis included) has the checkable row
+and **Reset scale**, which puts the zoom back on the fit (`Command::PaneFitVisible`,
+`PaneResetScale`). Like the pane's collapsed state and height, the flag is not part of the layout
+fingerprint (the fingerprint holds no script instance), so toggling it does not mark a layout
+unsaved by itself; the session saves it.
+
 ## Logarithmic
 
 Logarithmic keeps its existing behaviour (margins in log space, drag and zoom by ratio, decade

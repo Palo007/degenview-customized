@@ -54,6 +54,24 @@ impl ChartCard {
         }
     }
 
+    /// Fits a script pane's value axis to the plotted values in view (or back to everything the
+    /// pane draws). Layout: the script does not run again.
+    pub fn set_pane_fit_visible(&mut self, id: u64, fit_visible: bool) {
+        if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
+            instance.pane_fit_visible = fit_visible;
+        }
+    }
+
+    /// Whether the user zoomed or moved script `id`'s pane off its fit.
+    pub fn pane_scale_adjusted(&self, id: u64) -> bool {
+        !self.pane_scale(id).is_fit()
+    }
+
+    /// Puts script `id`'s pane back on its fit, as a double click on its axis does.
+    pub fn reset_pane_scale(&mut self, id: u64) {
+        self.pane_scales.remove(&id);
+    }
+
     pub fn set_pine_visible(&mut self, id: u64, visible: bool) {
         if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
             instance.visible = visible;
@@ -240,9 +258,9 @@ pub(super) fn pane_labels(
     shown: usize,
     plot_height: f32,
     style: &CanvasStyle,
-    scale: super::pane_scale::PaneScale,
+    view: super::pane_scale::PaneView,
 ) -> Vec<(f64, String)> {
-    let (low, high) = scale.apply(crate::ui::pine::geometry::pane_value_range(pine, shown, 0.1));
+    let (low, high) = view.range(pine, shown);
     // A pane is short: its labels sit closer than the price chart's, and it keeps at least two.
     let budget = chart::canvas::tick_budget(plot_height, style.pane_tick_spacing()).max(2);
     let ticks = chart::canvas::price_ticks(low, high, false, budget);
@@ -278,7 +296,7 @@ pub(super) fn draw_script_pane(
     style: &CanvasStyle,
     tick_xs: &[f32],
     pointer: Option<Pos2>,
-    scale: super::pane_scale::PaneScale,
+    view: super::pane_scale::PaneView,
 ) -> Option<HoverTarget> {
     // Top and bottom leave just enough room for the outermost axis labels.
     let plot = Rect::from_min_max(
@@ -288,11 +306,10 @@ pub(super) fn draw_script_pane(
     if plot.height() <= 1.0 {
         return None;
     }
-    let (low, high) =
-        scale.apply(crate::ui::pine::geometry::pane_value_range(pine, shown.len(), 0.1));
+    let (low, high) = view.range(pine, shown.len());
     let span = (high - low).max(f64::EPSILON);
     let y_for = |value: f64| plot.bottom() - ((value - low) / span) as f32 * plot.height();
-    let labels = pane_labels(pine, shown.len(), plot.height(), style, scale);
+    let labels = pane_labels(pine, shown.len(), plot.height(), style, view);
     if let Some(grid) = style.vertical_grid {
         for x in tick_xs {
             if *x >= plot.left() && *x <= plot.right() {

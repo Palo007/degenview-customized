@@ -7,13 +7,14 @@
 //! pans through time with the main chart.
 
 use super::ChartCard;
-use super::pane_scale::PaneScale;
+use super::pane_scale::{PaneScale, PaneView};
 use crate::model::Kline;
 use crate::model::chart::canvas::{MIN_MAIN_HEIGHT, MIN_PANE_HEIGHT};
 use crate::model::chart::viewport::{
     ChartViewport, MIN_VISIBLE, PanGesture, PriceRange, VerticalViewport,
 };
 use crate::ui::chart::buttons::NavAction;
+use crate::ui::pine::geometry::PaneFit;
 use eframe::egui::{self, CursorIcon, Pos2, Rect, Response};
 
 /// How the price axis drag maps points to a stretch: this many points double or halve the range.
@@ -154,13 +155,16 @@ impl Navigation<'_> {
             return None;
         }
         let folded = |index: usize| self.collapsed.get(index).copied().unwrap_or(false);
-        self.panes.iter().enumerate().position(|(index, (_, rect))| {
-            !folded(index)
-                && (index == 0 || !folded(index - 1))
-                && (point.y - rect.top()).abs() <= DIVIDER_REACH
-                && point.x >= rect.left()
-                && point.x <= rect.right()
-        })
+        self.panes
+            .iter()
+            .enumerate()
+            .position(|(index, (_, rect))| {
+                !folded(index)
+                    && (index == 0 || !folded(index - 1))
+                    && (point.y - rect.top()).abs() <= DIVIDER_REACH
+                    && point.x >= rect.left()
+                    && point.x <= rect.right()
+            })
     }
 
     /// The chart's height the panes' shares are of: the main chart's top to the last pane's foot.
@@ -665,6 +669,23 @@ impl ChartCard {
     fn set_pane_height(&mut self, id: u64, share: Option<f32>) {
         if let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) {
             instance.pane_height = share.filter(|share| share.is_finite() && *share > 0.0);
+        }
+    }
+
+    /// What decides the range pane `id` draws, with the chart `tail` bars past the last one in view.
+    pub(super) fn pane_view(&self, id: u64, tail: usize) -> PaneView {
+        let fit_visible = self
+            .instances
+            .iter()
+            .any(|instance| instance.id == id && instance.pane_fit_visible);
+        PaneView {
+            scale: self.pane_scale(id),
+            fit: if fit_visible {
+                PaneFit::Visible
+            } else {
+                PaneFit::Everything
+            },
+            tail,
         }
     }
 

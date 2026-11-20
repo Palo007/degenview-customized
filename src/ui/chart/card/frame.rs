@@ -291,8 +291,8 @@ impl ChartCard {
                 let shown = view.end - view.start;
                 for (pane_rect, (id, pine)) in pane_rects.iter().zip(&pane_outputs) {
                     let height = (pane_rect.height() - 16.0).max(0.0);
-                    let pane_scale = self.pane_scale(*id);
-                    for (_, label) in pane_labels(pine, shown, height, style, pane_scale) {
+                    let pane_view = self.pane_view(*id, bars.len() - view.end);
+                    for (_, label) in pane_labels(pine, shown, height, style, pane_view) {
                         widest = widest.max(measure(&label));
                     }
                 }
@@ -582,7 +582,7 @@ impl ChartCard {
                     style,
                     &tick_xs,
                     pointer,
-                    self.pane_scale(*id),
+                    self.pane_view(*id, tail),
                 );
                 tooltip = tooltip.or(pane_tooltip);
             }

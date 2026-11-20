@@ -411,9 +411,21 @@ fn a_script_pane_menu_acts_on_its_instance() {
         name: "RSI".to_owned(),
         visible: true,
         order: VisualOrder::Front,
+        fit_visible: true,
+        scale_adjusted: false,
     });
     let menu = menu(&pane, &facts);
     assert!(find(&menu, &Command::PaneSettings(4)).is_some());
+    let fit = find(&menu, &Command::PaneFitVisible(4)).unwrap();
+    assert_eq!(fit.label, "Fit to visible data");
+    assert!(fit.checked);
+    assert!(
+        find(&menu, &Command::PaneResetScale(4))
+            .unwrap()
+            .disabled
+            .is_some(),
+        "a pane on its fit has nothing to reset"
+    );
     assert_eq!(
         find(&menu, &Command::PineLogs(4)).unwrap().label,
         "Pine logs"

@@ -102,6 +102,11 @@ pub struct PineInstance {
     /// it. `None` is the default split. This is layout: the script does not run again.
     #[serde(default)]
     pub pane_height: Option<f32>,
+    /// The pane's value axis is fitted to the plotted values in view alone, ignoring level lines
+    /// and drawings, so a line that stays in a narrow band fills the pane. Layout: the script does
+    /// not run again.
+    #[serde(default)]
+    pub pane_fit_visible: bool,
 }
 
 impl PineInstance {
@@ -117,6 +122,7 @@ impl PineInstance {
             visual_order: VisualOrder::Script,
             pane_collapsed: false,
             pane_height: None,
+            pane_fit_visible: false,
         }
     }
 
@@ -183,5 +189,17 @@ mod tests {
         let back: PineInstance =
             serde_json::from_str(&serde_json::to_string(&instance).unwrap()).unwrap();
         assert_eq!(back.visual_order, VisualOrder::Behind);
+    }
+
+    #[test]
+    fn fit_to_visible_data_is_off_in_old_rows_and_saved_when_on() {
+        let minimal: PineInstance =
+            serde_json::from_str(r#"{"id":1,"name":"x","source":"plot(close)"}"#).unwrap();
+        assert!(!minimal.pane_fit_visible);
+        let mut instance = PineInstance::new(1, None, "x", "plot(close)");
+        instance.pane_fit_visible = true;
+        let back: PineInstance =
+            serde_json::from_str(&serde_json::to_string(&instance).unwrap()).unwrap();
+        assert!(back.pane_fit_visible);
     }
 }
