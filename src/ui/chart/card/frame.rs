@@ -81,6 +81,8 @@ pub(super) struct Decor<'a> {
     /// The watermark names the replay.
     pub replay_active: bool,
     pub time_lock: bool,
+    /// The chart is on screen and live: a snapshot has no countdown to a close.
+    pub live: bool,
     pub crosshair: Option<&'a CrosshairInfo>,
 }
 
@@ -388,6 +390,9 @@ impl ChartCard {
             .x;
         let ticks = chart::canvas::time_ticks(view.start, shown.len(), slot_width, label_width);
         let tick_xs: Vec<f32> = ticks.iter().map(|index| x_for(*index)).collect();
+        if data.constructed.is_none() {
+            self.paint_extended_tint(&main_painter, plot, shown, &x_for, slot_width, style);
+        }
         self.draw_grid(&main_painter, plot, rect, scale, style, &tick_xs);
         canvas::paint_scale_lines(
             painter,
@@ -510,6 +515,13 @@ impl ChartCard {
                 target_at(&targets, pointer).cloned()
             });
 
+        let countdown = self.bar_countdown(
+            &main_painter,
+            data.source,
+            candles.last(),
+            decor.live && !decor.replay_active,
+            style,
+        );
         self.draw_last_price(
             &main_painter,
             plot,
@@ -517,6 +529,7 @@ impl ChartCard {
             scale,
             candles,
             shown_synthetic.and_then(|_| bars.last()),
+            countdown.as_deref(),
             style,
         );
         let main_tag_y = candles.last().map(|last| scale.y(last.close));

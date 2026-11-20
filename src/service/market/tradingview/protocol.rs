@@ -148,7 +148,8 @@ pub(crate) fn frame_candles(frame: &ServerFrame) -> Vec<Candle> {
 /// The session windows of a `symbol_resolved` frame. The ids and string format of its
 /// `subsessions` are read defensively: the regular hours come from the `regular` subsession, else
 /// the top-level `session`; `premarket` and `postmarket` subsessions are the extended hours, kept
-/// only when a string this app's session parser reads. None when the zone or the regular hours are
+/// only when a string this app's session parser reads. The `night` subsession is the overnight
+/// window (20:00-04:00 on a US stock). None when the zone or the regular hours are
 /// unreadable, so a chart never guesses.
 pub(crate) fn frame_sessions(frame: &ServerFrame) -> Option<MarketSessions> {
     let ServerFrame::Message { method, params } = frame else {
@@ -175,14 +176,39 @@ fn resolved_sessions(resolved: &Value) -> Option<MarketSessions> {
         .get("has_extended_hours")
         .and_then(Value::as_bool)
         .unwrap_or(true);
-    let (pre, post) = if extended {
-        (subsession("premarket"), subsession("postmarket"))
+    let (pre, post, night) = if extended {
+        (
+            subsession("premarket"),
+            subsession("postmarket"),
+            subsession("night"),
+        )
     } else {
-        (None, None)
+        (None, None, None)
     };
     // A malformed extended string drops that window alone, not the regular one.
-    MarketSessions::from_windows(zone, regular, pre, post)
-        .or_else(|| MarketSessions::from_windows(zone, regular, None, None))
+    let sessions = MarketSessions::from_windows(zone, regular, pre, post)
+        .or_else(|| MarketSessions::from_windows(zone, regular, None, None))?;
+    match night {
+        Some(window) => sessions.clone().with_overnight(window).or(Some(sessions)),
+        None => Some(sessions),
+    }
+}
+
+/// Whether a `symbol_resolved` frame lists the `24h` subsession: the symbol trades through the
+/// night, and a read that asks for `24h` gets those bars as well as the pre- and post-market.
+pub(crate) fn frame_offers_24h(frame: &ServerFrame) -> bool {
+    let ServerFrame::Message { method, params } = frame else {
+        return false;
+    };
+    method == "symbol_resolved"
+        && params
+            .get(2)
+            .and_then(|resolved| resolved.get("subsessions")?.as_array())
+            .is_some_and(|subsessions| {
+                subsessions
+                    .iter()
+                    .any(|sub| sub.get("id").and_then(Value::as_str) == Some("24h"))
+            })
 }
 
 fn candle(row: &Value) -> Option<Candle> {

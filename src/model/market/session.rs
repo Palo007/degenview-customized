@@ -1,6 +1,6 @@
 //! Which hours a stock chart shows. TradingView's "Session" setting: **Regular** keeps the
-//! exchange's main session, **Extended** adds the pre-market before it and the after-hours after
-//! it. Markets that trade round the clock (crypto, FX) have one session and no switch.
+//! exchange's main session, **Extended** adds the pre-market before it, the after-hours after
+//! it and, on stocks traded through the night, the overnight session. Markets that trade round the clock (crypto, FX) have one session and no switch.
 //! Plan: `docs/plans/session-regular-extended.md`.
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,9 @@ pub enum SessionKind {
     Pre,
     Regular,
     Post,
+    /// Between the after-hours and the next pre-market, on a stock a source trades through the
+    /// night.
+    Overnight,
 }
 
 #[cfg(test)]

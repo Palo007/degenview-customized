@@ -95,6 +95,15 @@ pub fn subtitle(result: &SearchResult) -> String {
             .unwrap_or_default()
             .to_owned();
     }
+    if result.source == DataSource::TradingView
+        && let Some((exchange, _)) = result.full_symbol.split_once(':')
+    {
+        // The same ticker is listed on many exchanges; the exchange is what tells the rows apart.
+        return match result.company() {
+            Some(company) => format!("{company} · {exchange}"),
+            None => exchange.to_owned(),
+        };
+    }
     if let Some(company) = result.company() {
         return company.to_owned();
     }
@@ -513,6 +522,17 @@ mod tests {
         assert_eq!(subtitle(&stock), "Apple Inc.");
         let coin = SearchResult::new(DataSource::CoinGecko, "WBTC", "wrapped-bitcoin");
         assert_eq!(subtitle(&coin), "Wrapped Bitcoin");
+        let nasdaq = SearchResult::new(
+            DataSource::TradingView,
+            "NVDA — NVIDIA Corporation",
+            "NASDAQ:NVDA",
+        );
+        let xetra = SearchResult::new(DataSource::TradingView, "NVDA — NVIDIA Corp", "XETR:NVDA");
+        assert_eq!(subtitle(&nasdaq), "NVIDIA Corporation · NASDAQ");
+        assert_eq!(subtitle(&xetra), "NVIDIA Corp · XETR");
+        assert_ne!(subtitle(&nasdaq), subtitle(&xetra));
+        let bare_hit = SearchResult::new(DataSource::TradingView, "NVDA", "BMV:NVDA");
+        assert_eq!(subtitle(&bare_hit), "BMV");
         let bare = SearchResult::new(DataSource::Binance, "BTC", "BTC");
         assert_eq!(subtitle(&bare), "");
     }

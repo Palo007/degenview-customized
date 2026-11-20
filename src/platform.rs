@@ -90,6 +90,10 @@ pub const fn has_system_notifications() -> bool {
 
 /// Opens the OS file browser on `path`, selecting it where the OS can.
 pub fn reveal_in_file_manager(path: &std::path::Path) {
+    // Snapshot tests save files on platforms without a save panel; they must not open windows.
+    if cfg!(test) {
+        return;
+    }
     let mut command = if cfg!(target_os = "macos") {
         let mut command = std::process::Command::new("open");
         command.arg("-R").arg(path);

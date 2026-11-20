@@ -716,6 +716,158 @@ fn history_returns_the_windows_beside_the_candles() {
     assert_eq!(sessions, Some(nyse()));
 }
 
+fn resolve_sessions_sent(link: &Script) -> Vec<Option<String>> {
+    link.sent
+        .iter()
+        .filter_map(
+            |text| match decode(parse_frames(text).ok()?.first()?).ok()? {
+                ServerFrame::Message { method, params } if method == "resolve_symbol" => {
+                    let spec: serde_json::Value =
+                        serde_json::from_str(&params[2].as_str()?[1..]).ok()?;
+                    Some(
+                        spec.get("session")
+                            .and_then(|s| s.as_str())
+                            .map(str::to_owned),
+                    )
+                }
+                _ => None,
+            },
+        )
+        .collect()
+}
+
+fn resolved_text(payload: serde_json::Value) -> Option<String> {
+    Some(super::protocol::frame(
+        &json!({ "m": "symbol_resolved", "p": ["cs", "sds_sym_1", payload] }).to_string(),
+    ))
+}
+
+fn us_stock_subsessions(with_night: bool) -> serde_json::Value {
+    let mut subsessions = vec![
+        json!({ "id": "regular", "session": "0930-1600:23456" }),
+        json!({ "id": "premarket", "session": "0400-0930:23456" }),
+        json!({ "id": "postmarket", "session": "1600-2000:23456" }),
+        json!({ "id": "extended", "session": "0400-2000:23456" }),
+    ];
+    if with_night {
+        subsessions.push(json!({ "id": "night", "session": "2000-0400" }));
+        subsessions.push(json!({ "id": "24h", "session": "2000-2000" }));
+    }
+    json!({
+        "timezone": "America/New_York",
+        "session": "0930-1600:23456",
+        "has_extended_hours": true,
+        "subsessions": subsessions,
+    })
+}
+
+#[test]
+fn the_night_subsession_becomes_the_overnight_window() {
+    let sessions = frame_sessions(&resolved(us_stock_subsessions(true))).unwrap();
+    assert_eq!(sessions, nyse().with_overnight("2000-0400").unwrap());
+    assert!(sessions.has_extended_hours());
+    // Without the subsession the night stays outside every session.
+    let without = frame_sessions(&resolved(us_stock_subsessions(false))).unwrap();
+    assert_eq!(without, nyse());
+    // The server saying there are no extended hours drops the night with the rest.
+    let mut none = us_stock_subsessions(true);
+    none["has_extended_hours"] = json!(false);
+    assert!(
+        !frame_sessions(&resolved(none))
+            .unwrap()
+            .has_extended_hours()
+    );
+    // A night this app cannot read leaves the other windows.
+    let mut bad = us_stock_subsessions(true);
+    bad["subsessions"][4]["session"] = json!("nope");
+    assert_eq!(frame_sessions(&resolved(bad)), Some(nyse()));
+}
+
+#[test]
+fn only_a_listed_24h_subsession_offers_the_overnight_read() {
+    assert!(frame_offers_24h(&resolved(us_stock_subsessions(true))));
+    assert!(!frame_offers_24h(&resolved(us_stock_subsessions(false))));
+    assert!(!frame_offers_24h(&resolved(
+        json!({ "timezone": "Europe/Berlin" })
+    )));
+    assert!(!frame_offers_24h(&update("timescale_update", &[])));
+}
+
+#[test]
+fn an_extended_read_is_asked_again_as_24h_once_the_symbol_lists_it() {
+    let series = Series {
+        symbol: "NASDAQ:NVDA",
+        session: SessionMode::Extended,
+        ..series()
+    };
+    let mut link = Script::new(vec![
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[100, 200]),
+        completed(),
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[100, 200]),
+        completed(),
+    ]);
+    let (candles, sessions) =
+        super::client::history_sessions_over(&mut link, &series, None, 2, 3_600_000, T).unwrap();
+    assert_eq!(
+        resolve_sessions_sent(&link),
+        [Some("extended".to_owned()), Some("24h".to_owned())]
+    );
+    assert_eq!(candles.len(), 2, "the second read's bars");
+    let night = 1_704_153_600_000 + (22 + 5) * 3_600_000; // 22:00 New York, 2024-01-02
+    assert!(sessions.unwrap().is_overnight(night));
+    // Learned: a later read, and the live feed's opening frames, ask for 24h at once.
+    assert_eq!(resolve_spec_of(&series)["session"], "24h");
+    let mut again = Script::new(vec![
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[100, 200]),
+        completed(),
+    ]);
+    super::client::history_sessions_over(&mut again, &series, None, 2, 3_600_000, T).unwrap();
+    assert_eq!(resolve_sessions_sent(&again), [Some("24h".to_owned())]);
+}
+
+#[test]
+fn a_symbol_without_a_24h_subsession_stays_on_extended() {
+    let series = Series {
+        symbol: "XETR:SAP",
+        session: SessionMode::Extended,
+        ..series()
+    };
+    let mut link = Script::new(vec![
+        resolved_text(json!({
+            "timezone": "Europe/Berlin",
+            "session": "0900-1730:23456",
+            "subsessions": [{ "id": "regular", "session": "0900-1730:23456" }],
+        })),
+        timescale(&[100, 200]),
+        completed(),
+    ]);
+    super::client::history_sessions_over(&mut link, &series, None, 2, 3_600_000, T).unwrap();
+    assert_eq!(resolve_sessions_sent(&link), [Some("extended".to_owned())]);
+    assert_eq!(resolve_spec_of(&series)["session"], "extended");
+}
+
+#[test]
+fn a_regular_read_never_sends_a_session_even_for_a_24h_symbol() {
+    let series = Series {
+        symbol: "NASDAQ:NVDA",
+        session: SessionMode::Regular,
+        ..series()
+    };
+    assert!(resolve_spec_of(&series).get("session").is_none());
+}
+
+fn resolve_spec_of(series: &Series) -> serde_json::Value {
+    let (_, frames) = opening_frames(series, 10);
+    let ServerFrame::Message { params, .. } = decode(parse_frames(&frames[3]).unwrap()[0]).unwrap()
+    else {
+        unreachable!()
+    };
+    serde_json::from_str(&params[2].as_str().unwrap()[1..]).unwrap()
+}
+
 #[test]
 fn a_day_or_longer_asks_for_the_regular_session() {
     use crate::service::{effective_mode, reported_sessions};
@@ -808,11 +960,11 @@ fn live_symbol_resolved_for_an_extended_read() {
             continue;
         };
         for payload in parse_frames(&text).unwrap() {
-            if let Ok(ServerFrame::Message { method, params }) = decode(payload) {
-                if method == "symbol_resolved" {
-                    println!("SYMBOL_RESOLVED {}", params[2]);
-                    return;
-                }
+            if let Ok(ServerFrame::Message { method, params }) = decode(payload)
+                && method == "symbol_resolved"
+            {
+                println!("SYMBOL_RESOLVED {}", params[2]);
+                return;
             }
         }
     }

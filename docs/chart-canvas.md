@@ -65,6 +65,25 @@ opacity. Every row writes straight into the chart, which repaints at once.
   price chart and on through every pane; the horizontal line and price tag belong to the chart
   under the pointer. It is drawn above the series, the scripts and the drawings. Restyling does
   not move it. (The crosshair follows the pointer freely; it does not snap to a bar.)
+- **Extended-hours tint.** On/off (default on, `ChartCanvas::extended_tint`): three faint washes, as on
+  TradingView (`CanvasStyle::extended_tint`, an `ExtendedTint`): warm orange behind the bars that open
+  in the pre-market, cool blue behind the after-hours and violet (156,39,176) behind the overnight
+  session of a stock a source trades through the night (20:00-04:00 New York), painted before the grid. They are session
+  colour (data), not the accent; the user asked for them (2026-11-20), replacing the first neutral
+  wash, which could not tell the two sessions apart. Only a chart that shows the Extended hours
+  and holds session windows (`ChartCard::set_pine_session`) has any; constructed bars (Renko…) have
+  none. The bands are `model::chart::session_view::extended_bands` (adjacent bars of one session
+  merged, each band with its `SessionKind`, bars outside every session untinted); `paint_extended_tint` cuts them at the plot.
+  While the chart's last bar is overnight, `draw_last_price` also draws a solid violet "Overnight"
+  pill with white text against the axis, left of the price tag (`ExtendedTint::overnight_tag`). It is
+  data, so snapshots carry it; the values tooltip tags such a bar "Overnight" (`session_tag`).
+- **Countdown to bar close.** On/off (default off, `ChartCanvas::bar_countdown`): a second line of the
+  last-price label with the time left in the forming bar: `mm:ss`, `hh:mm:ss` from an hour left,
+  `Nd hh:mm` from a day left (`session_view::remaining_text`). Close = open + timeframe, cut at the
+  bell on a Regular intraday chart that knows its hours. Only on screen (not a snapshot), live (not
+  Replay), on a source with a candle stream, and while the close is ahead: a stale bar (closed
+  market) hides it. It asks for a repaint once a second. At the plot's foot, where the longer label
+  would cover the time axis, the line waits.
 - **OHLC values.** On/off for the box of values in the plot's top-left corner while the pointer is
   over the chart (open, high, low, close, and volume, `Mkt`, constructed-bar and script-candle values
   where they apply). On by default. Off hides the whole box; the crosshair lines, the price and time

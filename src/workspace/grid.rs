@@ -467,6 +467,10 @@ impl ChartWorkspace {
                                         }
                                         chart.chart.set_series_cutoff(replay_ms);
                                         chart.chart.set_timeframe(timeframe);
+                                        let session_mode = chart.effective_session(timeframe);
+                                        chart
+                                            .chart
+                                            .set_pine_session(chart.sessions.clone(), session_mode);
                                         let candles = displayed_candles(&chart.candles, replay_ms);
                                         if linked {
                                             chart.chart.follow_sync(

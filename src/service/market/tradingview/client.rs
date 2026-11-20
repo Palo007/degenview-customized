@@ -2,16 +2,17 @@
 //! response's timeout. The socket goes through `net::ws`, so it follows the proxy setting.
 
 use super::protocol::{
-    Candle, Refusal, ServerFrame, decode, encode, frame_candles, frame_refusal, frame_sessions,
-    heartbeat_frame, parse_frames,
+    Candle, Refusal, ServerFrame, decode, encode, frame_candles, frame_offers_24h, frame_refusal,
+    frame_sessions, heartbeat_frame, parse_frames,
 };
 use crate::model::SessionMode;
 use crate::pine::time::trading_session::MarketSessions;
 use crate::service::ProviderError;
 use crate::service::net::ws;
 use serde_json::json;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tungstenite::Message;
 
@@ -24,6 +25,32 @@ pub(crate) const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) A
 
 /// Silence tolerated while a response is pending. Heartbeats do not count as a response.
 pub(super) const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
+/// The symbols (upper case) whose `symbol_resolved` listed a `24h` subsession, learned from the
+/// reads so far. An Extended read of one of them asks for `24h` (pre, post and overnight bars);
+/// of any other, for `extended`, since a symbol without the subsession would be served the
+/// regular hours alone when it is asked for `24h`.
+static TRADES_OVERNIGHT: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Records that `symbol` has a `24h` subsession; whether this is news.
+fn learn_overnight(symbol: &str) -> bool {
+    TRADES_OVERNIGHT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(symbol.to_uppercase())
+}
+
+/// The `session` value of a resolve request; `None` (the key is left out) for the regular hours.
+pub(super) fn session_value(series: &Series) -> Option<&'static str> {
+    if series.session != SessionMode::Extended {
+        return None;
+    }
+    let overnight = TRADES_OVERNIGHT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&series.symbol.to_uppercase());
+    Some(if overnight { "24h" } else { "extended" })
+}
+
 /// The smallest history window TradingView admits an anonymous session: bars per request, and
 /// the most one read asks for.
 pub const ANONYMOUS_MAX_BARS: usize = 5_000;
@@ -115,9 +142,8 @@ pub(crate) fn opening_frames(series: &Series, bars: usize) -> (String, Vec<Strin
         "backadjustment": "default",
         "symbol": series.symbol,
     });
-    // The key is left out for the regular session.
-    if series.session == SessionMode::Extended {
-        spec["session"] = json!("extended");
+    if let Some(session) = session_value(series) {
+        spec["session"] = json!(session);
     }
     let resolve = format!("={spec}");
     let frames = vec![
@@ -244,7 +270,8 @@ pub(super) fn history_over<L: Link>(
 }
 
 /// `history_over`, with the session windows the server resolved the symbol to (None when it sent
-/// none, or none this app can read).
+/// none, or none this app can read). The first Extended read of a symbol that trades through the
+/// night is asked for "extended" before the server says so; it is read again as "24h".
 pub(super) fn history_sessions_over<L: Link>(
     link: &mut L,
     series: &Series,
@@ -253,6 +280,24 @@ pub(super) fn history_sessions_over<L: Link>(
     step_ms: i64,
     timeout: Duration,
 ) -> Result<(Vec<Candle>, Option<MarketSessions>), ProviderError> {
+    let (candles, sessions, offers_24h) =
+        read_series(link, series, range, count, step_ms, timeout)?;
+    if offers_24h && learn_overnight(series.symbol) && series.session == SessionMode::Extended {
+        let (candles, sessions, _) = read_series(link, series, range, count, step_ms, timeout)?;
+        return Ok((candles, sessions));
+    }
+    Ok((candles, sessions))
+}
+
+/// One read of `series`, and whether the server listed a `24h` subsession for the symbol.
+fn read_series<L: Link>(
+    link: &mut L,
+    series: &Series,
+    range: Option<(i64, i64)>,
+    count: usize,
+    step_ms: i64,
+    timeout: Duration,
+) -> Result<(Vec<Candle>, Option<MarketSessions>, bool), ProviderError> {
     let mut reader = Reader::new(link, timeout);
     let (cs, frames) = opening_frames(series, initial_bars(range, count, step_ms));
     for frame in frames {
@@ -276,6 +321,7 @@ pub(super) fn history_sessions_over<L: Link>(
     }
 
     let mut sessions = None;
+    let mut offers_24h = false;
     let mut bars: BTreeMap<i64, Candle> = BTreeMap::new();
     let (mut completed, mut previous_earliest) = (0, None::<i64>);
     for _ in 0..MAX_PAGES * 2 {
@@ -288,6 +334,7 @@ pub(super) fn history_sessions_over<L: Link>(
             if sessions.is_none() {
                 sessions = frame_sessions(&frame);
             }
+            offers_24h |= frame_offers_24h(&frame);
             for candle in frame_candles(&frame) {
                 bars.insert(candle.open_time_ms, candle);
             }
@@ -322,5 +369,5 @@ pub(super) fn history_sessions_over<L: Link>(
     if out.len() > count {
         out.drain(..out.len() - count);
     }
-    Ok((out, sessions))
+    Ok((out, sessions, offers_24h))
 }

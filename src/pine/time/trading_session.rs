@@ -106,6 +106,7 @@ pub struct MarketSessions {
     regular: TradingSession,
     premarket: Option<TradingSession>,
     postmarket: Option<TradingSession>,
+    overnight: Option<TradingSession>,
 }
 
 impl MarketSessions {
@@ -119,6 +120,7 @@ impl MarketSessions {
                 regular: parse("0930-1600:23456"),
                 premarket: Some(parse("0400-0930:23456")),
                 postmarket: Some(parse("1600-2000:23456")),
+                overnight: None,
             }
         } else {
             Self {
@@ -126,6 +128,7 @@ impl MarketSessions {
                 regular: parse("24x7"),
                 premarket: None,
                 postmarket: None,
+                overnight: None,
             }
         }
     }
@@ -148,16 +151,25 @@ impl MarketSessions {
             regular: TradingSession::parse(regular)?,
             premarket: optional(premarket)?,
             postmarket: optional(postmarket)?,
+            overnight: None,
         })
+    }
+
+    /// The same sessions with an overnight window a data source reports (`"2000-0400"`); None
+    /// when the string does not parse. Only stocks traded through the night have one.
+    pub fn with_overnight(mut self, window: &str) -> Option<Self> {
+        self.overnight = Some(TradingSession::parse(window)?);
+        Some(self)
     }
 
     /// Whether there are hours outside the regular session: what a chart's Session switch needs.
     pub fn has_extended_hours(&self) -> bool {
-        self.premarket.is_some() || self.postmarket.is_some()
+        self.premarket.is_some() || self.postmarket.is_some() || self.overnight.is_some()
     }
 
     /// The part of the day the bar opening at `millis` falls in; None outside every session
-    /// (overnight, a weekend). The regular session wins where windows overlap.
+    /// (a weekend, or the night when no overnight window is known). The regular session wins
+    /// where windows overlap, then the pre-market, the after-hours and the overnight.
     pub fn classify(&self, millis: i64) -> Option<SessionKind> {
         if self.is_regular(millis) {
             Some(SessionKind::Regular)
@@ -165,6 +177,8 @@ impl MarketSessions {
             Some(SessionKind::Pre)
         } else if self.is_postmarket(millis) {
             Some(SessionKind::Post)
+        } else if self.is_overnight(millis) {
+            Some(SessionKind::Overnight)
         } else {
             None
         }
@@ -192,6 +206,12 @@ impl MarketSessions {
 
     pub fn is_postmarket(&self, millis: i64) -> bool {
         self.postmarket
+            .as_ref()
+            .is_some_and(|session| session.contains(&self.local(millis)))
+    }
+
+    pub fn is_overnight(&self, millis: i64) -> bool {
+        self.overnight
             .as_ref()
             .is_some_and(|session| session.contains(&self.local(millis)))
     }
@@ -464,6 +484,49 @@ mod tests {
         )
         .unwrap();
         assert_eq!(with_extended, MarketSessions::for_kind("stock"));
+    }
+
+    #[test]
+    fn an_overnight_window_classifies_the_night_after_every_other_session() {
+        let stock = MarketSessions::for_kind("stock");
+        let night = stock.clone().with_overnight("2000-0400").unwrap();
+        assert_eq!(
+            night.classify(new_york(20, 0)),
+            Some(SessionKind::Overnight)
+        );
+        assert_eq!(
+            night.classify(new_york(23, 30)),
+            Some(SessionKind::Overnight)
+        );
+        assert_eq!(
+            night.classify(new_york(3, 59)),
+            Some(SessionKind::Overnight)
+        );
+        assert_eq!(night.classify(new_york(4, 0)), Some(SessionKind::Pre));
+        assert_eq!(night.classify(new_york(19, 59)), Some(SessionKind::Post));
+        assert_eq!(night.classify(new_york(10, 0)), Some(SessionKind::Regular));
+        assert!(night.is_overnight(new_york(2, 0)));
+        assert!(!night.is_premarket(new_york(2, 0)) && !night.is_postmarket(new_york(2, 0)));
+        assert_eq!(
+            stock.classify(new_york(2, 0)),
+            None,
+            "for_kind has no night"
+        );
+        assert!(stock.clone().with_overnight("not a session").is_none());
+    }
+
+    #[test]
+    fn overnight_alone_counts_as_extended_hours() {
+        let regular =
+            MarketSessions::from_windows("America/New_York", "0930-1600:23456", None, None)
+                .unwrap();
+        assert!(!regular.has_extended_hours());
+        assert!(
+            regular
+                .with_overnight("2000-0400")
+                .unwrap()
+                .has_extended_hours()
+        );
     }
 
     #[test]

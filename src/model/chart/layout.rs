@@ -228,6 +228,20 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_chart_config_without_a_session_opens_regular_and_extended_round_trips() {
+        let old: ChartConfig =
+            serde_json::from_str(r#"{"id":1,"symbol":"AAPL","source":"binance"}"#)
+                .expect("an old layout row has no session key");
+        assert_eq!(old.session, crate::model::SessionMode::Regular);
+
+        let mut extended = old.clone();
+        extended.session = crate::model::SessionMode::Extended;
+        let encoded = serde_json::to_string(&extended).unwrap();
+        let back: ChartConfig = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(back.session, crate::model::SessionMode::Extended);
+    }
+
+    #[test]
     fn a_chart_type_change_is_a_layout_change_and_a_restyle_is_too() {
         let base = LayoutSnapshot {
             timeframe: Timeframe::HOUR_1,

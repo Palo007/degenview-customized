@@ -6,9 +6,9 @@
 //! Everything here is presentation: it reads no market data and holds no state, so a change of
 //! canvas repaints without reaching the constructed bars, the indicators or Pine.
 
-use crate::model::ChartCanvas;
 use crate::model::chart::canvas::{BackgroundMode, ButtonVisibility, LineAppearance, TimeZone};
 use crate::model::chart::kind::{LineDash, Rgba};
+use crate::model::{ChartCanvas, SessionKind};
 use crate::ui::theme;
 use eframe::egui::{Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke};
 
@@ -28,6 +28,55 @@ pub enum Fill {
 pub struct LineStyle {
     pub stroke: Stroke,
     pub dash: LineDash,
+}
+
+/// The washes behind the extended hours: warm before the open, cool after the close, violet
+/// through the night, each faint
+/// enough that the bars stay the strongest thing on the plot. Session colour is data, not accent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExtendedTint {
+    pub pre_market: Color32,
+    pub after_hours: Color32,
+    pub overnight: Color32,
+}
+
+impl ExtendedTint {
+    /// The overnight session's colour (RGB), the wash's and the last-price tag's.
+    const OVERNIGHT: (u8, u8, u8) = (156, 39, 176);
+
+    /// The solid fill of the "Overnight" tag on the last-price label.
+    pub fn overnight_tag() -> Color32 {
+        let (r, g, b) = Self::OVERNIGHT;
+        Color32::from_rgb(r, g, b)
+    }
+
+    fn new() -> Self {
+        Self {
+            pre_market: Color32::from_rgba_unmultiplied(255, 152, 0, Self::alpha(0.08)),
+            after_hours: Color32::from_rgba_unmultiplied(41, 98, 255, Self::alpha(0.12)),
+            overnight: Color32::from_rgba_unmultiplied(
+                Self::OVERNIGHT.0,
+                Self::OVERNIGHT.1,
+                Self::OVERNIGHT.2,
+                Self::alpha(0.12),
+            ),
+        }
+    }
+
+    /// A dark plot needs a little more of a colour than a light one to show it.
+    fn alpha(dark: f32) -> u8 {
+        (theme::pick_value(dark, dark * 0.8) * 255.0).round() as u8
+    }
+
+    /// The wash of a session; `None` for the regular hours.
+    pub fn for_kind(self, kind: SessionKind) -> Option<Color32> {
+        match kind {
+            SessionKind::Pre => Some(self.pre_market),
+            SessionKind::Post => Some(self.after_hours),
+            SessionKind::Overnight => Some(self.overnight),
+            SessionKind::Regular => None,
+        }
+    }
 }
 
 /// A chart's canvas against the active theme. Cheap to build (a handful of colours), so it is
@@ -51,6 +100,10 @@ pub struct CanvasStyle {
     pub pane_buttons: ButtonVisibility,
     /// Whether the crosshair carries its box of values.
     pub ohlc_readout: bool,
+    /// The washes behind pre-market and after-hours bars; `None` when the tint is switched off.
+    pub extended_tint: Option<ExtendedTint>,
+    /// Whether the last-price label carries the time left in the forming bar.
+    pub bar_countdown: bool,
     /// The zone the chart writes times in.
     pub time_zone: TimeZone,
 }
@@ -180,6 +233,9 @@ impl CanvasStyle {
             navigation: canvas.buttons.navigation,
             pane_buttons: canvas.buttons.pane,
             ohlc_readout: canvas.ohlc_readout,
+            // Neutral on purpose: the theme's ink at a whisper, never the accent.
+            extended_tint: canvas.extended_tint.then(ExtendedTint::new),
+            bar_countdown: canvas.bar_countdown,
             time_zone: canvas.scales.time_zone,
         }
     }

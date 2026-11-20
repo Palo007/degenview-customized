@@ -123,23 +123,11 @@ impl ChartCard {
         info: &CrosshairBars,
         index: usize,
         candle: &Kline,
-        previous_close: Option<f64>,
         show_volume: bool,
     ) -> (Vec<(String, String)>, usize) {
         let price_format = self.appearance.price_format();
+        // The bar's own rows, change included, are the readout's.
         let mut rows = self.readout_rows(style, info, index, candle, show_volume);
-        if let Some(previous) = previous_close.filter(|previous| *previous != 0.0) {
-            let change = candle.close - previous;
-            let sign = if change < 0.0 { "−" } else { "+" };
-            rows.push((
-                "Chg".to_owned(),
-                format!(
-                    "{sign}{} ({sign}{:.2}%)",
-                    price_format.format(change.abs()),
-                    (change / previous).abs() * 100.0
-                ),
-            ));
-        }
         let bar_rows = rows.len();
         let series = info.indicators;
         let at = |values: &[Option<f64>]| values.get(index).copied().flatten();
@@ -209,13 +197,13 @@ impl ChartCard {
         let Some(pointer) = painter.ctx().input(|input| input.pointer.latest_pos()) else {
             return;
         };
-        let (rows, bar_rows) = self.values_rows(style, info, index, candle, previous_close, show_volume);
+        let (rows, bar_rows) = self.values_rows(style, info, index, candle, show_volume);
         let font = FontId::monospace(11.0);
-        let header = painter.layout_no_wrap(
-            style.clock(candle.open_time, self.shows_clock()),
-            font.clone(),
-            theme::text_secondary(),
-        );
+        let mut when = style.clock(candle.open_time, self.shows_clock());
+        if let Some(tag) = self.session_tag(candle.open_time) {
+            when = format!("{when} · {tag}");
+        }
+        let header = painter.layout_no_wrap(when, font.clone(), theme::text_secondary());
         let row_height = header.size().y;
         let room = self.below_header(plot).shrink(4.0);
         // What the two columns share, and what is left under the header: the box is never wider or

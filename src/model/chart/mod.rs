@@ -13,6 +13,7 @@ pub mod price_format;
 pub mod price_scale;
 pub(in crate::model) mod replay;
 pub(in crate::model) mod saved_view;
+pub mod session_view;
 pub mod snapshot;
 pub mod sync;
 pub mod synthetic;

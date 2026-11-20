@@ -106,6 +106,8 @@ pub fn show(
     );
     watermark_row(ui, canvas, swatch(defaults.watermark));
     readout_row(ui, &mut canvas.ohlc_readout);
+    extended_tint_row(ui, &mut canvas.extended_tint);
+    countdown_row(ui, &mut canvas.bar_countdown);
 
     ui.add_space(16.0);
     section_title(ui, "Scales", Some("The price and time axes."));
@@ -391,6 +393,34 @@ fn readout_row(ui: &mut Ui, on: &mut bool) {
     });
 }
 
+fn extended_tint_row(ui: &mut Ui, on: &mut bool) {
+    let hint = if *on {
+        "The plot behind pre-market and after-hours bars is tinted, on a chart that shows them."
+    } else {
+        "Extended-hours bars sit on the same background as the regular session."
+    };
+    card::card(ui, Icon::Clock, "Extended-hours tint", Some(hint), |ui| {
+        card::switch(ui, on);
+    });
+}
+
+fn countdown_row(ui: &mut Ui, on: &mut bool) {
+    let hint = if *on {
+        "The last-price label shows the time left in the forming bar, on a chart that is live."
+    } else {
+        "The last-price label shows the price only."
+    };
+    card::card(
+        ui,
+        Icon::Clock,
+        "Countdown to bar close",
+        Some(hint),
+        |ui| {
+            card::switch(ui, on);
+        },
+    );
+}
+
 // MARK: Scales
 
 fn scales_rows(ui: &mut Ui, canvas: &mut ChartCanvas, defaults: &CanvasStyle) {
@@ -570,6 +600,8 @@ mod tests {
             canvas.horizontal_grid.dash = LineDash::Dotted;
             canvas.watermark.mode = WatermarkMode::Symbol;
             canvas.ohlc_readout = false;
+            canvas.extended_tint = false;
+            canvas.bar_countdown = true;
         }
         assert!(draw(&mut card) > 600.0);
         assert!(

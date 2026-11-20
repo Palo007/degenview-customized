@@ -374,6 +374,7 @@ impl ChartCard {
         scale: &PriceScale,
         candles: &[Kline],
         constructed_last: Option<&Kline>,
+        countdown: Option<&str>,
         style: &CanvasStyle,
     ) {
         let half = style.tag_half_height();
@@ -430,7 +431,15 @@ impl ChartCard {
             Pos2::new(plot.right() + 3.0, y - half),
             Pos2::new(rect.right() - 3.0, y + half),
         );
-        painter.rect_filled(tag, 3.0, color);
+        // The time left is a second line of the same label, so the label grows downward; at the
+        // plot's foot it would run over the time axis and waits.
+        let countdown = countdown.filter(|_| tag.bottom() + 2.0 * half <= plot.bottom());
+        let label = if countdown.is_some() {
+            Rect::from_min_max(tag.min, Pos2::new(tag.right(), tag.bottom() + 2.0 * half))
+        } else {
+            tag
+        };
+        painter.rect_filled(label, 3.0, color);
         price_text::paint(
             painter,
             tag.center(),
@@ -439,12 +448,38 @@ impl ChartCard {
             style.price_font(),
             Color32::WHITE,
         );
+        if let Some(text) = countdown {
+            painter.text(
+                tag.center() + Vec2::new(0.0, 2.0 * half),
+                Align2::CENTER_CENTER,
+                text,
+                style.price_font(),
+                Color32::WHITE,
+            );
+        }
+        if self.session_tag(last.open_time) == Some("Overnight") {
+            // A data tag, so snapshots carry it too. It sits against the axis, left of the price.
+            let galley =
+                painter.layout_no_wrap("Overnight".to_owned(), style.price_font(), Color32::WHITE);
+            let size = galley.size() + Vec2::new(8.0, 0.0);
+            let pill = Rect::from_min_size(
+                Pos2::new(plot.right() - size.x - 3.0, tag.center().y - half),
+                Vec2::new(size.x, 2.0 * half),
+            );
+            painter.rect_filled(pill, 3.0, canvas::ExtendedTint::overnight_tag());
+            painter.galley(
+                Pos2::new(pill.left() + 4.0, pill.center().y - galley.size().y / 2.0),
+                galley,
+                Color32::WHITE,
+            );
+        }
     }
 
     /// Whether a bar's time carries a clock: a daily or longer bar is dated by its provider, so
     /// the viewer's time zone does not move it.
     pub(super) fn shows_clock(&self) -> bool {
-        self.timeframe.is_none_or(crate::model::Timeframe::is_intraday)
+        self.timeframe
+            .is_none_or(crate::model::Timeframe::is_intraday)
     }
 
     /// The time labels, on the bars the vertical grid stands on.

@@ -1758,13 +1758,18 @@ fn the_rank_correlation_index_follows_a_trend() {
 
 /// Compiles `body` and runs it over `data` for a symbol of `kind`.
 fn run_for(kind: &str, data: &[Kline], body: &str, alert: bool) -> Session {
-    let source = format!("//@version=6\nindicator(\"T\")\n{body}");
-    let program = compiler::compile(&source, Limits::default(), &NoLibraries);
-    assert!(program.is_valid(), "{:?}", program.diagnostics);
     let symbol = SymbolInfo {
         kind: kind.to_owned(),
         ..SymbolInfo::default()
     };
+    run_with_symbol(symbol, data, body, alert)
+}
+
+/// Compiles `body` and runs it over `data` for `symbol`.
+fn run_with_symbol(symbol: SymbolInfo, data: &[Kline], body: &str, alert: bool) -> Session {
+    let source = format!("//@version=6\nindicator(\"T\")\n{body}");
+    let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
     let mut session = Session::new(
         program,
         HashMap::new(),
@@ -1826,6 +1831,41 @@ fn session_flags_follow_a_us_stocks_hours_in_new_york() {
     // The regular-session forms agree on the last bar (19:30 is after the close).
     assert_eq!(value(&session, "regular_first"), RuntimeValue::Bool(false));
     assert_eq!(value(&session, "regular_last"), RuntimeValue::Bool(false));
+}
+
+#[test]
+fn an_extended_chart_classifies_bars_by_the_reported_hours() {
+    let symbol = SymbolInfo {
+        kind: "stock".to_owned(),
+        sessions: crate::pine::time::trading_session::MarketSessions::from_windows(
+            "America/New_York",
+            "0930-1600:23456",
+            Some("0700-0930:23456"),
+            Some("1600-1800:23456"),
+        ),
+        session_mode: crate::model::SessionMode::Extended,
+        ..SymbolInfo::default()
+    };
+    assert!(symbol.sessions.is_some(), "the windows parse");
+    let session = run_with_symbol(
+        symbol,
+        &new_york_day(),
+        "var int market = 0\nvar int pre = 0\nvar int post = 0\n\
+         if session.ismarket\n    market += 1\n\
+         if session.ispremarket\n    pre += 1\n\
+         if session.ispostmarket\n    post += 1\n\
+         mode = syminfo.session",
+        false,
+    );
+    // Only 07:00 … 09:00 (5 bars) and 16:00 … 17:30 (4 bars) are extended hours here, not the
+    // built-in 04:00 and 20:00 windows.
+    assert_eq!(value(&session, "pre"), RuntimeValue::Int(5));
+    assert_eq!(value(&session, "market"), RuntimeValue::Int(13));
+    assert_eq!(value(&session, "post"), RuntimeValue::Int(4));
+    assert_eq!(
+        value(&session, "mode"),
+        RuntimeValue::String("session.extended".into())
+    );
 }
 
 #[test]

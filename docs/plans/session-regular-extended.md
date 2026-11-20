@@ -164,7 +164,16 @@ section. Toolbar: RTH/ETH fitted menu right of the timeframe, hidden when the ch
 or the timeframe is 1D+. MCP: skipped (mcp.md has no per-chart settings; scale_mode is not exposed either).
 Pictures: gallery tests `gallery_of_the_session_menu`, `gallery_of_the_session_row` (ignored).
 
-### Phase 4: drawing
+### Phase 4: drawing (done, code only; not yet built)
+Done: tint (`model::chart::session_view::extended_bands`, `ChartCard::paint_extended_tint`), the two canvas
+settings `extended_tint` (default on) and `bar_countdown` (default off) on the Canvas settings page, the
+countdown line on the last-price label (`session_view::countdown_text`, `ChartCard::bar_countdown`), the
+values tooltip header tag (`bar_session_tag`; the duplicate "Chg" row of the tooltip is gone, the
+readout's own is the one), pictures `gallery_of_the_session_look`. The "Chg" readout is already the
+bar's up/down colour (all its values take it). The countdown needs a candle stream
+(`DataSource::CANDLE_STREAMS`); Yahoo and Coinbase have none and show no countdown. Both toggles sit
+on the Canvas page, not Appearance, because they are `ChartCanvas` settings and the countdown also
+serves crypto charts that have no Session row.
 - Tint the plot background behind pre and post bars (D2): faint neutral fill, not blue.
 - "Show extended-hours tint" on/off: a canvas look setting (in `ChartCanvas`, so templates carry it),
   default on, serde default.
@@ -183,20 +192,25 @@ Pictures: gallery tests `gallery_of_the_session_menu`, `gallery_of_the_session_r
 - Time axis and crosshair keep the chart's time zone. Values tooltip gets a session tag ("Pre-market").
 - Docs: `docs/chart-canvas.md`, `docs/agent-guides/market-data.md` (fix line 90: TradingView live socket).
 
-### Phase 5: Pine and indicators
-- The chart's own Pine fetches use the chart's mode and windows; scripts see extended bars in Extended
-  mode (TradingView does). Security calls for another symbol stay Regular (D13).
-- Feed windows into Pine: add a `sessions: Option<MarketSessions>` field to `SymbolInfo`
-  (`pine/compiler/program.rs:154-164`); `session_flag` (`market_values.rs:114-134`) uses it before
-  `for_kind`.
-- `syminfo.session` (`market_values.rs:55`) follows the mode: `"session.extended"` in Extended.
-- Tests: `pine/tests/language.rs:1805-1900` stay green in Regular; update the line-1891 assertion only
-  if its setup changes; add one Extended test.
+### Phase 5: Pine and indicators (done, code only; not yet built)
+- Done: the chart's own Pine runs read the chart's candles, which already arrive in its session mode
+  (Phase 2), plus its windows and mode through `SymbolInfo`. `ChartCard::set_pine_session` is called
+  from `workspace/grid.rs` each frame. Security calls for another symbol and alert subscriptions
+  keep `sessions: None`, Regular (D13).
+- Done: `SymbolInfo` has `sessions: Option<MarketSessions>` and `session_mode: SessionMode`;
+  `session_flag` classifies with the reported windows before `for_kind`.
+- Done: `syminfo.session` is `"session.extended"` in Extended, else `"session.regular"`.
+- Done: the Regular tests in `pine/tests/language.rs` are unchanged; added
+  `an_extended_chart_classifies_bars_by_the_reported_hours`.
 - VWAP: anchored VWAP and volume profile do not reset per session (`docs/forecast-tools.md`); no change.
-  `ta.vwap` reset: read `pine/builtins/ta/mod.rs` and record the result here; unverified until then.
+  Verified: `ta.vwap` (`pine/builtins/ta/mod.rs`, `evaluate_vwap`) restarts when the UTC day of the
+  bar's open changes, or on the script's own `anchor`; it ignores `session.isfirstbar` and the
+  exchange zone. On a US stock in Extended mode the day boundary is 19:00 New York in winter
+  (splitting the after-hours) and 20:00 in summer. Left as is: TradingView resets on the session
+  start; changing it is a separate decision.
 
 ### Phase 6: tests and checks
-- Unit tests: classify, `timezone::canonical`, TradingView frame has the session key only for
+- Unit tests (written, not yet run; all exist in the service, pine/time and model tests): classify, `timezone::canonical`, TradingView frame has the session key only for
   Extended, Yahoo URL flag, Yahoo windows parse, ignored-key mock, LiveFeed signature differs by mode,
   cache policy stays `None`, serde default for old saved charts.
 - Tint: unit test on the tint-band computation (which x ranges are tinted), plus a screenshot of a chart
@@ -218,7 +232,21 @@ Pictures: gallery tests `gallery_of_the_session_menu`, `gallery_of_the_session_r
 ## Decisions (user, 2026-11-19)
 
 1. Switch placement: chart settings **and** the toolbar.
-2. Pre/post look: **tinted background** (faint neutral fill, not blue). No dimmed candles.
+2. Pre/post look: **tinted background**. No dimmed candles. Changed 2026-11-20: two washes as on
+   TradingView, orange for the pre-market and blue for the after-hours (first version was one neutral fill).
+
+## Overnight (2026-11-20)
+
+The user chose: Extended includes the overnight session on TradingView US stocks (no third mode).
+Live facts: `symbol_resolved` lists `night` "2000-0400" and `24h` "2000-2000"; `"session":"24h"`
+returns bars through the night and live updates; `night` alone returns none; unknown values fall back
+to regular; XETR:SAP has no `24h` and falls back to regular when asked for it. Done:
+`MarketSessions::with_overnight` / `SessionKind::Overnight` (Pine `ispremarket`, `ispostmarket`,
+`ismarket` are false overnight), `protocol::resolved_sessions` reads `night`, the client asks for
+`24h` only when the symbol lists it (re-read once, then cached), a violet wash, the tooltip tag
+"Overnight" and an "Overnight" pill on the last-price label while the last bar is overnight. Yahoo
+unchanged. Not done: a live feed opened before any history read of the symbol streams "extended" until
+it is next restarted.
 
 ## Done when
 

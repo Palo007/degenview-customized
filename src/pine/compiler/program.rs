@@ -161,6 +161,11 @@ pub struct SymbolInfo {
     /// How the chart the script runs on is drawn: `chart.is_*` reads this, and a script on a
     /// price-based chart is fed that chart's constructed bars.
     pub chart: crate::model::ChartKind,
+    /// The hours the symbol's source reported; `None` falls back to the built-in windows of its
+    /// `kind`. `session.*` classifies bars against these.
+    pub sessions: Option<crate::pine::time::trading_session::MarketSessions>,
+    /// The hours the chart shows: `Extended` makes `syminfo.session` read `session.extended`.
+    pub session_mode: crate::model::SessionMode,
 }
 
 impl Default for SymbolInfo {
@@ -172,6 +177,8 @@ impl Default for SymbolInfo {
             kind: "crypto".to_owned(),
             base_currency: None,
             chart: crate::model::ChartKind::Standard,
+            sessions: None,
+            session_mode: crate::model::SessionMode::Regular,
         }
     }
 }

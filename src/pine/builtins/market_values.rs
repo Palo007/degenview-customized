@@ -52,7 +52,13 @@ pub fn read(name: &str, context: &MarketContext) -> Option<RuntimeValue> {
                 .zone()
                 .to_owned(),
         )),
-        "syminfo.session" => Some(RuntimeValue::String("session.regular".to_owned())),
+        "syminfo.session" => Some(RuntimeValue::String(
+            match context.symbol.session_mode {
+                crate::model::SessionMode::Regular => "session.regular",
+                crate::model::SessionMode::Extended => "session.extended",
+            }
+            .to_owned(),
+        )),
         "syminfo.main_tickerid" => Some(RuntimeValue::String(context.symbol.ticker_id.clone())),
         // Neither crypto pairs nor stocks are futures contracts.
         "syminfo.current_contract" | "syminfo.expiration_date" => Some(RuntimeValue::Na),
@@ -108,18 +114,31 @@ pub fn read(name: &str, context: &MarketContext) -> Option<RuntimeValue> {
     }
 }
 
-/// The `session.*` flags of the bar being run. The app's charts show the regular session, so
-/// `session.isfirstbar` and `islastbar` mean the same as their `_regular` forms. A bar of a day or
-/// more is a whole session of its own.
+/// The `session.*` flags of the bar being run, against the hours the source reported for the symbol
+/// (else those of its kind). `session.isfirstbar` and `islastbar` mean the same as their
+/// `_regular` forms, even on an Extended chart. A bar of a day or more is a whole session of its own.
 fn session_flag(name: &str, context: &MarketContext) -> bool {
-    let sessions = MarketSessions::for_kind(&context.symbol.kind);
+    let fallback;
+    let sessions = match &context.symbol.sessions {
+        Some(reported) => reported,
+        None => {
+            fallback = MarketSessions::for_kind(&context.symbol.kind);
+            &fallback
+        }
+    };
     let open = context.bar.open_time;
     let length = (context.bar_seconds * 1_000.0).round() as i64;
     let intraday = context.bar_seconds > 0.0 && context.bar_seconds < 86_400.0;
     match name {
-        "session.ismarket" => !intraday || sessions.is_regular(open),
-        "session.ispremarket" => intraday && sessions.is_premarket(open),
-        "session.ispostmarket" => intraday && sessions.is_postmarket(open),
+        "session.ismarket" => {
+            !intraday || sessions.classify(open) == Some(crate::model::SessionKind::Regular)
+        }
+        "session.ispremarket" => {
+            intraday && sessions.classify(open) == Some(crate::model::SessionKind::Pre)
+        }
+        "session.ispostmarket" => {
+            intraday && sessions.classify(open) == Some(crate::model::SessionKind::Post)
+        }
         "session.isfirstbar" | "session.isfirstbar_regular" => {
             let previous = context
                 .state

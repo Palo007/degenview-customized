@@ -46,6 +46,8 @@ pub(super) fn symbol_info(symbol: &str, source: DataSource, chart_type: ChartTyp
         .to_owned(),
         base_currency: None,
         chart: chart_type.kind(),
+        sessions: None,
+        session_mode: crate::model::SessionMode::Regular,
     }
 }
 
@@ -250,7 +252,11 @@ impl ChartCard {
                 .map(|(id, _)| *id)
                 .zip(layout.pane_rects.iter().copied())
                 .collect(),
-            collapsed: layout.pane_specs.iter().map(|pane| pane.collapsed).collect(),
+            collapsed: layout
+                .pane_specs
+                .iter()
+                .map(|pane| pane.collapsed)
+                .collect(),
             maximized: layout.maximized.is_some(),
             response,
         };
@@ -433,7 +439,9 @@ impl ChartCard {
             .map_or(candles, |built| built.klines.as_slice());
         self.keep_view_on_its_bars(bars);
         self.begin_sync_frame();
-        let symbol_info = body::symbol_info(symbol, source, chart_type);
+        let mut symbol_info = body::symbol_info(symbol, source, chart_type);
+        symbol_info.sessions.clone_from(&self.pine_sessions);
+        symbol_info.session_mode = self.pine_session_mode;
         let source_bar_seconds = body::source_bar_seconds(candles, constructed.is_some());
         let placed = self.pine_outputs(ui.ctx(), &symbol_info, bars, source_bar_seconds);
         let outputs = frame::split_forced_overlays(placed, line);
@@ -534,6 +542,7 @@ impl ChartCard {
                 chart_id,
                 replay_active: overlays.replay.active,
                 time_lock: true,
+                live: true,
                 crosshair,
             },
             &mut overlays,

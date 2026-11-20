@@ -196,6 +196,21 @@ mod tests {
     }
 
     #[test]
+    fn the_same_symbol_in_another_session_mode_is_another_feed_signature() {
+        let regular = vec![("NASDAQ:AAPL".to_owned(), SessionMode::Regular)];
+        let extended = vec![("NASDAQ:AAPL".to_owned(), SessionMode::Extended)];
+        assert_ne!(
+            (regular.clone(), Timeframe::MINUTE_1),
+            (extended, Timeframe::MINUTE_1),
+            "a mode switch must reconnect the feed"
+        );
+        assert_eq!(
+            (regular.clone(), Timeframe::MINUTE_1),
+            (regular, Timeframe::MINUTE_1)
+        );
+    }
+
+    #[test]
     fn the_inbox_hands_over_older_bars_first() {
         let inbox = LiveInbox::default();
         inbox.push("ETHUSDT".into(), SessionMode::Regular, kline(2_000, 1.0));

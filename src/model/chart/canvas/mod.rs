@@ -319,6 +319,11 @@ pub struct ChartCanvas {
     /// Whether the box of values (open, high, low, close, volume…) under the crosshair is shown.
     /// The crosshair itself is drawn either way.
     pub ohlc_readout: bool,
+    /// Whether the plot behind pre-market and after-hours bars is tinted (a chart that shows the
+    /// extended hours).
+    pub extended_tint: bool,
+    /// Whether the last-price label carries the time left in the forming bar.
+    pub bar_countdown: bool,
 }
 
 impl Default for ChartCanvas {
@@ -335,6 +340,8 @@ impl Default for ChartCanvas {
             buttons: ChartButtons::default(),
             margins: ChartMargins::default(),
             ohlc_readout: true,
+            extended_tint: true,
+            bar_countdown: false,
         }
     }
 }

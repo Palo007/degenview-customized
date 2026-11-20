@@ -264,6 +264,10 @@ pub struct ChartCard {
     /// Where the plot area was drawn at the last frame, in window points: what a snapshot is the
     /// size of, and what Select portion maps a selection from.
     body_rect: Rect,
+    /// The hours the source reported for the chart's symbol and the mode the chart shows them in:
+    /// what the chart's scripts read through `session.*` and `syminfo.session`.
+    pine_sessions: Option<crate::pine::time::trading_session::MarketSessions>,
+    pine_session_mode: crate::model::SessionMode,
     /// How wide the price axis was at the last frame, in points (0 while no plot is drawn): the
     /// header, drawn after the body over the plot, keeps its trade pills left of the axis.
     axis_width: f32,
@@ -410,6 +414,8 @@ impl Default for ChartCard {
         Self {
             appearance: ChartAppearance::default(),
             body_rect: Rect::ZERO,
+            pine_sessions: None,
+            pine_session_mode: crate::model::SessionMode::Regular,
             axis_width: 0.0,
             top_inset: 0.0,
             title: None,
@@ -566,6 +572,17 @@ impl ChartCard {
     /// show it.
     pub fn effective_chart_type(&self, source: DataSource) -> ChartType {
         self.appearance.style.effective_type(source)
+    }
+
+    /// Lends the chart's scripts the hours and mode the chart shows (security calls for other
+    /// symbols stay Regular).
+    pub fn set_pine_session(
+        &mut self,
+        sessions: Option<crate::pine::time::trading_session::MarketSessions>,
+        mode: crate::model::SessionMode,
+    ) {
+        self.pine_sessions = sessions;
+        self.pine_session_mode = mode;
     }
 
     /// Says what the next click on a candle is for, while the chart is picking one.
@@ -797,6 +814,7 @@ mod paint;
 mod pane_scale;
 mod price_scale;
 mod scripts;
+mod session;
 mod snapshot;
 mod snapshot_select;
 mod sync;
@@ -813,6 +831,8 @@ mod time_lock;
 mod canvas_tests;
 #[cfg(test)]
 mod overlay_tests;
+#[cfg(test)]
+mod session_tests;
 #[cfg(test)]
 mod values_tooltip_tests;
 
