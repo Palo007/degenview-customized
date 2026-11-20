@@ -6,6 +6,7 @@
 //! tab contents (new tab, close with an unsaved-script prompt) is queued as a [`TabRequest`] for
 //! `DegenViewApp::process_commands`.
 
+use super::saved_window::SavedWindow;
 use crate::lock::lock;
 use crate::model::tab::window_frames::{Frame, FrameMemory, Layout, Sample};
 use crate::model::tab::windows::{TabId, TabWindow, TabWindows, WindowId};
@@ -139,6 +140,13 @@ struct State {
     /// Where the first window opens, and a window created when none is left.
     first: Placement,
     frames: FrameMemory,
+    /// Windows that open maximized: the first one when the last run ended maximized.
+    open_maximized: Vec<WindowId>,
+    /// The last frame each window had while not maximized, minimized or fullscreen: outer
+    /// top-left and inner size.
+    normal_frame: HashMap<WindowId, (Pos2, Vec2)>,
+    /// Whether each window is maximized now.
+    maximized: HashMap<WindowId, bool>,
 }
 
 impl State {
@@ -154,6 +162,11 @@ impl State {
         self.placement.retain(|id, _| windows.window(*id).is_some());
         self.focus.retain(|id| windows.window(*id).is_some());
         self.geometry.retain(|id, _| windows.window(*id).is_some());
+        self.normal_frame
+            .retain(|id, _| windows.window(*id).is_some());
+        self.maximized.retain(|id, _| windows.window(*id).is_some());
+        self.open_maximized
+            .retain(|id| windows.window(*id).is_some());
         if self
             .drag
             .is_some_and(|drag| windows.window(drag.source).is_none())
@@ -241,6 +254,51 @@ impl TabWindowHost {
                 (window.clone(), placement)
             })
             .collect()
+    }
+
+    /// Whether `window` is the only one open, so its close button quits the app.
+    pub fn is_last_window(&self, window: WindowId) -> bool {
+        let state = self.lock();
+        let windows = state.windows.windows();
+        windows.len() == 1 && windows[0].id == window
+    }
+
+    /// Makes every window open now come up maximized (the last run ended that way).
+    pub fn open_maximized(&self) {
+        let mut state = self.lock();
+        let ids: Vec<WindowId> = state.windows.windows().iter().map(|w| w.id).collect();
+        state.open_maximized = ids;
+    }
+
+    /// Whether `window` is created maximized.
+    pub fn opens_maximized(&self, window: WindowId) -> bool {
+        self.lock().open_maximized.contains(&window)
+    }
+
+    /// What a window reports each frame: whether it is maximized.
+    pub fn note_maximized(&self, window: WindowId, maximized: bool) {
+        self.lock().maximized.insert(window, maximized);
+    }
+
+    /// The first window as it stands, for the next launch: none once no window is left, so the
+    /// last frame saved stays.
+    pub fn main_frame(&self) -> Option<SavedWindow> {
+        let state = self.lock();
+        let window = state.windows.windows().first()?.id;
+        let (position, size) = match state.normal_frame.get(&window) {
+            Some((position, size)) => (Some(*position), *size),
+            None => {
+                let placement = state.placement.get(&window)?;
+                (placement.position, placement.size)
+            }
+        };
+        // Until the window has reported, it is as it was told to open.
+        let maximized = state
+            .maximized
+            .get(&window)
+            .copied()
+            .unwrap_or_else(|| state.open_maximized.contains(&window));
+        Some(SavedWindow::new(maximized, position, size))
     }
 
     pub fn window(&self, id: WindowId) -> Option<TabWindow> {
@@ -460,6 +518,9 @@ impl TabWindowHost {
         let mut state = self.lock();
         match (outer, inner) {
             (Some(outer), Some(inner)) => {
+                if !transient {
+                    state.normal_frame.insert(window, (outer.min, inner.size()));
+                }
                 state.geometry.insert(
                     window,
                     Geometry {
@@ -807,6 +868,67 @@ mod tests {
         fn window_of(&self, tab: TabId) -> Option<WindowId> {
             self.lock().windows.window_of(tab)
         }
+    }
+
+    #[test]
+    fn the_main_frame_is_the_last_one_before_maximizing() {
+        let host = TabWindowHost::restore([1], Placement::default());
+        let window = host.focused_window().unwrap();
+        let rect = |x, y, w, h| Rect::from_min_size(pos2(x, y), vec2(w, h));
+        host.publish_geometry(
+            window,
+            Some(rect(50.0, 60.0, 1300.0, 900.0)),
+            Some(rect(50.0, 90.0, 1300.0, 870.0)),
+            rect(0.0, 0.0, 1300.0, 40.0),
+            0.0,
+            false,
+        );
+        host.note_maximized(window, false);
+        let frame = host.main_frame().unwrap();
+        assert!(!frame.maximized);
+        assert_eq!(frame.position, Some([50.0, 60.0]));
+        assert_eq!(frame.size, [1300.0, 870.0]);
+        // Maximized frames are transient: the remembered size stays the un-maximized one.
+        host.publish_geometry(
+            window,
+            Some(rect(0.0, 0.0, 1920.0, 1040.0)),
+            Some(rect(0.0, 30.0, 1920.0, 1010.0)),
+            rect(0.0, 0.0, 1920.0, 40.0),
+            0.0,
+            true,
+        );
+        host.note_maximized(window, true);
+        let frame = host.main_frame().unwrap();
+        assert!(frame.maximized);
+        assert_eq!(frame.size, [1300.0, 870.0]);
+    }
+
+    #[test]
+    fn a_window_opened_maximized_is_saved_maximized_before_it_reports() {
+        let host = TabWindowHost::restore([1], Placement::default());
+        let window = host.focused_window().unwrap();
+        assert!(!host.opens_maximized(window));
+        host.open_maximized();
+        assert!(host.opens_maximized(window));
+        assert!(host.main_frame().unwrap().maximized);
+    }
+
+    #[test]
+    fn no_window_leaves_no_main_frame() {
+        let host = TabWindowHost::restore([1], Placement::default());
+        let window = host.focused_window().unwrap();
+        host.note_maximized(window, true);
+        host.close_tab(1);
+        assert!(host.main_frame().is_none());
+    }
+
+    #[test]
+    fn only_a_lone_window_is_the_last() {
+        let host = TabWindowHost::restore([1, 2], Placement::default());
+        let first = host.focused_window().unwrap();
+        assert!(host.is_last_window(first));
+        host.apply(first, vec![TabBarEvent::MoveToNewWindow(2)]);
+        assert!(!host.is_last_window(first));
     }
 
     #[test]

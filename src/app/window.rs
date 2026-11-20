@@ -165,6 +165,9 @@ fn show_window(
             [viewport.minimized, viewport.maximized, viewport.fullscreen].contains(&Some(true));
         (viewport.outer_rect, viewport.inner_rect, transient)
     });
+    if let Some(maximized) = ui.input(|input| input.viewport().maximized) {
+        env.tabs.windows().note_maximized(window_id, maximized);
+    }
     env.tabs.windows().publish_geometry(
         window_id,
         outer,
@@ -373,6 +376,9 @@ impl DegenViewApp {
             );
             if let Some(position) = placement.position {
                 builder = builder.with_position(position);
+            }
+            if env.tabs.windows().opens_maximized(window.id) {
+                builder = builder.with_maximized(true);
             }
             let env = env.clone();
             let chart_info = chart_info.clone();

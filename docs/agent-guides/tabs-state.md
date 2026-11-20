@@ -20,7 +20,10 @@
   `ChartWorkspace::tab_chart()` via `model::tab::title`: logo, symbol, `▲`/`▼`, price and change,
   `/ <layout name>`. Market: the **focused chart's** (first chart if none; a portfolio card gives
   none). Layout: `LayoutSession::active_view_name`, following the layout, not the symbol; unnamed
-  has no `/` segment. Session persistence: debounced ten seconds, plus on save/quit.
+  has no `/` segment. Session persistence: debounced ten seconds, plus on save/quit. The last
+  window's close button (Windows/Linux) quits with the tabs still open (`TabRequest::CloseWindow`
+  saves the session, then `request_quit`); closing the tabs first emptied the session before the
+  exit save, so a restart lost indicators, appearance, zoom and scroll position.
 - Tab prices come from the shared `WatchlistQuoteBook` (provider's reference: rolling 24h or
   previous close), never chart candles; a missing price or reference is omitted, not zero.
   `TabState::tick_quotes` requests them, only when the set changed, with one non-lapsing
@@ -98,7 +101,12 @@
   `native_bridge::main_work_area`), min 960x620, max 2000x1300, never bigger than the area,
   centered (`Placement::for_work_area`). Windows/Linux lack screen lookup: fixed
   `Placement::DEFAULT_SIZE`. Torn-off windows keep the source's size. Share and limits are taste,
-  not measured. Frames are not saved across restarts.
+  not measured. The first window's maximized flag and last normal frame (outer top-left, inner
+  size) are saved in the `window.main` setting (`host::tab::saved_window`) on the ten-second session
+  save and on quit, and a Windows/Linux launch opens with it (`with_maximized`, else that frame;
+  a corner outside a plausible screen range is dropped and the OS places it, because those
+  platforms have no screen lookup to clamp against). macOS keeps the work-area rule above. Other
+  windows' frames are not saved.
 - Sleep/display changes: macOS moves/clamps windows when displays drop out and does not restore
   them all. `model::tab::window_frames::FrameMemory` saves each window's frame per display
   arrangement (`native_bridge::screen_layout`, macOS only; empty elsewhere = off), only once the

@@ -237,6 +237,14 @@ impl DegenViewApp {
                 TabRequest::Close(tab) => self.tabs.request_close(ctx, tab),
                 TabRequest::OpenSettings => self.open_settings(ctx),
                 TabRequest::CloseWindow(window) => {
+                    // The last window's close button quits (Windows, Linux): the tabs stay as
+                    // they are, so the session saved on the way out is the one on screen. Closing
+                    // them first left nothing to save, and the next launch started blank.
+                    if !cfg!(target_os = "macos") && self.tabs.windows().is_last_window(window) {
+                        self.save_session();
+                        self.request_quit(ctx);
+                        continue;
+                    }
                     for tab in self.tabs.windows().tabs_of(window) {
                         self.tabs.request_close(ctx, tab);
                     }

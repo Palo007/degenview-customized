@@ -1,5 +1,6 @@
 use super::DegenViewApp;
 use super::tabs::{TabContent, TabState};
+use crate::host::tab::saved_window::{self, SavedWindow};
 use crate::store::SharedStore;
 use crate::workspace::PersistedWorkspace;
 use serde::{Deserialize, Serialize};
@@ -112,6 +113,8 @@ pub(super) struct SessionState {
     last_saved: Option<PersistedSession>,
     /// The rows found at launch that this version cannot read, written back after the open tabs.
     kept: Vec<PersistedTab>,
+    /// The main window as last written, so an unchanged frame is not written again.
+    last_window: Option<SavedWindow>,
 }
 
 impl SessionState {
@@ -121,6 +124,7 @@ impl SessionState {
             last_saved_at: Instant::now(),
             last_saved: None,
             kept,
+            last_window: None,
         }
     }
 
@@ -131,6 +135,24 @@ impl SessionState {
     /// Ten seconds have passed since the last save.
     pub(super) fn is_due(&self) -> bool {
         self.last_saved_at.elapsed() >= Duration::from_secs(10)
+    }
+
+    /// Remembers the main window's frame for the next launch. A window that is gone (the app is
+    /// closing) leaves the last one written.
+    fn save_window(&mut self, store: &SharedStore, window: Option<SavedWindow>) {
+        let Some(window) = window else {
+            return;
+        };
+        if self.last_window == Some(window) {
+            return;
+        }
+        let written = store
+            .lock()
+            .map(|store| store.set_setting(saved_window::KEY, &window).is_ok())
+            .unwrap_or(false);
+        if written {
+            self.last_window = Some(window);
+        }
     }
 
     /// Writes `session` unless it is the one written last, and remembers why that failed if it
@@ -197,6 +219,8 @@ impl DegenViewApp {
     pub(super) fn save_session(&mut self) {
         self.session
             .save(&self.store, persisted_session(&self.tabs));
+        self.session
+            .save_window(&self.store, self.tabs.windows().main_frame());
     }
 }
 
@@ -307,6 +331,23 @@ mod tests {
                 .last(),
             Some(&journal)
         );
+    }
+
+    #[test]
+    fn the_main_window_is_written_once_and_kept_when_none_is_left() {
+        let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+        let mut state = SessionState::new(Vec::new());
+        let frame = SavedWindow::new(true, None, eframe::egui::vec2(1500.0, 900.0));
+        state.save_window(&store, Some(frame));
+        let read = |store: &SharedStore| {
+            store
+                .lock()
+                .unwrap()
+                .setting::<SavedWindow>(saved_window::KEY)
+        };
+        assert_eq!(read(&store), Some(frame));
+        state.save_window(&store, None);
+        assert_eq!(read(&store), Some(frame));
     }
 
     #[test]

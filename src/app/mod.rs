@@ -27,6 +27,7 @@ use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::host::settings::SettingsHost;
 use crate::host::snapshot::SnapshotHost;
 use crate::host::tab::link::TabLinkHost;
+use crate::host::tab::saved_window::{self, SavedWindow};
 use crate::host::tab::title::TabTitleHost;
 use crate::host::tab::window::Placement;
 use crate::host::update::UpdateHost;
@@ -372,12 +373,24 @@ impl DegenViewApp {
             (tabs, next_id)
         };
 
-        let first_window = Placement::for_work_area(native_bridge::main_work_area().map(
-            |[x, y, width, height]| {
-                egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height))
-            },
-        ));
+        // Where the last run left the window. macOS keeps its own screen-aware placement.
+        let saved_window = (!cfg!(target_os = "macos"))
+            .then(|| lock(&store).setting::<SavedWindow>(saved_window::KEY))
+            .flatten()
+            .and_then(|saved| Some((saved.placement()?, saved.maximized)));
+        let first_window = saved_window
+            .map(|(placement, _)| placement)
+            .unwrap_or_else(|| {
+                Placement::for_work_area(native_bridge::main_work_area().map(
+                    |[x, y, width, height]| {
+                        egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height))
+                    },
+                ))
+            });
         let tabs = TabState::restore(slots, next_id, first_window, tab_title_host, tab_link_host);
+        if saved_window.is_some_and(|(_, maximized)| maximized) {
+            tabs.windows().open_maximized();
+        }
         Self {
             tabs,
             store,
