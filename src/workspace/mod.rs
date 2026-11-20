@@ -50,7 +50,7 @@ mod empty_page;
 mod grid;
 mod input;
 mod layout;
-mod liquidations;
+mod market_flow;
 mod overlay;
 mod pine;
 mod replay;
@@ -197,8 +197,8 @@ pub struct ChartWorkspace {
     quote_coordinator: WatchlistQuoteCoordinator,
     /// The watchlist sidebar and what it asks of the tab.
     watchlist_pane: WatchlistPane,
-    /// The liquidations panel: shown or not, and its filter. A tab starts without it.
-    liquidations: liquidations::LiquidationsPane,
+    /// The market-flow panel: shown or not, its mode and filters. A tab starts without it.
+    market_flow: market_flow::MarketFlowPane,
     /// The co-pilot pane: its conversation, its box and the request in flight.
     copilot: copilot::CopilotPane,
     /// Drawings the co-pilot or an MCP client asks leave to draw, painted faint on their charts
@@ -334,7 +334,7 @@ impl ChartWorkspace {
             quote_book,
             quote_coordinator,
             watchlist_pane: WatchlistPane::default(),
-            liquidations: liquidations::LiquidationsPane::default(),
+            market_flow: market_flow::MarketFlowPane::default(),
             copilot: copilot::CopilotPane::default(),
             ghosts: Vec::new(),
             trade: TradeSide::default(),
@@ -650,7 +650,7 @@ impl ChartWorkspace {
         actions.extend(rail_actions);
 
         self.show_watchlist_panel(ui, &ctx);
-        self.show_liquidations_panel(ui, &ctx);
+        self.show_market_flow_panel(ui, &ctx);
 
         actions.extend(self.show_trade_panels(ui, paper));
 

@@ -2,6 +2,7 @@
 //! panel is drawn and closes them when none is, and hands each frame the latest [`Snapshot`]
 //! without blocking or recomputing it when nothing changed.
 
+use crate::host::repaint_of;
 use crate::lock::lock;
 use crate::model::liquidation::{MinSize, Snapshot, Tape};
 use crate::service::liquidation::{Lease, LiquidationFeed};
@@ -58,12 +59,11 @@ impl LiquidationHost {
         inner.lease.renew(LEASE);
         if inner.feed.as_ref().is_none_or(|feed| !feed.is_running()) {
             lock(&inner.tape).clear();
-            let repaint = {
-                let ctx = ctx.clone();
-                Arc::new(move || ctx.request_repaint())
-            };
-            let feed =
-                LiquidationFeed::start(Arc::clone(&inner.tape), inner.lease.clone(), repaint);
+            let feed = LiquidationFeed::start(
+                Arc::clone(&inner.tape),
+                inner.lease.clone(),
+                repaint_of(ctx),
+            );
             inner.feed = Some(feed);
         }
         ctx.request_repaint_after(REFRESH);
@@ -96,7 +96,8 @@ fn snapshot(inner: &mut Inner, now_ms: i64, minimum: MinSize) -> Arc<Snapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::liquidation::{Exchange, Liquidation, Side};
+    use crate::model::exchange::Exchange;
+    use crate::model::liquidation::{Liquidation, Side};
 
     const NOW: i64 = 5_000_000_000;
 
