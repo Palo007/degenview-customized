@@ -11,7 +11,6 @@ use crate::pine::syntax::token::Limits;
 use crate::service::work_queue;
 use crate::store::scripts::hash_source;
 use eframe::egui;
-use std::path::PathBuf;
 
 /// UI events collected while drawing and applied once the frame's closures have finished.
 pub(crate) enum Cmd {
@@ -351,18 +350,11 @@ impl PineStudio {
         let default = format!("{}.pine", script.name);
         let id = id.to_owned();
         self.export = Some(work_queue::SNAPSHOTS.start(Some(ctx), move || {
-            let script = format!(
-                "POSIX path of (choose file name with prompt \"Export Script\" default name \"{}\")",
-                default.replace('\\', "\\\\").replace('"', "\\\"")
-            );
-            let output = std::process::Command::new("osascript")
-                .args(["-e", &script])
-                .output();
-            let path = output
-                .ok()
-                .filter(|o| o.status.success())
-                .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim().to_owned()))
-                .filter(|p| !p.as_os_str().is_empty());
+            // A failed panel reads as a cancel, as it always has here.
+            let path =
+                crate::service::system::file_dialog::choose_save_path("Export Script", &default)
+                    .ok()
+                    .flatten();
             (id, path)
         }));
     }
