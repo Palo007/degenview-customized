@@ -100,7 +100,7 @@ rows, search box, header art) live in `src/ui/chart/picker_kit/`.
     symbol is searched on every venue of the tab (a venue picked in the pull-down does not narrow it,
     as the prefix overrides it) and listed under "KUCOIN isn't supported · matches from
     other venues", and with no match the card reads "KUCOIN isn't supported. Searched: Binance,
-    Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, DEXScreener, CoinGecko, Alpaca." A plain miss reads
+    Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, DEXScreener, CoinGecko, Alpaca, TradingView, Yahoo Finance." A plain miss reads
     "Nothing matches “zzz”. Searched:
     …" with the venues asked (the pull-down's one, or the tab's). Return on no result does nothing.
     Two sources are never merged into one row.
@@ -167,6 +167,22 @@ button (`Output::OpenAlpacaSettings`); any other Alpaca failure shows its messag
 The key is checked only when a stock is picked, never per frame. `Backend` lets tests replace the
 providers.
 
+### Data sources switched off
+
+Settings ▸ Data sources (`ui::settings::data_sources`) keeps one switch per `DataSource`. The
+switched-off set is process-wide: `DataSource::is_enabled()` reads it (a lock-free bitmask in
+`model::market::source`, one set per thread under test), `SettingsAction::SetSourceEnabled` changes it,
+and the `disabled_sources` setting (`store::data_sources`, a list of snake_case names, local to this
+Mac) restores it at startup. Every source is on until listed. `Scope::includes` is the one gate, so a
+source that is off is missing from `venues()` (the pull-down), from the sources `SymbolSearch` asks,
+from the Watchlists and recents rows (`in_scope`), and from the "also trades as" lookup. The same switch
+removes its `popular()` suggestions, the CoinMarketCap tiles on Dashboards, the Predictions trending
+list and the prediction provider menu, and a `BINANCE:` prefix for it reads as an unsupported prefix.
+The portfolio asset picker (`AssetPickerState::sources`) and the Pine Studio market picker filter the
+same way. When a tab has no source left, the list says "No data sources on" instead of searching.
+Only the pickers change: charts, watchlists, alerts and quotes already on a switched-off source keep
+working, and the Alpaca and CoinMarketCap key pages are untouched.
+
 ## Verified and not
 
 Unit tests cover the ranking, the search state, the keyboard (arrows, Return, ⇧Return, Tab, Esc),
@@ -180,3 +196,5 @@ The footer's key hints are `kit::hints::hint_row` and the field `kit::search_box
 mode in both appearances. Not checked: Linux and Windows windows; real Polymarket, Kalshi and
 CoinMarketCap answers in a running window; the "Open 24/7" line is a fact about crypto markets, not a
 feed.
+
+TradingView and Yahoo Finance are searched with the other providers (`search::PROVIDERS`) and listed under All and Stocks (`DataSource::is_stock_source`), never under Crypto. They need no key, so the Alpaca key notice does not apply to them.

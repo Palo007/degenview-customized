@@ -205,6 +205,16 @@ fn forget_where(forget: impl Fn(&str) -> bool) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tradingview_and_yahoo_stay_uncached_so_modes_never_mix() {
+        use crate::model::{DataSource, Timeframe};
+        for source in [DataSource::TradingView, DataSource::Yahoo] {
+            for timeframe in [Timeframe::MINUTE_5, Timeframe::HOUR_1, Timeframe::DAY_1] {
+                assert!(super::policy(source, timeframe).is_none());
+            }
+        }
+    }
+
     use super::*;
     use crate::service::net::http;
     use std::sync::atomic::{AtomicUsize, Ordering};

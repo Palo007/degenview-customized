@@ -19,9 +19,97 @@ pub enum DataSource {
     Polymarket,
     Kalshi,
     CoinMarketCap,
+    TradingView,
+    Yahoo,
+}
+
+#[cfg(not(test))]
+mod disabled {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static MASK: AtomicU32 = AtomicU32::new(0);
+
+    pub(super) fn load() -> u32 {
+        MASK.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn store(mask: u32) {
+        MASK.store(mask, Ordering::Relaxed);
+    }
+}
+
+/// Under test each thread has its own set, so a test that switches a source off cannot change
+/// what a test running beside it sees.
+#[cfg(test)]
+mod disabled {
+    use std::cell::Cell;
+
+    thread_local! {
+        static MASK: Cell<u32> = const { Cell::new(0) };
+    }
+
+    pub(super) fn load() -> u32 {
+        MASK.with(Cell::get)
+    }
+
+    pub(super) fn store(mask: u32) {
+        MASK.with(|cell| cell.set(mask));
+    }
 }
 
 impl DataSource {
+    /// Every source, in the order Settings lists them within a group.
+    pub const ALL: [DataSource; 15] = [
+        DataSource::Binance,
+        DataSource::Coinbase,
+        DataSource::Okx,
+        DataSource::Kraken,
+        DataSource::Bybit,
+        DataSource::Gate,
+        DataSource::Mexc,
+        DataSource::CoinGecko,
+        DataSource::DexScreener,
+        DataSource::Alpaca,
+        DataSource::Polymarket,
+        DataSource::Kalshi,
+        DataSource::CoinMarketCap,
+        DataSource::TradingView,
+        DataSource::Yahoo,
+    ];
+
+    fn bit(self) -> u32 {
+        1 << (self as u32)
+    }
+
+    /// Whether the pickers offer and search this source (Settings ▸ Data sources). A source
+    /// switched off only leaves the pickers: charts already on it keep drawing and refreshing.
+    pub fn is_enabled(self) -> bool {
+        disabled::load() & self.bit() == 0
+    }
+
+    /// Switches the source on or off for this run of the app.
+    pub fn set_enabled(self, enabled: bool) {
+        let mask = disabled::load();
+        disabled::store(if enabled {
+            mask & !self.bit()
+        } else {
+            mask | self.bit()
+        });
+    }
+
+    /// The sources switched off, in `ALL` order.
+    pub fn disabled() -> Vec<DataSource> {
+        Self::ALL
+            .into_iter()
+            .filter(|source| !source.is_enabled())
+            .collect()
+    }
+
+    /// Makes exactly `sources` the ones that are off.
+    pub fn set_disabled(sources: &[DataSource]) {
+        disabled::store(sources.iter().fold(0, |mask, source| mask | source.bit()));
+    }
+
     pub fn display_name(self) -> &'static str {
         match self {
             Self::Binance => "Binance",
@@ -37,6 +125,8 @@ impl DataSource {
             Self::Polymarket => "Polymarket",
             Self::Kalshi => "Kalshi",
             Self::CoinMarketCap => "CoinMarketCap",
+            Self::TradingView => "TradingView",
+            Self::Yahoo => "Yahoo Finance",
         }
     }
 
@@ -56,39 +146,28 @@ impl DataSource {
             Self::Polymarket => "POLYMARKET",
             Self::Kalshi => "KALSHI",
             Self::CoinMarketCap => "CMC",
+            Self::TradingView => "TRADINGVIEW",
+            Self::Yahoo => "YAHOO",
         }
     }
 
     /// The source a `watchlist_slug` names, in any case.
     pub fn from_watchlist_slug(slug: &str) -> Option<Self> {
-        const ALL: [DataSource; 13] = [
-            DataSource::Binance,
-            DataSource::Coinbase,
-            DataSource::Okx,
-            DataSource::Kraken,
-            DataSource::Bybit,
-            DataSource::Gate,
-            DataSource::Mexc,
-            DataSource::CoinGecko,
-            DataSource::DexScreener,
-            DataSource::Alpaca,
-            DataSource::Polymarket,
-            DataSource::Kalshi,
-            DataSource::CoinMarketCap,
-        ];
-        ALL.into_iter()
+        Self::ALL
+            .into_iter()
             .find(|source| source.watchlist_slug().eq_ignore_ascii_case(slug))
     }
 
     /// The sources whose forming candle a chart takes from a socket instead of waiting for the
     /// next refresh.
-    pub const CANDLE_STREAMS: [DataSource; 6] = [
+    pub const CANDLE_STREAMS: [DataSource; 7] = [
         DataSource::Binance,
         DataSource::Okx,
         DataSource::Kraken,
         DataSource::Bybit,
         DataSource::Gate,
         DataSource::Mexc,
+        DataSource::TradingView,
     ];
 
     /// The sources whose watchlist prices come from a shared ticker socket, REST filling in.
@@ -124,7 +203,15 @@ impl DataSource {
                 | Self::Mexc
                 | Self::DexScreener
                 | Self::Alpaca
+                | Self::TradingView
+                | Self::Yahoo
         )
+    }
+
+    /// Whether the symbol picker lists this source's markets as stocks and other quoted
+    /// instruments (its Stocks tab) rather than crypto.
+    pub fn is_stock_source(self) -> bool {
+        matches!(self, Self::Alpaca | Self::TradingView | Self::Yahoo)
     }
 
     /// Whether this source's data is drawn as a line rather than candles.
@@ -152,7 +239,8 @@ impl DataSource {
             | Self::Gate
             | Self::Mexc
             | Self::CoinGecko
-            | Self::Alpaca => raw.to_uppercase(),
+            | Self::Alpaca
+            | Self::Yahoo => raw.to_uppercase(),
             Self::CoinMarketCap => super::cmc::title(raw).to_owned(),
             _ => raw.to_owned(),
         }
@@ -258,6 +346,30 @@ pub fn split_mexc_pair(symbol: &str) -> Option<(&str, &'static str)> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn every_source_is_listed_once_and_starts_enabled() {
+        let unique: std::collections::HashSet<_> = DataSource::ALL.into_iter().collect();
+        assert_eq!(unique.len(), 15);
+        assert!(DataSource::ALL.into_iter().all(DataSource::is_enabled));
+        assert!(DataSource::disabled().is_empty());
+    }
+
+    #[test]
+    fn a_source_switches_off_and_on_alone() {
+        DataSource::Okx.set_enabled(false);
+        DataSource::Kalshi.set_enabled(false);
+        assert!(!DataSource::Okx.is_enabled());
+        assert!(DataSource::Binance.is_enabled());
+        assert_eq!(DataSource::disabled(), [DataSource::Okx, DataSource::Kalshi]);
+        DataSource::Okx.set_enabled(true);
+        assert_eq!(DataSource::disabled(), [DataSource::Kalshi]);
+        DataSource::set_disabled(&[DataSource::Yahoo]);
+        assert_eq!(DataSource::disabled(), [DataSource::Yahoo]);
+        DataSource::set_disabled(&DataSource::ALL);
+        assert_eq!(DataSource::disabled().len(), 15);
+    }
     #[test]
     fn a_pair_the_exchange_spells_out_has_a_quote_and_nothing_else_does() {
         use super::DataSource::*;
@@ -281,8 +393,6 @@ mod tests {
         assert_eq!(Alpaca.quote_asset("BRK-B"), None);
         assert_eq!(Kalshi.quote_asset("KXFED-23DEC"), None);
     }
-
-    use super::*;
 
     #[test]
     fn markets_are_named_as_their_exchange_names_them() {
@@ -324,9 +434,32 @@ mod tests {
     }
 
     #[test]
+    fn tradingview_and_yahoo_slugs_round_trip() {
+        for (source, slug) in [
+            (DataSource::TradingView, "TRADINGVIEW"),
+            (DataSource::Yahoo, "YAHOO"),
+        ] {
+            assert_eq!(source.watchlist_slug(), slug);
+            assert_eq!(DataSource::from_watchlist_slug(slug), Some(source));
+            assert_eq!(
+                DataSource::from_watchlist_slug(&slug.to_lowercase()),
+                Some(source)
+            );
+            assert!(!source.is_prediction_market());
+            assert!(!source.streams_quotes());
+        }
+        assert_eq!(DataSource::TradingView.display_name(), "TradingView");
+        assert_eq!(DataSource::Yahoo.display_name(), "Yahoo Finance");
+        assert_eq!(DataSource::Yahoo.display_symbol(" ^gspc "), "^GSPC");
+        assert_eq!(DataSource::TradingView.display_symbol("NASDAQ:AAPL"), "NASDAQ:AAPL");
+    }
+
+    #[test]
     fn only_sources_with_per_candle_turnover_provide_volume() {
         assert!(DataSource::Binance.provides_volume());
         assert!(DataSource::Alpaca.provides_volume());
+        assert!(DataSource::TradingView.provides_volume());
+        assert!(DataSource::Yahoo.provides_volume());
         assert!(DataSource::Okx.provides_volume());
         assert!(DataSource::Kraken.provides_volume());
         assert!(DataSource::Bybit.provides_volume());

@@ -7,7 +7,7 @@
 //! canvas repaints without reaching the constructed bars, the indicators or Pine.
 
 use crate::model::ChartCanvas;
-use crate::model::chart::canvas::{BackgroundMode, ButtonVisibility, LineAppearance};
+use crate::model::chart::canvas::{BackgroundMode, ButtonVisibility, LineAppearance, TimeZone};
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::ui::theme;
 use eframe::egui::{Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke};
@@ -51,6 +51,8 @@ pub struct CanvasStyle {
     pub pane_buttons: ButtonVisibility,
     /// Whether the crosshair carries its box of values.
     pub ohlc_readout: bool,
+    /// The zone the chart writes times in.
+    pub time_zone: TimeZone,
 }
 
 /// What a picture of the chart changes in its canvas without touching the chart's settings.
@@ -178,7 +180,22 @@ impl CanvasStyle {
             navigation: canvas.buttons.navigation,
             pane_buttons: canvas.buttons.pane,
             ohlc_readout: canvas.ohlc_readout,
+            time_zone: canvas.scales.time_zone,
         }
+    }
+
+    /// `YYYY-MM-DD HH:MM` for a bar that opens at `open_time_ms`, in the chart's zone. A daily or
+    /// longer bar is dated by its provider, not by the viewer's clock, so it keeps the provider's
+    /// date: `intraday` is false for those.
+    pub fn clock(&self, open_time_ms: i64, intraday: bool) -> String {
+        let offset = if intraday {
+            self.time_zone.fixed_offset_secs().unwrap_or_else(|| {
+                crate::service::system::timezone::local_utc_offset_secs(open_time_ms)
+            })
+        } else {
+            0
+        };
+        crate::format::timestamp_at(open_time_ms, offset)
     }
 
     /// This canvas with `restyle` applied.

@@ -96,7 +96,7 @@ pub fn parse_type(text: &str) -> Option<PortfolioTransactionType> {
     ALL_TYPES.into_iter().find(|kind| type_name(*kind) == text)
 }
 
-const ALL_SOURCES: [DataSource; 13] = [
+const ALL_SOURCES: [DataSource; 15] = [
     DataSource::Binance,
     DataSource::Coinbase,
     DataSource::Okx,
@@ -110,6 +110,8 @@ const ALL_SOURCES: [DataSource; 13] = [
     DataSource::Polymarket,
     DataSource::Kalshi,
     DataSource::CoinMarketCap,
+    DataSource::TradingView,
+    DataSource::Yahoo,
 ];
 
 pub fn parse_source(text: &str) -> Option<DataSource> {

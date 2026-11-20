@@ -9,7 +9,9 @@ use super::search::{market_kind, trading_kind};
 use super::{Item, predictions};
 use crate::format;
 use crate::model::DataSource;
-use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
+use crate::model::watchlist::quote::{
+    Freshness, WatchlistQuote, is_us_market_open, trades_in_us_session,
+};
 use crate::service::EventStats;
 use crate::service::SearchResult;
 use crate::ui::chart::picker_kit::artwork::{prediction_icon, result_icon};
@@ -433,6 +435,22 @@ fn status_line(ui: &Ui, at: Pos2, result: &SearchResult, quote: Option<&Watchlis
             Some(Freshness::MarketClosed) => ("Market closed", false),
             _ => return 0.0,
         },
+        // Only a US equity has a session the app knows; any other symbol claims nothing.
+        DataSource::TradingView | DataSource::Yahoo => {
+            let current = quote
+                .is_some_and(|quote| matches!(quote.freshness, Freshness::Live | Freshness::MarketClosed));
+            if !current || !trades_in_us_session(result.source, &result.full_symbol) {
+                return 0.0;
+            }
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_millis() as i64);
+            if is_us_market_open(now) {
+                ("Market open", true)
+            } else {
+                ("Market closed", false)
+            }
+        }
         _ => ("Open 24/7", true),
     };
     let galley = kit::galley(

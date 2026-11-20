@@ -551,3 +551,43 @@ fn a_scale_with_room_for_two_labels_always_gets_at_least_two() {
     // One label's worth of room stays one.
     assert!(price_ticks(14.0, 86.0, false, 1).len() <= 1);
 }
+
+#[test]
+fn a_pane_with_its_own_share_takes_it_and_the_main_chart_the_rest() {
+    let split = split_panes_sized(1000.0, &[spec(1, false)], &[Some(0.5)], None, AXIS);
+    assert_eq!(split.panes, vec![500.0]);
+    assert_eq!(split.main, 500.0);
+    // The others keep the default share.
+    let two = split_panes_sized(
+        1000.0,
+        &[spec(1, false), spec(2, false)],
+        &[Some(0.1), None],
+        None,
+        AXIS,
+    );
+    assert_eq!(two.panes, vec![100.0, 150.0]);
+    assert_eq!(two.main + two.panes.iter().sum::<f32>(), 1000.0);
+}
+
+#[test]
+fn shares_past_what_the_main_chart_can_give_shrink_in_proportion() {
+    let split = split_panes_sized(
+        1000.0,
+        &[spec(1, false), spec(2, false)],
+        &[Some(0.6), Some(0.6)],
+        None,
+        AXIS,
+    );
+    assert_eq!(split.main, MIN_MAIN_HEIGHT);
+    assert_eq!(split.panes[0], split.panes[1]);
+    assert_eq!(split.main + split.panes.iter().sum::<f32>(), 1000.0);
+}
+
+#[test]
+fn no_shares_is_the_plain_split() {
+    let panes = [spec(1, false), spec(2, true), spec(3, false)];
+    assert_eq!(
+        split_panes_sized(777.0, &panes, &[None, None], None, AXIS),
+        split_panes(777.0, &panes, None, AXIS)
+    );
+}

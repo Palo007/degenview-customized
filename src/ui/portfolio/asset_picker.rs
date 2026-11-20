@@ -31,7 +31,11 @@ pub const CRYPTO_SOURCES: [DataSource; 9] = [
     DataSource::CoinGecko,
     DataSource::DexScreener,
 ];
-pub const STOCK_SOURCES: [DataSource; 1] = [DataSource::Alpaca];
+pub const STOCK_SOURCES: [DataSource; 3] = [
+    DataSource::TradingView,
+    DataSource::Yahoo,
+    DataSource::Alpaca,
+];
 
 /// A provider's ticker search: results, or why there are none.
 pub type SearchFn =
@@ -147,10 +151,25 @@ impl AssetPickerState {
 
     /// The providers the current section asks.
     pub fn sources(&self) -> Vec<DataSource> {
-        match self.tab {
+        let sources = match self.tab {
             PickerTab::Crypto => CRYPTO_SOURCES.to_vec(),
             PickerTab::Stocks => STOCK_SOURCES.to_vec(),
             PickerTab::Predictions => vec![self.provider],
+        };
+        sources
+            .into_iter()
+            .filter(|source| source.is_enabled())
+            .collect()
+    }
+
+    /// Moves the Predictions section off a provider that was switched off to one that is on.
+    fn keep_provider_enabled(&mut self) {
+        if !self.provider.is_enabled()
+            && let Some(next) = widgets::PREDICTION_PROVIDERS
+                .into_iter()
+                .find(|source| source.is_enabled())
+        {
+            self.select_provider(next);
         }
     }
 
@@ -194,7 +213,7 @@ impl AssetPickerState {
 
     /// Selects a recent market on the section that owns its source, switching to it.
     fn pick_recent(&mut self, result: SearchResult) {
-        self.select_tab(if result.source == DataSource::Alpaca {
+        self.select_tab(if result.source.is_stock_source() {
             PickerTab::Stocks
         } else {
             PickerTab::Crypto
@@ -293,6 +312,7 @@ pub fn show(
             .map(|store| recents::load_recents(&store))
             .unwrap_or_default();
     }
+    state.keep_provider_enabled();
     state.receive();
     if state.is_due(Instant::now()) {
         state.start(ctx);
@@ -444,7 +464,13 @@ fn show_body(
     }
     let searching = state.is_loading() || state.debounce.is_some();
     let sections = state.sections();
-    if !sections.is_empty() {
+    if state.sources().is_empty() {
+        widgets::no_results(
+            ui,
+            "No data sources on",
+            "Turn some on in Settings ▸ Data sources to search here.",
+        );
+    } else if !sections.is_empty() {
         if let Some(chosen) = results::source_groups(ui, &sections, &mut state.selected) {
             *outcome = Some(AssetPickerOutcome::Choose(Box::new(chosen)));
         }
@@ -608,7 +634,9 @@ mod tests {
                 | DataSource::Kraken
                 | DataSource::Bybit
                 | DataSource::Gate
-                | DataSource::Mexc => Ok(vec![]),
+                | DataSource::Mexc
+                | DataSource::TradingView
+                | DataSource::Yahoo => Ok(vec![]),
                 DataSource::CoinGecko => Err(ProviderError::other("rate limited")),
                 _ => Ok(vec![hit(source, "BTC/WETH", "0xabc")]),
             }
@@ -688,6 +716,30 @@ mod tests {
     }
 
     #[test]
+    fn a_source_switched_off_is_not_searched_and_the_sheet_still_draws() {
+        let (search, calls) = fake();
+        let mut state = AssetPickerState::with_search("Add", "Pick", "Use Asset", search);
+        DataSource::Binance.set_enabled(false);
+        assert_eq!(state.sources().len(), CRYPTO_SOURCES.len() - 1);
+        state.query = "btc".into();
+        state.start(&egui::Context::default());
+        wait(&mut state);
+        assert!(calls.lock().unwrap().iter().all(|(source, _)| *source != DataSource::Binance));
+        DataSource::set_disabled(&DataSource::ALL);
+        for tab in PickerTab::ALL {
+            state.select_tab(tab);
+            assert!(state.sources().is_empty());
+            state.query = "btc".into();
+            assert!(draw(&mut state).is_none());
+        }
+        DataSource::Polymarket.set_enabled(true);
+        DataSource::Kalshi.set_enabled(true);
+        DataSource::Polymarket.set_enabled(false);
+        state.keep_provider_enabled();
+        assert_eq!(state.provider, DataSource::Kalshi);
+    }
+
+    #[test]
     fn switching_tabs_clears_the_choice_and_searches_the_stock_source() {
         let (search, calls) = fake();
         let mut state = AssetPickerState::with_search("Add", "Pick", "Use Asset", search);
@@ -698,13 +750,17 @@ mod tests {
         assert!(state.is_due(Instant::now() + Duration::from_secs(1)));
         state.start(&egui::Context::default());
         wait(&mut state);
-        assert_eq!(
-            *calls.lock().unwrap(),
-            vec![(DataSource::Alpaca, "aapl".to_owned())]
-        );
+        let mut searched = calls.lock().unwrap().clone();
+        searched.sort_by_key(|(source, _)| format!("{source:?}"));
+        let mut expected: Vec<_> = STOCK_SOURCES
+            .iter()
+            .map(|source| (*source, "aapl".to_owned()))
+            .collect();
+        expected.sort_by_key(|(source, _)| format!("{source:?}"));
+        assert_eq!(searched, expected);
         state.select_tab(PickerTab::Stocks);
         assert!(
-            state.results().len() == 1,
+            state.results().len() == STOCK_SOURCES.len(),
             "re-selecting the same tab changes nothing"
         );
         assert_eq!(state.sources(), STOCK_SOURCES);

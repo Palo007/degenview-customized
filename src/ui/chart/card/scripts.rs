@@ -240,8 +240,9 @@ pub(super) fn pane_labels(
     shown: usize,
     plot_height: f32,
     style: &CanvasStyle,
+    scale: super::pane_scale::PaneScale,
 ) -> Vec<(f64, String)> {
-    let (low, high) = crate::ui::pine::geometry::pane_value_range(pine, shown, 0.1);
+    let (low, high) = scale.apply(crate::ui::pine::geometry::pane_value_range(pine, shown, 0.1));
     // A pane is short: its labels sit closer than the price chart's, and it keeps at least two.
     let budget = chart::canvas::tick_budget(plot_height, style.pane_tick_spacing()).max(2);
     let ticks = chart::canvas::price_ticks(low, high, false, budget);
@@ -277,6 +278,7 @@ pub(super) fn draw_script_pane(
     style: &CanvasStyle,
     tick_xs: &[f32],
     pointer: Option<Pos2>,
+    scale: super::pane_scale::PaneScale,
 ) -> Option<HoverTarget> {
     // Top and bottom leave just enough room for the outermost axis labels.
     let plot = Rect::from_min_max(
@@ -286,10 +288,11 @@ pub(super) fn draw_script_pane(
     if plot.height() <= 1.0 {
         return None;
     }
-    let (low, high) = crate::ui::pine::geometry::pane_value_range(pine, shown.len(), 0.1);
+    let (low, high) =
+        scale.apply(crate::ui::pine::geometry::pane_value_range(pine, shown.len(), 0.1));
     let span = (high - low).max(f64::EPSILON);
     let y_for = |value: f64| plot.bottom() - ((value - low) / span) as f32 * plot.height();
-    let labels = pane_labels(pine, shown.len(), plot.height(), style);
+    let labels = pane_labels(pine, shown.len(), plot.height(), style, scale);
     if let Some(grid) = style.vertical_grid {
         for x in tick_xs {
             if *x >= plot.left() && *x <= plot.right() {

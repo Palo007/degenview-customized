@@ -22,6 +22,10 @@ fn source(source: DataSource) -> ImageSource<'static> {
             egui::include_image!("../../../assets/source_logos/polymarket.png")
         }
         DataSource::Kalshi => egui::include_image!("../../../assets/source_logos/kalshi.png"),
+        DataSource::TradingView => {
+            egui::include_image!("../../../assets/source_logos/tradingview.svg")
+        }
+        DataSource::Yahoo => egui::include_image!("../../../assets/source_logos/yahoo.svg"),
         DataSource::CoinMarketCap => {
             egui::include_image!("../../../assets/source_logos/coinmarketcap.svg")
         }

@@ -11,7 +11,7 @@ const TABLE: [&str; 24] = [
     "3D", "5D", "1W", "2W", "1M", "2M", "3M", "6M", "1Y",
 ];
 
-const CANDLE_SOURCES: [DataSource; 9] = [
+const CANDLE_SOURCES: [DataSource; 11] = [
     DataSource::Binance,
     DataSource::Coinbase,
     DataSource::Okx,
@@ -21,6 +21,8 @@ const CANDLE_SOURCES: [DataSource; 9] = [
     DataSource::Mexc,
     DataSource::Alpaca,
     DataSource::DexScreener,
+    DataSource::TradingView,
+    DataSource::Yahoo,
 ];
 
 #[test]
@@ -272,6 +274,21 @@ fn lines_follow_any_timeframe() {
             assert!(source.serves(tf(text)), "{source:?} {text}");
         }
     }
+}
+
+#[test]
+fn tradingview_and_yahoo_fold_to_what_they_lack() {
+    assert_eq!(DataSource::TradingView.natives().len(), 9);
+    assert_eq!(DataSource::Yahoo.natives().len(), 8);
+    for source in [DataSource::TradingView, DataSource::Yahoo] {
+        for text in TABLE {
+            assert!(source.serves(tf(text)), "{source:?} {text}");
+        }
+        assert!(source.plan(tf("1h")).unwrap().is_native());
+        assert!(source.supports_older_history(tf("1D")));
+    }
+    assert!(DataSource::TradingView.plan(tf("4h")).unwrap().is_native());
+    assert!(!DataSource::Yahoo.plan(tf("4h")).unwrap().is_native());
 }
 
 #[test]

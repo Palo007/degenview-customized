@@ -5,7 +5,8 @@
 //! bar under it (`replay_bar.rs`) uses the same flat style. The symbol, chart type, Indicators and
 //! chart settings act on the focused chart.
 
-use crate::model::{ChartType, DataSource, Timeframe};
+use crate::model::{ChartType, DataSource, SessionMode, Timeframe};
+use crate::ui::chart::settings::{SESSION_MODES, session_label};
 use crate::ui::chart::type_menu;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::bar::{self, Glyph};
@@ -32,6 +33,8 @@ pub struct ToolbarInput<'a> {
     pub layouts: &'a [(u64, String)],
     pub active_layout: Option<u64>,
     pub watchlist_visible: bool,
+    /// The Object tree is open on the focused chart.
+    pub tree_open: bool,
     /// The market the focused chart shows, as its exchange names it; `None` with no chart.
     pub symbol: Option<&'a str>,
     /// The focused market chart the chart type, Indicators and settings buttons act on; `None`
@@ -60,6 +63,9 @@ pub struct ToolbarChart {
     pub compare: bool,
     /// The market can carry indicators (a prediction market or a gauge cannot).
     pub indicators: bool,
+    /// The hours the chart shows, when it offers the choice: it holds extended-hours windows and
+    /// the timeframe is intraday. `None` leaves the Session button off the bar.
+    pub session: Option<SessionMode>,
 }
 
 /// What the layout menu's Autosave row shows.
@@ -84,6 +90,8 @@ pub enum ToolbarAction {
     CompareSymbol,
     /// A type picked from the chart-type menu, for the focused chart.
     SetChartType(ChartType),
+    /// Regular or Extended hours, for the focused chart.
+    SetSession(SessionMode),
     SaveLayout,
     ToggleAutosave,
     CopyLayout,
@@ -95,6 +103,8 @@ pub enum ToolbarAction {
     OpenPineStudio,
     /// Open the indicator picker for the focused chart.
     OpenIndicators,
+    /// Show or hide the Object tree of the focused chart.
+    ToggleObjectTree,
     /// Open the focused chart's settings sheet.
     OpenChartSettings,
     ToggleReplay,
@@ -126,6 +136,7 @@ pub fn replay_tooltip(replay_open: bool, has_market: bool) -> &'static str {
 enum Menu {
     ChartType,
     Timeframe,
+    Session,
     Layout,
     Snapshot,
 }
@@ -168,6 +179,13 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                         actions.push(ToolbarAction::UnpinTimeframe(timeframe));
                     }
                     None => {}
+                }
+            }
+            Menu::Session => {
+                if let Some(current) = input.chart.and_then(|chart| chart.session)
+                    && let Some(picked) = session_menu(ui, response, current)
+                {
+                    actions.push(ToolbarAction::SetSession(picked));
                 }
             }
             Menu::Layout => layout_popup(ui, response, input, actions),
@@ -228,6 +246,21 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
         input.timeframe.description()
     ));
     items.push(Item::Button(timeframe));
+    // Beside the timeframe, only for a chart that holds extended-hours windows on an intraday
+    // timeframe: RTH or ETH, with a menu of the two choices.
+    if let Some(mode) = input.chart.and_then(|chart| chart.session) {
+        let mut session = Button::new(
+            "session",
+            format!("Session: {} hours", session_label(mode).to_lowercase()),
+        )
+        .label(session_short(mode))
+        .chevron()
+        .with_menu(Menu::Session);
+        session.keep_label = true;
+        session.weight = SEMIBOLD;
+        session.access = Some(format!("Session: {}. Choose another", session_label(mode)));
+        items.push(Item::Button(session));
+    }
     items.push(Item::Separator);
     let indicators_tip = if input.chart.is_some_and(|chart| !chart.indicators) {
         "Indicators: this chart takes none"
@@ -235,7 +268,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
         "Indicators: add one to the focused chart"
     };
     items.push(Item::Button(
-        Button::new("indicators", indicators_tip)
+        Button::new("indicators", shortcut::OPEN_INDICATORS.hint(indicators_tip))
             .icon(Icon::Waveform)
             .label("Indicators")
             .enabled(input.chart.is_some_and(|chart| chart.indicators))
@@ -291,6 +324,33 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     items
 }
 
+/// What the Session button reads: the usual abbreviations, spelled out in its tooltip and menu.
+fn session_short(mode: SessionMode) -> &'static str {
+    match mode {
+        SessionMode::Regular => "RTH",
+        SessionMode::Extended => "ETH",
+    }
+}
+
+/// The menu under the Session button: Regular and Extended, the current one checked.
+fn session_menu(ui: &mut Ui, response: &Response, current: SessionMode) -> Option<SessionMode> {
+    let rows: Vec<(&str, Option<&str>)> = SESSION_MODES
+        .iter()
+        .map(|mode| (session_label(*mode), None))
+        .collect();
+    kit::fitted_menu_rows(ui, response, egui::RectAlign::BOTTOM_START, &rows, |ui| {
+        let mut picked = None;
+        for mode in SESSION_MODES {
+            if kit::menu_item_marked(ui, Icon::Check, session_label(mode), mode == current) {
+                picked = Some(mode);
+                ui.close();
+            }
+        }
+        picked
+    })
+    .flatten()
+}
+
 /// In display order, left to right.
 fn right_items(input: &ToolbarInput) -> Vec<Item> {
     let help = if input.autosave.failed {
@@ -340,6 +400,20 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
             Button::new("pine-studio", "Pine Studio")
                 .icon(Icon::AngleBrackets)
                 .on_click(ToolbarAction::OpenPineStudio),
+        ),
+        Item::Button(
+            Button::new(
+                "object-tree",
+                shortcut::TOGGLE_OBJECT_TREE.hint(if input.tree_open {
+                    "Hide Object tree"
+                } else {
+                    "Show Object tree"
+                }),
+            )
+            .icon(Icon::Layers)
+            .enabled(input.chart.is_some())
+            .active(input.tree_open)
+            .on_click(ToolbarAction::ToggleObjectTree),
         ),
         Item::Button(
             Button::new("watchlist", watchlist_tip)
@@ -588,6 +662,7 @@ mod tests {
             layouts,
             active_layout: None,
             watchlist_visible: true,
+            tree_open: false,
             symbol: focused.then_some("BTCUSDT"),
             chart: focused.then_some(ToolbarChart {
                 id: 1,
@@ -597,6 +672,7 @@ mod tests {
                 settings: true,
                 compare: true,
                 indicators: true,
+                session: None,
             }),
             can_undo: true,
             can_redo: false,
@@ -988,6 +1064,108 @@ mod tests {
         // The chart-type button is disabled too, and has no action of its own.
         for target in disabled {
             assert!(click_on(&input, 1400.0, target).is_empty(), "{target:?}");
+        }
+    }
+
+    fn session_buttons(input: &ToolbarInput) -> Vec<String> {
+        left_items(input)
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Button(button) if button.menu == Some(Menu::Session) => button.label,
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_session_button_is_on_the_bar_only_for_a_chart_that_offers_the_choice() {
+        let layouts = Vec::new();
+        let empty = input(&layouts, false);
+        let mut input = input(&layouts, true);
+        assert!(
+            session_buttons(&input).is_empty(),
+            "no extended hours: no button"
+        );
+        for (mode, label) in [
+            (SessionMode::Regular, "RTH"),
+            (SessionMode::Extended, "ETH"),
+        ] {
+            input.chart = input.chart.map(|chart| ToolbarChart {
+                session: Some(mode),
+                ..chart
+            });
+            assert_eq!(session_buttons(&input), [label]);
+            for width in [1600.0, 960.0] {
+                let (_, mut buttons) = layout_at(&input, width);
+                buttons.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for pair in buttons.windows(2) {
+                    assert!(pair[0].1 <= pair[1].0, "overlap at {width}: {pair:?}");
+                }
+            }
+        }
+        assert!(session_buttons(&empty).is_empty(), "no chart: no button");
+    }
+
+    /// The Session menu open under its button, as a picture. Run by hand with
+    /// `DEGENVIEW_GALLERY_DIR` set.
+    #[test]
+    #[ignore = "writes images for a person to look at"]
+    fn gallery_of_the_session_menu() {
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        if gallery_dir().is_none() {
+            return;
+        }
+        let layouts = vec![(1, "Morning".to_owned())];
+        let mut input = input(&layouts, true);
+        input.chart = input.chart.map(|chart| ToolbarChart {
+            session: Some(SessionMode::Extended),
+            ..chart
+        });
+        let width = 1400.0;
+        let ctx = egui::Context::default();
+        let mut at = None;
+        run(&ctx, screen(width), |ui| {
+            let (_, placed) = bar::geometry(ui, &left_items(&input), &right_items(&input), width);
+            at = placed
+                .into_iter()
+                .find(|button| button.menu == Some(Menu::Session))
+                .map(|button| pos2((button.from + button.to) / 2.0, HEIGHT / 2.0));
+        });
+        let at = at.expect("the session button is on the bar");
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        for (name, closed) in [
+            ("toolbar-session-menu", false),
+            ("toolbar-session-closed", true),
+        ] {
+            let mut screen = Screen::new(vec2(width, 200.0));
+            let mut last = None;
+            let script = if closed {
+                vec![Vec::new(), Vec::new()]
+            } else {
+                vec![
+                    vec![egui::Event::PointerMoved(at)],
+                    vec![click(true)],
+                    vec![click(false)],
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    vec![egui::Event::PointerMoved(pos2(width - 5.0, 190.0))],
+                    Vec::new(),
+                ]
+            };
+            for events in script {
+                last = Some(screen.run(events, |ui| {
+                    let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, HEIGHT));
+                    let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar));
+                    show(&mut bar_ui, &input);
+                }));
+            }
+            screen.save(name, last.expect("a frame"));
         }
     }
 

@@ -7,7 +7,7 @@ use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{
-    ChartType, DataSource, Drawing, IndicatorConfig, InstrumentId, Kline, Timeframe,
+    ChartType, DataSource, Drawing, IndicatorConfig, InstrumentId, Kline, SessionMode, Timeframe,
 };
 use crate::service::SearchResult;
 use crate::workspace::ChartWorkspace;
@@ -198,6 +198,24 @@ impl ChartWorkspace {
         {
             chart.scale_mode = mode;
         }
+    }
+
+    /// Puts a chart on Regular or Extended hours, as the settings row and the toolbar menu do. The
+    /// candles are reloaded for the new hours; `false` when the chart was already there, is not a
+    /// market, or does not offer the choice (no extended-hours windows, or a daily timeframe).
+    pub(crate) fn set_session(
+        &mut self,
+        chart_id: u64,
+        mode: SessionMode,
+        ctx: &egui::Context,
+    ) -> bool {
+        let timeframe = self.timeframe;
+        self.charts
+            .iter_mut()
+            .find(|chart| chart.id == chart_id && chart.is_market())
+            .is_some_and(|chart| {
+                chart.session_choice(timeframe).is_some() && chart.set_session(mode, timeframe, ctx)
+            })
     }
 
     pub(in crate::workspace) fn resolved_focused_id(&self) -> Option<u64> {
@@ -666,6 +684,76 @@ mod tests {
         assert_eq!(mode(&workspace), PriceScaleMode::Percent);
         press_option(&mut workspace, &ctx, egui::Key::L);
         assert_eq!(mode(&workspace), PriceScaleMode::Logarithmic);
+    }
+
+    /// A chart holding the hours of a US stock, as a source reports them with extended hours.
+    fn give_extended_hours(workspace: &mut ChartWorkspace, chart_id: u64) {
+        let chart = workspace
+            .charts
+            .iter_mut()
+            .find(|chart| chart.id == chart_id)
+            .unwrap();
+        chart.sessions = crate::pine::time::trading_session::MarketSessions::from_windows(
+            "America/New_York",
+            "0930-1600",
+            Some("0400-0930"),
+            Some("1600-2000"),
+        );
+        assert!(chart.sessions.is_some(), "the windows parse");
+    }
+
+    #[test]
+    fn the_session_is_per_chart_saved_with_the_layout_and_offered_only_with_extended_hours() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(2);
+        workspace.timeframe = Timeframe::HOUR_1;
+        let [a, b] = ["BTCUSDT", "ETHUSDT"].map(|symbol| {
+            workspace
+                .add_chart_for(&InstrumentId::new(DataSource::Binance, symbol), &ctx)
+                .chart_id
+        });
+        workspace.mark_clean();
+
+        // No windows reported: no choice, and a pick changes nothing.
+        assert_eq!(
+            workspace.charts[0].session_choice(workspace.timeframe),
+            None
+        );
+        assert!(!workspace.set_session(a, SessionMode::Extended, &ctx));
+        assert!(!workspace.is_dirty());
+
+        give_extended_hours(&mut workspace, a);
+        give_extended_hours(&mut workspace, b);
+        assert_eq!(
+            workspace.charts[0].session_choice(Timeframe::HOUR_1),
+            Some(SessionMode::Regular)
+        );
+        assert_eq!(
+            workspace.charts[0].session_choice(Timeframe::DAY_1),
+            None,
+            "a day or longer is always the regular session"
+        );
+        assert!(workspace.set_session(a, SessionMode::Extended, &ctx));
+        assert!(!workspace.set_session(a, SessionMode::Extended, &ctx));
+        assert!(workspace.is_dirty(), "the session is part of the layout");
+        assert_eq!(workspace.charts[1].session, SessionMode::Regular);
+
+        let persisted = workspace.persisted();
+        assert_eq!(persisted.charts[0].session, SessionMode::Extended);
+        assert_eq!(persisted.charts[1].session, SessionMode::Regular);
+        let decoded: PersistedWorkspace =
+            serde_json::from_str(&serde_json::to_string(&persisted).expect("encode"))
+                .expect("decode");
+        let restored = ChartWorkspace::restored(
+            decoded,
+            workspace.watchlist.clone(),
+            workspace.quote_book.clone(),
+            workspace.quote_coordinator.clone(),
+            workspace.store.clone(),
+            &ctx,
+        );
+        let modes: Vec<SessionMode> = restored.charts.iter().map(|c| c.session).collect();
+        assert_eq!(modes, [SessionMode::Extended, SessionMode::Regular]);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! always open. A port of `Builtins/PineSession.swift`.
 
 use super::calendar::Components;
+use crate::model::SessionKind;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -126,6 +127,46 @@ impl MarketSessions {
                 premarket: None,
                 postmarket: None,
             }
+        }
+    }
+
+    /// The sessions a data source reports for a symbol: its zone (an IANA name the zone table
+    /// knows) and session strings such as `"0930-1600:23456"`. None when the zone is unknown or a
+    /// string does not parse, so a chart never classifies bars against hours it guessed.
+    pub fn from_windows(
+        zone: &str,
+        regular: &str,
+        premarket: Option<&str>,
+        postmarket: Option<&str>,
+    ) -> Option<Self> {
+        let optional = |text: Option<&str>| match text {
+            Some(text) => TradingSession::parse(text).map(Some),
+            None => Some(None),
+        };
+        Some(Self {
+            zone: super::timezone::canonical(zone)?,
+            regular: TradingSession::parse(regular)?,
+            premarket: optional(premarket)?,
+            postmarket: optional(postmarket)?,
+        })
+    }
+
+    /// Whether there are hours outside the regular session: what a chart's Session switch needs.
+    pub fn has_extended_hours(&self) -> bool {
+        self.premarket.is_some() || self.postmarket.is_some()
+    }
+
+    /// The part of the day the bar opening at `millis` falls in; None outside every session
+    /// (overnight, a weekend). The regular session wins where windows overlap.
+    pub fn classify(&self, millis: i64) -> Option<SessionKind> {
+        if self.is_regular(millis) {
+            Some(SessionKind::Regular)
+        } else if self.is_premarket(millis) {
+            Some(SessionKind::Pre)
+        } else if self.is_postmarket(millis) {
+            Some(SessionKind::Post)
+        } else {
+            None
         }
     }
 
@@ -337,6 +378,103 @@ mod tests {
         assert!(
             !stock.ends_regular_session(new_york(17, 0), HOUR),
             "after hours is not regular"
+        );
+    }
+
+    fn utc(year: i64, month: i64, day: i64, hour: i64, minute: i64) -> i64 {
+        crate::pine::time::calendar::make(year, month, day, hour, minute, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn classify_names_the_part_of_the_day_a_bar_opens_in() {
+        let stock = MarketSessions::for_kind("stock");
+        assert_eq!(stock.classify(new_york(4, 0)), Some(SessionKind::Pre));
+        assert_eq!(stock.classify(new_york(9, 30)), Some(SessionKind::Regular));
+        assert_eq!(stock.classify(new_york(16, 0)), Some(SessionKind::Post));
+        assert_eq!(
+            stock.classify(new_york(20, 0)),
+            None,
+            "after the post-market"
+        );
+        assert_eq!(stock.classify(new_york(3, 59)), None, "overnight");
+        assert_eq!(stock.classify(utc(2024, 3, 9, 15, 0)), None, "Saturday");
+        assert!(stock.has_extended_hours());
+        let crypto = MarketSessions::for_kind("crypto");
+        assert_eq!(
+            crypto.classify(utc(2024, 3, 9, 3, 0)),
+            Some(SessionKind::Regular)
+        );
+        assert!(!crypto.has_extended_hours());
+    }
+
+    #[test]
+    fn classify_follows_both_us_clock_changes() {
+        let stock = MarketSessions::for_kind("stock");
+        // Monday 2024-03-11, the day after clocks went forward: 09:30 New York is 13:30 UTC.
+        assert_eq!(
+            stock.classify(utc(2024, 3, 11, 13, 30)),
+            Some(SessionKind::Regular)
+        );
+        assert_eq!(
+            stock.classify(utc(2024, 3, 11, 13, 29)),
+            Some(SessionKind::Pre)
+        );
+        // Friday 2024-03-08, before the change: 13:30 UTC is 08:30 New York.
+        assert_eq!(
+            stock.classify(utc(2024, 3, 8, 13, 30)),
+            Some(SessionKind::Pre)
+        );
+        // Monday 2024-11-04, the day after clocks went back: 09:30 New York is 14:30 UTC.
+        assert_eq!(
+            stock.classify(utc(2024, 11, 4, 14, 30)),
+            Some(SessionKind::Regular)
+        );
+        assert_eq!(
+            stock.classify(utc(2024, 11, 4, 14, 29)),
+            Some(SessionKind::Pre)
+        );
+        // 16:00 New York on that day is 21:00 UTC: after-hours begin.
+        assert_eq!(
+            stock.classify(utc(2024, 11, 4, 21, 0)),
+            Some(SessionKind::Post)
+        );
+    }
+
+    #[test]
+    fn a_source_can_give_its_own_zone_and_windows() {
+        let london = MarketSessions::from_windows("europe/london", "0800-1630:23456", None, None)
+            .expect("a known zone and a valid window");
+        assert_eq!(
+            london.zone(),
+            "Europe/London",
+            "the table's spelling is kept"
+        );
+        assert!(!london.has_extended_hours());
+        // Tuesday 2024-07-02: London is UTC+1, so 08:00 local is 07:00 UTC.
+        assert_eq!(
+            london.classify(utc(2024, 7, 2, 7, 0)),
+            Some(SessionKind::Regular)
+        );
+        assert_eq!(london.classify(utc(2024, 7, 2, 6, 59)), None);
+        let with_extended = MarketSessions::from_windows(
+            "America/New_York",
+            "0930-1600:23456",
+            Some("0400-0930:23456"),
+            Some("1600-2000:23456"),
+        )
+        .unwrap();
+        assert_eq!(with_extended, MarketSessions::for_kind("stock"));
+    }
+
+    #[test]
+    fn a_source_zone_or_window_the_app_cannot_read_gives_no_sessions() {
+        assert!(MarketSessions::from_windows("Mars/Olympus", "0930-1600", None, None).is_none());
+        assert!(MarketSessions::from_windows("EST", "0930-1600", None, None).is_none());
+        assert!(MarketSessions::from_windows("UTC+3", "0930-1600", None, None).is_none());
+        assert!(MarketSessions::from_windows("America/New_York", "9:30-16", None, None).is_none());
+        assert!(
+            MarketSessions::from_windows("America/New_York", "0930-1600", Some("bad"), None)
+                .is_none()
         );
     }
 

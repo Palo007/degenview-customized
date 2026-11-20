@@ -193,7 +193,10 @@ pub(crate) fn provider_menu(ui: &mut Ui, provider: DataSource) -> Option<DataSou
     let mut picked = None;
     egui::Popup::menu(&response).gap(4.0).show(|ui| {
         ui.set_min_width(150.0);
-        for source in PREDICTION_PROVIDERS {
+        for source in PREDICTION_PROVIDERS
+            .into_iter()
+            .filter(|source| source.is_enabled())
+        {
             let row = ui
                 .horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;

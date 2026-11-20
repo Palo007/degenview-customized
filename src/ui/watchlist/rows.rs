@@ -74,6 +74,13 @@ pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
             .clone()
             .unwrap_or_else(|| item.name.clone()),
         DataSource::Alpaca => symbol.to_uppercase(),
+        // `NASDAQ:AAPL` names the stock AAPL.
+        DataSource::TradingView => symbol
+            .rsplit(':')
+            .next()
+            .unwrap_or(symbol)
+            .to_uppercase(),
+        DataSource::Yahoo => symbol.to_uppercase(),
         DataSource::CoinMarketCap => "CMC".to_owned(),
     }
 }

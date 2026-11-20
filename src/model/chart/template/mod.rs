@@ -313,6 +313,7 @@ fn high_contrast() -> ChartAppearance {
                 text_color: grey(255, 255),
                 text_size: ScaleTextSize::Pt12,
                 line_color: grey(255, 160),
+                ..ScaleAppearance::default()
             },
             ..ChartCanvas::default()
         },

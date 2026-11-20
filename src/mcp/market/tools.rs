@@ -53,7 +53,7 @@ const QUOTE_POLL: Duration = Duration::from_millis(100);
 const DEFAULT_ENTRY_PAGE: usize = 100;
 
 /// Providers searched when the caller names none: every one a market can be charted from.
-const ALL_SOURCES: [McpSource; 10] = [
+const ALL_SOURCES: [McpSource; 12] = [
     McpSource::Binance,
     McpSource::Coinbase,
     McpSource::Okx,
@@ -64,6 +64,8 @@ const ALL_SOURCES: [McpSource; 10] = [
     McpSource::Coingecko,
     McpSource::Dexscreener,
     McpSource::Alpaca,
+    McpSource::Tradingview,
+    McpSource::Yahoo,
 ];
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -73,7 +75,7 @@ pub struct MarketRef {
     pub source: McpSource,
     /// The provider's own symbol, as `degenview_search_symbols` returns it: `BTCUSDT` (binance),
     /// `BTC-USD` (coinbase), `BTC-USDT` (okx), `BTC/USD` (kraken), `BTCUSDT` (bybit), `BTC_USDT` (gateio), `BTCUSDT` (mexc), `bitcoin` (coingecko), `chain/address` (dexscreener), `AAPL`
-    /// (alpaca).
+    /// (alpaca), `NASDAQ:AAPL` (tradingview), `AAPL` or `^GSPC` (yahoo).
     #[schemars(length(min = 1, max = 128))]
     pub symbol: String,
 }
@@ -476,7 +478,7 @@ fn search_all(
 impl DegenViewMcp {
     #[tool(
         name = "degenview_search_symbols",
-        description = "Search the market data providers for symbols by ticker or name. Returns, per hit, the `source` and `symbol` to pass to degenview_add_chart, degenview_get_quotes, degenview_create_price_alert and the watchlist tools, plus how the app labels it. Searches Binance, Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, CoinGecko, DEXScreener and (with API keys) Alpaca stocks side by side; a provider that fails is reported in `source_errors` while the others still answer. Hits only prove the provider lists the market; ask degenview_get_quotes for a price.",
+        description = "Search the market data providers for symbols by ticker or name. Returns, per hit, the `source` and `symbol` to pass to degenview_add_chart, degenview_get_quotes, degenview_create_price_alert and the watchlist tools, plus how the app labels it. Searches Binance, Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, CoinGecko, DEXScreener, TradingView, Yahoo Finance and (with API keys) Alpaca stocks side by side; a provider that fails is reported in `source_errors` while the others still answer. Hits only prove the provider lists the market; ask degenview_get_quotes for a price.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -970,6 +972,22 @@ mod tests {
         .unwrap();
         let keys: Vec<_> = items.iter().map(|item| item.instrument.key()).collect();
         assert_eq!(keys, ["BINANCE:BTCUSDT", "COINBASE:ETH-USD"]);
+    }
+
+    #[test]
+    fn tradingview_and_yahoo_are_selectable_and_searched_by_default() {
+        let items = resolve_markets(&[
+            market(McpSource::Tradingview, "nasdaq:aapl"),
+            market(McpSource::Yahoo, "^gspc"),
+        ])
+        .unwrap();
+        let keys: Vec<_> = items.iter().map(|item| item.instrument.source).collect();
+        assert_eq!(keys, [DataSource::TradingView, DataSource::Yahoo]);
+        assert!(ALL_SOURCES.contains(&McpSource::Tradingview));
+        assert!(ALL_SOURCES.contains(&McpSource::Yahoo));
+        let parsed: McpSource = serde_json::from_str("\"tradingview\"").unwrap();
+        assert_eq!(parsed.data_source(), DataSource::TradingView);
+        assert_eq!(source_id(DataSource::Yahoo), "yahoo");
     }
 
     #[test]

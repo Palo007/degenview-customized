@@ -5,7 +5,7 @@
 //! drawing records and their ids stay as they were) and each drawing's body names its market.
 //! A drawing that names none is dropped on reading.
 
-use super::{DRAWING_FORMAT, Drawing, lenient};
+use super::{Drawing, lenient};
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
@@ -125,7 +125,7 @@ fn filed(market: &str, drawing: &Drawing) -> Result<Value, serde_json::Error> {
     let mut value = serde_json::to_value(drawing)?;
     if let Some(body) = body(&mut value) {
         body.insert("market".into(), market.into());
-        body.insert("since".into(), DRAWING_FORMAT.into());
+        body.insert("since".into(), drawing.format().into());
     }
     Ok(value)
 }
@@ -133,7 +133,8 @@ fn filed(market: &str, drawing: &Drawing) -> Result<Value, serde_json::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::drawings::{Anchor, Tool};
+    use crate::model::drawings::label::{Folder, Label};
+    use crate::model::drawings::{Anchor, DRAWING_FORMAT, MARKET_FORMAT, Tool};
     use serde_json::json;
 
     fn line(id: u64) -> Drawing {
@@ -176,8 +177,50 @@ mod tests {
         );
         for value in &values {
             let body = value.as_object().unwrap().values().next().unwrap();
-            assert_eq!(body["since"], DRAWING_FORMAT);
+            assert_eq!(body["since"], MARKET_FORMAT);
         }
+    }
+
+    #[test]
+    fn a_drawing_without_a_name_or_folder_is_stored_as_it_always_was() {
+        let mut drawings = MarketDrawings::default();
+        drawings.put("BINANCE:BTCUSDT", vec![line(1)]);
+        let values = stored(&drawings);
+        let body = values[0].as_object().unwrap().values().next().unwrap();
+        assert!(body.get("label").is_none());
+        assert_eq!(body["since"], MARKET_FORMAT);
+        // The very bytes an older build wrote read back and write out unchanged.
+        let old = json!({"Shape": {
+            "id": 1, "market": "BINANCE:BTCUSDT", "since": 2,
+            "geometry": serde_json::to_value(line(1)).unwrap()["Shape"]["geometry"].clone(),
+            "style": serde_json::to_value(line(1)).unwrap()["Shape"]["style"].clone(),
+            "text": "", "locked": false, "hidden": false,
+            "visibility": serde_json::to_value(line(1)).unwrap()["Shape"]["visibility"].clone(),
+        }});
+        let back: MarketDrawings = serde_json::from_value(json!([old.clone()])).unwrap();
+        assert!(matches!(back.get("BINANCE:BTCUSDT")[0], Drawing::Shape { .. }));
+        assert_eq!(stored(&back), [old]);
+    }
+
+    #[test]
+    fn a_named_or_filed_drawing_round_trips_and_marks_the_newer_format() {
+        let mut named = line(1);
+        named.set_label(Label {
+            name: "Entry".into(),
+            folder: Some(Folder {
+                id: 3,
+                name: "Plan".into(),
+            }),
+        });
+        let mut drawings = MarketDrawings::default();
+        drawings.put("BINANCE:BTCUSDT", vec![named.clone(), line(2)]);
+        let values = stored(&drawings);
+        let since = |value: &Value| value.as_object().unwrap().values().next().unwrap()["since"].clone();
+        assert_eq!(since(&values[0]), DRAWING_FORMAT);
+        assert_eq!(since(&values[1]), MARKET_FORMAT, "the plain one stays readable to older builds");
+        let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
+        assert_eq!(back, drawings);
+        assert_eq!(back.get("BINANCE:BTCUSDT")[0].label().name, "Entry");
     }
 
     #[test]

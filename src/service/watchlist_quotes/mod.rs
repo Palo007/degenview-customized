@@ -10,6 +10,7 @@ mod book;
 mod engine;
 mod provider;
 mod quote_stream;
+mod web_quotes;
 
 use crate::lock::lock;
 pub use book::WatchlistQuoteBook;

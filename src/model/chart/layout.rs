@@ -87,6 +87,9 @@ pub struct ChartConfig {
     pub source: DataSource,
     #[serde(default)]
     pub scale_mode: crate::model::chart::price_scale::PriceScaleMode,
+    /// Regular or Extended hours: a change is a change to the layout.
+    #[serde(default)]
+    pub session: crate::model::SessionMode,
     #[serde(default)]
     pub appearance: crate::model::ChartAppearance,
     /// Set for a portfolio card; its kind, scope and range are part of the layout.
@@ -197,6 +200,7 @@ mod tests {
                     symbol: "BTCUSDT".into(),
                     source: DataSource::Binance,
                     scale_mode: Default::default(),
+                    session: Default::default(),
                     appearance: crate::model::ChartAppearance::default(),
                     card: None,
                     overlays: Default::default(),
@@ -206,6 +210,7 @@ mod tests {
                     symbol: "ETHUSDT".into(),
                     source: DataSource::Binance,
                     scale_mode: crate::model::chart::price_scale::PriceScaleMode::Logarithmic,
+                    session: Default::default(),
                     appearance: crate::model::ChartAppearance::default(),
                     card: None,
                     overlays: Default::default(),
@@ -231,6 +236,7 @@ mod tests {
                 symbol: "BTCUSDT".into(),
                 source: DataSource::Binance,
                 scale_mode: Default::default(),
+                session: Default::default(),
                 appearance: crate::model::ChartAppearance::default(),
                 card: None,
                 overlays: Default::default(),

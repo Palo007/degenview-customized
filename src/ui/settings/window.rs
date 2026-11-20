@@ -1,6 +1,7 @@
 //! The app's Settings window: a sidebar of badge-and-title rows beside the selected page —
 //! Appearance, Alpaca, CoinMarketCap, Notifications (how alerts are delivered, and the
-//! background agent's health), Webhooks, Storage (the cache) and About.
+//! background agent's health), Webhooks, Data sources (which markets the pickers offer),
+//! Storage (the cache) and About.
 //!
 //! A pure view: it reads settings values and returns `SettingsAction`s for the host.
 
@@ -25,7 +26,7 @@ pub const SIDEBAR_WIDTH: f32 = 224.0;
 /// The Settings window: the sidebar and a 616-point page.
 pub const WINDOW_SIZE: Vec2 = Vec2::new(840.0, 600.0);
 /// The smallest the window can be made: tall enough for every sidebar row.
-pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 480.0);
+pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 500.0);
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum SettingsSection {
@@ -42,12 +43,13 @@ pub enum SettingsSection {
     Mcp,
     Sync,
     Network,
+    DataSources,
     Storage,
     About,
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Appearance,
         Self::PineStudio,
         Self::Alpaca,
@@ -60,6 +62,7 @@ impl SettingsSection {
         Self::Mcp,
         Self::Sync,
         Self::Network,
+        Self::DataSources,
         Self::Storage,
         Self::About,
     ];
@@ -83,6 +86,7 @@ impl SettingsSection {
             Self::Webhooks => "Webhooks",
             Self::Snapshots => "Snapshots",
             Self::Network => "Network",
+            Self::DataSources => "Data sources",
             Self::Storage => "Storage",
             Self::Mcp => "MCP Server",
             Self::Sync => "iCloud Sync",
@@ -103,6 +107,7 @@ impl SettingsSection {
             Self::Webhooks => Color32::from_rgb(48, 176, 199),
             Self::Snapshots => Color32::from_rgb(76, 201, 98),
             Self::Network => Color32::from_rgb(90, 200, 250),
+            Self::DataSources => Color32::from_rgb(255, 55, 95),
             Self::Storage => Color32::from_rgb(52, 199, 89),
             Self::Mcp => Color32::from_rgb(191, 90, 242),
             Self::Sync => Color32::from_rgb(64, 156, 255),
@@ -123,6 +128,7 @@ impl SettingsSection {
             Self::Webhooks => "webhooks",
             Self::Snapshots => "snapshots",
             Self::Network => "network",
+            Self::DataSources => "datasources",
             Self::Storage => "storage",
             Self::Mcp => "mcp",
             Self::Sync => "icloud",
@@ -155,6 +161,8 @@ pub enum SettingsAction {
     Ai(crate::ui::settings::ai::AiAction),
     /// The Network page changed the proxy.
     Network(crate::ui::settings::network::NetworkAction),
+    /// A switch on the Data sources page: the source, and whether the pickers offer it now.
+    SetSourceEnabled(crate::model::DataSource, bool),
     /// An update was swapped in and a helper will reopen the app: quit now.
     QuitForUpdate,
     /// The About page chose which releases updates offer.
@@ -343,6 +351,7 @@ impl SettingsSection {
             Self::Webhooks => Icon::ArrowUpRightSquare,
             Self::Snapshots => Icon::Camera,
             Self::Network => Icon::Globe,
+            Self::DataSources => Icon::List,
             Self::Storage => Icon::Layers,
             Self::Mcp => Icon::LockFill,
             Self::Sync => Icon::Cycle,
@@ -506,6 +515,14 @@ pub fn show(
                 section,
                 "Choose how DegenView delivers price alerts and check on background delivery.",
                 |ui| notifications_page(ui, input, &mut actions),
+            );
+        }
+        SettingsSection::DataSources => {
+            page_shell(
+                &mut page,
+                section,
+                "Choose which markets the symbol picker and the portfolio asset picker offer and search.",
+                |ui| crate::ui::settings::data_sources::body(ui, &mut actions),
             );
         }
         SettingsSection::Storage => {

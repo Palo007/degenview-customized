@@ -7,6 +7,8 @@
 //! drawing never touch each other.
 
 pub mod favorites;
+pub mod folders;
+pub mod label;
 pub mod market;
 pub mod regression;
 pub mod style;
@@ -17,6 +19,7 @@ use crate::model::Timeframe;
 use crate::model::annotation::image_content::{Content, ImageData};
 use crate::model::annotation::link_card::LinkCard;
 use crate::model::annotation::table::TableData;
+use crate::model::drawings::label::Label;
 use crate::model::drawings::style::{DrawingStyle, Visibility};
 use crate::model::drawings::tool::Tool;
 use crate::model::fib::FibKind;
@@ -1252,6 +1255,8 @@ pub enum Drawing {
         hidden: bool,
         #[serde(default)]
         visibility: Visibility,
+        #[serde(default, skip_serializing_if = "Label::is_empty")]
+        label: Label,
     },
     Ruler {
         id: u64,
@@ -1272,6 +1277,8 @@ pub enum Drawing {
         hidden: bool,
         #[serde(default)]
         visibility: Visibility,
+        #[serde(default, skip_serializing_if = "Label::is_empty")]
+        label: Label,
     },
     /// A stored drawing this version cannot decode (a newer tool, or damage). It is kept and
     /// written back byte for byte, never drawn, edited or counted, so nothing a newer build
@@ -1376,6 +1383,7 @@ impl Drawing {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            label: Label::default(),
         })
     }
 
@@ -1390,6 +1398,7 @@ impl Drawing {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            label: Label::default(),
         })
     }
 
@@ -1420,6 +1429,7 @@ impl Drawing {
                     style,
                     hidden: false,
                     visibility: Visibility::ALL,
+                    label: Label::default(),
                 }
             }
             tool => Self::Shape {
@@ -1430,6 +1440,7 @@ impl Drawing {
                 locked: false,
                 hidden: false,
                 visibility: Visibility::ALL,
+                label: Label::default(),
             },
         })
     }
@@ -1487,6 +1498,36 @@ impl Drawing {
         match self {
             Self::Brush { hidden, .. } | Self::Shape { hidden, .. } => *hidden = value,
             Self::Ruler { .. } | Self::Unreadable(_) => {}
+        }
+    }
+
+    /// The drawing's own name and folder; empty for the ruler and for a row this build cannot read.
+    pub fn label(&self) -> &Label {
+        static NONE: Label = Label {
+            name: String::new(),
+            folder: None,
+        };
+        match self {
+            Self::Brush { label, .. } | Self::Shape { label, .. } => label,
+            Self::Ruler { .. } | Self::Unreadable(_) => &NONE,
+        }
+    }
+
+    pub fn set_label(&mut self, value: Label) {
+        match self {
+            Self::Brush { label, .. } | Self::Shape { label, .. } => *label = value,
+            Self::Ruler { .. } | Self::Unreadable(_) => {}
+        }
+    }
+
+    /// The format a build needs to read this drawing: [`DRAWING_FORMAT`] when it has a name or a
+    /// folder, the older one every drawing carried before otherwise, so a layout without any keeps
+    /// loading in the builds that predate them.
+    pub fn format(&self) -> u32 {
+        if self.label().is_empty() {
+            MARKET_FORMAT
+        } else {
+            DRAWING_FORMAT
         }
     }
 
@@ -1690,7 +1731,12 @@ pub fn apply_commands(drawings: &mut Vec<Drawing>, commands: Vec<DrawingCommand>
 /// older build then treats the drawing as unreadable. See `docs/agent-guides/charts.md`.
 ///
 /// 2: every drawing carries the market it was drawn on ([`market::MarketDrawings`]).
-pub const DRAWING_FORMAT: u32 = 2;
+/// 3: a drawing may carry a name and a folder ([`label::Label`]); only such a drawing says 3
+/// ([`Drawing::format`]), the rest still say 2 and stay readable by the builds that wrote 2.
+pub const DRAWING_FORMAT: u32 = 3;
+
+/// The format every drawing carried once it named its market.
+pub const MARKET_FORMAT: u32 = 2;
 
 /// Whether a stored drawing says it was written for a newer format than this build reads: a
 /// `since` number in its body (`{"Shape": {"id": 1, "since": 2, ...}}`) above [`DRAWING_FORMAT`].

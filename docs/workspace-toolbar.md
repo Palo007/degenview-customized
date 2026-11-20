@@ -59,7 +59,7 @@ Left to right: symbol (the focused chart's market, opens the [symbol picker](sym
 ⊕ beside it that compares another market (the same picker in Compare mode as the chart settings'
 Compare page, `open_compare_picker`; disabled where a chart cannot take one) |
 timeframe dropdown (one button, the current timeframe and a chevron that
-turns up while the picker is open) | Indicators | chart type | Replay, Alert | Undo, Redo. Right end, from the edge inwards: watchlist toggle, Pine Studio, Portfolio |
+turns up while the picker is open), then the Session button when the chart offers it | Indicators | chart type | Replay, Alert | Undo, Redo. Right end, from the edge inwards: watchlist toggle, Pine Studio, Portfolio |
 snapshot menu, chart settings | layout menu.
 
 - Every button is a `Button` (id, glyph, label, tooltip, enabled, lit, action). `measure` lays the
@@ -125,6 +125,17 @@ one per tab: `Chart` is `ToolbarAction::SetTimeframe` (`reload_for_timeframe`, t
   focused), the chart type for a line-only source, settings for a CoinMarketCap gauge, Indicators for a
   prediction market or a gauge (`DataSource::takes_indicators`). A card header has
   no chart-type button and no "+" any more; a card's title still opens its settings.
+- **Session** (`RTH` or `ETH` with a chevron, right of the timeframe; tooltip "Session: regular hours") opens a
+  two-row `kit::fitted_menu_rows` menu, Regular and Extended with a check on the current one, and acts on
+  the focused market chart (`ChartWorkspace::set_session`, which reloads its candles). It is **absent**, not
+  disabled, unless the chart holds session windows with extended hours and the timeframe is shorter than a
+  day (`Chart::session_choice`; the bar has no room for a dead button). It keeps its text when labels
+  collapse, like the timeframe. No keyboard shortcut. The same choice is the "Session" row under "Trading
+  hours" at the foot of chart settings' Appearance page (beside the scale mode, the other per-chart
+  setting that is not a look), hidden on the same condition. It is saved with the chart and its layout
+  (`PersistedChart::session`, left out of the row while Regular, so old rows and unswitched layouts are
+  unchanged), is part of the layout fingerprint, and is not in templates.
+  `gallery_of_the_session_menu` and `gallery_of_the_session_row` (ignored) write pictures.
 - **Replay** moved here from the tool rail (`ChartWorkspace::toggle_replay`); enabled with a market
   chart (CoinMarketCap excepted) or while a replay is open.
 - **Undo / Redo** are the workspace's undo stacks (`undo.rs`), the same as the keyboard shortcut;

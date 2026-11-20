@@ -119,6 +119,7 @@ impl ChartCard {
     /// name the bar itself (they take its colour). Built from what the frame already holds.
     pub(super) fn values_rows(
         &self,
+        style: &CanvasStyle,
         info: &CrosshairBars,
         index: usize,
         candle: &Kline,
@@ -126,7 +127,7 @@ impl ChartCard {
         show_volume: bool,
     ) -> (Vec<(String, String)>, usize) {
         let price_format = self.appearance.price_format();
-        let mut rows = self.readout_rows(info, index, candle, show_volume);
+        let mut rows = self.readout_rows(style, info, index, candle, show_volume);
         if let Some(previous) = previous_close.filter(|previous| *previous != 0.0) {
             let change = candle.close - previous;
             let sign = if change < 0.0 { "−" } else { "+" };
@@ -200,6 +201,7 @@ impl ChartCard {
         &self,
         painter: &egui::Painter,
         plot: Rect,
+        style: &CanvasStyle,
         info: &CrosshairBars,
         (index, candle, previous_close): (usize, &Kline, Option<f64>),
         show_volume: bool,
@@ -207,10 +209,10 @@ impl ChartCard {
         let Some(pointer) = painter.ctx().input(|input| input.pointer.latest_pos()) else {
             return;
         };
-        let (rows, bar_rows) = self.values_rows(info, index, candle, previous_close, show_volume);
+        let (rows, bar_rows) = self.values_rows(style, info, index, candle, previous_close, show_volume);
         let font = FontId::monospace(11.0);
         let header = painter.layout_no_wrap(
-            format::timestamp(candle.open_time),
+            style.clock(candle.open_time, self.shows_clock()),
             font.clone(),
             theme::text_secondary(),
         );

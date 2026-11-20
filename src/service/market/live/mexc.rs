@@ -41,6 +41,8 @@ pub(super) fn sessions(symbols: &[String], base: Timeframe) -> Option<Vec<Sessio
         topics
             .chunks(TOPICS_PER_CONNECTION)
             .map(|chunk| Session {
+                headers: Vec::new(),
+                reply: None,
                 url: format!("wss://{HOST}/ws"),
                 host: HOST.to_owned(),
                 port: 443,

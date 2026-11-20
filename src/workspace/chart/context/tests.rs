@@ -1127,6 +1127,178 @@ fn the_tree_deletes_a_drawing_undoably_and_never_a_locked_one() {
     assert_eq!(rig.drawing_ids(chart), [1, 2], "a locked drawing stays");
 }
 
+fn names_and_folders(rig: &mut Rig, chart: u64) -> Vec<(String, Option<u64>)> {
+    rig.chart_mut(chart)
+        .drawings
+        .iter()
+        .map(|d| {
+            (
+                d.label().name.clone(),
+                d.label().folder.as_ref().map(|f| f.id),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn renaming_a_drawing_is_one_undo_step_and_undo_restores_it() {
+    use crate::model::chart::object_tree::Key as TreeKey;
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    rig.workspace.apply_tree_action(
+        chart,
+        TreeAction::Rename(TreeKey::Drawing(2), "  Entry zone ".to_owned()),
+    );
+    assert_eq!(rig.workspace.history.steps(), 1);
+    assert_eq!(
+        names_and_folders(&mut rig, chart)[1],
+        ("Entry zone".to_owned(), None)
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(names_and_folders(&mut rig, chart)[1], (String::new(), None));
+    assert!(!rig.workspace.history.can_undo());
+    // Naming it nothing is no change at all.
+    rig.workspace.apply_tree_action(
+        chart,
+        TreeAction::Rename(TreeKey::Drawing(2), "  ".to_owned()),
+    );
+    assert!(!rig.workspace.history.can_undo());
+}
+
+#[test]
+fn a_new_folder_and_a_move_into_it_are_one_undo_step_each() {
+    use crate::model::chart::object_tree::Key as TreeKey;
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::NewFolder(1));
+    assert_eq!(rig.workspace.history.steps(), 1);
+    let folder = rig.chart_mut(chart).drawings[0]
+        .label()
+        .folder
+        .clone()
+        .expect("filed");
+    assert_eq!(folder.name, "Folder");
+    assert!(
+        rig.workspace.context.tree.renaming.is_some(),
+        "the new folder's name is ready to be typed"
+    );
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::MoveToFolder(2, Some(folder.id)));
+    assert_eq!(rig.workspace.history.steps(), 2);
+    assert_eq!(names_and_folders(&mut rig, chart)[1].1, Some(folder.id));
+    rig.workspace.apply_tree_action(
+        chart,
+        TreeAction::Rename(TreeKey::Folder(folder.id), "Plan".to_owned()),
+    );
+    assert_eq!(rig.workspace.history.steps(), 3, "every member in one step");
+    let plan = |rig: &mut Rig| -> Vec<String> {
+        rig.chart_mut(chart)
+            .drawings
+            .iter()
+            .filter_map(|d| d.label().folder.as_ref().map(|f| f.name.clone()))
+            .collect()
+    };
+    assert_eq!(plan(&mut rig), ["Plan", "Plan"]);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(plan(&mut rig), ["Folder", "Folder"]);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(names_and_folders(&mut rig, chart)[1].1, None);
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::MoveToFolder(1, None));
+    assert_eq!(
+        names_and_folders(&mut rig, chart)[0].1,
+        None,
+        "taken out again"
+    );
+}
+
+#[test]
+fn deleting_a_folder_deletes_its_drawings_and_undo_brings_them_back() {
+    use crate::model::chart::object_tree::Key as TreeKey;
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    rig.chart_mut(chart).drawings.push(rectangle(3, 300));
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::NewFolder(1));
+    let folder = rig.chart_mut(chart).drawings[0]
+        .label()
+        .folder
+        .clone()
+        .unwrap();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::MoveToFolder(2, Some(folder.id)));
+    rig.workspace.tools.select(chart, vec![1]);
+    let before = rig.workspace.history.steps();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::Delete(TreeKey::Folder(folder.id)));
+    assert_eq!(rig.drawing_ids(chart), [3]);
+    assert_eq!(rig.workspace.history.steps(), before + 1);
+    assert_eq!(
+        rig.workspace.tools.selection().cloned(),
+        Some((chart, vec![])),
+        "the deleted drawing leaves the selection"
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.drawing_ids(chart), [1, 2, 3]);
+    assert_eq!(
+        names_and_folders(&mut rig, chart)[0].1,
+        Some(folder.id),
+        "back in its folder"
+    );
+}
+
+#[test]
+fn ungrouping_keeps_the_drawings_and_hiding_and_locking_reach_the_folder() {
+    use crate::model::chart::object_tree::Key as TreeKey;
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::NewFolder(1));
+    let folder = rig.chart_mut(chart).drawings[0]
+        .label()
+        .folder
+        .clone()
+        .unwrap();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::MoveToFolder(2, Some(folder.id)));
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::ToggleShown(TreeKey::Folder(folder.id)));
+    assert!(rig.chart_mut(chart).drawings.iter().all(|d| d.hidden()));
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::ToggleShown(TreeKey::Folder(folder.id)));
+    assert!(rig.chart_mut(chart).drawings.iter().all(|d| !d.hidden()));
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::ToggleFolderLocked(folder.id));
+    assert!(rig.chart_mut(chart).drawings.iter().all(|d| d.locked()));
+    // Locked, the folder's drawings are not deleted by deleting the folder.
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::Delete(TreeKey::Folder(folder.id)));
+    assert_eq!(rig.drawing_ids(chart), [1, 2]);
+    assert!(
+        names_and_folders(&mut rig, chart)
+            .iter()
+            .all(|(_, f)| f.is_none())
+    );
+    rig.workspace.undo(&rig.ctx);
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::ToggleFolderLocked(folder.id));
+    assert!(rig.chart_mut(chart).drawings.iter().all(|d| !d.locked()));
+
+    let steps = rig.workspace.history.steps();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::Ungroup(folder.id));
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert_eq!(rig.drawing_ids(chart), [1, 2]);
+    assert!(
+        names_and_folders(&mut rig, chart)
+            .iter()
+            .all(|(_, f)| f.is_none())
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(names_and_folders(&mut rig, chart)[0].1, Some(folder.id));
+}
+
 /// A chart with ETHUSDT compared on it: the overlay's id.
 fn compared(rig: &mut Rig, chart: u64) -> crate::model::overlay::OverlayId {
     use crate::model::{DataSource, InstrumentId};

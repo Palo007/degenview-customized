@@ -105,8 +105,22 @@ scripts, and the drawings (topmost first). A compared market has an eye and a tr
 Settings… opens the Compare page; it has no lock and no reordering. Click selects a
 drawing (the workspace's one selection, so it highlights on the chart too); double-click opens its
 settings; the row buttons hide, lock and delete; the row menu reorders and deletes. Everything goes
-through the paths the chart's own controls use, so drawing changes are undoable. There is no
-rename or grouping: drawings have no name and no group model. A drawing this version cannot read (from
+through the paths the chart's own controls use, so drawing changes are undoable.
+
+A drawing can be named and filed in a folder (`model::drawings::label`, `model::drawings::folders`).
+A row shows the name when there is one (the tool's numbered label stays in the detail, so the filter
+finds either) and the tool's label otherwise. The row menu has Rename… (the label becomes a text field
+in the row: Enter keeps it, Escape or a row that scrolls away drops it, empty goes back to the tool's
+label, 60 characters at most), Move to folder (each folder, or New folder…, which starts a folder named
+"Folder", "Folder 2", … and opens its name for typing) and Remove from folder. A folder row has a
+chevron, its name, how many drawings it holds, and an eye, a lock and a trash that act on every
+drawing in it (the eye hides while anything shows, the lock locks until all are locked); double-click
+or Rename… names it, Ungroup keeps the drawings, Delete folder deletes them and spares a locked one
+(left outside any folder). A folder only groups the list: the drawings keep their place in the
+stacking order (the folder row sits at its topmost member, the rest of its members follow it), and
+Reorder acts on the stack, not on the folder. A folder with no drawing is gone, so there is no
+"New folder" on the Drawings heading: a folder starts from a drawing. Folding a folder is the panel's
+own state, not saved. Every change is one `apply_drawing_commands` step. A drawing this version cannot read (from
 a newer build) is a row too, "From a newer version", with only Delete: it is not drawn or selectable,
 and nothing else changes it.
 

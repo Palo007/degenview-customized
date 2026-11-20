@@ -7,6 +7,8 @@
 //! Pure: the panel draws the rows and the workspace applies what the user does to them.
 
 use crate::model::drawings::Drawing;
+use crate::model::drawings::folders::folders;
+use crate::model::drawings::label::Folder;
 use crate::model::overlay::{OverlayId, OverlayList};
 use crate::model::pine::instance::PineInstance;
 use crate::model::{BuiltIn, IndicatorConfig, Tool};
@@ -28,6 +30,8 @@ pub enum Key {
     Overlay(OverlayId),
     Indicator(IndicatorKey),
     Drawing(u64),
+    /// A folder of drawings, by its id among the chart's folders.
+    Folder(u64),
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -60,8 +64,30 @@ pub struct Row {
     pub locked: Option<bool>,
     /// The tool that drew a drawing, for its icon.
     pub tool: Option<Tool>,
-    /// On a heading, how many rows its section holds (before any filter).
+    /// On a heading, how many rows its section holds (before any filter); on a folder, how many
+    /// drawings it holds.
     pub count: usize,
+    /// For a drawing, the folder it is filed in: its row sits under that folder's.
+    pub group: Option<u64>,
+    /// Whether the label is a name the user gave, rather than the tool's own.
+    pub named: bool,
+}
+
+impl Row {
+    /// A row with nothing optional: the caller sets what applies.
+    pub fn new(key: Key, label: impl Into<String>) -> Self {
+        Self {
+            key,
+            label: label.into(),
+            detail: String::new(),
+            shown: None,
+            locked: None,
+            tool: None,
+            count: 0,
+            group: None,
+            named: false,
+        }
+    }
 }
 
 /// What the tree lists.
@@ -88,26 +114,16 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
             || row.detail.to_lowercase().contains(&needle)
     };
     let heading = |section: Section, count: usize| Row {
-        key: Key::Heading(section),
-        label: section.title().to_owned(),
-        detail: String::new(),
-        shown: None,
-        locked: None,
-        tool: None,
         count,
+        ..Row::new(Key::Heading(section), section.title())
     };
 
     let mut sections: Vec<(Section, Vec<Row>)> = Vec::new();
     sections.push((
         Section::Symbol,
         vec![Row {
-            key: Key::Symbol,
-            label: inputs.title.to_owned(),
             detail: inputs.source.to_owned(),
-            shown: None,
-            locked: None,
-            tool: None,
-            count: 0,
+            ..Row::new(Key::Symbol, inputs.title)
         }],
     ));
 
@@ -116,13 +132,9 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
         .overlays
         .iter()
         .map(|overlay| Row {
-            key: Key::Overlay(overlay.id),
-            label: overlay.name(),
             detail: overlay.instrument.source.display_name().to_owned(),
             shown: Some(overlay.visible),
-            locked: None,
-            tool: None,
-            count: 0,
+            ..Row::new(Key::Overlay(overlay.id), overlay.name())
         })
         .collect();
     sections.push((Section::Overlays, overlays));
@@ -133,24 +145,22 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
         .filter(|indicator| indicator.applied(inputs.indicators))
     {
         indicators.push(Row {
-            key: Key::Indicator(IndicatorKey::BuiltIn(indicator)),
-            label: indicator.chip_title(inputs.indicators),
             detail: indicator.menu_title().to_owned(),
             shown: Some(!indicator.hidden(inputs.indicators)),
-            locked: None,
-            tool: None,
-            count: 0,
+            ..Row::new(
+                Key::Indicator(IndicatorKey::BuiltIn(indicator)),
+                indicator.chip_title(inputs.indicators),
+            )
         });
     }
     for script in inputs.scripts {
         indicators.push(Row {
-            key: Key::Indicator(IndicatorKey::Script(script.id)),
-            label: script.name.clone(),
             detail: "Script".to_owned(),
             shown: Some(script.visible),
-            locked: None,
-            tool: None,
-            count: 0,
+            ..Row::new(
+                Key::Indicator(IndicatorKey::Script(script.id)),
+                script.name.clone(),
+            )
         });
     }
     sections.push((Section::Indicators, indicators));
@@ -170,46 +180,120 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
                 let number = counts.entry(NEWER).or_insert(0);
                 *number += 1;
                 return (id != 0).then(|| Row {
-                    key: Key::Drawing(id),
-                    label: format!("{NEWER} {number}"),
                     detail: "Update DegenView to see it".to_owned(),
-                    shown: None,
-                    locked: None,
-                    tool: None,
-                    count: 0,
+                    ..Row::new(Key::Drawing(id), format!("{NEWER} {number}"))
                 });
             }
             if drawing.tool().is_none() || drawing.is_ruler() {
                 return None;
             }
-            let name = drawing.tool().map_or("Drawing", |tool| tool.label());
-            let number = counts.entry(name).or_insert(0);
+            // A name is the user's; the tool's numbered label stays beside it as the detail, so a
+            // named drawing is still found by what it is.
+            let tool_name = drawing.tool().map_or("Drawing", |tool| tool.label());
+            let number = counts.entry(tool_name).or_insert(0);
             *number += 1;
+            let default = format!("{tool_name} {number}");
+            let summary = drawing
+                .summary()
+                .unwrap_or_else(|| drawing.text().to_owned());
+            let label = drawing.label();
+            let named = !label.name.is_empty();
             Some(Row {
-                key: Key::Drawing(drawing.id()),
-                label: format!("{name} {number}"),
-                detail: drawing
-                    .summary()
-                    .unwrap_or_else(|| drawing.text().to_owned()),
+                detail: match (named, summary.is_empty()) {
+                    (false, _) => summary,
+                    (true, true) => default.clone(),
+                    (true, false) => format!("{default} · {summary}"),
+                },
                 shown: Some(!drawing.hidden()),
                 locked: Some(drawing.locked()),
                 tool: drawing.tool(),
-                count: 0,
+                group: label.folder.as_ref().map(|folder| folder.id),
+                named,
+                ..Row::new(
+                    Key::Drawing(drawing.id()),
+                    if named { label.name.clone() } else { default },
+                )
             })
         })
         .collect();
     drawings.reverse();
-    sections.push((Section::Drawings, drawings));
+    sections.push((
+        Section::Drawings,
+        file_in_folders(drawings, &folders(inputs.drawings)),
+    ));
 
     let mut out = Vec::new();
     for (section, rows) in sections {
-        let total = rows.len();
-        let rows: Vec<Row> = rows.into_iter().filter(|row| matches(row)).collect();
+        let total = rows
+            .iter()
+            .filter(|row| !matches!(row.key, Key::Folder(_)))
+            .count();
+        let rows = if section == Section::Drawings {
+            filter_folders(rows, &matches)
+        } else {
+            rows.into_iter().filter(|row| matches(row)).collect()
+        };
         if rows.is_empty() {
             continue;
         }
         out.push(heading(section, total));
         out.extend(rows);
+    }
+    out
+}
+
+/// Puts each folder's row at its topmost member, with all its members right under it (in their
+/// stacking order), and the drawings that are in no folder where they were. The paint order is
+/// untouched: this is only how the list reads.
+fn file_in_folders(drawings: Vec<Row>, folders: &[Folder]) -> Vec<Row> {
+    let mut out = Vec::with_capacity(drawings.len());
+    let mut placed = std::collections::HashSet::new();
+    for row in &drawings {
+        let Some(id) = row.group else {
+            out.push(row.clone());
+            continue;
+        };
+        if !placed.insert(id) {
+            continue;
+        }
+        let members: Vec<&Row> = drawings.iter().filter(|r| r.group == Some(id)).collect();
+        let name = folders
+            .iter()
+            .find(|folder| folder.id == id)
+            .map_or("", |folder| folder.name.as_str());
+        out.push(Row {
+            shown: Some(members.iter().any(|member| member.shown == Some(true))),
+            locked: Some(members.iter().all(|member| member.locked == Some(true))),
+            count: members.len(),
+            ..Row::new(Key::Folder(id), if name.is_empty() { "Folder" } else { name })
+        });
+        out.extend(members.into_iter().cloned());
+    }
+    out
+}
+
+/// The filter over the drawings section: a folder stays with the members that match, or with
+/// all of them when its own name matches, and goes when nothing under it does.
+fn filter_folders(rows: Vec<Row>, matches: &dyn Fn(&Row) -> bool) -> Vec<Row> {
+    let mut out = Vec::new();
+    let mut rows = rows.into_iter().peekable();
+    while let Some(row) = rows.next() {
+        let Key::Folder(id) = row.key else {
+            if matches(&row) {
+                out.push(row);
+            }
+            continue;
+        };
+        let mut members = Vec::new();
+        while let Some(member) = rows.next_if(|next| next.group == Some(id)) {
+            members.push(member);
+        }
+        let by_name = matches(&row);
+        members.retain(|member| by_name || matches(member));
+        if !members.is_empty() {
+            out.push(row);
+            out.extend(members);
+        }
     }
     out
 }
@@ -472,5 +556,99 @@ mod tests {
         // Spaces around the filter do not matter.
         let spaced = super::rows(&inputs(&config, &[], &drawings), "  ema ");
         assert_eq!(labels(&spaced), ["Indicators", "EMA 20"]);
+    }
+
+    fn filed_in(mut drawing: Drawing, id: u64, name: &str) -> Drawing {
+        let mut label = drawing.label().clone();
+        label.folder = Some(Folder {
+            id,
+            name: name.into(),
+        });
+        drawing.set_label(label);
+        drawing
+    }
+
+    fn named(mut drawing: Drawing, name: &str) -> Drawing {
+        let mut label = drawing.label().clone();
+        label.name = name.into();
+        drawing.set_label(label);
+        drawing
+    }
+
+    #[test]
+    fn a_name_replaces_the_default_label_and_the_default_stays_findable() {
+        let config = IndicatorConfig::default();
+        let drawings = [line(1), named(line(2), "Entry")];
+        let all = rows(&inputs(&config, &[], &drawings), "");
+        let entry = all.iter().find(|r| r.key == Key::Drawing(2)).unwrap();
+        assert_eq!((entry.label.as_str(), entry.named), ("Entry", true));
+        assert_eq!(entry.detail, "Trend line 2");
+        // The numbering does not depend on names.
+        assert_eq!(all.iter().find(|r| r.key == Key::Drawing(1)).unwrap().label, "Trend line 1");
+        let by_name = rows(&inputs(&config, &[], &drawings), "entry");
+        assert_eq!(labels(&by_name), ["Drawings", "Entry"]);
+        let by_tool = rows(&inputs(&config, &[], &drawings), "trend line 2");
+        assert_eq!(labels(&by_tool), ["Drawings", "Entry"]);
+    }
+
+    #[test]
+    fn a_folder_row_leads_its_members_which_keep_their_stacking_order() {
+        let config = IndicatorConfig::default();
+        // Bottom to top: 1 in the folder, 2 loose, 3 in the folder.
+        let drawings = [
+            filed_in(line(1), 5, "Plan"),
+            line(2),
+            filed_in(line(3), 5, "Plan"),
+        ];
+        let all = rows(&inputs(&config, &[], &drawings), "");
+        let keys: Vec<Key> = all.iter().skip(2).map(|r| r.key).collect();
+        assert_eq!(
+            keys,
+            [
+                Key::Heading(Section::Drawings),
+                Key::Folder(5),
+                Key::Drawing(3),
+                Key::Drawing(1),
+                Key::Drawing(2),
+            ]
+        );
+        let folder = all.iter().find(|r| r.key == Key::Folder(5)).unwrap();
+        assert_eq!((folder.label.as_str(), folder.count), ("Plan", 2));
+        assert_eq!(all.iter().find(|r| r.key == Key::Drawing(3)).unwrap().group, Some(5));
+        assert_eq!(all.iter().find(|r| r.key == Key::Drawing(2)).unwrap().group, None);
+        // The badge counts drawings, not the folder row.
+        assert_eq!(all[2].count, 3);
+    }
+
+    #[test]
+    fn a_folder_hides_and_locks_by_what_is_inside_it() {
+        let config = IndicatorConfig::default();
+        let mut hidden = filed_in(line(1), 5, "Plan");
+        hidden.set_hidden(true);
+        let mut locked = filed_in(line(2), 5, "Plan");
+        locked.set_locked(true);
+        let drawings = [hidden, locked];
+        let all = rows(&inputs(&config, &[], &drawings), "");
+        let folder = all.iter().find(|r| r.key == Key::Folder(5)).unwrap();
+        assert_eq!((folder.shown, folder.locked), (Some(true), Some(false)));
+    }
+
+    #[test]
+    fn the_filter_keeps_a_folder_with_what_matches_under_it() {
+        let config = IndicatorConfig::default();
+        let drawings = [
+            named(filed_in(line(1), 5, "Plan"), "Entry"),
+            named(filed_in(line(2), 5, "Plan"), "Stop"),
+            named(line(3), "Stop loose"),
+        ];
+        let input = inputs(&config, &[], &drawings);
+        assert_eq!(labels(&rows(&input, "stop")), ["Drawings", "Stop loose", "Plan", "Stop"]);
+        assert_eq!(
+            labels(&rows(&input, "plan")),
+            ["Drawings", "Plan", "Stop", "Entry"],
+            "a folder that matches shows everything in it"
+        );
+        assert_eq!(labels(&rows(&input, "entry")), ["Drawings", "Plan", "Entry"]);
+        assert!(rows(&input, "nothing").is_empty());
     }
 }

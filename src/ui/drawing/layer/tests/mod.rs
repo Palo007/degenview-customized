@@ -1440,6 +1440,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            label: Default::default(),
         };
         rig.drawings = vec![drawing];
         // Painting and hit-testing must neither panic nor hang.
@@ -1458,6 +1459,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
         locked: false,
         hidden: false,
         visibility: Visibility::ALL,
+        label: Default::default(),
     };
     rig.drawings = vec![nan, Drawing::Unreadable(serde_json::Value::Null)];
     rig.click(POINTS[2]);

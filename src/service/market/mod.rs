@@ -19,4 +19,6 @@ pub(in crate::service) mod okx;
 pub(in crate::service) mod paging;
 pub(in crate::service) mod polymarket;
 pub mod search_rank;
+pub mod tradingview;
 pub mod trend;
+pub mod yahoo;

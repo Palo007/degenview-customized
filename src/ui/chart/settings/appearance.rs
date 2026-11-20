@@ -4,7 +4,7 @@
 use super::{ChartSettingsAction, ChartSettingsContext, templates};
 use crate::model::chart::price_format::MAX_DECIMALS;
 use crate::model::chart::price_scale::PriceScaleMode;
-use crate::model::{ChartAppearance, PriceFormat, SmallPrices};
+use crate::model::{ChartAppearance, PriceFormat, SessionMode, SmallPrices};
 use crate::store::SharedStore;
 use crate::ui::chart::card::ChartCard;
 use crate::ui::chart::settings::templates::TemplateState;
@@ -37,7 +37,58 @@ pub(super) fn appearance_page(
     }
 
     ui.add_space(16.0);
-    price_axis(ui, c.card, c.scale_mode).map(ChartSettingsAction::SetScaleMode)
+    let scale = price_axis(ui, c.card, c.scale_mode).map(ChartSettingsAction::SetScaleMode);
+    let session = c.session.and_then(|mode| {
+        ui.add_space(16.0);
+        session_row(ui, mode).map(ChartSettingsAction::SetSession)
+    });
+    scale.or(session)
+}
+
+/// The two hours a stock chart can show, in menu order.
+pub const SESSION_MODES: [SessionMode; 2] = [SessionMode::Regular, SessionMode::Extended];
+
+/// TradingView's wording for each hours setting.
+pub fn session_label(mode: SessionMode) -> &'static str {
+    match mode {
+        SessionMode::Regular => "Regular",
+        SessionMode::Extended => "Extended",
+    }
+}
+
+/// What the hours setting shows, for the line under the Session picker.
+pub fn session_hint(mode: SessionMode) -> &'static str {
+    match mode {
+        SessionMode::Regular => "Only the exchange's regular session.",
+        SessionMode::Extended => "Pre-market and after-hours bars too.",
+    }
+}
+
+/// The Session section: the chart's hours. Like the scale mode it belongs to the chart, not to the
+/// look, so a pick is handed back for the workspace to apply (it reloads the candles) and is kept
+/// out of templates.
+fn session_row(ui: &mut Ui, mode: SessionMode) -> Option<SessionMode> {
+    card::section_title(
+        ui,
+        "Trading hours",
+        Some("Which hours of the day this chart draws. Saved with the chart and its layout."),
+    );
+    ui.spacing_mut().item_spacing.y = 8.0;
+    let mut picked = None;
+    card::card(ui, Icon::Clock, "Session", Some(session_hint(mode)), |ui| {
+        let labels: Vec<String> = SESSION_MODES
+            .iter()
+            .map(|mode| session_label(*mode).to_owned())
+            .collect();
+        let selected = SESSION_MODES
+            .iter()
+            .position(|candidate| *candidate == mode)
+            .unwrap_or_default();
+        if let Some(index) = kit::menu_picker(ui, 150.0, &labels, selected, true) {
+            picked = Some(SESSION_MODES[index]);
+        }
+    });
+    picked
 }
 
 /// What the price scale reads, for the line under the Scale picker.

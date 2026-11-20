@@ -436,7 +436,9 @@ impl PineLayer<'_> {
         paint_mesh(painter, mesh);
     }
 
-    /// One filled strip per contiguous run of values, tinted by the run's last bar.
+    /// A filled strip under each contiguous run of values. Each segment between two bars takes
+    /// the colour of the bar it ends on (as TradingView does), so a per-bar `color=` changes the
+    /// tint along the run and does not depend on which bars are in view.
     fn draw_area(
         &self,
         painter: &Painter,
@@ -445,37 +447,23 @@ impl PineLayer<'_> {
         base: f32,
     ) {
         let count = self.count();
-        let mut i = 0;
-        while i < count {
-            let Some(first) = point(i) else {
-                i += 1;
+        let mut mesh = Mesh::default();
+        for i in 1..count {
+            let (Some(a), Some(b)) = (point(i - 1), point(i)) else {
                 continue;
             };
-            let mut run = vec![first];
-            let mut j = i;
-            while j + 1 < count
-                && let Some(next) = point(j + 1)
-            {
-                run.push(next);
-                j += 1;
+            let bar_color = color(i);
+            if !is_visible(bar_color) {
+                continue;
             }
-            let tint = faded(color(j), AREA_OPACITY);
-            let mut mesh = Mesh::default();
-            for pair in run.windows(2) {
-                quad(
-                    &mut mesh,
-                    [
-                        pair[0],
-                        pair[1],
-                        Pos2::new(pair[1].x, base),
-                        Pos2::new(pair[0].x, base),
-                    ],
-                    [tint; 4],
-                );
-            }
-            paint_mesh(painter, mesh);
-            i = j + 1;
+            let tint = faded(bar_color, AREA_OPACITY);
+            quad(
+                &mut mesh,
+                [a, b, Pos2::new(b.x, base), Pos2::new(a.x, base)],
+                [tint; 4],
+            );
         }
+        paint_mesh(painter, mesh);
     }
 
     // MARK: plotcandle and plotbar

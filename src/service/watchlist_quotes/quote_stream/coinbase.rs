@@ -13,6 +13,8 @@ const HOST: &str = "ws-feed.exchange.coinbase.com";
 
 pub(super) fn session(products: &[String]) -> Session {
     Session {
+        headers: Vec::new(),
+        reply: None,
         url: format!("wss://{HOST}"),
         host: HOST.to_owned(),
         port: 443,

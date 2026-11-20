@@ -759,7 +759,7 @@ impl Engine {
     }
 }
 
-const ALL_SOURCES: [DataSource; 13] = [
+const ALL_SOURCES: [DataSource; 15] = [
     DataSource::Binance,
     DataSource::Coinbase,
     DataSource::Okx,
@@ -773,6 +773,8 @@ const ALL_SOURCES: [DataSource; 13] = [
     DataSource::Polymarket,
     DataSource::Kalshi,
     DataSource::CoinMarketCap,
+    DataSource::TradingView,
+    DataSource::Yahoo,
 ];
 
 /// A stable order for sources, so rounds are deterministic.

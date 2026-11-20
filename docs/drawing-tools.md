@@ -110,7 +110,8 @@ same text.
   set and changing back restores it; two charts of one market keep their own. A ruler is not kept:
   it measures the market it was drawn on. Saved, a chart's drawings are still one flat array
   (`model::drawings::market::MarketDrawings`): each drawing's body names its `market` and carries
-  `"since": 2` (`DRAWING_FORMAT`), so the layout's drawing records, their keys and ids are as before.
+  `"since": 2` (`MARKET_FORMAT`; 3, `DRAWING_FORMAT`, only on a drawing with a name or a folder, see
+  below), so the layout's drawing records, their keys and ids are as before.
   A drawing that names no market (saved by a build before this one) is dropped when read. Ids stay
   unique per chart across markets, and `next_drawing_id` is one counter; when another Mac's layout is
   merged into an open tab, a drawing made here that takes an id of another market is renumbered.
@@ -371,8 +372,18 @@ reinterpreted as a pane value.
 - **Bar-index coordinate field.** The Coordinates tab edits price and a UTC date-time, the latter
   with the calendar pop-over and hour/minute stepper of `ui/kit/date_picker.rs` (pure egui, so the
   same on every platform; no typed entry). A bar number is not offered.
-- **Groups and an object tree**; a multi-selection is moved, locked, hidden and deleted together
-  but not grouped.
+- **Names and folders.** A drawing may carry `label` (`model::drawings::label::Label`: an optional
+  `name` and an optional folder `{id, name}`) inside its body, written only while one is set, so a
+  drawing without them serialises byte for byte as before. Because an older build would drop the field
+  on re-save, a drawing that has one writes `"since": 3` (`DRAWING_FORMAT`, `Drawing::format`) and
+  the others still write 2: an older build keeps a named or filed drawing whole as unreadable, the rest
+  of the layout is unchanged. A folder is not a record: it is the `{id, name}` its members carry (ids
+  unique among the market's folders, `model::drawings::folders`), so a drawing stays one
+  self-contained record that syncs and merges by itself; the cost is that a folder cannot be empty,
+  and two Macs that file into one folder at once may disagree on its name until it is renamed. Names
+  are plain text: trimmed, no control characters, 60 characters. The Object tree edits them
+  ([Object tree](chart-context-menu.md#object-tree)); the chart does not show them. A multi-selection is
+  moved, locked, hidden and deleted together but not grouped on the chart.
 - **Unverified against TradingView**: the Arc's three-point construction, the Curve control
   semantics (a true Bézier control, not a through-point), the angle formula, whether Return finishes
   a path, the floating toolbar's exact buttons, and every visual (line weights, handle sizes, fill

@@ -14,6 +14,8 @@ const HOST: &str = "stream.bybit.com";
 
 pub(super) fn session(products: &[String]) -> Session {
     Session {
+        headers: Vec::new(),
+        reply: None,
         url: format!("wss://{HOST}/v5/public/spot"),
         host: HOST.to_owned(),
         port: 443,

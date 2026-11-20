@@ -71,6 +71,7 @@ pub fn groups(portfolios: &[Portfolio], scope: Option<u64>, query: &str) -> Vec<
             scope: None,
             pick: TilePick::Gauge(SearchResult::new(DataSource::CoinMarketCap, *title, *key)),
         })
+        .filter(|_| DataSource::CoinMarketCap.is_enabled())
         .filter(matches)
         .collect();
     let scope = scope.filter(|id| portfolios.iter().any(|portfolio| portfolio.id == *id));

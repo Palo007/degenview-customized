@@ -441,6 +441,12 @@ impl ChartCard {
         );
     }
 
+    /// Whether a bar's time carries a clock: a daily or longer bar is dated by its provider, so
+    /// the viewer's time zone does not move it.
+    pub(super) fn shows_clock(&self) -> bool {
+        self.timeframe.is_none_or(crate::model::Timeframe::is_intraday)
+    }
+
     /// The time labels, on the bars the vertical grid stands on.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_time_axis(
@@ -458,7 +464,7 @@ impl ChartCard {
             let Some(candle) = candles.get(*index) else {
                 continue;
             };
-            let label = format::timestamp(candle.open_time);
+            let label = style.clock(candle.open_time, self.shows_clock());
             let x = x_for(*index);
             // A label that would hang over the plot's right edge waits for the chart to move, as a
             // price label does at the plot's top and bottom: it would run into the price axis and

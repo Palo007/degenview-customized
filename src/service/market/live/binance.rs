@@ -15,6 +15,8 @@ pub(super) fn session(symbols: &[String], base: Timeframe) -> Session {
         .collect::<Vec<_>>()
         .join("/");
     Session {
+        headers: Vec::new(),
+        reply: None,
         url: format!("wss://{HOST}/stream?streams={streams}"),
         host: HOST.to_owned(),
         port: 443,

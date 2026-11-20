@@ -7,7 +7,7 @@ use crate::model::drawings::market::MarketDrawings;
 use crate::model::overlay::OverlayList;
 use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
-use crate::model::{ChartAppearance, DataSource, IndicatorConfig};
+use crate::model::{ChartAppearance, DataSource, IndicatorConfig, SessionMode};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -23,6 +23,10 @@ pub struct PersistedChart {
     /// The price-scale mode; `None` in a row written before the modes existed.
     #[serde(default)]
     pub scale_mode: Option<PriceScaleMode>,
+    /// Regular or Extended hours. Left out of the row while Regular, so a layout that never
+    /// switched is byte-for-byte what an older build writes and syncs; old rows decode as Regular.
+    #[serde(default, skip_serializing_if = "is_regular")]
+    pub session: SessionMode,
     pub y_zoom: f64,
     pub indicators: IndicatorConfig,
     #[serde(default)]
@@ -59,6 +63,10 @@ pub struct PersistedChart {
     pub overlays: OverlayList,
 }
 
+fn is_regular(mode: &SessionMode) -> bool {
+    *mode == SessionMode::Regular
+}
+
 impl PersistedChart {
     /// The chart's price-scale mode: the explicit one, else what the old log switch meant.
     pub fn price_scale_mode(&self) -> PriceScaleMode {
@@ -83,6 +91,7 @@ mod tests {
             source: DataSource::Binance,
             log_scale: false,
             scale_mode: None,
+            session: SessionMode::Regular,
             y_zoom: 1.0,
             indicators: IndicatorConfig::default(),
             appearance: ChartAppearance::default(),
@@ -429,5 +438,27 @@ mod tests {
         // sync sees no difference.
         let row = serde_json::to_value(chart()).unwrap();
         assert!(!row.as_object().unwrap().contains_key("overlays"));
+    }
+
+    #[test]
+    fn a_row_without_a_session_opens_regular_and_regular_is_not_written() {
+        let mut json = serde_json::to_value(chart()).unwrap();
+        assert!(
+            json.get("session").is_none(),
+            "Regular stays out of the row"
+        );
+        json.as_object_mut().unwrap().remove("session");
+        let old: PersistedChart = serde_json::from_value(json).unwrap();
+        assert_eq!(old.session, SessionMode::Regular);
+    }
+
+    #[test]
+    fn extended_hours_round_trip_through_a_saved_chart() {
+        let mut saved = chart();
+        saved.session = SessionMode::Extended;
+        let json = serde_json::to_value(&saved).unwrap();
+        assert_eq!(json["session"], "extended");
+        let back: PersistedChart = serde_json::from_value(json).unwrap();
+        assert_eq!(back.session, SessionMode::Extended);
     }
 }

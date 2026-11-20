@@ -17,6 +17,8 @@ pub(super) fn session(symbols: &[String], base: Timeframe) -> Option<Session> {
         .map(|symbol| json!({"channel": channel, "instId": instrument_id(symbol)}))
         .collect();
     Some(Session {
+        headers: Vec::new(),
+        reply: None,
         url: format!("wss://{HOST}/ws/v5/business"),
         host: HOST.to_owned(),
         port: 443,

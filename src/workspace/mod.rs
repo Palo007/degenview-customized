@@ -822,6 +822,7 @@ mod tests {
                     source: DataSource::Binance,
                     log_scale: false,
                     scale_mode: None,
+                    session: Default::default(),
                     y_zoom: 1.0,
                     indicators: IndicatorConfig::default(),
                     appearance: crate::model::ChartAppearance::default(),
@@ -841,6 +842,7 @@ mod tests {
                     source: DataSource::Coinbase,
                     log_scale: true,
                     scale_mode: None,
+                    session: Default::default(),
                     y_zoom: 1.5,
                     indicators: IndicatorConfig {
                         show_rsi: true,

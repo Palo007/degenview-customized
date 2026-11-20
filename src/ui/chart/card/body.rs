@@ -244,10 +244,18 @@ impl ChartCard {
                 || self.zoom_claims_drag()
                 || self.snapshot_select
                 || (replay.selecting && self.pick_kind == overlay::PickKind::LogsRange),
+            panes: layout
+                .pane_outputs
+                .iter()
+                .map(|(id, _)| *id)
+                .zip(layout.pane_rects.iter().copied())
+                .collect(),
+            collapsed: layout.pane_specs.iter().map(|pane| pane.collapsed).collect(),
+            maximized: layout.maximized.is_some(),
             response,
         };
         drawing.escape_consumed |= self.handle_input(ui, &navigation);
-        self.handle_axis_double_click(response, &regions);
+        self.handle_axis_double_click(response, &navigation);
         regions
     }
 

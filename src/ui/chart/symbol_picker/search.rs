@@ -25,7 +25,7 @@ const RELATED_LIMIT: usize = 6;
 
 /// The markets the picker lists, in the order the providers are asked (and so the order exchanges
 /// that list the same market appear in).
-pub const PROVIDERS: [DataSource; 10] = [
+pub const PROVIDERS: [DataSource; 12] = [
     DataSource::Binance,
     DataSource::Coinbase,
     DataSource::Okx,
@@ -36,6 +36,8 @@ pub const PROVIDERS: [DataSource; 10] = [
     DataSource::DexScreener,
     DataSource::CoinGecko,
     DataSource::Alpaca,
+    DataSource::TradingView,
+    DataSource::Yahoo,
 ];
 
 /// The prediction markets the Predictions tab asks, in the order their answers are listed.
@@ -78,10 +80,15 @@ impl Scope {
     }
 
     pub fn includes(self, source: DataSource) -> bool {
+        source.is_enabled() && self.lists(source)
+    }
+
+    /// Whether the tab's markets come from `source`, whether or not it is switched on.
+    fn lists(self, source: DataSource) -> bool {
         match self {
             Self::All | Self::Watchlists => PROVIDERS.contains(&source),
-            Self::Stocks => source == DataSource::Alpaca,
-            Self::Crypto => PROVIDERS.contains(&source) && source != DataSource::Alpaca,
+            Self::Stocks => source.is_stock_source(),
+            Self::Crypto => PROVIDERS.contains(&source) && !source.is_stock_source(),
             Self::Predictions => PREDICTION_PROVIDERS.contains(&source),
             Self::Dashboards => source == DataSource::CoinMarketCap,
         }
@@ -136,12 +143,16 @@ impl Scope {
 /// Markets offered before anything is typed and nothing has been picked yet: the largest crypto
 /// dollar pairs and the biggest US stocks, from the lists in `picker_kit::suggestions`.
 pub fn popular() -> Vec<SearchResult> {
-    let crypto = CRYPTO_SUGGESTIONS.iter().map(|base| {
-        let symbol = format!("{base}USDT");
-        SearchResult::new(DataSource::Binance, symbol.clone(), symbol).pair(*base, "USDT")
-    });
+    let crypto = CRYPTO_SUGGESTIONS
+        .iter()
+        .filter(|_| DataSource::Binance.is_enabled())
+        .map(|base| {
+            let symbol = format!("{base}USDT");
+            SearchResult::new(DataSource::Binance, symbol.clone(), symbol).pair(*base, "USDT")
+        });
     let stocks = STOCK_SUGGESTIONS
         .iter()
+        .filter(|_| DataSource::Alpaca.is_enabled())
         .map(|ticker| SearchResult::new(DataSource::Alpaca, *ticker, *ticker));
     crypto.chain(stocks).collect()
 }
@@ -149,7 +160,7 @@ pub fn popular() -> Vec<SearchResult> {
 /// What kind of market a provider lists, as the list's right-hand column says it.
 pub fn market_kind(source: DataSource) -> &'static str {
     match source {
-        DataSource::Alpaca => "Stock",
+        DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => "Stock",
         DataSource::Polymarket | DataSource::Kalshi => "Prediction",
         DataSource::CoinMarketCap => "Index",
         _ => "Crypto",
@@ -168,7 +179,7 @@ pub fn trading_kind(source: DataSource) -> &'static str {
         | DataSource::Mexc => "Spot",
         DataSource::DexScreener => "DEX",
         DataSource::CoinGecko => "Aggregate",
-        DataSource::Alpaca => "Stock",
+        DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => "Stock",
         _ => "",
     }
 }
@@ -357,7 +368,7 @@ impl Related {
             found.insert(asset.clone(), answer);
             false
         });
-        if !PROVIDERS.contains(&of.source) || of.source == DataSource::Alpaca {
+        if !PROVIDERS.contains(&of.source) || of.source.is_stock_source() {
             return Some(Vec::new());
         }
         let asset = of.base_asset();
@@ -390,6 +401,7 @@ fn related_markets(asset: &str) -> Vec<SearchResult> {
         DataSource::Mexc,
     ]
     .into_iter()
+    .filter(|source| source.is_enabled())
     .map(|source| {
         service::search(source, asset)
             .unwrap_or_default()
@@ -436,6 +448,31 @@ mod tests {
     }
 
     #[test]
+    fn a_source_switched_off_leaves_every_list_and_is_never_searched() {
+        DataSource::Binance.set_enabled(false);
+        DataSource::Polymarket.set_enabled(false);
+        assert!(!Scope::All.includes(DataSource::Binance));
+        assert!(!Scope::Crypto.venues().contains(&DataSource::Binance));
+        assert!(Scope::Crypto.venues().contains(&DataSource::Coinbase));
+        assert_eq!(Scope::Predictions.venues(), [DataSource::Kalshi]);
+        assert!(popular().iter().all(|hit| hit.source != DataSource::Binance));
+        let ctx = egui::Context::default();
+        let mut search = SymbolSearch::default();
+        let listing = search.listing(&ctx, "btc", Scope::All, Some(DataSource::Binance));
+        assert!(listing.results.is_empty() && !listing.searching);
+        assert!(search.pending.keys().all(|(_, source)| *source != DataSource::Binance));
+    }
+
+    #[test]
+    fn with_every_source_off_no_scope_has_a_venue() {
+        DataSource::set_disabled(&DataSource::ALL);
+        for scope in Scope::TABS {
+            assert!(scope.venues().is_empty(), "{scope:?}");
+        }
+        assert!(popular().is_empty());
+    }
+
+    #[test]
     fn a_mode_offers_only_the_tabs_it_can_use() {
         assert_eq!(Scope::tabs(PickMode::Chart), Scope::TABS);
         assert_eq!(Scope::tabs(PickMode::Add), Scope::TABS);
@@ -464,7 +501,11 @@ mod tests {
 
     #[test]
     fn a_scope_offers_only_its_own_venues() {
-        assert_eq!(Scope::Stocks.venues(), [DataSource::Alpaca]);
+        assert_eq!(
+            Scope::Stocks.venues(),
+            [DataSource::Alpaca, DataSource::TradingView, DataSource::Yahoo]
+        );
+        assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
         assert_eq!(Scope::All.venues().len(), PROVIDERS.len());
         assert_eq!(Scope::Watchlists.venues().len(), PROVIDERS.len());
@@ -496,6 +537,8 @@ mod tests {
             DataSource::Mexc,
             DataSource::DexScreener,
             DataSource::CoinGecko,
+            DataSource::TradingView,
+            DataSource::Yahoo,
         ] {
             search
                 .answers

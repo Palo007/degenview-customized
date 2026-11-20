@@ -18,12 +18,13 @@ use crate::model::chart::context::{
 use crate::model::chart::object_tree::{IndicatorKey, Key as TreeKey};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
+use crate::model::drawings::folders;
 use crate::model::overlay::OverlayCommand;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::session_stats;
 use crate::ui::ContextRequest;
 use crate::ui::chart::context_menu::{self, MenuState, Outcome};
-use crate::ui::chart::object_tree::{self as tree_view, TreeAction, TreeState};
+use crate::ui::chart::object_tree::{self as tree_view, Rename, TreeAction, TreeState};
 use crate::ui::chart::session_stats_view::{self, StatsViewState};
 use crate::ui::chart::settings::templates::{self, TemplateState};
 use crate::ui::chart::table_view::{self, TableAction, TableViewState};
@@ -141,6 +142,19 @@ impl ChartWorkspace {
     }
 
     /// Whether a chart menu is up, so Escape closes it before it disarms a tool.
+    /// Shows or hides the Object tree of the focused market chart (the toolbar button and its key).
+    pub(in crate::workspace) fn toggle_focused_object_tree(&mut self) {
+        if let Some(chart_id) = self.focused_market_chart().map(|chart| chart.id) {
+            self.context.tree_chart = toggled(self.context.tree_chart, chart_id);
+        }
+    }
+
+    /// The Object tree shows the focused chart.
+    pub(in crate::workspace) fn object_tree_open(&self) -> bool {
+        self.focused_market_chart()
+            .is_some_and(|chart| self.context.tree_chart == Some(chart.id))
+    }
+
     pub(in crate::workspace) fn context_menu_open(&self) -> bool {
         self.context.menu.is_some()
     }
@@ -1011,8 +1025,16 @@ impl ChartWorkspace {
             },
             &self.context.tree.filter,
         );
+        let folders = folders::folders(&chart.drawings);
         let selected = self.tools.selected_on(chart_id);
-        let actions = tree_view::show(ui, &mut self.context.tree, &title, &rows, &selected);
+        let actions = tree_view::show(
+            ui,
+            &mut self.context.tree,
+            &title,
+            &rows,
+            &folders,
+            &selected,
+        );
         for action in actions {
             self.apply_tree_action(chart_id, action);
         }
@@ -1085,7 +1107,52 @@ impl ChartWorkspace {
                     self.apply_overlay_command(chart_id, OverlayCommand::SetVisible(id, !visible));
                 }
             }
+            TreeAction::ToggleShown(TreeKey::Folder(folder)) => {
+                // Anything showing is hidden; a folder with nothing showing is shown.
+                let drawings = &self.charts[index].drawings;
+                let showing = drawings.iter().any(|d| {
+                    !d.hidden() && d.label().folder.as_ref().is_some_and(|f| f.id == folder)
+                });
+                let commands = folders::set_hidden(drawings, folder, showing);
+                self.apply_drawing_commands(chart_id, commands);
+            }
             TreeAction::ToggleShown(_) => {}
+            TreeAction::ToggleFolderLocked(folder) => {
+                // A folder that is not entirely locked is locked whole; a locked one is unlocked.
+                let drawings = &self.charts[index].drawings;
+                let locked = folders::members(drawings, folder)
+                    .into_iter()
+                    .all(|id| drawings.iter().any(|d| d.id() == id && d.locked()));
+                let commands = folders::set_locked(drawings, folder, !locked);
+                self.apply_drawing_commands(chart_id, commands);
+            }
+            TreeAction::Rename(key, text) => {
+                let drawings = &self.charts[index].drawings;
+                let commands = match key {
+                    TreeKey::Drawing(id) => folders::rename_drawing(drawings, id, &text),
+                    TreeKey::Folder(folder) => folders::rename_folder(drawings, folder, &text),
+                    _ => Vec::new(),
+                };
+                self.apply_drawing_commands(chart_id, commands);
+            }
+            TreeAction::MoveToFolder(id, to) => {
+                let commands = folders::move_to_folder(&self.charts[index].drawings, id, to);
+                self.apply_drawing_commands(chart_id, commands);
+            }
+            TreeAction::NewFolder(id) => {
+                // The folder starts with a default name, ready to be typed over.
+                if let Some((folder, commands)) =
+                    folders::new_folder(&self.charts[index].drawings, id)
+                {
+                    self.apply_drawing_commands(chart_id, commands);
+                    self.context.tree.renaming =
+                        Some(Rename::new(TreeKey::Folder(folder.id), &folder.name));
+                }
+            }
+            TreeAction::Ungroup(folder) => {
+                let commands = folders::ungroup(&self.charts[index].drawings, folder);
+                self.apply_drawing_commands(chart_id, commands);
+            }
             TreeAction::ToggleLocked(id) => {
                 if let Some(mut changed) = drawing(self, id) {
                     changed.set_locked(!changed.locked());
@@ -1114,6 +1181,20 @@ impl ChartWorkspace {
             }
             TreeAction::Delete(TreeKey::Overlay(id)) => {
                 self.apply_overlay_command(chart_id, OverlayCommand::Remove(id));
+            }
+            TreeAction::Delete(TreeKey::Folder(folder)) => {
+                let commands = folders::delete(&self.charts[index].drawings, folder);
+                let gone: Vec<u64> = commands
+                    .iter()
+                    .filter_map(|command| match command {
+                        DrawingCommand::Remove(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect();
+                self.apply_drawing_commands(chart_id, commands);
+                for id in gone {
+                    self.tools.deselect(id);
+                }
             }
             TreeAction::Delete(_) => {}
             TreeAction::Reorder(id, step) => {

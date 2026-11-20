@@ -19,6 +19,8 @@ pub(super) fn session(products: &[String]) -> Session {
         "params": {"channel": "ticker", "symbol": products},
     });
     Session {
+        headers: Vec::new(),
+        reply: None,
         url: format!("wss://{HOST}/v2"),
         host: HOST.to_owned(),
         port: 443,

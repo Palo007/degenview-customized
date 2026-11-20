@@ -2,7 +2,7 @@
 //! charts.
 
 use crate::model::market::live::LiveMark;
-use crate::model::{DataSource, InstrumentId, Kline, Timeframe};
+use crate::model::{DataSource, InstrumentId, Kline, SessionMode, Timeframe};
 use crate::service::market::live::LiveFeed;
 use crate::workspace::ChartWorkspace;
 use eframe::egui;
@@ -15,19 +15,36 @@ impl ChartWorkspace {
         }
     }
 
-    fn update_live_feed(&mut self, source: DataSource, ctx: &egui::Context) {
-        let mut symbols: Vec<String> = self
+    /// What the feed of `source` streams: each market of the charts with the hours its chart
+    /// shows (so two charts of one symbol in different modes are two series, never sharing
+    /// bars), then the markets compared on a chart, which stream as Regular.
+    fn live_symbols(&self, source: DataSource) -> Vec<(String, SessionMode)> {
+        let mut symbols: Vec<(String, SessionMode)> = Vec::new();
+        for chart in self
             .charts
             .iter()
             .filter(|chart| chart.is_market() && chart.source == source)
-            .map(|chart| InstrumentId::new(source, chart.symbol.as_str()).api_symbol())
-            .collect();
-        // The markets compared on a chart stream too, once however many overlays name them.
-        for symbol in self.overlay_hub.streamed_symbols(source) {
-            if !symbols.contains(&symbol) {
-                symbols.push(symbol);
+        {
+            let key = (
+                InstrumentId::new(source, chart.symbol.as_str()).api_symbol(),
+                chart.live_mode(self.timeframe),
+            );
+            if !symbols.contains(&key) {
+                symbols.push(key);
             }
         }
+        // The markets compared on a chart stream too, once however many overlays name them.
+        for symbol in self.overlay_hub.streamed_symbols(source) {
+            let key = (symbol, SessionMode::Regular);
+            if !symbols.contains(&key) {
+                symbols.push(key);
+            }
+        }
+        symbols
+    }
+
+    fn update_live_feed(&mut self, source: DataSource, ctx: &egui::Context) {
+        let symbols = self.live_symbols(source);
         // The stream is of the candle length the source serves the timeframe from (one-minute
         // klines for a 22-minute chart, monthly ones for a quarter); a timeframe it cannot reach
         // has none.
@@ -63,27 +80,31 @@ impl ChartWorkspace {
             return;
         };
         let now = Instant::now();
-        for (symbol, kline) in updates {
-            self.overlay_hub
-                .apply_live(source, self.timeframe, base, &symbol, &kline, now);
-            self.apply_live_kline(source, base, &symbol, kline, now);
+        for (symbol, mode, kline) in updates {
+            if mode == SessionMode::Regular {
+                self.overlay_hub
+                    .apply_live(source, self.timeframe, base, &symbol, &kline, now);
+            }
+            self.apply_live_kline(source, base, &symbol, mode, kline, now);
         }
     }
 
-    /// Every chart of `symbol` on `source` takes the kline of `base` candles, whatever else it
-    /// shows. A chart's symbol may be spelled any way the source takes (`BTC`, `btc/usdt`): the
+    /// Every chart of `symbol` on `source` showing the hours of `mode` takes the kline of `base`
+    /// candles, whatever else it shows. A chart's symbol may be spelled any way the source takes (`BTC`, `btc/usdt`): the
     /// feed names the market as the source does, so they are compared by `api_symbol`.
     fn apply_live_kline(
         &mut self,
         source: DataSource,
         base: Timeframe,
         symbol: &str,
+        mode: SessionMode,
         kline: Kline,
         now: Instant,
     ) {
         let timeframe = self.timeframe;
         for chart in self.charts.iter_mut().filter(|chart| {
             chart.source == source
+                && chart.live_mode(timeframe) == mode
                 && InstrumentId::new(source, chart.symbol.as_str())
                     .api_symbol()
                     .eq_ignore_ascii_case(symbol)
@@ -123,6 +144,7 @@ mod tests {
             DataSource::Binance,
             base,
             "btcusdt",
+            SessionMode::Regular,
             candle(2, 5.0),
             Instant::now(),
         );
@@ -149,6 +171,7 @@ mod tests {
             DataSource::Kraken,
             base,
             "BTC/USD",
+            SessionMode::Regular,
             candle(2, 5.0),
             Instant::now(),
         );
@@ -174,6 +197,7 @@ mod tests {
             DataSource::Okx,
             base,
             "BTC-USDT",
+            SessionMode::Regular,
             candle(2, 5.0),
             Instant::now(),
         );
@@ -199,6 +223,7 @@ mod tests {
             DataSource::Bybit,
             base,
             "BTCUSDT",
+            SessionMode::Regular,
             candle(2, 5.0),
             Instant::now(),
         );
@@ -224,6 +249,7 @@ mod tests {
             DataSource::Gate,
             base,
             "BTC_USDT",
+            SessionMode::Regular,
             candle(2, 5.0),
             Instant::now(),
         );
@@ -249,12 +275,79 @@ mod tests {
             DataSource::Mexc,
             base,
             "BTCUSDT",
+            SessionMode::Regular,
             candle(2, 5.0),
             Instant::now(),
         );
 
         let lens: Vec<usize> = workspace.charts.iter().map(|c| c.candles.len()).collect();
         assert_eq!(lens, [2, 2, 2, 1]);
+    }
+
+    #[test]
+    fn an_extended_kline_does_not_reach_a_regular_chart_of_the_same_symbol() {
+        use crate::pine::time::trading_session::MarketSessions;
+        let mut workspace = empty_workspace(1);
+        for (id, session) in [(1, SessionMode::Regular), (2, SessionMode::Extended)] {
+            let mut chart = Chart::blank(id, "NASDAQ:AAPL", DataSource::TradingView);
+            chart.session = session;
+            chart.sessions = Some(MarketSessions::for_kind("stock"));
+            chart.candles = vec![candle(1, 1.0)];
+            workspace.charts.push(chart);
+        }
+        // A chart with no reported extended hours behaves as Regular, whatever it asked for.
+        let mut crypto = Chart::blank(3, "NASDAQ:AAPL", DataSource::TradingView);
+        crypto.session = SessionMode::Extended;
+        crypto.candles = vec![candle(1, 1.0)];
+        workspace.charts.push(crypto);
+
+        let base = Timeframe::MINUTE_1;
+        let tv = DataSource::TradingView;
+        workspace.timeframe = base;
+        workspace.apply_live_kline(
+            tv,
+            base,
+            "NASDAQ:AAPL",
+            SessionMode::Extended,
+            candle(2, 5.0),
+            Instant::now(),
+        );
+        let lens: Vec<usize> = workspace.charts.iter().map(|c| c.candles.len()).collect();
+        assert_eq!(lens, [1, 2, 1]);
+
+        workspace.apply_live_kline(
+            tv,
+            base,
+            "NASDAQ:AAPL",
+            SessionMode::Regular,
+            candle(3, 5.0),
+            Instant::now(),
+        );
+        let lens: Vec<usize> = workspace.charts.iter().map(|c| c.candles.len()).collect();
+        assert_eq!(lens, [2, 2, 2]);
+    }
+
+    #[test]
+    fn the_live_feed_identity_differs_by_mode_for_tradingview_only() {
+        use crate::pine::time::trading_session::MarketSessions;
+        let mut workspace = empty_workspace(1);
+        workspace.timeframe = Timeframe::MINUTE_1;
+        let mut stock = Chart::blank(1, "NASDAQ:AAPL", DataSource::TradingView);
+        stock.sessions = Some(MarketSessions::for_kind("stock"));
+        workspace.charts.push(stock);
+        let regular = workspace.live_symbols(DataSource::TradingView);
+        workspace.charts[0].session = SessionMode::Extended;
+        let extended = workspace.live_symbols(DataSource::TradingView);
+        assert_ne!(regular, extended);
+        assert_eq!(extended[0].1, SessionMode::Extended);
+
+        let mut binance = Chart::blank(2, "BTCUSDT", DataSource::Binance);
+        binance.session = SessionMode::Extended;
+        workspace.charts.push(binance);
+        assert_eq!(
+            workspace.live_symbols(DataSource::Binance),
+            [("BTCUSDT".to_owned(), SessionMode::Regular)]
+        );
     }
 
     #[test]
@@ -269,6 +362,7 @@ mod tests {
             DataSource::Binance,
             base,
             "BTCUSDT",
+            SessionMode::Regular,
             candle(1, 9.0),
             Instant::now(),
         );
@@ -300,6 +394,7 @@ mod tests {
                 DataSource::Binance,
                 Timeframe::MINUTE_1,
                 "BTCUSDT",
+                SessionMode::Regular,
                 kline,
                 Instant::now(),
             );
@@ -331,6 +426,7 @@ mod tests {
             DataSource::Binance,
             Timeframe::MINUTE_1,
             "BTCUSDT",
+            SessionMode::Regular,
             kline.clone(),
             Instant::now(),
         );
@@ -348,6 +444,7 @@ mod tests {
             .send(Ok(crate::workspace::chart::Fetched {
                 candles: vec![fetched],
                 series: Vec::new(),
+                sessions: None,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -359,6 +456,7 @@ mod tests {
             DataSource::Binance,
             Timeframe::MINUTE_1,
             "BTCUSDT",
+            SessionMode::Regular,
             kline.clone(),
             Instant::now(),
         );
@@ -368,6 +466,7 @@ mod tests {
             DataSource::Binance,
             Timeframe::MINUTE_1,
             "BTCUSDT",
+            SessionMode::Regular,
             kline,
             Instant::now(),
         );

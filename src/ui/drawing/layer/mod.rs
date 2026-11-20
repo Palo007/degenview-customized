@@ -1539,6 +1539,7 @@ impl DrawingLayer {
                     locked: false,
                     hidden: false,
                     visibility: Default::default(),
+                    label: Default::default(),
                 })
             }
         };

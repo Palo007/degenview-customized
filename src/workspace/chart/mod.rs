@@ -18,7 +18,8 @@ use crate::model::market::live::{LiveFold, LiveMark};
 use crate::model::overlay::OverlayList;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
-use crate::model::{DataSource, Drawing, IndicatorConfig, Kline, PmSeries, Timeframe};
+use crate::model::{DataSource, Drawing, IndicatorConfig, Kline, PmSeries, SessionMode, Timeframe};
+use crate::pine::time::trading_session::MarketSessions;
 use crate::service::{self, ProviderError};
 use crate::ui::{ChartCard, SeriesLine};
 use eframe::egui;
@@ -78,6 +79,13 @@ pub(super) struct Chart {
     /// The card's own price demand and feeds, made the first frame it is drawn with an app that
     /// has portfolios (`ChartWorkspace::set_card_env`). Dropping it releases the demand.
     pub(super) card_runtime: Option<CardRuntime>,
+    /// The hours the chart fetches and streams: regular only, or with pre- and post-market.
+    /// Runtime only for now; a source or timeframe without extended hours behaves as Regular
+    /// (see `effective_session`).
+    pub(super) session: SessionMode,
+    /// The session windows the source reported with the last full fetch; `None` when it reports
+    /// none (no sessions, or no extended hours for the symbol).
+    pub(super) sessions: Option<MarketSessions>,
 }
 
 /// The market a chart shows, as undo puts it back: what names it and how it is titled, never the
@@ -95,6 +103,8 @@ pub(super) struct MarketState {
 pub(super) struct Fetched {
     candles: Vec<Kline>,
     series: Vec<(String, Vec<Kline>)>,
+    /// The session windows the source reported with the candles.
+    sessions: Option<MarketSessions>,
 }
 
 impl Fetched {
@@ -108,6 +118,7 @@ impl Fetched {
         Ok(Self {
             candles,
             series: histories,
+            sessions: None,
         })
     }
 }
@@ -154,6 +165,8 @@ impl Chart {
             image_url: None,
             card: None,
             card_runtime: None,
+            session: SessionMode::default(),
+            sessions: None,
         }
     }
 
@@ -199,7 +212,9 @@ impl Chart {
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::CoinGecko
-            | DataSource::Alpaca => self.source.display_symbol(&self.symbol),
+            | DataSource::Alpaca
+            | DataSource::TradingView
+            | DataSource::Yahoo => self.source.display_symbol(&self.symbol),
             DataSource::DexScreener => self.source.base_asset(&self.display_title()),
             DataSource::Polymarket | DataSource::Kalshi | DataSource::CoinMarketCap => {
                 String::new()
@@ -274,7 +289,71 @@ impl Chart {
         self.last_data_ms = None;
         self.forget_live();
         self.candles.clear();
+        self.sessions = None;
         self.reset_history();
+    }
+
+    /// The hours the chart really shows: `Regular` unless the source reported extended hours for
+    /// the symbol and the timeframe is intraday.
+    pub(super) fn effective_session(&self, timeframe: Timeframe) -> SessionMode {
+        if self
+            .sessions
+            .as_ref()
+            .is_some_and(MarketSessions::has_extended_hours)
+        {
+            service::effective_mode(timeframe, self.session)
+        } else {
+            SessionMode::Regular
+        }
+    }
+
+    /// The Session choice the controls show: the chart's own mode, only while the source reported
+    /// extended hours for its market and the timeframe is intraday; `None` hides the controls.
+    pub(super) fn session_choice(&self, timeframe: Timeframe) -> Option<SessionMode> {
+        let offered = self
+            .sessions
+            .as_ref()
+            .is_some_and(MarketSessions::has_extended_hours)
+            && service::effective_mode(timeframe, SessionMode::Extended) == SessionMode::Extended;
+        offered.then_some(self.session)
+    }
+
+    /// The mode of this chart's live bars. Only TradingView streams by session; every other
+    /// source's bars are the same whatever the chart's hours, so they are keyed Regular.
+    pub(super) fn live_mode(&self, timeframe: Timeframe) -> SessionMode {
+        if self.source == DataSource::TradingView {
+            self.effective_session(timeframe)
+        } else {
+            SessionMode::Regular
+        }
+    }
+
+    /// Puts the chart on `mode` and reloads its candles; `false` when it already was there. The
+    /// live feed resubscribes on the next frame, its identity including the mode.
+    pub(super) fn set_session(
+        &mut self,
+        mode: SessionMode,
+        timeframe: Timeframe,
+        ctx: &egui::Context,
+    ) -> bool {
+        if !self.switch_session(mode) {
+            return false;
+        }
+        self.fetch(timeframe, ctx);
+        true
+    }
+
+    /// The part of [`Self::set_session`] that touches no network: takes the mode and drops the
+    /// candles, history and live fold fetched in the old one.
+    fn switch_session(&mut self, mode: SessionMode) -> bool {
+        if self.session == mode {
+            return false;
+        }
+        self.session = mode;
+        self.candles.clear();
+        self.reset_history();
+        self.forget_live();
+        true
     }
 
     pub(super) fn restored(
@@ -284,12 +363,15 @@ impl Chart {
     ) -> Self {
         let instances = saved.instances();
         let scale_mode = saved.price_scale_mode();
+        let session = saved.session;
         let mut chart = Self::blank(saved.id, saved.symbol, saved.source);
         chart.card = saved.card;
         chart.chart.set_title(saved.title);
         chart.pm_series = saved.pm_series;
         chart.overlays = saved.overlays;
         chart.image_url = saved.image_url;
+        // Before the fetch: it asks for the hours the chart was saved on.
+        chart.session = session;
         chart.fetch(timeframe, ctx);
         chart.scale_mode = scale_mode;
         chart.chart.set_y_zoom(saved.y_zoom);
@@ -314,6 +396,7 @@ impl Chart {
         let (sender, receiver) = mpsc::channel();
         let symbol = self.symbol.clone();
         let source = self.source;
+        let mode = self.session;
         let choices = self.pm_series.clone();
         let repaint = ctx.clone();
 
@@ -327,12 +410,13 @@ impl Chart {
                 return;
             }
             let result = if choices.is_empty() {
-                service::fetch_klines(source, &symbol, timeframe, CANDLE_LIMIT).map(|candles| {
-                    Fetched {
+                service::fetch_klines_session(source, &symbol, timeframe, CANDLE_LIMIT, mode).map(
+                    |(candles, sessions)| Fetched {
                         candles,
                         series: Vec::new(),
-                    }
-                })
+                        sessions,
+                    },
+                )
             } else {
                 Fetched::from_choices(service::fetch_choices(
                     source,
@@ -353,14 +437,20 @@ impl Chart {
     /// How long after a fetch began the next one is due.
     pub(super) fn refresh_after(&self) -> Duration {
         match self.source {
-            DataSource::CoinGecko | DataSource::DexScreener | DataSource::Kraken
+            DataSource::CoinGecko
+            | DataSource::DexScreener
+            | DataSource::Kraken
+            | DataSource::TradingView
+            | DataSource::Yahoo
                 if self.error.is_some() =>
             {
                 SLOW_RETRY_INTERVAL
             }
-            DataSource::CoinGecko | DataSource::DexScreener | DataSource::Kraken => {
-                SLOW_REFRESH_INTERVAL
-            }
+            DataSource::CoinGecko
+            | DataSource::DexScreener
+            | DataSource::Kraken
+            | DataSource::TradingView
+            | DataSource::Yahoo => SLOW_REFRESH_INTERVAL,
             _ => REFRESH_INTERVAL,
         }
     }
@@ -409,17 +499,18 @@ impl Chart {
             return;
         }
         let (sender, receiver) = mpsc::channel();
-        let (source, symbol) = (self.source, self.symbol.clone());
+        let (source, symbol, mode) = (self.source, self.symbol.clone(), self.session);
         let repaint = ctx.clone();
         let asked = symbol.clone();
         service::work_queue::submit_for(source, move || {
-            let page = service::fetch_klines_range(
+            let page = service::fetch_klines_range_session(
                 source,
                 &asked,
                 timeframe,
                 0,
                 end,
                 market::history::PAGE,
+                mode,
             );
             let _ = sender.send(page);
             repaint.request_repaint();
@@ -430,6 +521,7 @@ impl Chart {
             source,
             symbol,
             timeframe,
+            session: mode,
         });
     }
 
@@ -446,7 +538,8 @@ impl Chart {
         };
         let current = request.source == self.source
             && request.symbol == self.symbol
-            && request.timeframe == timeframe;
+            && request.timeframe == timeframe
+            && request.session == self.session;
         self.older_inbox = None;
         if !current {
             self.older.abandoned();
@@ -454,6 +547,10 @@ impl Chart {
         }
         match result {
             Ok(page) => {
+                let (page, sessions) = page;
+                if sessions.is_some() {
+                    self.sessions = sessions;
+                }
                 let added = market::history::prepend(&mut self.candles, page);
                 self.older.arrived(added);
             }
@@ -494,6 +591,7 @@ impl Chart {
                     self.chart
                         .set_series(SeriesLine::build(&self.pm_series, fetched.series));
                 }
+                self.sessions = fetched.sessions;
                 self.error = None;
                 self.last_data_ms = Some(crate::model::watchlist::now_ms());
             }
@@ -505,10 +603,11 @@ impl Chart {
 /// A request for the candles before the oldest one, with what it was asked for: an answer for a
 /// market or timeframe the chart has left is dropped.
 pub(super) struct OlderRequest {
-    receiver: Receiver<Result<Vec<Kline>, ProviderError>>,
+    receiver: Receiver<Result<(Vec<Kline>, Option<MarketSessions>), ProviderError>>,
     source: DataSource,
     symbol: String,
     timeframe: Timeframe,
+    session: SessionMode,
 }
 
 pub(super) fn displayed_candles(candles: &[Kline], replay_ms: Option<i64>) -> &[Kline] {
@@ -529,15 +628,52 @@ mod tests {
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
         chart.candles = times.iter().map(|time| candle(*time, 1.0)).collect();
         let (sender, receiver) = mpsc::channel();
-        sender.send(page).unwrap();
+        sender.send(page.map(|page| (page, None))).unwrap();
         chart.older.started();
         chart.older_inbox = Some(OlderRequest {
             receiver,
             source: DataSource::Binance,
             symbol: "BTCUSDT".into(),
             timeframe: Timeframe::HOUR_1,
+            session: SessionMode::Regular,
         });
         chart
+    }
+
+    #[test]
+    fn a_fetch_stores_the_sessions_it_brought_and_the_next_one_replaces_them() {
+        let mut chart = Chart::blank(1, "NASDAQ:AAPL", DataSource::TradingView);
+        for sessions in [Some(MarketSessions::for_kind("stock")), None] {
+            let (sender, receiver) = mpsc::channel();
+            sender
+                .send(Ok(Fetched {
+                    candles: vec![candle(1, 1.0)],
+                    series: Vec::new(),
+                    sessions: sessions.clone(),
+                }))
+                .unwrap();
+            chart.inbox = Some(receiver);
+            chart.receive_fetch();
+            assert_eq!(chart.sessions.is_some(), sessions.is_some());
+        }
+    }
+
+    #[test]
+    fn changing_the_session_drops_the_old_hours_candles() {
+        // The network half (`set_session` then calls `fetch`) is left out so the test stays offline.
+        let ctx = egui::Context::default();
+        let mut chart = Chart::blank(1, "NASDAQ:AAPL", DataSource::TradingView);
+        chart.candles = vec![candle(1, 1.0)];
+        assert_eq!(chart.session, SessionMode::Regular);
+
+        assert!(!chart.set_session(SessionMode::Regular, Timeframe::HOUR_1, &ctx));
+        assert!(chart.inbox.is_none(), "an unchanged mode does not refetch");
+        assert_eq!(chart.candles.len(), 1);
+
+        assert!(chart.switch_session(SessionMode::Extended));
+        assert_eq!(chart.session, SessionMode::Extended);
+        assert!(chart.candles.is_empty());
+        assert!(!chart.switch_session(SessionMode::Extended));
     }
 
     #[test]
@@ -611,6 +747,7 @@ mod tests {
             .send(Ok(Fetched {
                 candles: vec![candle(11, 2.0), candle(12, 2.0), candle(13, 2.0)],
                 series: Vec::new(),
+                sessions: None,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -627,6 +764,7 @@ mod tests {
             .send(Ok(Fetched {
                 candles: vec![candle(2, 2.0), candle(3, 2.0)],
                 series: Vec::new(),
+                sessions: None,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -652,6 +790,7 @@ mod tests {
             .send(Ok(Fetched {
                 candles: vec![candle(1, 1.0), candle(2, 2.0)],
                 series: Vec::new(),
+                sessions: None,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -767,6 +906,7 @@ mod tests {
             source: DataSource::Polymarket,
             log_scale: false,
             scale_mode: None,
+            session: Default::default(),
             y_zoom: 1.0,
             indicators: IndicatorConfig::default(),
             appearance: crate::model::ChartAppearance::default(),

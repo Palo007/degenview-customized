@@ -216,7 +216,9 @@ pub fn market_item(source: DataSource, symbol: &str) -> Result<WatchlistInstrume
     if symbol.chars().count() > MAX_SYMBOL_LEN
         || symbol
             .chars()
-            .any(|c| c.is_control() || c == '|' || c == ':')
+            .any(|c| {
+                c.is_control() || c == '|' || (c == ':' && source != DataSource::TradingView)
+            })
     {
         return Err("Symbol contains unsupported characters".to_owned());
     }
@@ -301,6 +303,15 @@ fn instrument_from(token: &str) -> Result<WatchlistInstrument, String> {
             Ok(item(source, &symbol, &symbol, &symbol))
         }
         DataSource::Alpaca => stock(&rest),
+        // A TradingView symbol is EXCHANGE:SYMBOL and a Yahoo one is its own ticker (`^GSPC`,
+        // `EURUSD=X`, `VOD.L`): both are kept as written, the provider rejects an unknown one.
+        DataSource::TradingView | DataSource::Yahoo => {
+            let symbol = rest.trim().to_uppercase();
+            if symbol.is_empty() || symbol.contains(char::is_whitespace) {
+                return Err(format!("Not a {} symbol", source.display_name()));
+            }
+            Ok(item(source, &symbol, &symbol, &symbol))
+        }
         DataSource::CoinGecko => {
             let id = rest.to_lowercase();
             let name = id

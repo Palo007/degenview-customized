@@ -469,7 +469,8 @@ impl SymbolPicker {
         };
         if self.scope == Scope::Predictions && lookup.is_empty() {
             // Only a provider that can rank its markets by activity has a trending list.
-            let trending = lookup.venue.is_none_or(service::supports_trending);
+            let trending = predictions::TRENDING_PROVIDER.is_enabled()
+                && lookup.venue.is_none_or(service::supports_trending);
             if trending {
                 self.trending.refresh(ctx);
             }
@@ -1354,7 +1355,13 @@ impl SymbolPicker {
             }
             Scope::All | Scope::Stocks | Scope::Crypto | Scope::Predictions => {}
         }
-        if let Some(venue) = lookup.outside(self.scope) {
+        if self.scope.venues().is_empty() {
+            widgets::no_results(
+                ui,
+                "No data sources on",
+                "Turn some on in Settings ▸ Data sources to search here.",
+            );
+        } else if let Some(venue) = lookup.outside(self.scope) {
             widgets::no_results(
                 ui,
                 "No results",

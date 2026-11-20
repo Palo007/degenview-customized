@@ -5,6 +5,7 @@ use std::io;
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -27,12 +28,33 @@ pub fn connect(
     host: &str,
     port: u16,
 ) -> Result<(WebSocket<MaybeTlsStream<TcpStream>>, Route), String> {
+    connect_with_headers(url, host, port, &[])
+}
+
+/// [`connect`], with extra headers on the upgrade request (an `Origin` or `User-Agent` a feed's
+/// server insists on).
+pub fn connect_with_headers(
+    url: &str,
+    host: &str,
+    port: u16,
+    headers: &[(&str, &str)],
+) -> Result<(WebSocket<MaybeTlsStream<TcpStream>>, Route), String> {
+    let mut request = url
+        .into_client_request()
+        .map_err(|error| error.to_string())?;
+    for &(name, value) in headers {
+        let name = tungstenite::http::HeaderName::from_bytes(name.as_bytes())
+            .map_err(|error| error.to_string())?;
+        let value =
+            tungstenite::http::HeaderValue::from_str(value).map_err(|error| error.to_string())?;
+        request.headers_mut().insert(name, value);
+    }
     // Refreshed and read first: a change while dialling then counts as a change after.
     proxy::refresh_if_stale();
     let route = Route(proxy::generation());
     let stream = proxy::dial(host, port, CONNECT_TIMEOUT).map_err(|error| error.to_string())?;
     let (mut socket, _) =
-        tungstenite::client_tls(url, stream).map_err(|error| error.to_string())?;
+        tungstenite::client_tls(request, stream).map_err(|error| error.to_string())?;
     configure(&mut socket).map_err(|error| error.to_string())?;
     Ok((socket, route))
 }
@@ -216,6 +238,11 @@ pub struct Session {
     pub subscribe: Vec<String>,
     pub max_data_silence: Duration,
     pub keepalive: Keepalive,
+    /// Extra headers on the upgrade request (`Origin`, `User-Agent`); empty for most feeds.
+    pub headers: Vec<(&'static str, &'static str)>,
+    /// Answers a server text message that wants a reply (TradingView's `~h~N` heartbeat): the
+    /// reply is sent back and the message is not data. `None` for a feed with no such message.
+    pub reply: Option<fn(&str) -> Option<String>>,
 }
 
 /// One data message of a feed (a heartbeat answer or a close is not one).
@@ -227,6 +254,13 @@ pub enum Frame<'a> {
 }
 
 impl Session {
+    fn headers_ref(&self) -> Vec<(&str, &str)> {
+        self.headers
+            .iter()
+            .map(|&(name, value)| (name, value))
+            .collect()
+    }
+
     /// Connects, subscribes and reads until `shutdown`, reconnecting with backoff whenever the
     /// socket fails. Every text message goes to `on_text`; it answers whether to keep reading
     /// (`false` when nobody is listening any more).
@@ -241,7 +275,9 @@ impl Session {
     pub fn run_frames(&self, shutdown: &AtomicBool, mut on_frame: impl FnMut(Frame<'_>) -> bool) {
         let mut backoff = Backoff::new();
         while !shutdown.load(Ordering::Acquire) {
-            if let Ok((mut socket, route)) = connect(&self.url, &self.host, self.port) {
+            if let Ok((mut socket, route)) =
+                connect_with_headers(&self.url, &self.host, self.port, &self.headers_ref())
+            {
                 let subscribed = self
                     .subscribe
                     .iter()
@@ -252,6 +288,14 @@ impl Session {
                         match health.read(&mut socket) {
                             Ok(Some(Message::Text(text))) => {
                                 backoff.reset();
+                                if let Some(answer) =
+                                    self.reply.and_then(|reply| reply(text.as_str()))
+                                {
+                                    if socket.send(Message::Text(answer.into())).is_err() {
+                                        break;
+                                    }
+                                    continue;
+                                }
                                 if !on_frame(Frame::Text(text.as_str())) {
                                     return;
                                 }
@@ -324,6 +368,8 @@ mod tests {
     fn a_session_sends_every_subscribe_message_in_order_after_each_connect() {
         let (port, server) = serve_many(3, &["tick"]);
         let session = Session {
+            headers: Vec::new(),
+            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -339,6 +385,8 @@ mod tests {
     fn a_session_subscribes_and_hands_over_what_it_reads() {
         let (port, server) = serve(&["tick"]);
         let session = Session {
+            headers: Vec::new(),
+            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -373,6 +421,8 @@ mod tests {
     fn a_binary_message_is_a_frame_and_text_only_callers_skip_it() {
         let (port, server) = serve_binary(&[1, 2, 3]);
         let session = Session {
+            headers: Vec::new(),
+            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -393,6 +443,8 @@ mod tests {
         // `run` hands over text only: the binary message ends nothing and reaches no callback.
         let (port, server) = serve_binary(&[9]);
         let session = Session {
+            headers: Vec::new(),
+            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -420,6 +472,8 @@ mod tests {
     fn a_text_heartbeat_answer_is_not_data() {
         let (port, server) = serve(&["pong", "tick"]);
         let session = Session {
+            headers: Vec::new(),
+            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -447,6 +501,8 @@ mod tests {
             r#"{"topic":"tickers.BTCUSDT","data":{}}"#,
         ]);
         let session = Session {
+            headers: Vec::new(),
+            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -499,6 +555,58 @@ mod tests {
         );
         due(&mut health);
         assert!(health.route_changed(), "the proxy changed under the feed");
+    }
+
+    fn echo_beats(text: &str) -> Option<String> {
+        text.starts_with("~h~").then(|| text.to_owned())
+    }
+
+    #[test]
+    fn a_session_sends_its_headers_and_answers_server_messages_that_want_a_reply() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut origin = String::new();
+            let mut socket = tungstenite::accept_hdr(
+                stream,
+                |request: &tungstenite::handshake::server::Request,
+                 response: tungstenite::handshake::server::Response| {
+                    origin = request
+                        .headers()
+                        .get("origin")
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or_default()
+                        .to_owned();
+                    Ok(response)
+                },
+            )
+            .unwrap();
+            socket.send(Message::Text("~h~42".into())).unwrap();
+            let echoed = socket.read().unwrap().into_text().unwrap().to_string();
+            socket.send(Message::Text("data".into())).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            (origin, echoed)
+        });
+        let session = Session {
+            headers: vec![("Origin", "https://example.test")],
+            reply: Some(echo_beats),
+            url: format!("ws://127.0.0.1:{port}"),
+            host: "127.0.0.1".to_owned(),
+            port,
+            subscribe: Vec::new(),
+            max_data_silence: Duration::from_secs(60),
+            keepalive: Keepalive::Frame,
+        };
+        let mut seen = Vec::new();
+        session.run(&AtomicBool::new(false), |text| {
+            seen.push(text.to_owned());
+            false
+        });
+        assert_eq!(seen, ["data"]);
+        let (origin, echoed) = server.join().unwrap();
+        assert_eq!(origin, "https://example.test");
+        assert_eq!(echoed, "~h~42");
     }
 
     #[test]

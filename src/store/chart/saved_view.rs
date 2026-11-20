@@ -85,7 +85,7 @@ mod tests {
                     body.insert("market".into(), MARKET.into());
                     body.insert(
                         "since".into(),
-                        crate::model::drawings::DRAWING_FORMAT.into(),
+                        crate::model::drawings::MARKET_FORMAT.into(),
                     );
                 }
                 drawing

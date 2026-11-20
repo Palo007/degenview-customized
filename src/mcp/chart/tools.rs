@@ -93,7 +93,8 @@ pub struct AddChartParams {
     /// The market data provider.
     pub source: McpSource,
     /// The provider's own symbol: `BTCUSDT` (binance), `BTC-USD` (coinbase), `bitcoin`
-    /// (coingecko), `chain/address` (dexscreener), `AAPL` (alpaca).
+    /// (coingecko), `chain/address` (dexscreener), `AAPL` (alpaca),
+    /// `NASDAQ:AAPL` (tradingview), `^GSPC` (yahoo).
     #[schemars(length(min = 1, max = 128))]
     pub symbol: String,
 }

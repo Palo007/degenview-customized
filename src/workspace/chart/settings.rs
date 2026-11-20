@@ -20,6 +20,7 @@ impl ChartWorkspace {
             return Vec::new();
         };
         let title = chart.display_title();
+        let session = chart.session_choice(self.timeframe);
         let outcome = settings::show(
             ctx,
             &mut self.settings_state,
@@ -31,6 +32,7 @@ impl ChartWorkspace {
                 indicators: &mut chart.indicators,
                 card: &mut chart.chart,
                 scale_mode: chart.scale_mode,
+                session,
                 store: &self.store,
             },
         );
@@ -57,6 +59,9 @@ impl ChartWorkspace {
                 self.toggle_script_popover(chart_id, id, anchor);
             }
             Some(ChartSettingsAction::SetScaleMode(mode)) => self.set_scale_mode(chart_id, mode),
+            Some(ChartSettingsAction::SetSession(mode)) => {
+                self.set_session(chart_id, mode, ctx);
+            }
             Some(ChartSettingsAction::Overlay(command)) => {
                 self.apply_overlay_command(chart_id, command);
             }

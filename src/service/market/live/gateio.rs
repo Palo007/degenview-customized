@@ -26,6 +26,8 @@ pub(super) fn session(symbols: &[String], base: Timeframe) -> Option<Session> {
         })
         .collect();
     Some(Session {
+        headers: Vec::new(),
+        reply: None,
         url: format!("wss://{HOST}/ws/v4/"),
         host: HOST.to_owned(),
         port: 443,

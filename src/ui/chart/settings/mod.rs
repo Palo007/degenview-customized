@@ -2,6 +2,7 @@
 //! the Templates menu and "Done". Every control writes through to the chart as it changes.
 
 mod appearance;
+pub use appearance::{SESSION_MODES, session_label};
 pub(in crate::ui) mod canvas;
 pub(in crate::ui) mod compare;
 mod indicators;
@@ -119,6 +120,10 @@ pub struct ChartSettingsContext<'a> {
     pub card: &'a mut ChartCard,
     /// The chart's price-scale mode, which is not part of its appearance.
     pub scale_mode: PriceScaleMode,
+    /// The chart's Regular or Extended hours, which are not part of its appearance either.
+    /// `None` hides the Session row: the chart holds no extended-hours windows, or the timeframe
+    /// is a day or longer.
+    pub session: Option<crate::model::SessionMode>,
     /// Where chart templates are kept.
     pub store: &'a SharedStore,
 }
@@ -135,6 +140,8 @@ pub enum ChartSettingsAction {
     ApplyToAll(crate::model::chart::template::ApplyScope),
     /// Read the price axis in this mode.
     SetScaleMode(PriceScaleMode),
+    /// Show the chart's Regular or Extended hours.
+    SetSession(crate::model::SessionMode),
     /// Change a compared market.
     Overlay(crate::model::overlay::OverlayCommand),
     /// Pick another market to compare, in the symbol picker.

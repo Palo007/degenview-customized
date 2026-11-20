@@ -56,6 +56,8 @@ the workspace keeps the text in `typed_timeframe` and the toolbar calls `timefra
 | Action | macOS | Windows/Linux |
 | --- | --- | --- |
 | Symbol search | ⌘K, or type a letter | Ctrl+K, or type a letter |
+| Add an indicator (`OPEN_INDICATORS`; the focused chart must take indicators; not while typing) | / | / |
+| Show or hide the Object tree (`TOGGLE_OBJECT_TREE`; TradingView has no default; the toolbar's Layers button does the same) | ⌥⇧O | Alt+Shift+O |
 | Timeframe | type a digit or `,` | type a digit or `,` |
 | Reset chart view (`RESET_CHART_VIEW`) | ⌥R | Alt+R |
 | Percent / logarithmic scale | ⌥P / ⌥L | Alt+P / Alt+L |
@@ -73,8 +75,7 @@ key.
 | --- | --- | --- |
 | Next / previous market (`WATCHLIST_NEXT`, `WATCHLIST_PREVIOUS`) | Space / ⇧Space | Space / Shift+Space |
 | Add the focused chart's market (`WATCHLIST_ADD`) | ⌥W | Alt+W |
-| Show or hide the sidebar (`WATCHLIST_TOGGLE`) | ⌥⇧W | Alt+Shift+W |
-| Open / remove the lit row | Return / Delete | Enter / Delete |
+| Show or hide the sidebar (`WATCHLIST_TOGGLE`) | ⌥⇧W | Alt+Shift+W || Open / remove the lit row | Return / Delete | Enter / Delete |
 
 - **Space and Shift+Space** open the next or previous market of the list on screen, in the order its
   rows are drawn (sort, filter and collapsed sections apply; section headings are skipped;
@@ -96,5 +97,5 @@ bar (`REPLAY_STEP_BACK`, `REPLAY_STEP_FORWARD`), read in `ui/replay/bar.rs`.
 The plan for these, with a prompt per tier: [Keyboard shortcuts roadmap](keyboard-shortcuts-roadmap.md).
 
 TradingView keys not bound here: ← → to scroll, ⌘↑/⌘↓ or Ctrl+↑/Ctrl+↓ to zoom, Alt+G (go to date),
-Alt+I (invert scale), Alt+A (alert), `/` (indicators) and fullscreen. The TradingView keys named here
+Alt+I (invert scale), Alt+A (alert) and fullscreen. The TradingView keys named here
 are as recalled, not checked against its published hotkey list.

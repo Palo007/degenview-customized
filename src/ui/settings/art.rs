@@ -36,6 +36,7 @@ pub fn paint(ui: &Ui, rect: Rect, section: SettingsSection) {
         SettingsSection::Mcp => art.mcp(),
         SettingsSection::Sync => art.sync(),
         SettingsSection::Network => art.network(),
+        SettingsSection::DataSources => art.data_sources(),
         SettingsSection::Storage => art.storage(),
         SettingsSection::About => art.about(),
     }
@@ -540,6 +541,41 @@ impl Art<'_> {
         let proxy = Rect::from_center_size(pos2((from.x + to.x) / 2.0, y - 11.0), vec2(20.0, 12.0));
         self.chip(proxy);
         self.glyph(Icon::Shield, proxy.center(), 8.0, Color32::WHITE);
+    }
+
+    /// Three sources in a list, each with a switch: two on, one off.
+    fn data_sources(&self) {
+        let card = self.scene();
+        for index in 0..3 {
+            let on = index < 2;
+            let row = Rect::from_min_size(
+                card.left_top() + vec2(9.0, 8.0 + index as f32 * 12.0),
+                vec2(card.width() - 18.0, 8.0),
+            );
+            self.painter.circle_filled(
+                row.left_center() + vec2(4.0, 0.0),
+                3.5,
+                self.tint.gamma_multiply(0.85),
+            );
+            self.line(
+                row.left_center() + vec2(13.0, 0.0),
+                [26.0, 20.0, 30.0][index],
+                theme::text_secondary().gamma_multiply(0.6),
+            );
+            let switch =
+                Rect::from_center_size(row.right_center() - vec2(8.0, 0.0), vec2(16.0, 8.0));
+            self.painter.rect_filled(
+                switch,
+                4.0,
+                if on { kit::GREEN } else { theme::well_fill() },
+            );
+            let knob = if on {
+                switch.right_center() - vec2(4.0, 0.0)
+            } else {
+                switch.left_center() + vec2(4.0, 0.0)
+            };
+            self.painter.circle_filled(knob, 3.0, Color32::WHITE);
+        }
     }
 
     /// Stacked drives, and how full they are.

@@ -70,6 +70,8 @@ pub fn chunk_size(source: DataSource) -> usize {
         DataSource::Gate => 2_500,
         DataSource::Mexc => 2_500,
         DataSource::DexScreener => 30,
+        // One request (Yahoo) or socket (TradingView) per symbol: a round stays short.
+        DataSource::Yahoo | DataSource::TradingView => 10,
         _ => 100,
     }
 }
@@ -107,6 +109,9 @@ impl QuoteProvider for LiveProvider {
             DataSource::DexScreener => Ok(dexscreener(requests)),
             DataSource::Alpaca => alpaca(requests).map(Outcome::from_quotes),
             DataSource::Polymarket | DataSource::Kalshi => Ok(prediction(source, requests)),
+            DataSource::Yahoo => Ok(super::web_quotes::yahoo(requests)),
+            DataSource::TradingView => Ok(super::web_quotes::tradingview(requests)),
+            // No quote endpoint wired yet: its rows show no price.
             DataSource::CoinMarketCap => Ok(Outcome::default()),
         }
     }

@@ -177,6 +177,9 @@ impl DegenViewApp {
             .and_then(|store| store.setting(crate::ui::theme::THEME_KEY))
             .unwrap_or_default();
         crate::ui::theme::install(&creation.egui_ctx, app_theme);
+        if let Ok(store) = store.lock() {
+            crate::model::DataSource::set_disabled(&store.disabled_sources());
+        }
         egui_extras::install_image_loaders(&creation.egui_ctx);
         crate::service::annotation::asset_host::install(
             &creation.egui_ctx,

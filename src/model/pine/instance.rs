@@ -98,6 +98,10 @@ pub struct PineInstance {
     /// The script's pane is folded to its title strip. The script still runs: this is layout.
     #[serde(default)]
     pub pane_collapsed: bool,
+    /// The share of the chart's height the script's pane takes, set by dragging the line above
+    /// it. `None` is the default split. This is layout: the script does not run again.
+    #[serde(default)]
+    pub pane_height: Option<f32>,
 }
 
 impl PineInstance {
@@ -112,6 +116,7 @@ impl PineInstance {
             style_overrides: HashMap::new(),
             visual_order: VisualOrder::Script,
             pane_collapsed: false,
+            pane_height: None,
         }
     }
 

@@ -71,6 +71,7 @@ impl ChartWorkspace {
             layouts,
             active_layout: active_view_id,
             watchlist_visible: self.watchlist_pane.is_visible(),
+            tree_open: self.object_tree_open(),
             symbol: symbol.as_deref(),
             chart: self
                 .focused_market_chart()
@@ -82,6 +83,7 @@ impl ChartWorkspace {
                     settings: chart.source != DataSource::CoinMarketCap,
                     compare: self.can_compare(chart.id),
                     indicators: chart.takes_indicators(),
+                    session: chart.session_choice(self.timeframe),
                 }),
             can_undo: self.history.can_undo(),
             can_redo: self.history.can_redo(),
@@ -123,6 +125,11 @@ impl ChartWorkspace {
                     self.set_focused_chart_type(chart_type);
                 }
                 ToolbarAction::OpenChartSettings => self.open_focused_chart_settings(),
+                ToolbarAction::SetSession(mode) => {
+                    if let Some(chart_id) = self.focused_market_chart().map(|chart| chart.id) {
+                        self.set_session(chart_id, mode, ctx);
+                    }
+                }
                 ToolbarAction::ToggleReplay => self.toggle_replay(),
                 ToolbarAction::CreateAlert => self.create_alert_for_focused_chart(),
                 ToolbarAction::Snapshot(action) => {
@@ -135,6 +142,7 @@ impl ChartWorkspace {
                 ToolbarAction::Undo => self.undo(ctx),
                 ToolbarAction::Redo => self.redo(ctx),
                 ToolbarAction::OpenIndicators => self.indicator_picker.open(),
+                ToolbarAction::ToggleObjectTree => self.toggle_focused_object_tree(),
                 ToolbarAction::CompareSymbol => self.open_compare_picker(),
             }
         }

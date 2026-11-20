@@ -51,7 +51,12 @@ pub(crate) fn group_thousands(text: &str) -> String {
 }
 
 pub fn timestamp(epoch_ms: i64) -> String {
-    let seconds = epoch_ms.div_euclid(1_000);
+    timestamp_at(epoch_ms, 0)
+}
+
+/// [`timestamp`] in a zone `utc_offset_secs` east of UTC.
+pub fn timestamp_at(epoch_ms: i64, utc_offset_secs: i64) -> String {
+    let seconds = epoch_ms.div_euclid(1_000) + utc_offset_secs;
     let days = seconds.div_euclid(86_400);
     let remainder = seconds.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);
@@ -243,6 +248,15 @@ mod tests {
         assert_eq!(price(67_432.19), "67,432.19");
         assert_eq!(price(1.23456), "1.2346");
         assert_eq!(price(0.00000278), "0.00000278");
+    }
+
+    #[test]
+    fn timestamp_at_shifts_the_clock_and_the_date() {
+        let time = 1_700_000_000_000;
+        assert_eq!(timestamp_at(time, 0), timestamp(time));
+        assert_eq!(timestamp_at(time, 3_600), "2023-11-14 23:13");
+        assert_eq!(timestamp_at(time, 2 * 3_600), "2023-11-15 00:13");
+        assert_eq!(timestamp_at(time, -23 * 3_600), "2023-11-13 23:13");
     }
 
     #[test]

@@ -12,6 +12,8 @@ fn row(key: Key, label: &str, shown: Option<bool>, locked: Option<bool>) -> Row 
         locked,
         tool: None,
         count: 0,
+        group: None,
+        named: false,
     }
 }
 
@@ -91,7 +93,7 @@ impl Rig {
         let state = &mut self.state;
         let mut found = Vec::new();
         let mut output = self.ctx.run_ui(input, |ui| {
-            found = show(ui, state, "BTCUSDT", &rows, &selected);
+            found = show(ui, state, "BTCUSDT", &rows, &[], &selected);
         });
         output.textures_delta.clear();
         self.actions.extend(found);
@@ -258,10 +260,10 @@ fn button_slots_are_fixed_and_do_not_overlap() {
 #[test]
 fn a_folded_section_hides_its_rows_but_keeps_its_heading() {
     let rows = rows();
-    let none = HashSet::new();
-    assert_eq!(visible(&rows, &none, false).len(), rows.len());
-    let folded = HashSet::from([Section::Drawings]);
-    let shown = visible(&rows, &folded, false);
+    let mut state = TreeState::default();
+    assert_eq!(visible(&rows, &state, false).len(), rows.len());
+    state.collapsed.insert(Section::Drawings);
+    let shown = visible(&rows, &state, false);
     assert_eq!(shown.len(), 3, "both headings and the script");
     assert!(
         shown
@@ -274,8 +276,11 @@ fn a_folded_section_hides_its_rows_but_keeps_its_heading() {
 #[test]
 fn a_filter_lists_its_matches_even_in_a_folded_section() {
     let rows = rows();
-    let folded = HashSet::from([Section::Drawings, Section::Indicators]);
-    assert_eq!(visible(&rows, &folded, true).len(), rows.len());
+    let state = TreeState {
+        collapsed: HashSet::from([Section::Drawings, Section::Indicators]),
+        ..TreeState::default()
+    };
+    assert_eq!(visible(&rows, &state, true).len(), rows.len());
 }
 
 #[test]
@@ -400,4 +405,195 @@ fn a_selected_drawing_is_drawn_selected() {
     let row = rig.row(Key::Drawing(8));
     rig.click(row.left_center() + vec2(60.0, 0.0));
     assert_eq!(rig.actions, [TreeAction::Select(Key::Drawing(8))]);
+}
+
+// MARK: Names and folders
+
+fn folder_rows() -> Vec<Row> {
+    vec![
+        heading_row(Section::Drawings, 3),
+        Row {
+            count: 2,
+            ..row(Key::Folder(4), "Plan", Some(true), Some(false))
+        },
+        Row {
+            tool: Some(Tool::TrendLine),
+            group: Some(4),
+            named: true,
+            ..row(Key::Drawing(7), "Entry", Some(true), Some(false))
+        },
+        Row {
+            tool: Some(Tool::Rectangle),
+            group: Some(4),
+            ..row(Key::Drawing(8), "Rectangle 1", Some(true), Some(false))
+        },
+        Row {
+            tool: Some(Tool::TrendLine),
+            ..row(Key::Drawing(9), "Trend line 1", Some(true), Some(false))
+        },
+    ]
+}
+
+#[test]
+fn a_folded_folder_hides_what_is_in_it_and_a_filter_lists_it_anyway() {
+    let rows = folder_rows();
+    let mut state = TreeState::default();
+    assert_eq!(visible(&rows, &state, false).len(), rows.len());
+    state.folded.insert(4);
+    let keys: Vec<Key> = visible(&rows, &state, false).iter().map(|r| r.key).collect();
+    assert_eq!(
+        keys,
+        [Key::Heading(Section::Drawings), Key::Folder(4), Key::Drawing(9)]
+    );
+    assert_eq!(visible(&rows, &state, true).len(), rows.len());
+}
+
+#[test]
+fn clicking_a_folder_folds_it_and_the_members_sit_in_from_it() {
+    let mut rig = Rig::with(folder_rows());
+    let folder = rig.row(Key::Folder(4));
+    let member = rig.row(Key::Drawing(7));
+    assert!(member.top() > folder.top());
+    rig.click(folder.left_center() + vec2(80.0, 0.0));
+    assert!(rig.state.folded.contains(&4));
+    assert!(rig.actions.is_empty(), "folding is the panel's own business");
+    rig.frame(Vec::new());
+    assert!(!rig.drawn(Key::Drawing(8)) || rig.state.folded.contains(&4));
+    let folder = rig.row(Key::Folder(4));
+    rig.click(folder.left_center() + vec2(80.0, 0.0));
+    assert!(rig.state.folded.is_empty());
+}
+
+#[test]
+fn a_folder_has_a_delete_a_lock_and_an_eye_that_act_on_the_folder() {
+    let mut rig = Rig::with(folder_rows());
+    let folder = rig.row(Key::Folder(4));
+    assert_eq!(row_buttons(&rig.rows[1]), [Btn::Delete, Btn::Lock, Btn::Show]);
+    assert_eq!(row_icon(&rig.rows[1]), Icon::Folder);
+    rig.click(button_slot(folder, 0).center());
+    assert_eq!(rig.actions, [TreeAction::Delete(Key::Folder(4))]);
+    rig.actions.clear();
+    rig.click(button_slot(folder, 1).center());
+    assert_eq!(rig.actions, [TreeAction::ToggleFolderLocked(4)]);
+    rig.actions.clear();
+    rig.click(button_slot(folder, 2).center());
+    assert_eq!(rig.actions, [TreeAction::ToggleShown(Key::Folder(4))]);
+}
+
+fn key(key: egui::Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn rig_renaming(target: Key, text: &str) -> Rig {
+    let mut rig = Rig::with(folder_rows());
+    rig.state.renaming = Some(Rename::new(target, text));
+    // One frame to draw the field and take the keyboard, one for the keyboard to be its own.
+    rig.frame(Vec::new());
+    rig.frame(Vec::new());
+    rig
+}
+
+#[test]
+fn enter_keeps_a_typed_name_and_the_text_it_replaced_is_selected() {
+    let mut rig = rig_renaming(Key::Drawing(9), "Trend line 1");
+    rig.frame(vec![Event::Text("Stop".to_owned())]);
+    assert!(rig.state.renaming.is_some(), "typing is not done yet");
+    rig.frame(vec![key(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Rename(Key::Drawing(9), "Stop".to_owned())]
+    );
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn escape_drops_a_typed_name_and_an_unchanged_one_is_no_name() {
+    let mut rig = rig_renaming(Key::Drawing(9), "Trend line 1");
+    rig.frame(vec![Event::Text("Stop".to_owned())]);
+    rig.frame(vec![key(egui::Key::Escape)]);
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty());
+    assert!(rig.state.renaming.is_none());
+
+    let mut rig = rig_renaming(Key::Drawing(9), "Trend line 1");
+    rig.frame(vec![key(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty(), "the default label is not a name");
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn emptying_a_name_asks_for_the_default_back() {
+    let mut rig = rig_renaming(Key::Drawing(7), "Entry");
+    rig.frame(vec![key(egui::Key::Backspace)]);
+    rig.frame(vec![key(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Rename(Key::Drawing(7), String::new())]
+    );
+}
+
+#[test]
+fn a_folder_is_renamed_the_same_way() {
+    let mut rig = rig_renaming(Key::Folder(4), "Plan");
+    rig.frame(vec![Event::Text("Setup".to_owned())]);
+    rig.frame(vec![key(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Rename(Key::Folder(4), "Setup".to_owned())]
+    );
+}
+
+#[test]
+fn a_rename_of_a_row_that_is_gone_ends_instead_of_holding_the_keyboard() {
+    let mut rig = rig_renaming(Key::Drawing(99), "Ghost");
+    for _ in 0..3 {
+        rig.frame(Vec::new());
+    }
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn the_row_menu_opens_with_folders_to_file_into() {
+    let mut rig = Rig::with(folder_rows());
+    let folders = [Folder {
+        id: 4,
+        name: "Plan".to_owned(),
+    }];
+    let target = rig.row(Key::Drawing(9)).center() - vec2(40.0, 0.0);
+    let secondary = |pressed| Event::PointerButton {
+        pos: target,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let rows = rig.rows.clone();
+    for events in [
+        vec![Event::PointerMoved(target)],
+        vec![secondary(true)],
+        vec![secondary(false)],
+        Vec::new(),
+        Vec::new(),
+    ] {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(320.0, 700.0))),
+            events,
+            ..RawInput::default()
+        };
+        let state = &mut rig.state;
+        let mut output = rig.ctx.run_ui(input, |ui| {
+            show(ui, state, "BTCUSDT", &rows, &folders, &[]);
+        });
+        output.textures_delta.clear();
+    }
+    assert!(egui::Popup::is_any_open(&rig.ctx));
 }

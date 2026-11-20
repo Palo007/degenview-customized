@@ -371,6 +371,8 @@ mod tests {
             "tab.link_toggles",
             // Where the favorite drawing tools' bar sits suits this screen, not another Mac's.
             "drawing.favoritesBar",
+            // Which data sources the pickers offer suits the accounts and region of this Mac.
+            "disabled_sources",
         ] {
             assert_eq!(setting_policy(key), SettingPolicy::Local, "{key}");
         }

@@ -69,6 +69,8 @@ pub const GROUPS: &[Group] = &[
         rows: &[
             typed("Change symbol", "Type a letter"),
             chord("Search symbol", shortcut::SYMBOL_SEARCH),
+            chord("Add an indicator", shortcut::OPEN_INDICATORS),
+            chord("Show or hide the Object tree", shortcut::TOGGLE_OBJECT_TREE),
             typed("Change timeframe", "Type a number or a comma"),
             chord("Reset chart view", shortcut::RESET_CHART_VIEW),
             chord("Percent scale", shortcut::SCALE_PERCENT),

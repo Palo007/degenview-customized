@@ -74,6 +74,12 @@ opacity. Every row writes straight into the chart, which repaints at once.
   the plot, sized to the plot (at most 72 pt, never above 70 % of its width or 24 % of its height
   for the title) and left out when it would be under 16 pt. It is painted behind everything the
   chart draws and takes no input.
+- **Time zone** (in Scales). The zone of the time axis, the crosshair's time tag, the values
+  tooltip, the Renko/Kagi source-candle rows and a marked bar's label: `System` (default, the
+  computer's clock with daylight saving, `service::system::timezone`), `UTC` or a fixed offset
+  `UTC±HH:MM` (no daylight saving; the model has no zone database). Daily and longer bars keep
+  the provider's date, so a zone never moves them to another day. Saved with the chart and its
+  templates (`scales.time_zone`). The Table view and Pine's `time` are still UTC.
 - **Scales.** Text size, text colour and line colour. The size drives both axes (the time axis is
   one point smaller), the price axis' width, the time axis' height, the price tag height and the
   label spacing, so the geometry follows the font. It does not touch menus or Pine tables.
@@ -146,7 +152,9 @@ A template is a named, frozen copy of a chart's `ChartAppearance`: chart type an
 settings, colours and the canvas. It holds no symbol, source, timeframe, data, indicators, Pine
 instances or inputs, alerts, drawings, paper positions, replay position, geometry or chart id
 (a test checks the stored keys). The price axis' decimals are not applied: they follow the
-market, not the look.
+market, not the look. Neither is the chart's Session (Regular or Extended hours): it is saved with
+the chart and its layout (`PersistedChart::session`, `ChartConfig::session`), never in
+`ChartAppearance`, so a template cannot change a chart's hours.
 
 - **Menu** (chart settings, beside the Reset button of Appearance and Canvas): Save current settings as template…, the apply scope
   (*Apply appearance and canvas* / *Apply colors and canvas only*), My templates, Presets,
@@ -181,6 +189,8 @@ market, not the look.
 ## Known differences from TradingView
 
 - No per-pane background, grid or scale text settings; one canvas serves every pane.
+- The time zone is System, UTC or a fixed offset, not TradingView's list of named cities, and the
+  chart's zone is not shared with the exchange's.
 - The crosshair does not snap to bars or have TradingView's Magnet modes.
 - The watermark has no separate symbol/description/interval toggles or custom text.
 - Only solid/dashed/dotted line styles (TradingView's library has more).

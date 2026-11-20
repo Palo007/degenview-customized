@@ -82,9 +82,11 @@ impl Lookup {
     }
 }
 
-/// Whether the picker lists markets of `source` (CoinMarketCap's indices are a dashboard).
+/// Whether the picker lists markets of `source`: it is switched on, and CoinMarketCap's indices
+/// are a dashboard.
 fn is_listed(source: DataSource) -> bool {
-    PROVIDERS.contains(&source) || PREDICTION_PROVIDERS.contains(&source)
+    source.is_enabled()
+        && (PROVIDERS.contains(&source) || PREDICTION_PROVIDERS.contains(&source))
 }
 
 /// A symbol is one word; a phrase after a colon ("Fed: rate cut") is a search for text.
@@ -234,13 +236,17 @@ mod tests {
                 "MEXC",
                 "DEXScreener",
                 "CoinGecko",
-                "Alpaca"
+                "Alpaca",
+                "TradingView",
+                "Yahoo Finance"
             ]
         );
         assert_eq!(
             names(&of("coinbase:btc", Scope::All), Scope::All),
             ["Coinbase"]
         );
-        assert_eq!(names(&of("btc", Scope::Stocks), Scope::Stocks), ["Alpaca"]);
+        assert_eq!(names(&of("btc", Scope::Stocks), Scope::Stocks),
+            ["Alpaca", "TradingView", "Yahoo Finance"]
+        );
     }
 }

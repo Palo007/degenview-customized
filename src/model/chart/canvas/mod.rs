@@ -19,6 +19,9 @@
 use crate::model::chart::kind::{LineDash, Rgba};
 use serde::{Deserialize, Serialize};
 
+mod time_zone;
+pub use time_zone::TimeZone;
+
 // MARK: Background
 
 /// Whether the chart is one colour or a vertical gradient.
@@ -193,6 +196,8 @@ pub struct ScaleAppearance {
     /// `None` is the theme's secondary text.
     pub text_color: Option<Rgba>,
     pub text_size: ScaleTextSize,
+    /// The zone the time axis, the crosshair and the tooltip write times in.
+    pub time_zone: TimeZone,
     /// The lines that bound the scales; `None` is the theme's border.
     pub line_color: Option<Rgba>,
 }
@@ -614,7 +619,9 @@ pub const COLLAPSED_PANE_HEIGHT: f32 = 24.0;
 /// The share of the chart the expanded script panes share.
 pub const PANE_SHARE: f32 = 0.3;
 /// The least the main chart keeps while panes share the rest.
-const MIN_MAIN_HEIGHT: f32 = 90.0;
+pub const MIN_MAIN_HEIGHT: f32 = 90.0;
+/// The least an expanded pane is given a height of its own: dragging its line stops there.
+pub const MIN_PANE_HEIGHT: f32 = 40.0;
 /// The smallest a maximized pane is worth drawing.
 const MIN_MAXIMIZED_HEIGHT: f32 = 60.0;
 
@@ -638,9 +645,24 @@ pub struct PaneHeights {
 /// Splits `total` points of height. Expanded panes share [`PANE_SHARE`] of it, a collapsed pane is
 /// its title strip, and a maximized pane takes everything but the strips and the time axis. A
 /// chart too short for any of that keeps the plain split.
+#[cfg(test)]
 pub fn split_panes(
     total: f32,
     panes: &[PaneSpec],
+    maximized: Option<u64>,
+    time_axis: f32,
+) -> PaneHeights {
+    split_panes_sized(total, panes, &[], maximized, time_axis)
+}
+
+/// [`split_panes`] where some panes have a height of their own: `shares[i]` is pane `i`'s share
+/// of `total` (as dragging its line set it), and a pane with none, or past the end of `shares`,
+/// takes the default share. When the panes want more than the main chart can give, they all
+/// give way in proportion.
+pub fn split_panes_sized(
+    total: f32,
+    panes: &[PaneSpec],
+    shares: &[Option<f32>],
     maximized: Option<u64>,
     time_axis: f32,
 ) -> PaneHeights {
@@ -688,22 +710,66 @@ pub fn split_panes(
     };
     // The main chart keeps its minimum: the panes give way, down to nothing but their strips.
     let allowed = (total - MIN_MAIN_HEIGHT.min(total * 0.6) - strips).max(0.0);
-    shared = shared.min(allowed);
-    let each = if expanded == 0 {
-        0.0
-    } else {
-        (shared / expanded as f32).round()
+    let own = |index: usize| {
+        shares
+            .get(index)
+            .copied()
+            .flatten()
+            .filter(|share| share.is_finite() && *share > 0.0)
     };
-    let mut heights: Vec<f32> = panes
+    let sized = panes
         .iter()
-        .map(|pane| {
-            if pane.collapsed {
-                COLLAPSED_PANE_HEIGHT
-            } else {
-                each
-            }
-        })
-        .collect();
+        .enumerate()
+        .any(|(index, pane)| !pane.collapsed && own(index).is_some());
+    let mut heights: Vec<f32> = if sized {
+        let default_each = if expanded == 0 {
+            0.0
+        } else {
+            shared / expanded as f32
+        };
+        let wanted: Vec<f32> = panes
+            .iter()
+            .enumerate()
+            .map(|(index, pane)| {
+                if pane.collapsed {
+                    0.0
+                } else {
+                    own(index).map_or(default_each, |share| share * total)
+                }
+            })
+            .collect();
+        let sum: f32 = wanted.iter().sum();
+        shared = sum.min(allowed).round();
+        let fit = if sum > 0.0 { shared / sum } else { 0.0 };
+        panes
+            .iter()
+            .zip(wanted)
+            .map(|(pane, wanted)| {
+                if pane.collapsed {
+                    COLLAPSED_PANE_HEIGHT
+                } else {
+                    (wanted * fit).round()
+                }
+            })
+            .collect()
+    } else {
+        shared = shared.min(allowed);
+        let each = if expanded == 0 {
+            0.0
+        } else {
+            (shared / expanded as f32).round()
+        };
+        panes
+            .iter()
+            .map(|pane| {
+                if pane.collapsed {
+                    COLLAPSED_PANE_HEIGHT
+                } else {
+                    each
+                }
+            })
+            .collect()
+    };
     // Rounding leaves the last expanded pane the remainder, so the split fills the area exactly.
     if let Some(last) = panes.iter().rposition(|pane| !pane.collapsed) {
         let used: f32 = heights.iter().sum::<f32>() - heights[last];

@@ -326,6 +326,8 @@ pub struct ChartCard {
     maximized_pane: Option<u64>,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
+    /// Each script pane's vertical zoom, where the user changed it. View state, not saved.
+    pane_scales: HashMap<u64, pane_scale::PaneScale>,
     /// The time a vertical cursor line is locked at (context menu). View state, not saved: it is
     /// not a drawing, and it follows neither templates nor linked charts.
     time_lock: Option<i64>,
@@ -435,6 +437,7 @@ impl Default for ChartCard {
             timeframe: None,
             maximized_pane: None,
             pane_ids: Vec::new(),
+            pane_scales: HashMap::new(),
             time_lock: None,
             bar_marker: None,
             logs_range: None,
@@ -791,6 +794,7 @@ mod navigation;
 mod overlay_card;
 mod overlays;
 mod paint;
+mod pane_scale;
 mod price_scale;
 mod scripts;
 mod snapshot;

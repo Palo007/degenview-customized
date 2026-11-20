@@ -8,3 +8,8 @@ not licensed under the application's GPL-3.0-only terms.
 A new provider adds its mark here (one file named after the provider, `.svg` where the owner publishes one),
 an arm in `ui::kit::source_logo::source`, and a line in this list. The OKX, Kraken, Bybit, Gate.io and
 MEXC files redraw the owners' marks as vectors.
+
+| File | Source | Note |
+| --- | --- | --- |
+| `tradingview.svg` | TradingView | Placeholder monogram ("TV") drawn for this app in neutral gray. Not TradingView's mark; replace it only with the owner's published asset. |
+| `yahoo.svg` | Yahoo Finance | Placeholder monogram ("Y!") drawn for this app in neutral gray. Not Yahoo's mark; replace it only with the owner's published asset. |

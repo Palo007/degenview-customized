@@ -17,6 +17,8 @@ pub(super) fn session(products: &[String]) -> Session {
         .map(|product| json!({"channel": "tickers", "instId": product}))
         .collect();
     Session {
+        headers: Vec::new(),
+        reply: None,
         url: format!("wss://{HOST}/ws/v5/public"),
         host: HOST.to_owned(),
         port: 443,

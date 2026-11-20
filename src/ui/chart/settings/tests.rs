@@ -42,6 +42,7 @@ fn draw_in(
                     indicators,
                     card,
                     scale_mode: PriceScaleMode::Regular,
+                    session: None,
                     store: &store,
                 },
             );
@@ -125,6 +126,7 @@ fn the_compare_page_lists_every_market_however_many_and_says_what_is_wrong_with_
                     indicators: &mut indicators,
                     card: &mut card,
                     scale_mode: PriceScaleMode::Percent,
+                    session: None,
                     store: &store,
                 },
             );
@@ -331,6 +333,7 @@ fn appearance_text(source: DataSource) -> String {
                     indicators: &mut indicators,
                     card: &mut card,
                     scale_mode: PriceScaleMode::Regular,
+                    session: None,
                     store: &store,
                 },
             );
@@ -442,6 +445,7 @@ fn gallery_of_the_scripts_page() {
                         indicators: &mut indicators,
                         card: &mut card,
                         scale_mode: PriceScaleMode::Regular,
+                        session: None,
                         store: &store,
                     },
                 );
@@ -558,6 +562,7 @@ fn gallery_of_the_compare_page() {
                         indicators: &mut indicators,
                         card: &mut card,
                         scale_mode: mode,
+                        session: None,
                         store: &store,
                     },
                 );
@@ -565,4 +570,59 @@ fn gallery_of_the_compare_page() {
         }
         screen.save(name, last.expect("a frame"));
     }
+}
+
+/// The Appearance page with the Session row, as a picture. Run by hand with
+/// `DEGENVIEW_GALLERY_DIR` set.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_session_row() {
+    use crate::model::SessionMode;
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut screen = Screen::new(egui::vec2(820.0, 900.0));
+    let mut state = ChartSettingsState {
+        tab: Tab::Appearance,
+        ..ChartSettingsState::default()
+    };
+    let mut card = ChartCard::default();
+    let mut indicators = IndicatorConfig::default();
+    let store = test_store();
+    let mut last = None;
+    for frame in 0..5 {
+        // Scroll the page to its end on the third frame, where the row is.
+        let events = if frame == 2 {
+            vec![
+                egui::Event::PointerMoved(egui::pos2(400.0, 500.0)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -1200.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: Default::default(),
+                },
+            ]
+        } else {
+            Vec::new()
+        };
+        last = Some(screen.run(events, |ui| {
+            let _ = show(
+                ui.ctx(),
+                &mut state,
+                ChartSettingsContext {
+                    title: "AAPL",
+                    symbol: "AAPL",
+                    source: DataSource::Yahoo,
+                    loaded_candles: 0,
+                    indicators: &mut indicators,
+                    card: &mut card,
+                    scale_mode: PriceScaleMode::Regular,
+                    session: Some(SessionMode::Extended),
+                    store: &store,
+                },
+            );
+        }));
+    }
+    screen.save("settings-session-row", last.expect("a frame"));
 }

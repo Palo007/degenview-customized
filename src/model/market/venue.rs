@@ -82,6 +82,17 @@ mod tests {
     }
 
     #[test]
+    fn tradingview_and_yahoo_prefixes_keep_the_rest_of_the_symbol() {
+        let query = parse("TRADINGVIEW:NASDAQ:AAPL").unwrap();
+        assert_eq!(query.source, Some(DataSource::TradingView));
+        assert_eq!(query.symbol, "NASDAQ:AAPL");
+        let query = parse("yahoo:^GSPC").unwrap();
+        assert_eq!(query.source, Some(DataSource::Yahoo));
+        assert_eq!(query.symbol, "^GSPC");
+        assert_eq!(parse("YAHOO:EURUSD=X").unwrap().symbol, "EURUSD=X");
+    }
+
+    #[test]
     fn every_us_exchange_is_served_by_alpaca() {
         for exchange in US_EXCHANGES {
             assert_eq!(

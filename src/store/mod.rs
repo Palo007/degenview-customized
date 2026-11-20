@@ -22,6 +22,7 @@ pub mod identity;
 pub mod mcp;
 pub mod paper;
 pub mod pine;
+pub mod data_sources;
 pub mod pinned_timeframes;
 pub mod portfolio;
 pub mod scripts;

@@ -142,6 +142,17 @@ pub fn resolve(name: &str) -> Option<Zone> {
     })
 }
 
+/// The table's own spelling of a zone name (`"america/new_york"` gives `"America/New_York"`), so a
+/// zone a data source names can be kept as a `&'static str`. None for a name outside the table,
+/// fixed offsets included.
+pub fn canonical(name: &str) -> Option<&'static str> {
+    let name = name.trim();
+    ZONES
+        .iter()
+        .find(|(candidate, _, _)| candidate.eq_ignore_ascii_case(name))
+        .map(|&(candidate, _, _)| candidate)
+}
+
 /// `UTC+3`, `GMT-05:30`, `utc - 5`: seconds east of UTC.
 fn fixed_offset(name: &str) -> Option<i64> {
     let compact: String = name.to_uppercase().chars().filter(|c| *c != ' ').collect();
@@ -283,6 +294,18 @@ mod tests {
 
     fn utc(year: i64, month: i64, day: i64, hour: i64, minute: i64) -> i64 {
         calendar::make(year, month, day, hour, minute, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn canonical_gives_the_tables_spelling_of_a_known_zone() {
+        assert_eq!(canonical(" america/new_york "), Some("America/New_York"));
+        assert_eq!(canonical("Etc/UTC"), Some("Etc/UTC"));
+        assert_eq!(
+            canonical("UTC+3"),
+            None,
+            "a fixed offset has no table entry"
+        );
+        assert_eq!(canonical("Mars/Olympus"), None);
     }
 
     fn offset(name: &str, at: i64) -> i64 {

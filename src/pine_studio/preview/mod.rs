@@ -68,6 +68,8 @@ impl PreviewMarket {
                 | DataSource::CoinGecko
                 | DataSource::DexScreener
                 | DataSource::Alpaca
+                | DataSource::TradingView
+                | DataSource::Yahoo
         )
     }
 

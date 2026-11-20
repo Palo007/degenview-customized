@@ -26,6 +26,21 @@ impl ChartWorkspace {
         }
         // A text field (the properties dialog's) keeps its own undo.
         let typing = ui.ctx().egui_wants_keyboard_input();
+        // `/` opens the indicator picker, like TradingView's; Alt+Shift+O the Object tree.
+        if !typing
+            && !self.symbol_picker.is_open()
+            && !self.indicator_picker.is_open()
+            && self
+                .focused_market_chart()
+                .is_some_and(|chart| chart.takes_indicators())
+            && ui.input_mut(|input| shortcut::OPEN_INDICATORS.consume(input))
+        {
+            self.indicator_picker.open();
+            return;
+        }
+        if !typing && ui.input_mut(|input| shortcut::TOGGLE_OBJECT_TREE.consume(input)) {
+            self.toggle_focused_object_tree();
+        }
         let (undo, redo) =
             ui.input(|input| (shortcut::UNDO.peek(input), shortcut::REDO.peek(input)));
         if undo && !typing {

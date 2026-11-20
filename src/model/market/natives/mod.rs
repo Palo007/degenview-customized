@@ -162,6 +162,31 @@ const ALPACA: [Timeframe; 8] = [
     Timeframe::MONTH_1,
 ];
 
+/// TradingView's resolutions (`service::market::tradingview::NATIVE_RESOLUTIONS`).
+const TRADINGVIEW: [Timeframe; 9] = [
+    minutes(1),
+    minutes(5),
+    minutes(15),
+    minutes(30),
+    hours(1),
+    hours(4),
+    Timeframe::DAY_1,
+    Timeframe::WEEK_1,
+    Timeframe::MONTH_1,
+];
+
+/// Yahoo Finance's chart intervals: 1m, 5m, 15m, 30m, 60m, 1d, 1wk and 1mo.
+const YAHOO: [Timeframe; 8] = [
+    minutes(1),
+    minutes(5),
+    minutes(15),
+    minutes(30),
+    hours(1),
+    Timeframe::DAY_1,
+    Timeframe::WEEK_1,
+    Timeframe::MONTH_1,
+];
+
 /// GeckoTerminal's OHLCV aggregates (it indexes DEXScreener's pools): minute 1, 5 and 15, hour 1,
 /// 4 and 12, and the day.
 const GECKOTERMINAL: [Timeframe; 7] = [
@@ -192,6 +217,8 @@ impl DataSource {
             Self::Gate => &GATE,
             Self::Mexc => &MEXC,
             Self::Alpaca => &ALPACA,
+            Self::TradingView => &TRADINGVIEW,
+            Self::Yahoo => &YAHOO,
             Self::DexScreener => &GECKOTERMINAL,
             Self::CoinGecko | Self::Polymarket | Self::Kalshi | Self::CoinMarketCap => &[],
         }
@@ -215,6 +242,8 @@ impl DataSource {
             | Self::Gate
             | Self::Mexc
             | Self::Alpaca
+            | Self::TradingView
+            | Self::Yahoo
             | Self::DexScreener => self.plan(timeframe).is_some(),
             Self::CoinGecko => samples::chart_days(timeframe, 1).is_some(),
             Self::Polymarket | Self::Kalshi | Self::CoinMarketCap => true,
@@ -235,7 +264,9 @@ impl DataSource {
             | Self::Bybit
             | Self::Gate
             | Self::Mexc
-            | Self::Alpaca => true,
+            | Self::Alpaca
+            | Self::TradingView
+            | Self::Yahoo => true,
             Self::DexScreener => self.plan(timeframe).is_some_and(|plan| {
                 let page_days = plan.base().nominal_ms() * GECKOTERMINAL_PAGE as i64 / 86_400_000;
                 page_days < GECKOTERMINAL_HISTORY_DAYS

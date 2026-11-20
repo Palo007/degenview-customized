@@ -4,6 +4,7 @@
 //! reach outside the settings it owns (notifications, login items, alert reference bookkeeping) are
 //! handed back to the caller.
 
+use crate::model::DataSource;
 use crate::model::alert::{AlertNotificationSettings, AlertRuntimeHealth};
 use crate::model::webhook::{EndpointId, WebhookDeliveryResult, WebhookEndpoint};
 use crate::service::cache::control;
@@ -247,6 +248,11 @@ impl SettingsHost {
                 SettingsAction::SetTheme(theme) => {
                     let _ = store.set_setting(crate::ui::theme::THEME_KEY, &theme);
                     crate::ui::theme::apply(ctx, theme);
+                }
+                SettingsAction::SetSourceEnabled(source, enabled) => {
+                    // Applied in memory even when the save fails, like the theme.
+                    source.set_enabled(enabled);
+                    let _ = store.set_disabled_sources(&DataSource::disabled());
                 }
                 SettingsAction::SetTabTitleStyle(style) => {
                     // The page draws under the store's lock, so it is written through it.

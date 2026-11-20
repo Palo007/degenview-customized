@@ -7,7 +7,9 @@
 //! pans through time with the main chart.
 
 use super::ChartCard;
+use super::pane_scale::PaneScale;
 use crate::model::Kline;
+use crate::model::chart::canvas::{MIN_MAIN_HEIGHT, MIN_PANE_HEIGHT};
 use crate::model::chart::viewport::{
     ChartViewport, MIN_VISIBLE, PanGesture, PriceRange, VerticalViewport,
 };
@@ -62,10 +64,41 @@ impl Regions {
     }
 }
 
+/// A script pane a drag moves up and down: the pane, its zoom when the press came, and the
+/// height its values span.
+pub(super) struct PaneDrag {
+    id: u64,
+    origin: PaneScale,
+    height: f32,
+}
+
+/// How close to the line above a pane a press must land to drag that line.
+const DIVIDER_REACH: f32 = 4.0;
+
+/// The line above pane `below` being dragged: what lies above it (the main chart, or the pane
+/// `above`), both heights and saved shares when the press came, and the chart's height.
+pub(super) struct DividerDrag {
+    above: Option<u64>,
+    below: u64,
+    above_height: f32,
+    below_height: f32,
+    total: f32,
+    saved: (Option<f32>, Option<f32>),
+}
+
 /// What a press that became a drag is doing.
 pub(super) enum Kind {
-    /// Dragging the chart; `vertical` is false in a pane, which has no price scale to move.
-    Pan { drag: PanGesture, vertical: bool },
+    /// Dragging the line above a script pane: moves height between the pane and what is above.
+    Divider(DividerDrag),
+    /// Dragging the chart; `vertical` is false in a pane, which has no price scale to move. A
+    /// pane the user zoomed moves up and down with the drag as well.
+    Pan {
+        drag: PanGesture,
+        vertical: bool,
+        pane: Option<PaneDrag>,
+    },
+    /// Dragging a script pane's value axis: stretches that pane's range.
+    PaneAxis { id: u64, origin: PaneScale },
     /// Dragging the price axis.
     PriceAxis { origin: VerticalViewport },
     /// Dragging the time axis.
@@ -104,7 +137,54 @@ pub(super) struct Navigation<'a> {
     pub logarithmic: bool,
     /// Whether a drawing gesture owns the drag.
     pub drawing_claims: bool,
+    /// The script panes on screen, each with its whole rect (axis included).
+    pub panes: Vec<(u64, Rect)>,
+    /// Which of `panes` are folded to their title strip.
+    pub collapsed: Vec<bool>,
+    /// A pane fills the chart: no line can be moved.
+    pub maximized: bool,
     pub response: &'a Response,
+}
+
+impl Navigation<'_> {
+    /// The pane whose top line is under `point`. Only a line between two expanded areas moves:
+    /// a folded pane keeps its strip.
+    fn divider_at(&self, point: Pos2) -> Option<usize> {
+        if self.maximized {
+            return None;
+        }
+        let folded = |index: usize| self.collapsed.get(index).copied().unwrap_or(false);
+        self.panes.iter().enumerate().position(|(index, (_, rect))| {
+            !folded(index)
+                && (index == 0 || !folded(index - 1))
+                && (point.y - rect.top()).abs() <= DIVIDER_REACH
+                && point.x >= rect.left()
+                && point.x <= rect.right()
+        })
+    }
+
+    /// The chart's height the panes' shares are of: the main chart's top to the last pane's foot.
+    fn total_height(&self) -> f32 {
+        self.panes
+            .last()
+            .map_or(0.0, |(_, rect)| rect.bottom() - self.regions.main.top())
+    }
+
+    /// The pane under `point`, with whether `point` is on its value axis.
+    fn pane_at(&self, point: Pos2) -> Option<(u64, Rect, bool)> {
+        if self.regions.of(point) != Region::Pane {
+            return None;
+        }
+        self.panes
+            .iter()
+            .find(|(_, rect)| rect.contains(point))
+            .map(|(id, rect)| (*id, *rect, point.x > self.regions.plot.right()))
+    }
+}
+
+/// The height a pane's values span: its rect less the room kept for the outermost labels.
+fn pane_plot_height(pane: Rect) -> f32 {
+    (pane.height() - 16.0).max(1.0)
 }
 
 /// The system pointer a plot shows for a cursor mode. The arrow is the platform's own, so nothing
@@ -139,7 +219,7 @@ impl ChartCard {
             && !nav.drawing_claims
             && let Some(origin) = ui.input(|input| input.pointer.press_origin())
         {
-            self.begin_gesture(nav, nav.regions.of(origin));
+            self.begin_gesture(nav, nav.regions.of(origin), Some(origin));
         }
 
         let escaped = self
@@ -200,6 +280,24 @@ impl ChartCard {
         let pointer = nav.response.hover_pos();
         let on_price_axis = nav.shown.is_some()
             && pointer.is_some_and(|point| nav.regions.of(point) == Region::PriceAxis);
+        // Over a script pane's axis the wheel and a pinch stretch that pane's values instead.
+        let pane_axis = pointer
+            .and_then(|point| nav.pane_at(point))
+            .and_then(|(id, _, on_axis)| on_axis.then_some(id));
+        if let Some(id) = pane_axis {
+            let mut factor = 1.0_f64;
+            if delta.y != 0.0 && delta.y.abs() >= delta.x.abs() {
+                factor *= f64::from((1.0 - delta.y * 0.004).clamp(0.5, 2.0));
+            }
+            if pinch.is_finite() && pinch > 0.0 && pinch != 1.0 {
+                factor *= f64::from((1.0 / pinch).clamp(0.5, 2.0));
+            }
+            if factor != 1.0 {
+                let scale = PaneScale::stretched(self.pane_scale(id), factor);
+                self.set_pane_scale(id, scale);
+            }
+            return;
+        }
         if delta.x.abs() > delta.y.abs() {
             // Swiping right moves the chart right, as dragging does.
             let bars = f64::from(delta.x) / f64::from(nav.slot_width.max(1.0));
@@ -261,14 +359,56 @@ impl ChartCard {
             .stretch(&from, f64::from(factor), nav.logarithmic);
     }
 
-    fn begin_gesture(&mut self, nav: &Navigation<'_>, region: Region) {
+    fn begin_gesture(&mut self, nav: &Navigation<'_>, region: Region, origin_point: Option<Pos2>) {
         let start = self.viewport;
+        if let Some(index) = origin_point.and_then(|point| nav.divider_at(point)) {
+            let (below, rect) = nav.panes[index];
+            let (above, above_height) = match index.checked_sub(1) {
+                Some(above) => (Some(nav.panes[above].0), nav.panes[above].1.height()),
+                None => (None, rect.top() - nav.regions.main.top()),
+            };
+            self.gesture = Some(ActiveGesture {
+                kind: Kind::Divider(DividerDrag {
+                    above,
+                    below,
+                    above_height,
+                    below_height: rect.height(),
+                    total: nav.total_height(),
+                    saved: (
+                        above.and_then(|id| self.pane_height(id)),
+                        self.pane_height(below),
+                    ),
+                }),
+                start,
+                cancelled: false,
+            });
+            return;
+        }
         let kind = match region {
+            Region::Pane
+                if let Some((id, _, true)) = origin_point.and_then(|point| nav.pane_at(point)) =>
+            {
+                Kind::PaneAxis {
+                    id,
+                    origin: self.pane_scale(id),
+                }
+            }
             Region::Plot | Region::Pane => {
                 let shown = nav.shown.unwrap_or_else(|| PriceRange::new(0.0, 1.0));
+                // Only a pane taken off its fit moves up and down: a fitted one has nowhere to go.
+                let pane = origin_point
+                    .filter(|_| region == Region::Pane)
+                    .and_then(|point| nav.pane_at(point))
+                    .map(|(id, rect, _)| PaneDrag {
+                        id,
+                        origin: self.pane_scale(id),
+                        height: pane_plot_height(rect),
+                    })
+                    .filter(|pane| !pane.origin.is_fit());
                 Kind::Pan {
                     drag: PanGesture::begin(&self.viewport, shown),
                     vertical: region == Region::Plot && nav.shown.is_some(),
+                    pane,
                 }
             }
             Region::PriceAxis if nav.shown.is_some() => Kind::PriceAxis {
@@ -291,7 +431,35 @@ impl ChartCard {
             return;
         };
         match &mut active.kind {
-            Kind::Pan { drag, vertical } => {
+            Kind::Divider(divider) => {
+                let floor_above = if divider.above.is_some() {
+                    MIN_PANE_HEIGHT
+                } else {
+                    MIN_MAIN_HEIGHT
+                };
+                // Down grows what is above and shrinks the pane, each stopping at its least.
+                let most_up = (divider.above_height - floor_above).max(0.0);
+                let most_down = (divider.below_height - MIN_PANE_HEIGHT).max(0.0);
+                let moved = dy.max(-most_up).min(most_down);
+                let total = divider.total.max(1.0);
+                let below = Some((divider.below_height - moved) / total);
+                let above = divider
+                    .above
+                    .map(|id| (id, Some((divider.above_height + moved) / total)));
+                let below_id = divider.below;
+                self.set_pane_height(below_id, below);
+                if let Some((id, share)) = above {
+                    self.set_pane_height(id, share);
+                }
+            }
+            Kind::Pan {
+                drag,
+                vertical,
+                pane,
+            } => {
+                let pane_moved = pane
+                    .as_ref()
+                    .map(|pane| (pane.id, PaneScale::panned(pane.origin, dy, pane.height)));
                 let dy = if *vertical { dy } else { 0.0 };
                 drag.update(
                     &mut self.viewport,
@@ -301,6 +469,15 @@ impl ChartCard {
                     nav.total,
                     nav.logarithmic,
                 );
+                if let Some((id, scale)) = pane_moved {
+                    self.set_pane_scale(id, scale);
+                }
+            }
+            Kind::PaneAxis { id, origin } => {
+                // As on the price axis: dragging up stretches the lines taller.
+                let factor = 2_f64.powf(f64::from(dy) / f64::from(AXIS_POINTS_PER_DOUBLING));
+                let (id, scale) = (*id, PaneScale::stretched(*origin, factor));
+                self.set_pane_scale(id, scale);
             }
             Kind::PriceAxis { origin } => {
                 // Dragging up stretches the candles taller: a smaller span is shown.
@@ -324,6 +501,25 @@ impl ChartCard {
         if let Some(active) = self.gesture.as_mut() {
             self.viewport = active.start;
             active.cancelled = true;
+            if let Kind::Divider(divider) = &active.kind {
+                let (above, below) = (divider.above, divider.below);
+                let (saved_above, saved_below) = divider.saved;
+                self.set_pane_height(below, saved_below);
+                if let Some(id) = above {
+                    self.set_pane_height(id, saved_above);
+                }
+                return;
+            }
+            let pane = match &active.kind {
+                Kind::PaneAxis { id, origin } => Some((*id, *origin)),
+                Kind::Pan {
+                    pane: Some(pane), ..
+                } => Some((pane.id, pane.origin)),
+                _ => None,
+            };
+            if let Some((id, origin)) = pane {
+                self.set_pane_scale(id, origin);
+            }
         }
     }
 
@@ -336,14 +532,34 @@ impl ChartCard {
                 ..
             }) => Some(CursorIcon::Grabbing),
             Some(ActiveGesture {
-                kind: Kind::PriceAxis { .. },
+                kind: Kind::PriceAxis { .. } | Kind::PaneAxis { .. },
                 ..
             }) => Some(CursorIcon::ResizeVertical),
+            Some(ActiveGesture {
+                kind: Kind::Divider(_),
+                ..
+            }) => Some(CursorIcon::ResizeRow),
+            None if nav
+                .response
+                .hover_pos()
+                .and_then(|point| nav.divider_at(point))
+                .is_some() =>
+            {
+                Some(CursorIcon::ResizeRow)
+            }
             Some(ActiveGesture {
                 kind: Kind::TimeAxis { .. },
                 ..
             }) => Some(CursorIcon::ResizeHorizontal),
             None if nav.drawing_claims => None,
+            None if nav
+                .response
+                .hover_pos()
+                .and_then(|point| nav.pane_at(point))
+                .is_some_and(|(_, _, on_axis)| on_axis) =>
+            {
+                Some(CursorIcon::ResizeVertical)
+            }
             None => nav
                 .response
                 .hover_pos()
@@ -375,16 +591,32 @@ impl ChartCard {
 
     /// A double click on an axis puts it back: the price axis to autoscale at its natural scale,
     /// the time axis to the newest bars at the natural spacing.
-    pub(super) fn handle_axis_double_click(&mut self, response: &Response, regions: &Regions) {
+    /// A script pane's axis goes back to the fit to its values.
+    pub(super) fn handle_axis_double_click(&mut self, response: &Response, nav: &Navigation<'_>) {
         if !response.double_clicked_by(egui::PointerButton::Primary) {
             return;
         }
         let Some(point) = response.interact_pointer_pos() else {
             return;
         };
-        match regions.of(point) {
+        // On the line above a pane: the pane and its neighbour go back to the default split.
+        if let Some(index) = nav.divider_at(point) {
+            let below = nav.panes[index].0;
+            self.set_pane_height(below, None);
+            if let Some(above) = index.checked_sub(1) {
+                self.set_pane_height(nav.panes[above].0, None);
+            }
+            self.gesture = None;
+            return;
+        }
+        match nav.regions.of(point) {
             Region::PriceAxis => self.viewport.vertical.reset(),
             Region::TimeAxis => self.viewport.horizontal = Default::default(),
+            Region::Pane => {
+                if let Some((id, _, true)) = nav.pane_at(point) {
+                    self.pane_scales.remove(&id);
+                }
+            }
             _ => {}
         }
         self.gesture = None;
@@ -420,6 +652,33 @@ impl ChartCard {
             NavAction::Reset => self.reset_view(),
         }
         self.viewport.horizontal.clamp(total_candles);
+    }
+
+    /// The share of the chart's height script `id`'s pane was given by dragging its line.
+    fn pane_height(&self, id: u64) -> Option<f32> {
+        self.instances
+            .iter()
+            .find(|instance| instance.id == id)
+            .and_then(|instance| instance.pane_height)
+    }
+
+    fn set_pane_height(&mut self, id: u64, share: Option<f32>) {
+        if let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) {
+            instance.pane_height = share.filter(|share| share.is_finite() && *share > 0.0);
+        }
+    }
+
+    /// The vertical zoom of the pane of script `id`: the plain fit unless the user changed it.
+    pub(super) fn pane_scale(&self, id: u64) -> PaneScale {
+        self.pane_scales.get(&id).copied().unwrap_or_default()
+    }
+
+    fn set_pane_scale(&mut self, id: u64, scale: PaneScale) {
+        if scale.is_fit() {
+            self.pane_scales.remove(&id);
+        } else {
+            self.pane_scales.insert(id, scale);
+        }
     }
 
     /// Sets how many candles are in view, at least one away from the current count when `forced`

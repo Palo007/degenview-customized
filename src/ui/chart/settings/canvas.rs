@@ -10,7 +10,7 @@ use super::style::{color_control, int_row, number_field};
 use crate::model::ChartCanvas;
 use crate::model::chart::canvas::{
     BackgroundMode, ButtonVisibility, ChartMargins, LINE_WIDTHS, LineAppearance, ScaleTextSize,
-    WatermarkMode,
+    TimeZone, WatermarkMode,
 };
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::ui::chart::canvas::{self, CanvasStyle, Fill};
@@ -415,6 +415,23 @@ fn scales_rows(ui: &mut Ui, canvas: &mut ChartCanvas, defaults: &CanvasStyle) {
             );
             if let Some(index) = kit::menu_picker(ui, 88.0, &sizes, selected, true) {
                 scales.text_size = ScaleTextSize::ALL[index];
+            }
+        },
+    );
+    let zones = TimeZone::choices();
+    let zone_names: Vec<String> = zones.iter().map(|zone| zone.label()).collect();
+    let chosen = zones
+        .iter()
+        .position(|zone| zone.label() == scales.time_zone.label())
+        .unwrap_or(0);
+    card::card(
+        ui,
+        Icon::Clock,
+        "Time zone",
+        Some("System follows this computer's clock. Daily and longer bars keep their date."),
+        |ui| {
+            if let Some(index) = kit::menu_picker(ui, 120.0, &zone_names, chosen, true) {
+                scales.time_zone = zones[index];
             }
         },
     );

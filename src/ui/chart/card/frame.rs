@@ -212,9 +212,19 @@ impl ChartCard {
         let maximized = self
             .maximized_pane
             .filter(|id| pane_specs.iter().any(|pane| pane.id == *id));
-        let heights = chart::canvas::split_panes(
+        let shares: Vec<Option<f32>> = pane_specs
+            .iter()
+            .map(|pane| {
+                self.instances
+                    .iter()
+                    .find(|instance| instance.id == pane.id)
+                    .and_then(|instance| instance.pane_height)
+            })
+            .collect();
+        let heights = chart::canvas::split_panes_sized(
             rect.height(),
             &pane_specs,
+            &shares,
             maximized,
             style.time_axis_height(),
         );
@@ -277,9 +287,10 @@ impl ChartCard {
                     widest = widest.max(measure(&text));
                 }
                 let shown = view.end - view.start;
-                for (pane_rect, (_, pine)) in pane_rects.iter().zip(&pane_outputs) {
+                for (pane_rect, (id, pine)) in pane_rects.iter().zip(&pane_outputs) {
                     let height = (pane_rect.height() - 16.0).max(0.0);
-                    for (_, label) in pane_labels(pine, shown, height, style) {
+                    let pane_scale = self.pane_scale(*id);
+                    for (_, label) in pane_labels(pine, shown, height, style, pane_scale) {
                         widest = widest.max(measure(&label));
                     }
                 }
@@ -555,6 +566,7 @@ impl ChartCard {
                     style,
                     &tick_xs,
                     pointer,
+                    self.pane_scale(*id),
                 );
                 tooltip = tooltip.or(pane_tooltip);
             }

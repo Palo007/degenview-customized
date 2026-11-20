@@ -26,7 +26,9 @@ impl ChangeBasis {
             | DataSource::Mexc
             | DataSource::CoinGecko
             | DataSource::DexScreener => Self::Rolling24h,
-            DataSource::Alpaca => Self::PreviousClose,
+            DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => {
+                Self::PreviousClose
+            }
             DataSource::Polymarket | DataSource::Kalshi | DataSource::CoinMarketCap => Self::Window,
         }
     }
@@ -178,6 +180,8 @@ pub fn refresh_interval_secs(source: DataSource) -> u64 {
         | DataSource::Mexc
         | DataSource::Alpaca => 5,
         DataSource::DexScreener => 10,
+        // One request or socket per symbol: asked politely.
+        DataSource::TradingView | DataSource::Yahoo => 20,
         DataSource::CoinGecko | DataSource::Polymarket | DataSource::Kalshi => 30,
         DataSource::CoinMarketCap => 0,
     }
@@ -195,6 +199,7 @@ pub fn maximum_age_secs(source: DataSource) -> i64 {
         | DataSource::Mexc
         | DataSource::Alpaca => 45,
         DataSource::DexScreener => 60,
+        DataSource::TradingView | DataSource::Yahoo => 75,
         // Coinbase is refreshed from REST every 30 seconds when the socket has been quiet.
         DataSource::Coinbase => 90,
         DataSource::CoinGecko | DataSource::Polymarket | DataSource::Kalshi => 120,
@@ -212,6 +217,28 @@ pub fn evaluate_freshness(source: DataSource, received_at_ms: i64, now_ms: i64) 
         return Freshness::MarketClosed;
     }
     Freshness::Live
+}
+
+/// Whether `symbol` of `source` trades in the regular US session, so `is_us_market_open` says
+/// whether it is open. Alpaca lists US stocks only. A TradingView symbol is `EXCHANGE:SYMBOL`
+/// and counts on NASDAQ, NYSE, AMEX or ARCA; a Yahoo ticker counts unless it carries an
+/// exchange suffix (`VOD.L`), an index `^`, a currency or future `=` or a crypto `-` pair.
+pub fn trades_in_us_session(source: DataSource, symbol: &str) -> bool {
+    match source {
+        DataSource::Alpaca => true,
+        DataSource::TradingView => symbol
+            .split_once(':')
+            .is_some_and(|(exchange, _)| {
+                ["NASDAQ", "NYSE", "AMEX", "ARCA"]
+                    .iter()
+                    .any(|us| exchange.trim().eq_ignore_ascii_case(us))
+            }),
+        DataSource::Yahoo => {
+            let symbol = symbol.trim();
+            !symbol.is_empty() && !symbol.contains(['.', '^', '=', '-'])
+        }
+        _ => false,
+    }
 }
 
 /// Regular US session, Monday to Friday 9:30 to 16:00 Eastern. Holidays are not
@@ -547,5 +574,22 @@ mod tests {
         assert_eq!(compact_number(2_000_000_000_000.0), "2T");
         assert_eq!(compact_number(999.0), "999");
         assert_eq!(compact_number(0.5), "0.5");
+    }
+
+    #[test]
+    fn only_us_equities_follow_the_us_session() {
+        use DataSource::{Alpaca, Binance, TradingView, Yahoo};
+        assert!(trades_in_us_session(Alpaca, "AAPL"));
+        for symbol in ["NASDAQ:AAPL", "nyse:IBM", "AMEX:SPY", "ARCA:GLD"] {
+            assert!(trades_in_us_session(TradingView, symbol), "{symbol}");
+        }
+        for symbol in ["LSE:VOD", "BINANCE:BTCUSDT", "AAPL", "FX:EURUSD"] {
+            assert!(!trades_in_us_session(TradingView, symbol), "{symbol}");
+        }
+        assert!(trades_in_us_session(Yahoo, "AAPL"));
+        for symbol in ["VOD.L", "^GSPC", "EURUSD=X", "BTC-USD", ""] {
+            assert!(!trades_in_us_session(Yahoo, symbol), "{symbol}");
+        }
+        assert!(!trades_in_us_session(Binance, "BTCUSDT"));
     }
 }

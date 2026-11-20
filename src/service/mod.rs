@@ -19,7 +19,8 @@ pub mod work_queue;
 pub use market::alpaca::test_connection as alpaca_test_connection;
 pub use market::error::ProviderError;
 
-use crate::model::{DataSource, Kline, PmSeries, Timeframe};
+use crate::model::{DataSource, Kline, PmSeries, SessionMode, Timeframe};
+use crate::pine::time::trading_session::MarketSessions;
 pub(crate) use market::candles::normalize;
 pub(crate) use market::search_rank::rank_results;
 
@@ -170,10 +171,59 @@ pub trait MarketSource {
         ))
     }
 
+    /// `fetch_klines` in the hours of `mode`, with the session windows the source reported for the
+    /// symbol. The default ignores the mode and reports no windows. A source that overrides it
+    /// answers Regular for `Extended` when it has no extended hours for the symbol, and reports
+    /// `None` windows then.
+    fn fetch_klines_session(
+        &self,
+        symbol: &str,
+        timeframe: Timeframe,
+        limit: u32,
+        mode: SessionMode,
+    ) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
+        let _ = mode;
+        self.fetch_klines(symbol, timeframe, limit)
+            .map(|klines| (klines, None))
+    }
+
+    /// `fetch_klines_range` in the hours of `mode`; see `fetch_klines_session`.
+    fn fetch_klines_range_session(
+        &self,
+        symbol: &str,
+        timeframe: Timeframe,
+        start_ms: i64,
+        end_ms: i64,
+        max: usize,
+        mode: SessionMode,
+    ) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
+        let _ = mode;
+        self.fetch_klines_range(symbol, timeframe, start_ms, end_ms, max)
+            .map(|klines| (klines, None))
+    }
+
     fn search_tickers(&self, query: &str) -> Result<Vec<SearchResult>, ProviderError> {
         let _ = query;
         Ok(Vec::new())
     }
+}
+
+/// The mode a source is asked for: candles of a day or longer are always the regular session.
+pub(crate) fn effective_mode(timeframe: Timeframe, mode: SessionMode) -> SessionMode {
+    if timeframe.nominal_ms() >= Timeframe::DAY_1.nominal_ms() {
+        SessionMode::Regular
+    } else {
+        mode
+    }
+}
+
+/// The windows to hand on: none when Extended was asked and the source reports no hours outside
+/// the regular session (it ignored the key), so the caller treats the chart as Regular.
+pub(crate) fn reported_sessions(
+    mode: SessionMode,
+    sessions: Option<MarketSessions>,
+) -> Option<MarketSessions> {
+    sessions.filter(|sessions| mode == SessionMode::Regular || sessions.has_extended_hours())
 }
 
 pub fn for_source(source: DataSource) -> &'static dyn MarketSource {
@@ -191,6 +241,8 @@ pub fn for_source(source: DataSource) -> &'static dyn MarketSource {
         DataSource::Polymarket => &market::polymarket::POLYMARKET,
         DataSource::Kalshi => &market::kalshi::KALSHI,
         DataSource::CoinMarketCap => &market::cmc::COIN_MARKET_CAP,
+        DataSource::TradingView => &market::tradingview::TRADINGVIEW,
+        DataSource::Yahoo => &market::yahoo::YAHOO,
     }
 }
 
@@ -215,6 +267,25 @@ pub fn fetch_klines(
     }
 }
 
+/// `fetch_klines` in the hours of `mode`, with the session windows the source reported (None for
+/// a source without sessions, or one with no extended hours for the symbol). Sources with a cache
+/// policy ignore the mode and report no windows.
+pub fn fetch_klines_session(
+    source: DataSource,
+    symbol: &str,
+    timeframe: Timeframe,
+    limit: u32,
+    mode: SessionMode,
+) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
+    if cache::policy(source, timeframe).is_some() {
+        return fetch_klines(source, symbol, timeframe, limit).map(|klines| (klines, None));
+    }
+    let mode = effective_mode(timeframe, mode);
+    for_source(source)
+        .fetch_klines_session(symbol, timeframe, limit, mode)
+        .map(|(klines, sessions)| (normalize(klines), reported_sessions(mode, sessions)))
+}
+
 /// `MarketSource::fetch_klines_range` of the provider behind `source`.
 pub fn fetch_klines_range(
     source: DataSource,
@@ -227,6 +298,22 @@ pub fn fetch_klines_range(
     for_source(source)
         .fetch_klines_range(symbol, timeframe, start_ms, end_ms, max)
         .map(normalize)
+}
+
+/// `fetch_klines_range` in the hours of `mode`; see `fetch_klines_session`.
+pub fn fetch_klines_range_session(
+    source: DataSource,
+    symbol: &str,
+    timeframe: Timeframe,
+    start_ms: i64,
+    end_ms: i64,
+    max: usize,
+    mode: SessionMode,
+) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
+    let mode = effective_mode(timeframe, mode);
+    for_source(source)
+        .fetch_klines_range_session(symbol, timeframe, start_ms, end_ms, max, mode)
+        .map(|(klines, sessions)| (normalize(klines), reported_sessions(mode, sessions)))
 }
 
 /// How many choices of an event are fetched at once.

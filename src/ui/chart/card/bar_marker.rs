@@ -6,10 +6,13 @@
 //! drawing; linked charts follow through the same time-range sync as any other pan.
 
 use super::{ChartCard, Projection};
-use crate::format;
 use crate::model::Kline;
 use crate::model::Timeframe;
 use crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT;
+#[cfg(test)]
+use crate::model::chart::canvas::TimeZone;
+#[cfg(test)]
+use crate::model::ChartCanvas;
 use crate::ui::chart::canvas::{self, CanvasStyle};
 use crate::ui::theme;
 use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Stroke, Vec2};
@@ -30,9 +33,14 @@ pub enum Scrolled {
     NoBars,
 }
 
-/// The label a marked bar carries: the date for a daily or longer bar, the date and time below.
-pub fn marker_label(open_time_ms: i64, timeframe: Option<Timeframe>) -> String {
-    let full = format::timestamp(open_time_ms);
+/// The label a marked bar carries: the date for a daily or longer bar, the date and time below,
+/// in the chart's time zone.
+pub fn marker_label(
+    style: &CanvasStyle,
+    open_time_ms: i64,
+    timeframe: Option<Timeframe>,
+) -> String {
+    let full = style.clock(open_time_ms, timeframe.is_none_or(Timeframe::is_intraday));
     match timeframe {
         Some(timeframe) if !timeframe.is_intraday() => {
             full.split(' ').next().unwrap_or(&full).to_owned()
@@ -122,7 +130,7 @@ impl ChartCard {
                 canvas::vertical(painter, x, (pane.top(), pane.bottom()), line);
             }
         }
-        let label = marker_label(time_ms, self.timeframe);
+        let label = marker_label(style, time_ms, self.timeframe);
         let width = (label.chars().count() as f32 * 6.4 + 20.0) * style.time_size / 9.0;
         let tag = Rect::from_center_size(
             Pos2::new(x, rect.bottom() - style.time_axis_height() / 2.0),
@@ -276,12 +284,35 @@ mod tests {
     #[test]
     fn the_label_has_the_detail_of_the_timeframe() {
         let time = 1_700_000_000_000;
+        let style = CanvasStyle::resolve(&ChartCanvas::default());
         assert_eq!(
-            marker_label(time, Some(Timeframe::HOUR_1)),
+            marker_label(&style, time, Some(Timeframe::HOUR_1)),
             "2023-11-14 22:13"
         );
-        assert_eq!(marker_label(time, Some(Timeframe::DAY_1)), "2023-11-14");
-        assert_eq!(marker_label(time, Some(Timeframe::MONTH_1)), "2023-11-14");
-        assert_eq!(marker_label(time, None), "2023-11-14 22:13");
+        assert_eq!(
+            marker_label(&style, time, Some(Timeframe::DAY_1)),
+            "2023-11-14"
+        );
+        assert_eq!(
+            marker_label(&style, time, Some(Timeframe::MONTH_1)),
+            "2023-11-14"
+        );
+        assert_eq!(marker_label(&style, time, None), "2023-11-14 22:13");
+    }
+
+    #[test]
+    fn the_label_follows_the_charts_time_zone_but_a_daily_bar_keeps_its_date() {
+        let time = 1_700_000_000_000;
+        let mut canvas = ChartCanvas::default();
+        canvas.scales.time_zone = TimeZone::Fixed(-300);
+        let style = CanvasStyle::resolve(&canvas);
+        assert_eq!(
+            marker_label(&style, time, Some(Timeframe::HOUR_1)),
+            "2023-11-14 17:13"
+        );
+        assert_eq!(
+            marker_label(&style, time, Some(Timeframe::DAY_1)),
+            "2023-11-14"
+        );
     }
 }

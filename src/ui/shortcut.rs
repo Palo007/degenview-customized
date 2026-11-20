@@ -120,6 +120,7 @@ fn key_name(key: Key) -> &'static str {
         Key::K => "K",
         Key::L => "L",
         Key::N => "N",
+        Key::O => "O",
         Key::P => "P",
         Key::S => "S",
         Key::T => "T",
@@ -486,6 +487,17 @@ pub const SYMBOL_SEARCH: Shortcut = Shortcut::new(
     &[Chord::new(Key::K).primary()],
 );
 
+/// Opens the indicator picker for the focused chart, like TradingView's `/`.
+pub const OPEN_INDICATORS: Shortcut =
+    Shortcut::new(&[Chord::new(Key::Slash)], &[Chord::new(Key::Slash)]);
+
+/// Shows or hides the Object tree of the focused chart. TradingView has no default for it;
+/// Alt+Shift+O sits beside Alt+Shift+W (the watchlist).
+pub const TOGGLE_OBJECT_TREE: Shortcut = Shortcut::new(
+    &[Chord::new(Key::O).alt().shift()],
+    &[Chord::new(Key::O).alt().shift()],
+);
+
 /// Hides or shows every drawing on the chart.
 pub const HIDE_DRAWINGS: Shortcut = Shortcut::new(
     &[Chord::new(Key::H).control().alt()],
@@ -606,7 +618,7 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 63] = [
+    pub(crate) const ALL: [(&str, Shortcut); 65] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),
@@ -656,6 +668,8 @@ pub(crate) mod tests {
         ("paste", PASTE),
         ("select all", SELECT_ALL),
         ("symbol search", SYMBOL_SEARCH),
+        ("open indicators", OPEN_INDICATORS),
+        ("object tree", TOGGLE_OBJECT_TREE),
         ("hide drawings", HIDE_DRAWINGS),
         ("snapshot download", SNAPSHOT_DOWNLOAD),
         ("snapshot copy image", SNAPSHOT_COPY_IMAGE),
