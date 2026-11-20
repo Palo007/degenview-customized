@@ -11,7 +11,9 @@ mod card_tests;
 mod erase_tests;
 mod image_tests;
 mod inert_tests;
+mod marquee_tests;
 mod note_tests;
+mod quick_tests;
 mod table_tests;
 
 const PLOT: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 400.0));
@@ -1083,7 +1085,7 @@ fn hidden_and_out_of_timeframe_drawings_are_neither_drawn_nor_picked() {
 }
 
 #[test]
-fn shift_click_builds_a_selection_that_moves_together_in_one_step() {
+fn ctrl_click_builds_a_selection_that_moves_together_in_one_step() {
     let mut rig = Rig::new();
     rig.place(Tool::Rectangle);
     rig.place(Tool::Triangle);
@@ -1099,7 +1101,7 @@ fn shift_click_builds_a_selection_that_moves_together_in_one_step() {
     let a = rig.body(first);
     let b = rig.body(second);
     rig.click(a);
-    rig.modifiers = Modifiers::SHIFT;
+    rig.modifiers = Modifiers::COMMAND;
     rig.click(b);
     rig.modifiers = Modifiers::NONE;
     assert_eq!(rig.selected.len(), 2, "{:?}", rig.selected);
@@ -1112,8 +1114,8 @@ fn shift_click_builds_a_selection_that_moves_together_in_one_step() {
             "drawing {index} did not move"
         );
     }
-    // Shift-click again removes one from the selection.
-    rig.modifiers = Modifiers::SHIFT;
+    // Ctrl-click again removes one from the selection.
+    rig.modifiers = Modifiers::COMMAND;
     let b = rig.body(second);
     rig.click(b);
     rig.modifiers = Modifiers::NONE;

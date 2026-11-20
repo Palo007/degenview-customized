@@ -140,6 +140,17 @@ A price range is a box over the width of the drag, a date range a box over the p
 date and price range the rectangle between the anchors. The label hangs beyond the box on the side the
 price went (a date range's sits in the middle); a note of the user's sits above it.
 
+### Quick measure (Shift+click)
+
+Under the Cursor, Shift+click on the plot starts a temporary Date & Price measure at the click; its
+second point follows the pointer, the next plain click freezes it, and the click after that removes
+it. Shift+press, drag, release measures during the drag and freezes at release. Escape, another
+tool, another tab or market, or the card going unseen also remove it. It is `quick` in
+`ui/drawing/layer/mod.rs`: view state of the layer, painted through the same
+`Geometry::Measure` path as a placed measurer, and never in `frame.drawings`, an undo step,
+selectable, saved, synced or sent over MCP. Ctrl/⌘-click is the multi-selection key and starts no
+measure. Tests: `ui/drawing/layer/tests/quick_tests.rs`.
+
 ## Anchored VWAP
 
 `VWAP = sum(price x volume) / sum(volume)` from the anchor bar (included) to each bar. The source is

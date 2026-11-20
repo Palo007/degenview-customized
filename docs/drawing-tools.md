@@ -222,8 +222,8 @@ without a command, so a cancelled drawing is never an undo entry. A press and re
 pixels of each other makes no shape. Only the primary button draws and pans.
 
 Selection hit-tests the real geometry: strokes, arrow glyphs, curves, and the interior of filled
-shapes. A selected drawing's handles win over everything beneath them. Shift-click builds a
-selection, which moves, locks, hides, duplicates and deletes together as one step.
+shapes. A selected drawing's handles win over everything beneath them. Ctrl-click (⌘-click on a
+Mac) builds a selection (Ctrl/⌘-drag from empty plot draws a box that adds every shown drawing with an anchor inside it; Esc cancels), which moves, locks, hides, duplicates and deletes together as one step.
 
 Each shape has the handles its geometry needs (eight on a rectangle or ellipse, a radius handle on
 a circle, three on a rotated rectangle with the width handle on the far edge, vertices on paths,

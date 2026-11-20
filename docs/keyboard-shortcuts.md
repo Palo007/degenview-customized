@@ -87,6 +87,15 @@ key.
   its row lights up because it is the focused chart's. TradingView has no default for showing the
   sidebar; Alt+Shift+W sits next to Alt+W and away from ⌘W/Ctrl+W (Close Tab).
 
+## Mouse modifiers on the plot
+
+Ctrl-click (⌘-click on a Mac) adds a drawing to, or removes it from, the selection. Ctrl-drag from empty
+plot draws a selection box (faint grey fill and hairline) that adds every shown drawing with an anchor
+inside it, locked ones too; a press on a drawing never moves it. Esc, another tool or a hidden card
+cancels the box; selection is no undo step. Shift-click
+starts a temporary measure (see [Forecasting tools](forecast-tools.md#quick-measure-shiftclick)).
+Read in `ui/drawing/layer/mod.rs`, not through `ui/shortcut.rs`.
+
 ## Replay
 
 While a replay is open: Shift+↓ plays or pauses (`REPLAY_PLAY_PAUSE`), Shift+← and Shift+→ step one

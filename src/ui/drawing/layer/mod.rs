@@ -424,6 +424,25 @@ enum Gesture {
     Edit(Edit),
 }
 
+/// Where a quick measure is in its life.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum QuickPhase {
+    /// Shift+click placed the first point; the second follows the pointer until a click.
+    Following,
+    /// Shift+press with the button still down: the second point follows the drag.
+    Dragging,
+    /// Fixed in place until the next click, Escape or anything that abandons the layer's state.
+    Frozen,
+}
+
+/// The temporary Date & Price measure of a Shift+click. View state only: never a drawing, never
+/// an undo step, never selected, saved or synced.
+struct Quick {
+    a: Anchor,
+    b: Anchor,
+    phase: QuickPhase,
+}
+
 struct CacheEntry {
     drawing: Drawing,
     key: ProjectionKey,
@@ -433,6 +452,12 @@ struct CacheEntry {
 #[derive(Default)]
 pub(in crate::ui) struct DrawingLayer {
     gesture: Option<Gesture>,
+    /// The temporary measure a Shift+click started, if any.
+    quick: Option<Quick>,
+    /// The Ctrl/Cmd+drag selection box, in screen points: view state, no undo entry.
+    marquee: Option<Rect>,
+    /// Where the marquee's press landed (the box's fixed corner).
+    marquee_from: Pos2,
     /// The Eraser's sweep: what the pointer has passed over since the press.
     sweep: Option<erase::Sweep>,
     /// The Eraser is over a locked drawing, which it leaves alone.
@@ -522,7 +547,14 @@ fn constrained(tool: Tool, first: Option<Pos2>, pointer: Pos2, shift: bool) -> P
 impl DrawingLayer {
     /// Whether a gesture owns the plot drag, so the card must not pan.
     pub(in crate::ui) fn claims_drag(&self) -> bool {
-        self.gesture.is_some() || self.sweep.is_some() || self.cancelled_drag
+        self.gesture.is_some()
+            || self.sweep.is_some()
+            || self.cancelled_drag
+            || self.marquee.is_some()
+            || self
+                .quick
+                .as_ref()
+                .is_some_and(|quick| quick.phase == QuickPhase::Dragging)
     }
 
     /// The pointer is over a drawing it could pick (last frame's hover).
@@ -551,6 +583,8 @@ impl DrawingLayer {
     /// drawings these are not.
     pub(in crate::ui) fn abandon(&mut self) {
         self.abort();
+        self.quick = None;
+        self.marquee = None;
         self.sweep = None;
         self.text_edit = None;
         self.pending_cell = None;
@@ -675,6 +709,25 @@ impl DrawingLayer {
         if matches!(&self.gesture, Some(Gesture::Draft(draft)) if draft.tool != frame.tool) {
             self.abort();
         }
+        if self.marquee.is_some()
+            && (!focused
+                || unseen
+                || frame.tool != Tool::Cursor
+                || frame.erases()
+                || frame.is_inert())
+        {
+            self.marquee = None;
+        }
+        // A quick measure is the Cursor's: it goes with the tool, the focus or the card's view.
+        if self.quick.is_some()
+            && (!focused
+                || unseen
+                || frame.tool != Tool::Cursor
+                || frame.erases()
+                || frame.is_inert())
+        {
+            self.quick = None;
+        }
         if frame.erases() {
             self.update_eraser(ui, response, proj, frame, pointer, unseen);
             self.set_cursor(ui, pointer.filter(|_| response.hovered()), frame, plot);
@@ -749,6 +802,14 @@ impl DrawingLayer {
             self.secondary_click(point, frame, proj);
         }
 
+        // A quick measure follows the pointer until the click that freezes it.
+        if let Some(quick) = &mut self.quick
+            && quick.phase == QuickPhase::Following
+            && let Some(point) = pointer.filter(|point| plot.contains(*point))
+        {
+            quick.b = proj.anchor(point);
+        }
+
         // A draft follows the pointer between clicks.
         if let Some(Gesture::Draft(draft)) = &mut self.gesture
             && !draft.dragging
@@ -808,6 +869,11 @@ impl DrawingLayer {
             self.open_notes.clear();
             self.table_cell = None;
             frame.escape_consumed = true;
+            return;
+        }
+        if escape && (self.quick.take().is_some() | self.marquee.take().is_some()) {
+            frame.escape_consumed = true;
+            self.cancelled_drag = response.dragged();
             return;
         }
         if escape {
@@ -887,7 +953,33 @@ impl DrawingLayer {
             return;
         }
         if frame.tool == Tool::Cursor {
+            if let Some(quick) = &mut self.quick
+                && quick.phase == QuickPhase::Following
+            {
+                // A press that turns into a drag still freezes the measure; the plot stays put.
+                quick.b = proj.anchor(press);
+                quick.phase = QuickPhase::Frozen;
+                self.cancelled_drag = true;
+                return;
+            }
+            self.quick = None;
+            // Ctrl/Cmd builds a selection: a press with it moves nothing. A click on a drawing
+            // toggles it; a drag from empty plot draws a box that adds what it takes in.
+            if modifiers.command {
+                if self.hit_test(frame, press, proj, false).is_none() {
+                    self.marquee_from = press;
+                    self.marquee = Some(Rect::from_two_pos(press, press));
+                }
+                return;
+            }
+            // Shift+press measures for as long as the button is down.
             if modifiers.shift {
+                let at = proj.anchor(press);
+                self.quick = Some(Quick {
+                    a: at,
+                    b: at,
+                    phase: QuickPhase::Dragging,
+                });
                 return;
             }
             let Some(hit) = self.hit_test(frame, press, proj, true) else {
@@ -938,6 +1030,32 @@ impl DrawingLayer {
         }));
     }
 
+    /// A click on the plot under the Cursor, as far as the quick measure is concerned: it
+    /// freezes a following measure, removes a frozen one (the click carries on as usual) and,
+    /// with Shift, starts a new one. True when the click is spent on it.
+    fn quick_click(&mut self, point: Pos2, modifiers: egui::Modifiers, proj: &Projection) -> bool {
+        if let Some(quick) = self.quick.take()
+            && quick.phase == QuickPhase::Following
+        {
+            self.quick = Some(Quick {
+                b: proj.anchor(point),
+                phase: QuickPhase::Frozen,
+                ..quick
+            });
+            return true;
+        }
+        if modifiers.shift && !modifiers.command {
+            let at = proj.anchor(point);
+            self.quick = Some(Quick {
+                a: at,
+                b: at,
+                phase: QuickPhase::Following,
+            });
+            return true;
+        }
+        false
+    }
+
     fn begin_press_in_draft(&mut self) {
         if let Some(Gesture::Draft(draft)) = &mut self.gesture {
             draft.dragging = true;
@@ -952,6 +1070,14 @@ impl DrawingLayer {
         frame: &DrawingFrame,
         proj: &Projection,
     ) {
+        if self.marquee.is_some() {
+            self.marquee = Some(Rect::from_two_pos(self.marquee_from, pointer));
+        }
+        if let Some(quick) = &mut self.quick
+            && quick.phase == QuickPhase::Dragging
+        {
+            quick.b = proj.anchor(pointer);
+        }
         match &mut self.gesture {
             Some(Gesture::Edit(edit)) => {
                 let target = match edit.part {
@@ -1002,6 +1128,34 @@ impl DrawingLayer {
         frame: &mut DrawingFrame,
         proj: &Projection,
     ) {
+        if let Some(rect) = self.marquee.take() {
+            let rect = at.map_or(rect, |at| Rect::from_two_pos(self.marquee_from, at));
+            let mut selection = frame.selected.clone();
+            for drawing in frame.drawings {
+                if frame.shows(drawing)
+                    && !selection.contains(&drawing.id())
+                    && drawing
+                        .anchors()
+                        .iter()
+                        .any(|anchor| rect.contains(proj.point(*anchor)))
+                {
+                    selection.push(drawing.id());
+                }
+            }
+            if selection != frame.selected {
+                frame.select = Some(selection);
+            }
+            return;
+        }
+        if let Some(quick) = &mut self.quick
+            && quick.phase == QuickPhase::Dragging
+        {
+            if let Some(at) = at {
+                quick.b = proj.anchor(at);
+            }
+            quick.phase = QuickPhase::Frozen;
+            return;
+        }
         match self.gesture.take() {
             Some(Gesture::Edit(edit)) => {
                 for (original, current) in edit.originals.iter().zip(&edit.currents) {
@@ -1099,10 +1253,13 @@ impl DrawingLayer {
             self.after_placement(draft, frame, proj);
             return;
         }
+        if frame.tool == Tool::Cursor && self.quick_click(point, modifiers, proj) {
+            return;
+        }
         match frame.tool {
             Tool::Cursor => {
                 // A click on a cell of the one selected table selects it; a second edits it.
-                if !modifiers.shift
+                if !modifiers.command
                     && let Some((id, row, column)) = self.table_cell_at(frame, point, proj)
                 {
                     self.table_cell = Some((id, row, column));
@@ -1113,18 +1270,18 @@ impl DrawingLayer {
                 }
                 // A click on the text place of the one selected drawing edits its text, ahead of
                 // whatever line the text sits on.
-                if !modifiers.shift
+                if !modifiers.command
                     && let Some(id) = self.text_at(frame, point)
                     && self.begin_text_edit(id, frame, proj)
                 {
                     return;
                 }
-                // Shift is for building a selection: a handle under the pointer is no target.
-                let hit = self.hit_test(frame, point, proj, !modifiers.shift);
-                if !modifiers.shift {
+                // Ctrl/Cmd is for building a selection: a handle under the pointer is no target.
+                let hit = self.hit_test(frame, point, proj, !modifiers.command);
+                if !modifiers.command {
                     self.toggle_notes(hit, point, frame, proj);
                 }
-                frame.select = Some(match (hit, modifiers.shift) {
+                frame.select = Some(match (hit, modifiers.command) {
                     (Some(hit), true) => {
                         let mut selection = frame.selected.clone();
                         if let Some(index) = selection.iter().position(|id| *id == hit.id) {
@@ -1449,6 +1606,38 @@ impl DrawingLayer {
 
         if let Some(Gesture::Draft(draft)) = &gesture {
             self.paint_draft(&clipped, proj, frame, draft);
+        }
+        // The selection box: a faint fill and a hairline in the text colour, never blue.
+        if let Some(rect) = self.marquee {
+            let ink = crate::ui::theme::text_secondary();
+            clipped.rect_filled(rect, 0.0, crate::ui::theme::with_alpha(ink, 0.10));
+            clipped.rect_stroke(
+                rect,
+                0.0,
+                egui::Stroke::new(1.0, crate::ui::theme::with_alpha(ink, 0.55)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        // The quick measure goes through the same painter as a placed Date & Price range.
+        if let Some((a, b)) = self.quick.as_ref().map(|quick| (quick.a, quick.b))
+            && proj.point(a).distance(proj.point(b)) >= 1.0
+        {
+            let tool = Tool::DateAndPriceRange;
+            let measure = Drawing::Shape {
+                id: 0,
+                geometry: Geometry::Measure {
+                    kind: crate::model::forecast::measure::MeasureKind::DateAndPrice,
+                    a,
+                    b,
+                },
+                style: frame.style_for(tool),
+                text: String::new(),
+                locked: false,
+                hidden: false,
+                visibility: Default::default(),
+                label: Default::default(),
+            };
+            self.paint_drawing(&clipped, proj, &measure, true, false, true);
         }
         // The picture waiting to be placed follows the pointer, faint, where a click would put it.
         if frame.tool.caps().has(Caps::CONTENT)
