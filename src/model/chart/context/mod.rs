@@ -118,6 +118,10 @@ pub struct PaneFacts {
     pub name: String,
     pub visible: bool,
     pub order: VisualOrder,
+    /// The pane's axis is fitted to the plotted values in view.
+    pub fit_visible: bool,
+    /// The user zoomed or moved the pane off its fit.
+    pub scale_adjusted: bool,
 }
 
 /// What an order pill's menu needs to know about its order.
@@ -223,6 +227,10 @@ pub enum Command {
     PaneToggle(u64),
     PaneRemove(u64),
     PaneOrder(u64, VisualOrder),
+    /// Turn "Fit to visible data" on or off for a pane.
+    PaneFitVisible(u64),
+    /// Put a pane's axis back on its fit.
+    PaneResetScale(u64),
     OpenPineStudio,
     /// Open the Pine logs pane on this script.
     PineLogs(u64),
@@ -747,6 +755,10 @@ fn pane(instance: u64, facts: &Facts) -> Vec<Entry> {
                 Command::PaneToggle(instance),
                 if pane.visible { "Hide" } else { "Show" },
             ),
+            Item::new(Command::PaneFitVisible(instance), "Fit to visible data")
+                .checked(pane.fit_visible),
+            Item::new(Command::PaneResetScale(instance), "Reset scale")
+                .disabled_unless(pane.scale_adjusted, "The scale is not zoomed or moved"),
             Item::submenu(
                 "Visual order",
                 vec![

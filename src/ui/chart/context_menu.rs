@@ -830,6 +830,57 @@ mod tests {
         assert_eq!(long, 306.0);
     }
 
+    /// `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_the_pane_menu -- --ignored`.
+    #[test]
+    #[ignore = "writes pictures; run by hand"]
+    fn gallery_of_the_pane_menu() {
+        use crate::model::chart::context::{ChartContext, Facts, PaneFacts, Target, menu};
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        if gallery_dir().is_none() {
+            return;
+        }
+        let context = ChartContext {
+            chart_id: 1,
+            symbol: "BTCUSDT".to_owned(),
+            source: crate::model::DataSource::Binance,
+            time_ms: None,
+            price: None,
+            target: Target::Pane { instance: 1 },
+        };
+        for (name, fit_visible, scale_adjusted) in [
+            ("pane-menu", false, false),
+            ("pane-menu-fitted", true, true),
+        ] {
+            let facts = Facts {
+                pane: Some(PaneFacts {
+                    name: "RSI".to_owned(),
+                    visible: true,
+                    order: crate::model::pine::instance::VisualOrder::Script,
+                    fit_visible,
+                    scale_adjusted,
+                }),
+                ..Facts::default()
+            };
+            let entries = menu(&context, &facts);
+            let mut screen = Screen::new(vec2(340.0, 300.0));
+            let mut state = MenuState::default();
+            let mut last = None;
+            for _ in 0..4 {
+                last = Some(screen.run(Vec::new(), |ui| {
+                    show(
+                        ui.ctx(),
+                        Id::new("pane-menu"),
+                        pos2(20.0, 20.0),
+                        &entries,
+                        &mut state,
+                        ui.ctx().content_rect(),
+                    );
+                }));
+            }
+            screen.save(name, last.expect("a frame"));
+        }
+    }
+
     #[test]
     fn headings_take_a_slot_in_the_height() {
         let entries = vec![

@@ -293,6 +293,8 @@ impl ChartWorkspace {
                         name: instance.name.clone(),
                         visible: instance.visible,
                         order: instance.visual_order,
+                        fit_visible: instance.pane_fit_visible,
+                        scale_adjusted: chart.chart.pane_scale_adjusted(instance.id),
                     });
             }
             chart::context::Target::Alert { id } => {
@@ -530,6 +532,18 @@ impl ChartWorkspace {
                 self.charts[index]
                     .chart
                     .set_pine_visual_order(instance, order);
+            }
+            Command::PaneFitVisible(instance) => {
+                let card = &mut self.charts[index].chart;
+                let fit_visible = card
+                    .pine_instances()
+                    .iter()
+                    .find(|candidate| candidate.id == instance)
+                    .is_some_and(|candidate| candidate.pane_fit_visible);
+                card.set_pane_fit_visible(instance, !fit_visible);
+            }
+            Command::PaneResetScale(instance) => {
+                self.charts[index].chart.reset_pane_scale(instance)
             }
             Command::OpenPineStudio => actions.push(WorkspaceAction::OpenPineScripts),
             Command::PineLogs(instance) => self.open_pine_logs(chart_id, Some(instance)),

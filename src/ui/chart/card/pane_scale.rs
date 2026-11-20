@@ -5,7 +5,11 @@
 //! fit: how many times the fitted span is shown, and how far its centre is moved, both measured in
 //! fitted spans so the zoom keeps its meaning as the bars in view change. The default is the plain
 //! fit. Dragging or wheeling the pane's axis stretches it, dragging a zoomed pane moves it up and
-//! down, and a double click on the axis puts it back. View state, not saved.
+//! down, and a double click on the axis puts it back. View state, not saved. A [`PaneView`] adds
+//! what the fit itself takes in (see `docs/price-scale.md`, "Script panes").
+
+use crate::pine::compiler::program::VisualOutput;
+use crate::ui::pine::geometry::{PaneFit, PaneWindow, pane_value_range};
 
 /// The smallest and largest share of the fitted span a pane shows.
 const FACTOR_RANGE: (f64, f64) = (0.01, 100.0);
@@ -69,9 +73,79 @@ impl PaneScale {
     }
 }
 
+/// Padding of a pane's range, as a share of it: roomy when level lines and drawings are in it, tight
+/// when the pane is fitted to the plotted values alone.
+const EVERYTHING_PADDING: f64 = 0.1;
+const VISIBLE_PADDING: f64 = 0.05;
+
+/// Everything that decides the value range one pane draws for a frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct PaneView {
+    /// The user's zoom of the fit.
+    pub scale: PaneScale,
+    /// What the fit takes into account (`PineInstance::pane_fit_visible`).
+    pub fit: PaneFit,
+    /// How many bars after the last one in view the chart has.
+    pub tail: usize,
+}
+
+impl PaneView {
+    /// The `(low, high)` values the pane shows for `shown` candles in view.
+    pub fn range(&self, pine: &VisualOutput, shown: usize) -> (f64, f64) {
+        let padding = match self.fit {
+            PaneFit::Everything => EVERYTHING_PADDING,
+            PaneFit::Visible => VISIBLE_PADDING,
+        };
+        let window = PaneWindow {
+            count: shown,
+            tail: self.tail,
+        };
+        self.scale
+            .apply(pane_value_range(pine, window, self.fit, padding))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::PaneScale;
+
+    #[test]
+    fn the_view_fits_what_the_window_shows_then_applies_the_zoom() {
+        use super::PaneView;
+        use crate::pine::compiler::program::VisualOutput;
+        use crate::pine::outputs::{DISPLAY_PANE, PlotOutput, PlotStyle};
+        use crate::ui::pine::geometry::PaneFit;
+        let output = VisualOutput {
+            bar_count: 4,
+            plots: vec![PlotOutput {
+                id: 0,
+                title: None,
+                values: vec![Some(0.0), Some(10.0), Some(20.0), Some(100.0)],
+                color: 0xFF00_00FF,
+                line_width: 1,
+                style: PlotStyle::Line,
+                colors: Vec::new(),
+                display: DISPLAY_PANE,
+                hist_base: 0.0,
+                offset: 0,
+                force_overlay: false,
+            }],
+            ..VisualOutput::default()
+        };
+        let view = PaneView {
+            scale: PaneScale::default(),
+            fit: PaneFit::Visible,
+            tail: 1,
+        };
+        // Two bars shown, one bar before the newest: the values 10 and 20, 5% each side.
+        assert_eq!(view.range(&output, 2), (9.5, 20.5));
+        let zoomed = PaneView {
+            scale: PaneScale::stretched(PaneScale::default(), 0.5),
+            ..view
+        };
+        let (low, high) = zoomed.range(&output, 2);
+        assert!((high - low - 5.5).abs() < 1e-9);
+    }
 
     #[test]
     fn the_default_is_the_fit() {
