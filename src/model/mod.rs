@@ -2,6 +2,7 @@ pub mod alert;
 pub mod analysis;
 pub mod annotation;
 pub mod broker;
+pub mod changelog;
 pub mod chart;
 pub mod copilot;
 pub mod cursor;
