@@ -99,6 +99,10 @@ x11rb = { version = "0.14", default-features = false }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_System_Registry", "Win32_System_Time"] }
 
+# The system's Open and Save dialogs (`service::system::file_dialog`); the same crate as on Linux,
+# where it reaches the portal instead.
+rfd = { version = "0.18", default-features = false }
+
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
