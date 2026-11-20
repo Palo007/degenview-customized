@@ -459,7 +459,7 @@ impl ChartWorkspace {
     pub(in crate::workspace) fn market_changed(&mut self, chart_id: u64, ctx: &egui::Context) {
         let timeframe = self.timeframe;
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-            chart.chart.reset_view();
+            chart.chart.reset_view_keeping_zoom();
             chart.chart.abort_drawing();
             chart.fetch(timeframe, ctx);
         }

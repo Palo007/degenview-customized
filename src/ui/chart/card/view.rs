@@ -350,6 +350,14 @@ impl ChartCard {
         self.forget_zoom_history();
     }
 
+    /// [`Self::reset_view`] for another market on the same chart: back to the newest bars with
+    /// autoscale on, but the zoom (bars across the plot) stays, as TradingView keeps it.
+    pub fn reset_view_keeping_zoom(&mut self) {
+        let visible = self.viewport.horizontal.visible;
+        self.reset_view();
+        self.viewport.horizontal.visible = visible;
+    }
+
     /// Drops a drawing being placed or moved, and the Demonstration marks: their anchors belong
     /// to the market that was shown.
     pub fn abort_drawing(&mut self) {

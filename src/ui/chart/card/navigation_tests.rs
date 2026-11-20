@@ -502,6 +502,17 @@ fn pinch(rig: &mut Rig) {
 }
 
 /// A rig scrolled back into history, with the pointer `fraction` of the way across the plot.
+#[test]
+fn another_market_keeps_the_zoom_but_goes_back_to_the_newest_bars() {
+    let mut rig = Rig::new();
+    rig.card.viewport.horizontal.visible = 400;
+    rig.card.viewport.horizontal.right_offset = 120.0;
+    rig.card.reset_view_keeping_zoom();
+    assert_eq!(rig.card.viewport.horizontal.visible, 400);
+    assert_eq!(rig.card.viewport.horizontal.right_offset, 0.0);
+    assert_eq!(rig.card.viewport.vertical, ChartViewport::default().vertical);
+}
+
 fn rig_pointing_at(fraction: f32) -> (Rig, Pos2) {
     let mut rig = Rig::new();
     rig.card.viewport.horizontal.right_offset = 120.0;

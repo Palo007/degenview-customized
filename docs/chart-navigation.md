@@ -169,7 +169,9 @@ indicators are unchanged.
 manual range next to the existing `candle_count` and `y_zoom`. It is chart/layout state, not
 appearance: templates (`ChartAppearance`) neither carry nor reset it, and `LayoutSnapshot` still
 ignores it, so panning does not mark a layout dirty. Tab switches and window resizes keep it (it is
-in bars, not pixels); a symbol or timeframe change resets it as before (`reset_view`).
+in bars, not pixels). A timeframe change resets it (`reset_view`). A market change (the picker,
+Space / Shift+Space through a watchlist) goes back to the newest bars with autoscale on but keeps
+the zoom, the bars across the plot, as TradingView does (`reset_view_keeping_zoom`).
 
 ## Older history
 
