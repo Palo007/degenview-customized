@@ -136,13 +136,22 @@ pub(super) fn session_id(prefix: &str) -> String {
 /// The messages that start a chart session for `series` with `bars` initial bars. Returns the
 /// session id and the frames to send, in order.
 pub(crate) fn opening_frames(series: &Series, bars: usize) -> (String, Vec<String>) {
+    opening_frames_as(series, session_value(series), bars)
+}
+
+/// `opening_frames`, asking for the `session` subsession (`None`: the regular hours).
+fn opening_frames_as(
+    series: &Series,
+    session: Option<&'static str>,
+    bars: usize,
+) -> (String, Vec<String>) {
     let cs = session_id("cs_");
     let mut spec = json!({
         "adjustment": series.adjustment,
         "backadjustment": "default",
         "symbol": series.symbol,
     });
-    if let Some(session) = session_value(series) {
+    if let Some(session) = session {
         spec["session"] = json!(session);
     }
     let resolve = format!("={spec}");
@@ -272,6 +281,11 @@ pub(super) fn history_over<L: Link>(
 /// `history_over`, with the session windows the server resolved the symbol to (None when it sent
 /// none, or none this app can read). The first Extended read of a symbol that trades through the
 /// night is asked for "extended" before the server says so; it is read again as "24h".
+///
+/// TradingView's "24h" history starts at the first night session it recorded, so it can be
+/// shorter than "extended": a stock listed today trades its first day before any night, and
+/// that day is missing from "24h". When a "24h" read runs out of history before what was asked,
+/// the older bars come from an "extended" read.
 pub(super) fn history_sessions_over<L: Link>(
     link: &mut L,
     series: &Series,
@@ -280,26 +294,66 @@ pub(super) fn history_sessions_over<L: Link>(
     step_ms: i64,
     timeout: Duration,
 ) -> Result<(Vec<Candle>, Option<MarketSessions>), ProviderError> {
-    let (candles, sessions, offers_24h) =
-        read_series(link, series, range, count, step_ms, timeout)?;
-    if offers_24h && learn_overnight(series.symbol) && series.session == SessionMode::Extended {
-        let (candles, sessions, _) = read_series(link, series, range, count, step_ms, timeout)?;
-        return Ok((candles, sessions));
+    let first = session_value(series);
+    let mut read = read_series(link, series, first, range, count, step_ms, timeout)?;
+    if read.offers_24h && learn_overnight(series.symbol) && series.session == SessionMode::Extended
+    {
+        read = read_series(link, series, Some("24h"), range, count, step_ms, timeout)?;
+    }
+    let session = session_value(series);
+    let SeriesRead {
+        mut candles,
+        sessions,
+        ran_out,
+        ..
+    } = read;
+    if session == Some("24h") && ran_out {
+        let oldest = candles.first().map(|candle| candle.open_time_ms);
+        let older = read_series(
+            link,
+            series,
+            Some("extended"),
+            range,
+            count,
+            step_ms,
+            timeout,
+        )?;
+        let mut merged: Vec<Candle> = older
+            .candles
+            .into_iter()
+            .filter(|candle| oldest.is_none_or(|oldest| candle.open_time_ms < oldest))
+            .collect();
+        merged.append(&mut candles);
+        if merged.len() > count {
+            merged.drain(..merged.len() - count);
+        }
+        candles = merged;
     }
     Ok((candles, sessions))
 }
 
-/// One read of `series`, and whether the server listed a `24h` subsession for the symbol.
+/// What one read of a series returned.
+struct SeriesRead {
+    candles: Vec<Candle>,
+    sessions: Option<MarketSessions>,
+    /// The server listed a `24h` subsession for the symbol.
+    offers_24h: bool,
+    /// The server had no older bars before the read had what it asked for.
+    ran_out: bool,
+}
+
+/// One read of `series` as the `session` subsession (`None`: the regular hours).
 fn read_series<L: Link>(
     link: &mut L,
     series: &Series,
+    session: Option<&'static str>,
     range: Option<(i64, i64)>,
     count: usize,
     step_ms: i64,
     timeout: Duration,
-) -> Result<(Vec<Candle>, Option<MarketSessions>, bool), ProviderError> {
+) -> Result<SeriesRead, ProviderError> {
     let mut reader = Reader::new(link, timeout);
-    let (cs, frames) = opening_frames(series, initial_bars(range, count, step_ms));
+    let (cs, frames) = opening_frames_as(series, session, initial_bars(range, count, step_ms));
     for frame in frames {
         reader.request(frame)?;
     }
@@ -324,6 +378,7 @@ fn read_series<L: Link>(
     let mut offers_24h = false;
     let mut bars: BTreeMap<i64, Candle> = BTreeMap::new();
     let (mut completed, mut previous_earliest) = (0, None::<i64>);
+    let mut ran_out = false;
     for _ in 0..MAX_PAGES * 2 {
         // Read until the next completion.
         loop {
@@ -352,7 +407,11 @@ fn read_series<L: Link>(
             Some((from, _)) => earliest.is_none_or(|first| first > from),
             None => bars.len() < count,
         };
-        if !needs_more || earliest == previous_earliest {
+        if !needs_more {
+            break;
+        }
+        if earliest == previous_earliest {
+            ran_out = true;
             break;
         }
         previous_earliest = earliest;
@@ -369,5 +428,10 @@ fn read_series<L: Link>(
     if out.len() > count {
         out.drain(..out.len() - count);
     }
-    Ok((out, sessions, offers_24h))
+    Ok(SeriesRead {
+        candles: out,
+        sessions,
+        offers_24h,
+        ran_out,
+    })
 }

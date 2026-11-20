@@ -828,6 +828,71 @@ fn an_extended_read_is_asked_again_as_24h_once_the_symbol_lists_it() {
     assert_eq!(resolve_sessions_sent(&again), [Some("24h".to_owned())]);
 }
 
+/// TradingView's "24h" history starts at the first night it recorded: a stock listed today has
+/// its first day in "extended" only (NASDAQ:ANT, listed 2026-11-19). A short "24h" read takes the
+/// older bars from "extended".
+#[test]
+fn a_24h_read_that_runs_out_takes_the_older_bars_from_extended() {
+    let series = Series {
+        symbol: "NASDAQ:NEWLISTING",
+        session: SessionMode::Extended,
+        ..series()
+    };
+    let mut link = Script::new(vec![
+        // The first read asks for "extended" and learns the symbol trades at night.
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[100, 200]),
+        completed(),
+        completed(),
+        // Read again as "24h": the first day is missing.
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[200, 300]),
+        completed(),
+        completed(),
+        // The older bars come from "extended".
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[100, 200]),
+        completed(),
+        completed(),
+    ]);
+    let (candles, _) =
+        super::client::history_sessions_over(&mut link, &series, None, 10, 3_600_000, T).unwrap();
+    assert_eq!(
+        resolve_sessions_sent(&link),
+        [
+            Some("extended".to_owned()),
+            Some("24h".to_owned()),
+            Some("extended".to_owned())
+        ]
+    );
+    let times: Vec<i64> = candles.iter().map(|c| c.open_time_ms).collect();
+    assert_eq!(times, [100_000, 200_000, 300_000]);
+}
+
+#[test]
+fn a_full_24h_read_is_not_backfilled() {
+    let series = Series {
+        symbol: "NASDAQ:FULLNIGHT",
+        session: SessionMode::Extended,
+        ..series()
+    };
+    let mut link = Script::new(vec![
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[100, 200]),
+        completed(),
+        resolved_text(us_stock_subsessions(true)),
+        timescale(&[200, 300]),
+        completed(),
+    ]);
+    let (candles, _) =
+        super::client::history_sessions_over(&mut link, &series, None, 2, 3_600_000, T).unwrap();
+    assert_eq!(
+        resolve_sessions_sent(&link),
+        [Some("extended".to_owned()), Some("24h".to_owned())]
+    );
+    assert_eq!(candles.len(), 2);
+}
+
 #[test]
 fn a_symbol_without_a_24h_subsession_stays_on_extended() {
     let series = Series {
