@@ -220,32 +220,25 @@ impl ChartCard {
         };
         let pane_specs: Vec<PaneSpec> = pane_outputs
             .iter()
-            .map(|(id, _)| PaneSpec {
-                id: *id,
+            .map(|(id, _)| {
+                let mut pane = self
+                    .instances
+                    .iter()
+                    .find(|instance| instance.id == *id)
+                    .map_or_else(Default::default, |instance| instance.pane);
                 // The price chart maximized folds every pane to its strip, whatever it was set to.
-                collapsed: self.maximized_main
-                    || self
-                        .instances
-                        .iter()
-                        .any(|instance| instance.id == *id && instance.pane_collapsed),
+                if self.maximized_main {
+                    pane.collapsed = true;
+                }
+                PaneSpec::of(*id, pane)
             })
             .collect();
         let maximized = self
             .maximized_pane
             .filter(|id| pane_specs.iter().any(|pane| pane.id == *id));
-        let shares: Vec<Option<f32>> = pane_specs
-            .iter()
-            .map(|pane| {
-                self.instances
-                    .iter()
-                    .find(|instance| instance.id == pane.id)
-                    .and_then(|instance| instance.pane_height)
-            })
-            .collect();
-        let heights = chart::canvas::split_panes_sized(
+        let heights = chart::canvas::split_panes(
             rect.height(),
             &pane_specs,
-            &shares,
             maximized,
             style.time_axis_height(),
         );

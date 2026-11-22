@@ -9,7 +9,6 @@
 use super::ChartCard;
 use super::pane_scale::{PaneScale, PaneView};
 use crate::model::Kline;
-use crate::model::chart::canvas::{MIN_MAIN_HEIGHT, MIN_PANE_HEIGHT};
 use crate::model::chart::viewport::{
     ChartViewport, MIN_VISIBLE, PanGesture, PriceRange, VerticalViewport,
 };
@@ -76,21 +75,8 @@ pub(super) struct PaneDrag {
 /// How close to the line above a pane a press must land to drag that line.
 const DIVIDER_REACH: f32 = 4.0;
 
-/// The line above pane `below` being dragged: what lies above it (the main chart, or the pane
-/// `above`), both heights and saved shares when the press came, and the chart's height.
-pub(super) struct DividerDrag {
-    above: Option<u64>,
-    below: u64,
-    above_height: f32,
-    below_height: f32,
-    total: f32,
-    saved: (Option<f32>, Option<f32>),
-}
-
 /// What a press that became a drag is doing.
 pub(super) enum Kind {
-    /// Dragging the line above a script pane: moves height between the pane and what is above.
-    Divider(DividerDrag),
     /// Dragging the chart; `vertical` is false in a pane, which has no price scale to move. A
     /// pane the user zoomed moves up and down with the drag as well.
     Pan {
@@ -365,29 +351,6 @@ impl ChartCard {
 
     fn begin_gesture(&mut self, nav: &Navigation<'_>, region: Region, origin_point: Option<Pos2>) {
         let start = self.viewport;
-        if let Some(index) = origin_point.and_then(|point| nav.divider_at(point)) {
-            let (below, rect) = nav.panes[index];
-            let (above, above_height) = match index.checked_sub(1) {
-                Some(above) => (Some(nav.panes[above].0), nav.panes[above].1.height()),
-                None => (None, rect.top() - nav.regions.main.top()),
-            };
-            self.gesture = Some(ActiveGesture {
-                kind: Kind::Divider(DividerDrag {
-                    above,
-                    below,
-                    above_height,
-                    below_height: rect.height(),
-                    total: nav.total_height(),
-                    saved: (
-                        above.and_then(|id| self.pane_height(id)),
-                        self.pane_height(below),
-                    ),
-                }),
-                start,
-                cancelled: false,
-            });
-            return;
-        }
         let kind = match region {
             Region::Pane
                 if let Some((id, _, true)) = origin_point.and_then(|point| nav.pane_at(point)) =>
@@ -435,27 +398,6 @@ impl ChartCard {
             return;
         };
         match &mut active.kind {
-            Kind::Divider(divider) => {
-                let floor_above = if divider.above.is_some() {
-                    MIN_PANE_HEIGHT
-                } else {
-                    MIN_MAIN_HEIGHT
-                };
-                // Down grows what is above and shrinks the pane, each stopping at its least.
-                let most_up = (divider.above_height - floor_above).max(0.0);
-                let most_down = (divider.below_height - MIN_PANE_HEIGHT).max(0.0);
-                let moved = dy.max(-most_up).min(most_down);
-                let total = divider.total.max(1.0);
-                let below = Some((divider.below_height - moved) / total);
-                let above = divider
-                    .above
-                    .map(|id| (id, Some((divider.above_height + moved) / total)));
-                let below_id = divider.below;
-                self.set_pane_height(below_id, below);
-                if let Some((id, share)) = above {
-                    self.set_pane_height(id, share);
-                }
-            }
             Kind::Pan {
                 drag,
                 vertical,
@@ -505,15 +447,6 @@ impl ChartCard {
         if let Some(active) = self.gesture.as_mut() {
             self.viewport = active.start;
             active.cancelled = true;
-            if let Kind::Divider(divider) = &active.kind {
-                let (above, below) = (divider.above, divider.below);
-                let (saved_above, saved_below) = divider.saved;
-                self.set_pane_height(below, saved_below);
-                if let Some(id) = above {
-                    self.set_pane_height(id, saved_above);
-                }
-                return;
-            }
             let pane = match &active.kind {
                 Kind::PaneAxis { id, origin } => Some((*id, *origin)),
                 Kind::Pan {
@@ -539,18 +472,6 @@ impl ChartCard {
                 kind: Kind::PriceAxis { .. } | Kind::PaneAxis { .. },
                 ..
             }) => Some(CursorIcon::ResizeVertical),
-            Some(ActiveGesture {
-                kind: Kind::Divider(_),
-                ..
-            }) => Some(CursorIcon::ResizeRow),
-            None if nav
-                .response
-                .hover_pos()
-                .and_then(|point| nav.divider_at(point))
-                .is_some() =>
-            {
-                Some(CursorIcon::ResizeRow)
-            }
             Some(ActiveGesture {
                 kind: Kind::TimeAxis { .. },
                 ..
@@ -698,17 +619,9 @@ impl ChartCard {
         self.viewport.horizontal.clamp(total_candles);
     }
 
-    /// The share of the chart's height script `id`'s pane was given by dragging its line.
-    pub(super) fn pane_height(&self, id: u64) -> Option<f32> {
-        self.instances
-            .iter()
-            .find(|instance| instance.id == id)
-            .and_then(|instance| instance.pane_height)
-    }
-
     pub(super) fn set_pane_height(&mut self, id: u64, share: Option<f32>) {
         if let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) {
-            instance.pane_height = share.filter(|share| share.is_finite() && *share > 0.0);
+            instance.pane.share = share.filter(|share| share.is_finite() && *share > 0.0);
         }
     }
 

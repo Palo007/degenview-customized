@@ -2798,7 +2798,11 @@ fn double_clicking_the_price_plot_maximizes_it_and_again_restores_the_heights() 
     );
     assert_eq!(rig.plot_height(), before, "the same split as before");
     assert_eq!(
-        rig.card.pane_height(id),
+        rig.card
+            .instances
+            .iter()
+            .find(|instance| instance.id == id)
+            .and_then(|instance| instance.pane.share),
         Some(0.2),
         "the pane's own height stays"
     );
@@ -2806,7 +2810,7 @@ fn double_clicking_the_price_plot_maximizes_it_and_again_restores_the_heights() 
         !rig.card
             .instances
             .iter()
-            .any(|instance| instance.pane_collapsed),
+            .any(|instance| instance.pane.collapsed),
         "no pane was left folded"
     );
 }
