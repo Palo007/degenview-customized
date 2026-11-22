@@ -14,6 +14,7 @@ inventory.
 | `native_bridge.rs` | AppKit menus, window behavior, cursor, Keychain/accessibility boundaries |
 | `host/update/mod.rs` | Update checks, install progress, and restart state; `review` holds which window shows the update review sheet |
 | `host/portfolio/import_flow.rs` | CSV/CoinMarketCap import orchestration |
+| `graphics/` | Which wgpu backends the renderer starts with, per platform, and how a start that never drew a frame moves the next launch (and a start with no renderer, the same launch) to the next one: `ladder`, `record` (pure state), `persist` (`graphics.json`), `session` (one launch), `presentation` (frames that reached the screen); see [Releases and updates](../agent-guides/releases-updates.md#graphics-backend). It imports only `store` (data directory), `host::update` (build id), `lock` and `crash_report` |
 | `format.rs`, `platform.rs`, `lock.rs` | Leaf helpers every layer imports: number/price text, per-platform wording, and locks that survive a poisoning panic |
 
 Feature hosts in `host/` (one directory per domain, see `host/` layout below) bridge pure engines,

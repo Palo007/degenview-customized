@@ -124,6 +124,25 @@ const FORBIDDEN_IMPORTS: &[(&str, &[&str])] = &[
     ("trading", &["app", "ui", "workspace"]),
     ("host", &["app"]),
     ("ui", &["app"]),
+    // Chooses the renderer before anything else starts: it needs only the data directory, the build
+    // id (both read through `store` and `host::update`) and the startup log.
+    (
+        "graphics",
+        &[
+            "app",
+            "mcp",
+            "model",
+            "native_bridge",
+            "pine",
+            "pine_studio",
+            "platform",
+            "service",
+            "sync",
+            "trading",
+            "ui",
+            "workspace",
+        ],
+    ),
 ];
 
 /// Imports that break [`FORBIDDEN_IMPORTS`] today, as `(file under src/, module imported)`. Each is
