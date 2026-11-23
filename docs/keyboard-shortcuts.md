@@ -19,6 +19,9 @@ its tab, and keeps its state (open, filter text) in egui memory under the window
   `Ctrl` `Shift` `S`, or `⇧` `⌘` `S` on a Mac), a key the code reads directly (`Delete`, `Esc`,
   `Enter`), or plain text for typing on the chart. `every_shortcut_of_the_table_is_listed` fails when
   a shortcut is added to the table and not to the catalog.
+- **Delete** (and Backspace) removes the selected drawing, or the indicator picked on the chart (see
+  [Indicator catalog](indicator-picker.md#picking-an-indicator-on-the-chart)); both are one row each
+  in the Drawings group.
 - **The filter** has the keyboard when the sheet opens; every word typed must appear in the action,
   the group or the keys (`Row::matches`). The list keeps one height while filtered, so the sheet does
   not jump; with nothing left it says so.

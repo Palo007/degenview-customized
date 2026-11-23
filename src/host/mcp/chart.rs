@@ -1,5 +1,6 @@
 use crate::host::mcp::{McpTabs, confirmation};
 use crate::mcp::bridge::{McpError, McpReply};
+use crate::mcp::chart::analysis::{AnalysisData, AnalysisWindow, window_range};
 use crate::mcp::chart::control::{ChartChangeResult, TimeframeResult};
 use crate::mcp::chart::drawings::{DrawingEdit, NewDrawing};
 use crate::mcp::chart::{ChartCommand, data};
@@ -10,13 +11,16 @@ use crate::mcp::types::{
     ChartsResult, DrawingsChangeResult, DrawingsResult, DrawingsStatus, IndicatorStatus,
     IndicatorsInfo, PineInstanceInfo, WorkspaceInfo,
 };
+use crate::model::analysis::drawing_checks::{DrawingInput, DrawingKind};
+use crate::model::analysis::{FeatureBar, FeaturesMeta, IndicatorInput, OutputSeries};
 use crate::model::watchlist::now_ms;
 use crate::model::{
     BuiltIn, ChartType, DataSource, Drawing, DrawingCommand, IndicatorConfig, InstrumentId,
-    Timeframe,
+    Timeframe, Tool,
 };
 use crate::workspace::{
     ChartSummary, ChartTypeError, ChartWorkspace, IndicatorError, IndicatorOutcome, RemoveOutcome,
+    ScriptPlots,
 };
 use eframe::egui;
 
@@ -88,8 +92,26 @@ pub fn run(
         C::ListDrawings {
             workspace_id,
             chart_id,
+            only_ai,
         } => tabs.with_workspace(workspace_id, |workspace| {
-            chart_drawings(workspace, chart_id).map(|result| McpReply::Drawings(Box::new(result)))
+            chart_drawings(workspace, chart_id, only_ai)
+                .map(|result| McpReply::Drawings(Box::new(result)))
+        }),
+        C::AnalysisData {
+            workspace_id,
+            chart_id,
+            window,
+            include_drawings,
+            include_indicators,
+        } => tabs.with_workspace(workspace_id, |workspace| {
+            analysis_data(
+                workspace,
+                chart_id,
+                &window,
+                include_drawings,
+                include_indicators,
+            )
+            .map(|data| McpReply::Analysis(Box::new(data)))
         }),
         C::AddDrawings {
             workspace_id,
@@ -97,6 +119,14 @@ pub fn run(
             drawings,
         } => tabs.with_workspace(workspace_id, |workspace| {
             add_drawings(workspace, chart_id, &drawings)
+                .map(|result| McpReply::DrawingsChanged(Box::new(result)))
+        }),
+        C::AddNewsNotes {
+            workspace_id,
+            chart_id,
+            notes,
+        } => tabs.with_workspace(workspace_id, |workspace| {
+            add_news_notes(workspace, chart_id, &notes)
                 .map(|result| McpReply::DrawingsChanged(Box::new(result)))
         }),
         C::EditDrawing {
@@ -113,6 +143,13 @@ pub fn run(
             drawing_ids,
         } => tabs.with_workspace(workspace_id, |workspace| {
             remove_drawings(workspace, chart_id, &drawing_ids)
+                .map(|result| McpReply::DrawingsChanged(Box::new(result)))
+        }),
+        C::ClearAiDrawings {
+            workspace_id,
+            chart_id,
+        } => tabs.with_workspace(workspace_id, |workspace| {
+            clear_ai_drawings(workspace, chart_id)
                 .map(|result| McpReply::DrawingsChanged(Box::new(result)))
         }),
         C::SetTimeframe {
@@ -155,6 +192,26 @@ pub fn describe(command: &ChartCommand, tabs: &impl McpTabs) -> Result<Summary, 
             drawing_ids,
         } => tabs.with_workspace(*workspace_id, |workspace| {
             confirmation::remove_drawings(workspace, *chart_id, drawing_ids)
+        }),
+        ChartCommand::ClearAiDrawings {
+            workspace_id,
+            chart_id,
+        } => tabs.with_workspace(*workspace_id, |workspace| {
+            confirmation::clear_ai_drawings(workspace, *chart_id)
+        }),
+        ChartCommand::AddDrawings {
+            workspace_id,
+            chart_id,
+            drawings,
+        } => tabs.with_workspace(*workspace_id, |workspace| {
+            confirmation::add_drawings(workspace, *chart_id, drawings)
+        }),
+        ChartCommand::EditDrawing {
+            workspace_id,
+            chart_id,
+            edit,
+        } => tabs.with_workspace(*workspace_id, |workspace| {
+            confirmation::edit_drawing(workspace, *chart_id, edit)
         }),
         _ => confirmation::plainly(command),
     }
@@ -355,9 +412,148 @@ pub fn chart_candles(
     Ok(data::candles_result(&meta, data.candles, limit, before))
 }
 
+/// The bars of a window of a chart's own candles (cut at the replay position, never constructed
+/// bars), with its drawings and its scripts' plots when asked, as plain values for the analysis.
+pub fn analysis_data(
+    workspace: &ChartWorkspace,
+    chart_id: u64,
+    window: &AnalysisWindow,
+    include_drawings: bool,
+    include_indicators: bool,
+) -> Result<AnalysisData, McpError> {
+    let data = workspace
+        .chart_data(chart_id)
+        .ok_or_else(|| no_chart(workspace, chart_id))?;
+    let times: Vec<i64> = data.candles.iter().map(|bar| bar.open_time).collect();
+    let timeframe = workspace.timeframe().label();
+    let Some((start, end)) = window_range(&times, window) else {
+        return Err(McpError::InvalidArgument(format!(
+            "No bars for {} {timeframe} in the requested window. Widen the window or change the \
+             timeframe; the chart may still be loading.",
+            data.instrument.symbol
+        )));
+    };
+    let mut notes = Vec::new();
+    if let Some(replay) = data.replay_ms {
+        notes.push(format!(
+            "Replay is on: bars after {} are hidden, as on the chart.",
+            data::iso(replay)
+        ));
+    }
+    let drawings = if include_drawings {
+        data.drawings.iter().filter_map(analysis_drawing).collect()
+    } else {
+        Vec::new()
+    };
+    let indicators = if include_indicators {
+        let built = workspace.constructed_bars(chart_id).is_some();
+        if built {
+            notes.push(format!(
+                "The chart draws {} bars built from the candles; script outputs sit on those bars, \
+                 so they are not aligned with the market's own candles and are reported as errors.",
+                data.chart_type.slug()
+            ));
+        }
+        workspace
+            .script_plots(chart_id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|script| analysis_indicator(script, built, data.candles.len(), start..end))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(AnalysisData {
+        bars: data.candles[start..end]
+            .iter()
+            .map(|bar| {
+                FeatureBar::new(bar.open_time, bar.high, bar.low, bar.close).with_open(bar.open)
+            })
+            .collect(),
+        indicators,
+        drawings,
+        meta: FeaturesMeta {
+            workspace_id: workspace.id().to_string(),
+            chart_id: chart_id.to_string(),
+            provider: data.instrument.source.watchlist_slug().to_owned(),
+            symbol: data.instrument.symbol.clone(),
+            resolution: timeframe,
+            has_more_before: start > 0
+                || data
+                    .instrument
+                    .source
+                    .supports_older_history(workspace.timeframe()),
+        },
+        notes,
+    })
+}
+
+/// One script's plots cut to the analysed bars, or the reason they cannot be.
+fn analysis_indicator(
+    script: ScriptPlots,
+    constructed: bool,
+    loaded: usize,
+    window: std::ops::Range<usize>,
+) -> IndicatorInput {
+    let mut input = IndicatorInput {
+        name: script.name.clone(),
+        own_pane: script.own_pane,
+        outputs: Vec::new(),
+        error: script.error,
+    };
+    if input.error.is_none() && constructed {
+        input.error = Some("Its outputs sit on the chart's constructed bars".to_owned());
+    } else if input.error.is_none() && script.bar_count != loaded {
+        input.error = Some(format!(
+            "Its outputs cover {} bars but the chart holds {loaded}; it may still be running",
+            script.bar_count
+        ));
+    }
+    if input.error.is_none() {
+        input.outputs = script
+            .plots
+            .into_iter()
+            .map(|(title, values)| OutputSeries {
+                id: format!("{}.{title}", script.name),
+                values: values.get(window.clone()).unwrap_or_default().to_vec(),
+            })
+            .collect();
+    }
+    input
+}
+
+/// A drawing as the analysis checks it: hidden ones, the ruler and unreadable rows are skipped.
+pub(crate) fn analysis_drawing(drawing: &Drawing) -> Option<DrawingInput> {
+    if drawing.hidden() || drawing.is_ruler() {
+        return None;
+    }
+    let tool = drawing.tool()?;
+    let anchors: Vec<(i64, f64)> = drawing
+        .anchors()
+        .iter()
+        .map(|anchor| (anchor.time_ms, anchor.price))
+        .collect();
+    let kind = match tool {
+        Tool::TrendLine | Tool::ExtendedLine if anchors.len() >= 2 => DrawingKind::TrendLine,
+        Tool::Ray | Tool::HorizontalRay if !anchors.is_empty() => DrawingKind::Ray,
+        Tool::HorizontalLine if !anchors.is_empty() => DrawingKind::HorizontalLine,
+        _ => DrawingKind::Other,
+    };
+    Some(DrawingInput {
+        id: drawing.id().to_string(),
+        type_name: data::tool_name(tool),
+        kind,
+        label: Some(drawing.text())
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned),
+        anchors,
+    })
+}
+
 pub fn chart_drawings(
     workspace: &ChartWorkspace,
     chart_id: u64,
+    only_ai: bool,
 ) -> Result<DrawingsResult, McpError> {
     let data = workspace
         .chart_data(chart_id)
@@ -366,6 +562,7 @@ pub fn chart_drawings(
         workspace.id(),
         chart_id,
         data.drawings,
+        only_ai,
     ))
 }
 
@@ -414,6 +611,25 @@ pub fn add_drawings(
     drawings_changed(workspace, chart_id, DrawingsStatus::Added, &ids)
 }
 
+/// Adds news notes as one undo step, all or none.
+pub fn add_news_notes(
+    workspace: &mut ChartWorkspace,
+    chart_id: u64,
+    specs: &[crate::mcp::chart::news::NewNewsNote],
+) -> Result<DrawingsChangeResult, McpError> {
+    let data = workspace
+        .chart_data(chart_id)
+        .ok_or_else(|| no_chart(workspace, chart_id))?;
+    let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
+    let drawings =
+        crate::mcp::chart::news::plan_add_news(data.drawings, data.candles, first_id, specs)?;
+    let ids: Vec<u64> = drawings.iter().map(Drawing::id).collect();
+    let next_free = first_id.saturating_add(ids.len() as u64);
+    let commands = drawings.into_iter().map(DrawingCommand::Add).collect();
+    workspace.apply_planned_drawings(chart_id, commands, next_free);
+    drawings_changed(workspace, chart_id, DrawingsStatus::Added, &ids)
+}
+
 pub fn edit_drawing(
     workspace: &mut ChartWorkspace,
     chart_id: u64,
@@ -452,6 +668,33 @@ pub fn remove_drawings(
         .collect();
     workspace.apply_planned_drawings(chart_id, commands, 0);
     drawings_changed(workspace, chart_id, DrawingsStatus::Removed, &removed)
+}
+
+/// Removes every unlocked AI drawing as one undo step.
+pub fn clear_ai_drawings(
+    workspace: &mut ChartWorkspace,
+    chart_id: u64,
+) -> Result<DrawingsChangeResult, McpError> {
+    let data = workspace
+        .chart_data(chart_id)
+        .ok_or_else(|| no_chart(workspace, chart_id))?;
+    let commands = data::plan_clear_ai(data.drawings);
+    let removed: Vec<u64> = commands
+        .iter()
+        .filter_map(|command| match command {
+            DrawingCommand::Remove(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    let status = if removed.is_empty() {
+        DrawingsStatus::Unchanged
+    } else {
+        DrawingsStatus::Removed
+    };
+    if !removed.is_empty() {
+        workspace.apply_planned_drawings(chart_id, commands, 0);
+    }
+    drawings_changed(workspace, chart_id, status, &removed)
 }
 
 /// Takes a built-in indicator off a chart through the workspace's own method.

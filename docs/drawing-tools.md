@@ -139,7 +139,11 @@ and right, arrow ends, price labels, statistics and text. Its default is DegenVi
 (`ui/drawing/layer/line_shapes.rs`); the painter prolongs it to the plot edge and the hit test
 follows the prolongation, and its ends can be grabbed without selecting it first. The properties
 dialog edits it through the tool's capabilities. Drawings an MCP client makes use the same model
-(see `docs/architecture/mcp.md`).
+(see `docs/architecture/mcp.md`). Each one carries the AI mark (`Label::ai`): the object tree shows a
+small gray "AI" tag beside it, and `degenview_clear_ai_drawings` removes only these. The mark is stored in
+the drawing's `label` as `"ai": true` and only while set. It does not raise the format a drawing needs, so
+older builds read an AI drawing like any other; they ignore the key and drop the mark if they save the drawing
+again.
 
 ## Tools
 
@@ -366,8 +370,8 @@ reinterpreted as a pane value.
   anchors.
 - **Info line and trend angle** statistics reuse the arrow's (distance in periods, the on-screen
   angle); pips are not offered.
-- **MCP** lists and deletes the new tools but cannot create or update them: its argument shape is
-  two anchors, a colour and a width (`docs/mcp-remaining-work.md`).
+- **MCP** draws, lists, moves and restyles the ellipse, circle, triangle, polyline, path and curve (see
+  [MCP](agent-guides/mcp.md)); it lists and deletes the other new tools but cannot create or update them.
 - **Rotated text** is laid out by egui like any text and may look a little softer than level text
   on a low-density display.
 - **Unreadable drawings** (a tool, or a field, from a newer build) are never drawn or picked, are listed
@@ -437,3 +441,7 @@ placement, selected (handles, halo, toolbar), hovered, locked, with text, and un
 The hand-run galleries (`DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery -- --ignored`) write
 the new tools, the menus, the dialog pages and the editor as PNGs from the app's own renderer, which
 is a way to look at them without a window; they are not a comparison with TradingView.
+
+News notes (`Tool::NewsNote`, written only over MCP, never armed from the toolbar) are described in
+[Annotation tools](annotation-tools.md#news-notes). They add a `Geometry` variant (saved and synced data), so a
+build without them keeps such a drawing as unreadable.

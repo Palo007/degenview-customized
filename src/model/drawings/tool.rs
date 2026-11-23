@@ -79,6 +79,8 @@ pub enum Tool {
     Table,
     Image,
     Post,
+    /// Written by the co-pilot (or another MCP client); never armed from the toolbar.
+    NewsNote,
     XabcdPattern,
     CypherPattern,
     HeadAndShoulders,
@@ -581,6 +583,8 @@ impl Tool {
             Self::Callout => spec("Callout", TextNotes, Points(2), note.with(Caps::TEXT_FIRST)),
             Self::Image => spec("Image", Content, Single, Caps::CONTENT),
             Self::Post => spec("Post", Content, Single, Caps::CONTENT),
+            // Opens like a pin (a click shows its card); it has no style of its own.
+            Self::NewsNote => spec("News note", Content, Single, Caps::COLLAPSIBLE),
             Self::Table => spec(
                 "Table",
                 TextNotes,
@@ -1152,7 +1156,9 @@ impl Tool {
                 style
             }
             // A card takes its look from the theme, and a picture has none to style.
-            Self::Cursor | Self::Ruler | Self::Image | Self::Post => DrawingStyle::default(),
+            Self::Cursor | Self::Ruler | Self::Image | Self::Post | Self::NewsNote => {
+                DrawingStyle::default()
+            }
         };
         if matches!(self, Self::Rectangle) {
             style.middle_line.dash = LineDash::Dashed;

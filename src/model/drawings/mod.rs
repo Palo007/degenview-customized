@@ -8,6 +8,7 @@
 
 pub mod favorites;
 pub mod folders;
+pub mod ghost;
 pub mod label;
 pub mod market;
 pub mod regression;
@@ -18,6 +19,7 @@ pub mod tool;
 use crate::model::Timeframe;
 use crate::model::annotation::image_content::{Content, ImageData};
 use crate::model::annotation::link_card::LinkCard;
+use crate::model::annotation::news_note::NewsNote;
 use crate::model::annotation::table::TableData;
 use crate::model::drawings::label::Label;
 use crate::model::drawings::style::{DrawingStyle, Visibility};
@@ -310,6 +312,13 @@ pub enum Geometry {
         anchor: Anchor,
         card: LinkCard,
     },
+    /// A news note: a pill near the bar of `anchor` (its time is the bar, its price where the
+    /// leader's diamond sits), and a card with the text and the sources when it is clicked. Saved
+    /// and synced like any drawing; a build without it keeps the row unreadable and untouched.
+    News {
+        anchor: Anchor,
+        note: NewsNote,
+    },
     /// A Fibonacci drawing through its anchors: exactly `kind.points()` of them, in placement order.
     Fib {
         kind: FibKind,
@@ -513,6 +522,7 @@ impl Geometry {
             Self::Table(_) => Tool::Table,
             Self::Image(_) => Tool::Image,
             Self::Card { .. } => Tool::Post,
+            Self::News { .. } => Tool::NewsNote,
             Self::Fib { kind, .. } => kind.tool(),
             Self::Gann { kind, .. } => kind.tool(),
             Self::Pattern { kind, .. } => kind.tool(),
@@ -602,7 +612,7 @@ impl Geometry {
             Self::Table(table) if table.screen.is_none() => vec![table.at],
             Self::Table(_) => Vec::new(),
             Self::Image(image) => vec![image.at],
-            Self::Card { anchor, .. } => vec![*anchor],
+            Self::Card { anchor, .. } | Self::News { anchor, .. } => vec![*anchor],
             Self::RotatedRectangle { a, b, width } => vec![*a, *b, *width],
             Self::Circle { center, edge } => vec![*center, *edge],
             Self::Triangle { points } => points.to_vec(),
@@ -676,7 +686,7 @@ impl Geometry {
             Self::Table(table) if table.screen.is_none() => vec![&mut table.at],
             Self::Table(_) => Vec::new(),
             Self::Image(image) => vec![&mut image.at],
-            Self::Card { anchor, .. } => vec![anchor],
+            Self::Card { anchor, .. } | Self::News { anchor, .. } => vec![anchor],
             Self::RotatedRectangle { a, b, width } => vec![a, b, width],
             Self::Circle { center, edge } => vec![center, edge],
             Self::Triangle { points } => points.iter_mut().collect(),
@@ -761,6 +771,7 @@ impl Geometry {
             Self::Table(table) => table.is_valid(),
             Self::Image(image) => image.is_valid(),
             Self::Card { card, .. } => card.is_valid(),
+            Self::News { note, .. } => note.is_valid(),
             // A pattern or a wave has its tool's number of pivots and no other.
             Self::Fib { kind, .. } => anchors.len() == kind.points(),
             Self::Gann { kind, .. } => anchors.len() == kind.points(),
@@ -1021,6 +1032,7 @@ impl Geometry {
             | Tool::Ruler
             | Tool::Image
             | Tool::Post
+            | Tool::NewsNote
             | Tool::BarsPattern => {
                 return None;
             }
@@ -1387,6 +1399,19 @@ impl Drawing {
         })
     }
 
+    /// A new news note at `anchor`, in the look every news note has. `None` when the note or the
+    /// anchor is not valid.
+    pub fn news(id: u64, anchor: Anchor, note: NewsNote) -> Option<Self> {
+        Self::from_geometry(
+            id,
+            Geometry::News {
+                anchor,
+                note: note.sanitized(),
+            },
+            DrawingStyle::default(),
+        )
+    }
+
     /// A new drawing of a geometry made by something other than its anchors alone (a bars
     /// pattern, which copies the chart's bars), in `style`. `None` when the geometry is not valid.
     pub fn from_geometry(id: u64, geometry: Geometry, style: DrawingStyle) -> Option<Self> {
@@ -1506,11 +1531,24 @@ impl Drawing {
         static NONE: Label = Label {
             name: String::new(),
             folder: None,
+            ai: false,
         };
         match self {
             Self::Brush { label, .. } | Self::Shape { label, .. } => label,
             Self::Ruler { .. } | Self::Unreadable(_) => &NONE,
         }
+    }
+
+    /// Whether an AI client (the chart co-pilot or an MCP client) drew it.
+    pub fn ai(&self) -> bool {
+        self.label().ai
+    }
+
+    /// Marks the drawing as drawn by an AI client.
+    pub fn set_ai(&mut self, value: bool) {
+        let mut label = self.label().clone();
+        label.ai = value;
+        self.set_label(label);
     }
 
     pub fn set_label(&mut self, value: Label) {
@@ -1524,7 +1562,7 @@ impl Drawing {
     /// folder, the older one every drawing carried before otherwise, so a layout without any keeps
     /// loading in the builds that predate them.
     pub fn format(&self) -> u32 {
-        if self.label().is_empty() {
+        if self.label().is_plain() {
             MARKET_FORMAT
         } else {
             DRAWING_FORMAT
@@ -1602,6 +1640,7 @@ impl Drawing {
             Geometry::Table(table) => Some(table.summary()),
             Geometry::Image(image) => Some(image.name.clone()).filter(|name| !name.is_empty()),
             Geometry::Card { card, .. } => Some(card.summary()),
+            Geometry::News { note, .. } => Some(note.summary()),
             Geometry::Bars(pattern) => Some(format!("{} bars", pattern.bars.len())),
             _ => None,
         }
@@ -2825,5 +2864,59 @@ mod tests {
         style.stroke.width = 7.0;
         brush.set_style(style);
         assert!(matches!(brush, Drawing::Brush { width, .. } if width == 7.0));
+    }
+
+    fn news_drawing(id: u64) -> Drawing {
+        use crate::model::annotation::news_note::{NewsNote, NewsSource};
+        let note = NewsNote::new(
+            "Oct 20: tariff pause, +3.1%",
+            "Why it matters.",
+            vec![NewsSource::new("Story", "https://www.reuters.com/a", "Reuters").unwrap()],
+            -0.4,
+        )
+        .unwrap();
+        Drawing::news(id, anchor(1_760_000_000_000, 105.0), note).unwrap()
+    }
+
+    #[test]
+    fn a_news_note_round_trips_and_is_listed_as_its_own_tool() {
+        let drawing = news_drawing(5);
+        assert_eq!(drawing.tool(), Some(Tool::NewsNote));
+        assert_eq!(drawing.summary().as_deref(), Some("Oct 20: tariff pause, +3.1%"));
+        assert_eq!(drawing.anchors().len(), 1);
+        let json = serde_json::to_string(&drawing).unwrap();
+        assert_eq!(serde_json::from_str::<Drawing>(&json).unwrap(), drawing);
+        let holder = Holder {
+            drawings: vec![drawing.clone()],
+        };
+        let back: Holder = serde_json::from_str(&serde_json::to_string(&holder).unwrap()).unwrap();
+        assert_eq!(back, holder);
+    }
+
+    #[test]
+    fn a_stored_news_note_that_breaks_its_limits_is_kept_unreadable_not_drawn() {
+        let mut value = serde_json::to_value(news_drawing(5)).unwrap();
+        value["Shape"]["geometry"]["news"]["note"]["sources"][0]["url"] =
+            serde_json::json!("javascript:alert(1)");
+        let text = serde_json::json!({ "drawings": [value.clone()] }).to_string();
+        let holder: Holder = serde_json::from_str(&text).unwrap();
+        assert!(matches!(holder.drawings[0], Drawing::Unreadable(_)));
+        // Written back as it was.
+        let again = serde_json::to_value(&holder).unwrap();
+        assert_eq!(again["drawings"][0], value);
+    }
+
+    #[test]
+    fn a_kind_from_a_newer_build_is_kept_untouched_beside_news_notes() {
+        let future = serde_json::json!({"Shape": {"id": 9, "geometry": {"hologram": {"at": 1}}}});
+        let text = serde_json::json!({
+            "drawings": [serde_json::to_value(news_drawing(1)).unwrap(), future.clone()]
+        })
+        .to_string();
+        let holder: Holder = serde_json::from_str(&text).unwrap();
+        assert!(matches!(holder.drawings[0], Drawing::Shape { .. }));
+        assert_eq!(holder.drawings[1], Drawing::Unreadable(future.clone()));
+        assert_eq!(holder.drawings[1].stored_id(), 9);
+        assert_eq!(serde_json::to_value(&holder).unwrap()["drawings"][1], future);
     }
 }

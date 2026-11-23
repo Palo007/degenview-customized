@@ -204,7 +204,11 @@ fn a_tool_gets_only_the_points_and_styles_it_takes() {
         json!({"tool": "arrow", "a": a, "b": b, "extend_right": true}),
         json!({"tool": "horizontal_line", "a": a, "text": "x"}),
         json!({"tool": "text", "a": a, "text": "x", "fill_color": "#FF0000"}),
-        json!({"tool": "ellipse", "a": a, "b": b}),
+        json!({"tool": "ellipse", "a": a}),
+        json!({"tool": "ellipse", "a": a, "b": a}),
+        json!({"tool": "polyline", "points": [a]}),
+        json!({"tool": "fixed_range_volume_profile", "a": a, "b": a}),
+        json!({"tool": "anchored_volume_profile", "a": a, "color": "#FF0000"}),
         json!({"tool": "fib_extension", "a": a, "b": b}),
     ] {
         assert!(
@@ -234,12 +238,16 @@ fn drawings_of_other_tools_are_still_listed_read_only() {
             time_ms: 1_762_000_000_000,
             price: 110.0,
         };
+        let through = crate::model::Anchor {
+            time_ms: 1_761_500_000_000,
+            price: 108.0,
+        };
         chart.drawings.push(
             crate::model::Drawing::build(
-                crate::model::Tool::Ellipse,
+                crate::model::Tool::Arc,
                 7,
-                &[a, b],
-                crate::model::Tool::Ellipse.default_style(),
+                &[a, b, through],
+                crate::model::Tool::Arc.default_style(),
             )
             .unwrap(),
         );
@@ -247,7 +255,7 @@ fn drawings_of_other_tools_are_still_listed_read_only() {
     }
     let url = harness.url();
     let drawings = listed(&url);
-    assert_eq!(drawings[0]["tool"], "ellipse");
+    assert_eq!(drawings[0]["tool"], "arc");
     assert_eq!(drawings[0]["editable"], json!(false));
     let edit = call(
         &url,
@@ -264,4 +272,138 @@ fn drawings_of_other_tools_are_still_listed_read_only() {
         with(chart(), json!({"drawing_ids": ["7"]})),
     );
     assert_eq!(deleted["isError"], json!(false), "{deleted}");
+}
+
+fn news(url: &str, notes: Value) -> Value {
+    call(
+        url,
+        "tok",
+        "degenview_add_news_notes",
+        with(chart(), json!({"notes": notes})),
+    )
+}
+
+fn note(title: &str, page: &str) -> Value {
+    json!({
+        "time": "2025-10-25T00:00:00Z",
+        "title": title,
+        "body": "Why it matters.",
+        "sources": [{"title": "Story", "url": page, "site": "Reuters"}],
+        "sentiment": 2.5
+    })
+}
+
+#[test]
+fn a_news_note_is_added_listed_by_its_title_and_clamped() {
+    let harness = Harness::start(&[("c", "tok", DRAW)]);
+    let url = harness.url();
+    let added = news(
+        &url,
+        json!([note(
+            "Oct 25: tariff pause, +3.1%",
+            "https://www.reuters.com/a"
+        )]),
+    );
+    assert_eq!(added["isError"], json!(false), "{added}");
+    let drawings = listed(&url);
+    assert_eq!(drawings.len(), 1);
+    assert_eq!(drawings[0]["tool"], "news_note");
+    assert_eq!(drawings[0]["text"], "Oct 25: tariff pause, +3.1%");
+    assert_eq!(drawings[0]["editable"], json!(false));
+    // The same event again is refused, not drawn twice.
+    let again = news(
+        &url,
+        json!([note("Another title", "https://www.reuters.com/a")]),
+    );
+    assert_eq!(error_code(&again), "INVALID_ARGUMENT");
+    assert_eq!(listed(&url).len(), 1);
+}
+
+#[test]
+fn a_news_note_with_a_bad_address_or_too_long_words_changes_nothing() {
+    let harness = Harness::start(&[("c", "tok", DRAW)]);
+    let url = harness.url();
+    for bad in [
+        note("T", "javascript:alert(1)"),
+        note("T", "file:///etc/passwd"),
+        note("T", "http://127.0.0.1/x"),
+        note(&"t".repeat(81), "https://example.com/a"),
+    ] {
+        let reply = news(&url, json!([bad]));
+        assert!(
+            reply["isError"] == json!(true)
+                || rejected(
+                    &url,
+                    "degenview_add_news_notes",
+                    with(chart(), json!({"notes": []}))
+                ),
+            "{reply}"
+        );
+    }
+    let mut long_body = note("T", "https://example.com/a");
+    long_body["body"] = json!("b".repeat(601));
+    assert!(rejected(
+        &url,
+        "degenview_add_news_notes",
+        with(chart(), json!({"notes": [long_body]}))
+    ));
+    assert!(listed(&url).is_empty());
+}
+
+#[test]
+fn channels_pitchforks_and_elliott_waves_are_drawn_listed_and_coloured() {
+    let harness = Harness::start(&[("c", "tok", DRAW)]);
+    let url = harness.url();
+    let at = |day: u32, price: f64| json!({"time": format!("2025-10-{:02}T00:00:00Z", 20 + day), "price": price});
+    let six: Vec<_> = (0..6)
+        .map(|i| at(i, 100.0 + f64::from(i % 3) * 5.0))
+        .collect();
+    let added = add(
+        &url,
+        json!([
+            {"tool": "elliott_impulse", "points": six, "degree": "minor", "color": "#FF9800", "text_color": "#00AA00"},
+            {"tool": "parallel_channel", "points": [at(1, 100.0), at(8, 110.0), at(1, 105.0)], "dash": "dashed"},
+            {"tool": "fib_extension", "points": [at(1, 100.0), at(5, 120.0), at(8, 110.0)]},
+            {"tool": "pitchfork", "points": [at(1, 100.0), at(5, 120.0), at(8, 108.0)]},
+            {"tool": "text", "a": at(3, 101.0), "text": "(1)", "color": "#00FF00"},
+            {"tool": "trend_line", "a": at(1, 100.0), "b": at(4, 105.0)},
+        ]),
+    );
+    assert_eq!(added["isError"], json!(false), "{added}");
+    let drawings = listed(&url);
+    let tools: Vec<_> = drawings
+        .iter()
+        .map(|d| d["tool"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        tools,
+        [
+            "elliott_impulse",
+            "parallel_channel",
+            "fib_extension",
+            "pitchfork",
+            "text",
+            "trend_line"
+        ]
+    );
+    let counts: Vec<_> = drawings
+        .iter()
+        .map(|d| d["anchor_count"].as_u64().unwrap())
+        .collect();
+    assert_eq!(counts, [6, 3, 3, 3, 1, 2]);
+    assert_eq!(drawings[0]["style"]["color"], "#FF9800FF");
+    assert_eq!(drawings[0]["style"]["text_color"], "#00AA00FF");
+    assert_eq!(drawings[4]["style"]["text_color"], "#00FF00FF");
+    assert!(drawings.iter().all(|d| d["editable"] == json!(true)));
+
+    // A wrong count, a degree on a trend line and a/b on a channel are refused, and nothing is added.
+    for bad in [
+        json!({"tool": "elliott_impulse", "points": [at(0, 1.0), at(1, 2.0), at(2, 3.0)]}),
+        json!({"tool": "parallel_channel", "a": at(1, 100.0), "b": at(2, 101.0)}),
+        json!({"tool": "trend_line", "a": at(1, 100.0), "b": at(4, 105.0), "degree": "minor"}),
+    ] {
+        let reply = add(&url, json!([bad]));
+        assert_eq!(reply["isError"], json!(true), "{reply}");
+    }
+    assert_eq!(listed(&url).len(), 6);
 }

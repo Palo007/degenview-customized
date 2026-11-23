@@ -1,0 +1,23 @@
+[
+ "<claude>",
+ "-p",
+ "--input-format",
+ "stream-json",
+ "--output-format",
+ "stream-json",
+ "--verbose",
+ "--include-partial-messages",
+ "--model",
+ "haiku",
+ "--setting-sources",
+ "project",
+ "--tools",
+ "",
+ "--strict-mcp-config",
+ "--mcp-config",
+ "{\"mcpServers\":{\"degenview\":{\"type\":\"http\",\"url\":\"http://127.0.0.1:8791/mcp\",\"headers\":{\"Authorization\":\"Bearer <minted-token>\"}}}}",
+ "--allowedTools",
+ "mcp__degenview__degenview_list_charts,mcp__degenview__degenview_list_drawings,mcp__degenview__degenview_get_candles,mcp__degenview__degenview_add_drawings,mcp__degenview__degenview_add_chart",
+ "--permission-prompt-tool",
+ "stdio"
+]

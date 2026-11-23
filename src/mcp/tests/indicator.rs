@@ -38,6 +38,8 @@ fn the_indicator_tools_are_listed_only_for_their_permissions() {
     assert_eq!(
         tool_names(&url, "r-tok"),
         [
+            "degenview_chart_features",
+            "degenview_elliott_check",
             "degenview_get_candles",
             "degenview_get_indicator_values",
             "degenview_get_session_stats"

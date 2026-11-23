@@ -26,6 +26,8 @@ pub(super) struct LiveOverlays<'a> {
     pub scale_mode: Option<PriceScaleMode>,
     pub overlay_action: Option<indicator_strip::Action>,
     pub on_overlay_card: bool,
+    /// The indicator under the pointer this frame, when it may pick one.
+    pub indicator_hit: Option<crate::ui::chart::indicator_strip::Kind>,
 }
 
 /// The widest a script tooltip gets before it wraps (inferred: TradingView does not document it).
@@ -77,10 +79,29 @@ impl Overlays for LiveOverlays<'_> {
             overlay::paint_active(main_painter, self.card.below_header(layout.plot));
         }
         self.card.paint_zoom(self.ui, main_painter, layout.plot);
+        self.card
+            .paint_explain(self.ui, main_painter, layout.plot, view, data.bars);
     }
 
     fn pointer(&self) -> Option<Pos2> {
         self.response.hover_pos()
+    }
+
+    fn indicator_picking(&self, drawing: &DrawingFrame, layout: &FrameLayout) -> bool {
+        layout.main_visible
+            && drawing.tool == crate::model::Tool::Cursor
+            && drawing.cursor != crate::model::CursorMode::Eraser
+            && !drawing.keys_blocked
+            && !self.replay.selecting
+            && !self.card.pointer_is_held(layout.main_visible, self.replay.selecting)
+    }
+
+    fn indicator_selected(&self) -> Option<crate::ui::chart::indicator_strip::Kind> {
+        self.card.selected_indicator
+    }
+
+    fn indicator_hit(&mut self, hit: Option<crate::ui::chart::indicator_strip::Kind>) {
+        self.indicator_hit = hit;
     }
 
     fn pine_tooltip(&mut self, target: &HoverTarget) {

@@ -279,6 +279,43 @@ pub(super) fn pane_labels(
         .collect()
 }
 
+/// Where a script pane's plots lie, as `draw_script_pane` lays them out.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pane_shapes(
+    pane: Rect,
+    price_plot: Rect,
+    pine: &VisualOutput,
+    shown: &[Kline],
+    tail: usize,
+    slot_width: f32,
+    x_for_index: &dyn Fn(i64) -> f32,
+    view: super::pane_scale::PaneView,
+) -> crate::ui::pine::chart_render::PlotShapes {
+    let plot = pane_plot(pane, price_plot);
+    let (low, high) = view.range(pine, shown.len());
+    let span = (high - low).max(f64::EPSILON);
+    let y_for = |value: f64| plot.bottom() - ((value - low) / span) as f32 * plot.height();
+    PineLayer {
+        pine,
+        candles: shown,
+        tail,
+        in_pane: true,
+        plot,
+        slot_width,
+        x_for_index,
+        y_for: &y_for,
+    }
+    .plot_shapes()
+}
+
+/// The area of a script pane its plots are drawn in: the pane less a margin top and bottom.
+fn pane_plot(pane: Rect, price_plot: Rect) -> Rect {
+    Rect::from_min_max(
+        Pos2::new(price_plot.left(), pane.top() + 8.0),
+        Pos2::new(price_plot.right(), pane.bottom() - 8.0),
+    )
+}
+
 /// The own pane under the candles for `overlay=false` scripts, ported from `PineScriptPaneView`:
 /// a value axis fitted to the script's outputs, sharing the price chart's horizontal layout so
 /// bar slots line up with the candles above (the time axis stays up there). The pane takes the
@@ -299,10 +336,7 @@ pub(super) fn draw_script_pane(
     view: super::pane_scale::PaneView,
 ) -> Option<HoverTarget> {
     // Top and bottom leave just enough room for the outermost axis labels.
-    let plot = Rect::from_min_max(
-        Pos2::new(price_plot.left(), pane.top() + 8.0),
-        Pos2::new(price_plot.right(), pane.bottom() - 8.0),
-    );
+    let plot = pane_plot(pane, price_plot);
     if plot.height() <= 1.0 {
         return None;
     }

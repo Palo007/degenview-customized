@@ -17,16 +17,33 @@ own API key**. This page records what exists, why it is shaped this way, and wha
 | Plan mode (`submit_plan`, plan card with Approve / Revise / Discard) | Done (agent PR 4) |
 | Manual and Auto: apply a clean change without a review click | Done (agent PR 5) |
 | Compile-and-repair loop, runtime-error context, selection edits | Superseded by the agent loop |
+| Chart co-pilot on a Claude subscription through the Claude Code CLI | In progress: chat through the CLI works, with the chart tools over the app's own MCP server (per-run in-memory credential, deletes ask in the app); protocol captured (`tests/fixtures/claude_cli/`) |
 
-## Why a user-supplied key
+## Why a user-supplied key, and the Claude Code CLI
 
 - OpenAI and Anthropic API access is key-based. Neither offers "sign in and bill my account" OAuth
-  to a third-party desktop app, and consumer subscription logins (ChatGPT Plus, Claude Pro) are not
-  for third-party apps. Do not build on them.
+  to a third-party desktop app. DegenView never reads, stores or sends a subscription login token
+  (ChatGPT Plus, Claude Pro) itself, and never builds its own OAuth flow for one.
+- A Claude subscription is reached only through the official Claude Code CLI, by the owner's
+  decision. The chart co-pilot spawns `claude` and talks to it in stream-json over stdin and stdout;
+  the CLI signs in, holds the credentials and calls Anthropic. DegenView's tools reach the CLI through
+  its own MCP server (`--mcp-config` with a bearer token minted per run), so permissions, audit and
+  confirmations stay the same. The API key stays as the second backend. Design:
+  `docs/plans/openchart-ai-port/openchart-ai-port.md`; captured protocol and findings:
+  `tests/fixtures/claude_cli/` and `docs/plans/openchart-ai-port/phase0-findings.md`.
 - OpenRouter offers an OAuth PKCE flow that returns a key. That could be a later "one-click" option;
   it needs a loopback listener, which only the MCP server has today.
 - A hosted proxy would be the smoothest UX but means running a backend and billing. Out of scope.
 - There is no DegenView server in the path: requests go from the user's Mac to the provider.
+
+## The Claude Code card
+
+Settings ▸ AI opens with **Chart co-pilot ▸ Claude Code**: whether the CLI is installed and signed in
+(plan name only, never an email or organisation), where it was found and a path override
+(`claude_code_path`, saved as typed), **Sign in** (runs `claude auth login` in the app, with the output,
+an **Auth code** field and Cancel), the model pull-down (`claude_code_model`) and the 5-hour and weekly
+usage meters, then **Conversations** (clear the co-pilot's saved chats, with a confirm step). The API-key provider sections below it are headed **Pine Studio assistant**: only Pine
+Studio uses them. Details: [Chart co-pilot](copilot.md#the-claude-code-card-settings--ai). The co-pilot pane's own usage row and limit banner: [Usage and the limit banner](copilot.md#usage-and-the-limit-banner-4b). Long chats: [/compact, automatic compaction and the send queue](copilot.md#compaction-and-the-send-queue-4c). The composer's slash pop-up, model and effort buttons (per chat; the Settings model is only the default): [Composer](copilot.md#composer-slash-pop-up-model-and-effort).
 
 ## Providers
 
@@ -94,6 +111,20 @@ that only chats keeps the default `stream_turn`, which wraps `stream_chat` and n
 - Tests: hand-written frames for both formats (fragments, two calls, no arguments, bad arguments,
   placeholder input), the request bodies, and a real `HttpProvider` against a loopback server that
   streams a call.
+
+## Helper agents and run logs of the co-pilot
+
+A turn with chart tools or web tools may hand bulk work to two Haiku helpers, `chart-reader` (read-only chart tools) and `news-scout` (web search), defined with `--agents`; they never draw or change anything, and the pane shows each as a task card with its model. Switch: `AiPrefs.copilot_helpers` (default on). Every run also writes a local log (`<data dir>/copilot-logs/<day>/<chat>-<run>.ndjson`: argv, every line in and out, the exit; the run's credential redacted; 5 MB per file, newest 50 of 14 days), switch `AiPrefs.copilot_run_logs` (default on). Both are local settings and never sync. Details: [Chart co-pilot](copilot.md#helper-agents-the-model-chip-and-run-logs).
+
+The co-pilot can ask you a question with buttons (Claude Code's AskUserQuestion), and an approval can be saved as an "Always allow" rule for a tool that is easy to undo. Details: [Chart co-pilot](copilot.md#questions-and-always-allow).
+
+## What the co-pilot sees of the chart
+
+The co-pilot's system prompt is the same on every turn. The chart in front of the user comes with each message instead: a short block at the end of the latest user message, labelled as context data, not instructions. It holds the ids, market, timeframe, chart type, the visible time range, the last price, the loaded bars, the indicator names, the selected drawing ids and the replay state. It holds no bars and no pictures. The model reads those with the tools, and every claim it makes about a divergence, a level or a wave must come from a tool result of that turn. The block is not saved in the chat and not shown in the bubble. Details: [Chart co-pilot](copilot.md#tool-rows--window-and-web-tools-w).
+
+## Web tools of the co-pilot
+
+The Claude Code backend can let a turn use the CLI's own `WebSearch` (allowed) and `WebFetch` (asked through the permission handler, which applies the URL guard in `service/llm/claude_code/web.rs`: http and https only, never this computer or a private network). The switch is `AiPrefs.copilot_web_tools` in Settings ▸ AI ▸ Chart co-pilot, on by default; the title and compact jobs never get web tools. Known limit: the guard reads the name and does not resolve it, so a DNS name that points at a private address is not caught. Rows, chips and the rest: [Chart co-pilot](copilot.md#tool-rows--window-and-web-tools-w).
 
 ## The agent loop
 

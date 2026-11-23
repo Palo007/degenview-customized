@@ -59,6 +59,14 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   `set_mcp_global_permissions` or `replace_mcp_clients` for a trust change. `last_used_ms` is
   unsealed on purpose, so the usage save may use `replace_mcp_clients`.
 - New access-deciding field: add to `mcp::transport::seal::Sealed` plus a case in `every_trust_field_is_covered`.
+- The co-pilot's session credential (`mcp::session`, `McpShared::grant_session`) is deliberately
+  not sealed and not persisted: it lives in memory only, holds only a verifier, is never in
+  `clients()`, the Settings list or `take_usage_update`, and dies with its `SessionGrant` (the end
+  of the run) or the process. With nothing written there is nothing for a SQLite writer to forge,
+  so the seal does not apply. It is checked by the same `authenticate_from`, accepted from a local
+  peer only (never `remote`), holds the fixed `COPILOT_PERMISSIONS` whatever the global cap, and
+  `needs_approval` always asks it about `Gate::Ask` and `Gate::AskRemote` commands. Never add a way to make one
+  persistent, listable or remote.
 - Sealing is off in tests, every debug build (new code identity per rebuild = Keychain prompt every
   launch), and `--release --features dev-unsealed-mcp` builds started with `DEGENVIEW_NO_KEYCHAIN`;
   other release builds ignore that variable, never rely on it there. Test with
@@ -91,7 +99,9 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   knows of the target, never agent text (missing target: own error, unasked); add its tool to
   `confirm::GATED_TOOLS`; say so in the tool description.
 - The gate runs on the app thread before dispatch, never waits: it answers `CONFIRMATION_REQUIRED`
-  and the agent repeats the call. An approval is consumed by its call; never widen it beyond the
+  and the agent repeats the call. Exception: a session credential (the co-pilot) does not repeat;
+  `BridgeClient::call` waits for the answer and re-issues the call itself (see `docs/copilot.md`).
+  "Allow for this chat" never covers `Gate::Ask` commands. "Always allow" (the co-pilot's saved rules, `copilot.allowRules`) is the same allowance kept on this Mac: it reaches a run only through `SessionOptions.allowed`, so only `needs_approval`'s session branch of `Gate::AskRemote` reads it. Never read a rule for `Gate::Ask`, for a remote credential or for an outside client. An approval is consumed by its call; never widen it beyond the
   exact command and client. An "all" command records what it resolved to in `Summary::with_scope`,
   so approval never covers later additions. Only `Summary::client_line` (the action) may reach a
   client's response; target text can name things the credential may not read.
@@ -127,6 +137,43 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   `docs/drawing-tools.md`), so the tools list, add, edit and remove on that market. Plan from `ChartWorkspace::chart_data` with `mcp::chart::data`, commit via
   `apply_planned_drawings` (pointer's path, one undo step); tool threads never read `Chart.drawings`
   or `Chart.candles`. Validate in `mcp::chart::drawings` before queueing; never edit a locked drawing.
+  `degenview_add_drawings` draws 34 tools (`McpDrawingTool`): the one- and two-point lines, boxes and
+  text, plus the three-point Fibonacci extension and channel, parallel/flat/disjoint channels and the four
+  pitchforks, and the five Elliott waves (4 to 6 points, the app's own `WaveKind::points`), and the
+  ellipse, circle (centre and edge point), triangle, curve (two ends and a control point), polyline and path
+  (2 to `MAX_OPEN_POINTS` = 32 points, `McpDrawingTool::accepts`), anchored VWAP, fixed range volume profile
+  and anchored volume profile. Points come as
+  `a`/`b` (old form) or as `points` (exact count, refused otherwise); the app's own constructors
+  (`Drawing::build`) make the geometry, so no new drawing kind exists. Profiles take no colour, width or dash
+  (`McpDrawingTool::is_profile`). `degree` sets an Elliott wave's
+  labels (`style.pattern.degree`); `color` sets the stroke and, for text, a box's label and a wave, the text
+  colour too; `text_color` overrides the text colour. `degenview_update_drawing` moves points with `a`/`b` (one or two
+  points) or `points` (any drawing; exactly the count it has, checked against the rebuilt geometry,
+  `DrawingEdit::points`). Same gate as every drawing write (`drawings.write`).
+- AI mark: `plan_add` and `plan_add_news` set `Drawing::set_ai(true)` on everything a client adds
+  (`Label::ai`, see `docs/drawing-tools.md`). `degenview_list_drawings` returns `ai` per drawing and takes
+  `only_ai`. `degenview_clear_ai_drawings` (`ChartCommand::ClearAiDrawings`, `drawings.delete`) removes every
+  unlocked AI drawing as one undo step and is `Gate::Ask`, so it asks of everyone and never offers "Allow for this
+  chat". Its question lists the count and the locked ones that stay, and its scope is the ids it would remove.
+- Ghost preview: `describe` for `AddDrawings` and `EditDrawing` runs the same `plan_add`/`plan_edit` the call
+  will run (a drawing that cannot be placed is refused unasked) and attaches `Summary::ghost`
+  (`model::drawings::ghost::Ghost`: workspace id, chart id, the planned drawings under ids from
+  `GHOST_ID_BASE`), plain data built on the app thread. `ConfirmationHost::ghosts` lists those of the open
+  questions; `app::mcp::show_ghosts` hands them to each workspace every frame (`ChartWorkspace::set_ghosts`) and
+  `DrawingFrame::with_ghost` paints them at 40% opacity over the chart's own, out of reach of the pointer. They go
+  when the question is answered or runs out, because nothing else holds them.
+- `degenview_chart_features` and `degenview_elliott_check` (`mcp::chart::analysis`, pure maths in
+  `model::analysis`) read the market's own candles like `get_candles`: the app thread only plans
+  plain values (`ChartCommand::AnalysisData`, `host::mcp::chart::analysis_data`), the analysis runs on the
+  tool thread. Both need `charts.candles.read`; drawings are added only with `drawings.read` and script
+  outputs only with `charts.read` (re-checked after the call), so nothing behind a missing grant
+  is returned. Script plots are never read from a constructed chart's bars (reported per indicator).
+  `chart_features` puts `meta.detector` in every answer: the rules version (`"1"`, bumped whenever a rule or
+  default changes what an input reports) and the effective parameters, so the same input gives the same
+  JSON. `include: ["patterns"]` adds candlestick candidates (`model::analysis::candles`): a capped table
+  `{i, t, name, side, note: "candidate"}` over the newest 20 bars, off by default to keep the answer small.
+  Pivots, structure labels and divergences are tested not to change when later bars arrive
+  (`model/analysis/lookahead_tests.rs`).
 - `degenview_get_candles` returns the market's own candles, not constructed bars. Indicator readings
   use the drawn bars (`ChartWorkspace::constructed_bars` for Heikin Ashi, Renko etc.), never raw
   candles.
@@ -146,6 +193,14 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   every permission covering the final payload.
 
 ## Remote access
+
+- The co-pilot reaches the server on loopback only. `McpHost::tick` keeps a loopback listener
+  (port 0, never saved, `settings.enabled` untouched) while a session grant is alive and the
+  user's server is off, and closes it when none is left; `McpHost::status` says Disabled meanwhile.
+  A server the user bound to a network interface (TLS) is not used: the co-pilot reports "switch
+  Remote connections off". No second bind path. That private listener is `sessions_only`
+  (`McpShared::set_sessions_only`): a user's client token is refused on it. If it cannot bind the
+  status is `Failed(reason)` (never `Disabled`) so the co-pilot's wait fails at once.
 
 - Non-loopback: `BindMode::Interface(ip)`, one named address, TLS only, never `0.0.0.0` or `::`
   (`BindMode::interface` rejects them; a stored one fails the load). Sole gate: `Listen::check` in

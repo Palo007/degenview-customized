@@ -1,0 +1,20 @@
+[
+ "<claude>",
+ "-p",
+ "--input-format",
+ "stream-json",
+ "--output-format",
+ "stream-json",
+ "--verbose",
+ "--include-partial-messages",
+ "--model",
+ "haiku",
+ "--tools",
+ "AskUserQuestion",
+ "--disable-slash-commands",
+ "--setting-sources",
+ "project",
+ "--strict-mcp-config",
+ "--permission-prompt-tool",
+ "stdio"
+]

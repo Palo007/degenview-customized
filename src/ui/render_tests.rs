@@ -53,11 +53,8 @@ impl Screen {
         output
     }
 
-    /// Writes `output` (a frame this screen ran) as `name`.png in the gallery folder.
-    pub(crate) fn save(&mut self, name: &str, output: egui::FullOutput) {
-        let Some(dir) = gallery_dir() else {
-            return;
-        };
+    /// `output` (a frame this screen ran) rasterized as the app would show it.
+    pub(crate) fn image(&mut self, output: egui::FullOutput) -> egui::ColorImage {
         let ppp = output.pixels_per_point;
         let scene = raster::Scene::new(
             self.ctx.tessellate(output.shapes, ppp),
@@ -66,7 +63,15 @@ impl Screen {
             ((self.size.x * ppp) as u32, (self.size.y * ppp) as u32),
             crate::ui::theme::chrome(),
         );
-        let image = raster::rasterize(&scene).expect("drawn");
+        raster::rasterize(&scene).expect("drawn")
+    }
+
+    /// Writes `output` (a frame this screen ran) as name.png in the gallery folder.
+    pub(crate) fn save(&mut self, name: &str, output: egui::FullOutput) {
+        let Some(dir) = gallery_dir() else {
+            return;
+        };
+        let image = self.image(output);
         let png = export::encode_png(&image).expect("encoded");
         std::fs::write(dir.join(format!("{name}.png")), png).expect("written");
     }

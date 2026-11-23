@@ -1,5 +1,6 @@
 //! The chart card, its canvas, menus, settings and pickers.
 
+pub mod ai_band;
 pub(in crate::ui) mod buttons;
 pub mod canvas;
 pub(in crate::ui) mod card;

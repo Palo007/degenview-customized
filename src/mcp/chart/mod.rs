@@ -2,18 +2,24 @@
 //! `host::mcp::chart`): workspaces, charts, built-in indicators, candles, drawings and chart
 //! control. `data` builds their results from plain values; `drawings` checks drawing arguments.
 
+pub mod analysis;
 pub mod control;
 pub mod data;
 pub mod drawings;
+pub mod news;
 pub mod tools;
 
 use crate::mcp::chart::control::{REMOVE_CHART, SET_CHART_TYPE, SET_TIMEFRAME};
 use crate::mcp::chart::drawings::{DrawingEdit, NewDrawing};
+use crate::mcp::chart::news::NewNewsNote;
 use crate::mcp::confirm::{Confirm, Gate};
 use crate::mcp::indicator::ReadingRequest;
 use crate::mcp::indicator::tools::REMOVE_INDICATOR;
 use crate::mcp::session_stats::Query;
-use crate::mcp::tools::{ADD_CHART, ADD_DRAWINGS, ADD_INDICATOR, DELETE_DRAWINGS, UPDATE_DRAWING};
+use crate::mcp::tools::{
+    ADD_CHART, ADD_DRAWINGS, ADD_INDICATOR, ADD_NEWS_NOTES, CLEAR_AI_DRAWINGS, DELETE_DRAWINGS,
+    UPDATE_DRAWING,
+};
 use crate::model::{BuiltIn, ChartType, InstrumentId, Timeframe};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,14 +63,31 @@ pub enum ChartCommand {
         limit: usize,
         before: Option<i64>,
     },
+    /// `only_ai` keeps the drawings an AI client drew.
     ListDrawings {
         workspace_id: u64,
         chart_id: u64,
+        only_ai: bool,
+    },
+    /// The bars of a window of a chart, with its drawings and script outputs when asked, for the
+    /// numeric analysis tools.
+    AnalysisData {
+        workspace_id: u64,
+        chart_id: u64,
+        window: crate::mcp::chart::analysis::AnalysisWindow,
+        include_drawings: bool,
+        include_indicators: bool,
     },
     AddDrawings {
         workspace_id: u64,
         chart_id: u64,
         drawings: Vec<NewDrawing>,
+    },
+    /// News notes, one undo step like the other drawings.
+    AddNewsNotes {
+        workspace_id: u64,
+        chart_id: u64,
+        notes: Vec<NewNewsNote>,
     },
     EditDrawing {
         workspace_id: u64,
@@ -75,6 +98,11 @@ pub enum ChartCommand {
         workspace_id: u64,
         chart_id: u64,
         drawing_ids: Vec<u64>,
+    },
+    /// Removes every unlocked drawing an AI client drew, and only those.
+    ClearAiDrawings {
+        workspace_id: u64,
+        chart_id: u64,
     },
     /// Moves the whole workspace to another timeframe.
     SetTimeframe {
@@ -97,12 +125,14 @@ impl Confirm for ChartCommand {
         match self {
             // Cannot be undone from here.
             Self::RemoveDrawings { .. } => Gate::Ask(DELETE_DRAWINGS),
+            Self::ClearAiDrawings { .. } => Gate::Ask(CLEAR_AI_DRAWINGS),
             Self::RemoveChart { .. } => Gate::Ask(REMOVE_CHART),
             // Changes, but easy to see and to undo in the app.
             Self::AddChart { .. } => Gate::AskRemote(ADD_CHART),
             Self::ApplyIndicator { .. } => Gate::AskRemote(ADD_INDICATOR),
             Self::RemoveIndicator { .. } => Gate::AskRemote(REMOVE_INDICATOR),
             Self::AddDrawings { .. } => Gate::AskRemote(ADD_DRAWINGS),
+            Self::AddNewsNotes { .. } => Gate::AskRemote(ADD_NEWS_NOTES),
             Self::EditDrawing { .. } => Gate::AskRemote(UPDATE_DRAWING),
             Self::SetTimeframe { .. } => Gate::AskRemote(SET_TIMEFRAME),
             Self::SetChartType { .. } => Gate::AskRemote(SET_CHART_TYPE),
@@ -112,6 +142,7 @@ impl Confirm for ChartCommand {
             | Self::GetIndicatorValues { .. }
             | Self::GetSessionStats { .. }
             | Self::GetCandles { .. }
+            | Self::AnalysisData { .. }
             | Self::ListDrawings { .. } => Gate::Free,
         }
     }
@@ -135,6 +166,15 @@ impl Confirm for ChartCommand {
                     "1 drawing".to_owned()
                 } else {
                     format!("{} drawings", drawings.len())
+                },
+            ),
+            // The same question as any other drawing: the owner approves "Draw on a chart" once.
+            Self::AddNewsNotes { notes, .. } => (
+                "Draw on a chart".to_owned(),
+                if notes.len() == 1 {
+                    "1 news note".to_owned()
+                } else {
+                    format!("{} news notes", notes.len())
                 },
             ),
             Self::EditDrawing { .. } => ("Change a drawing".to_owned(), String::new()),

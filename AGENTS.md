@@ -33,8 +33,9 @@ Always read [Core guidance](docs/agent-guides/core.md), then every guide whose s
 | The Pine profiler: the recorder, regions, profile sessions, the profile column and tab | [Pine profiler](docs/pine-profiler.md) |
 | The top toolbar: its buttons, labels collapsing to icons, undo/redo, replay or chart-type controls | [Workspace toolbar](docs/workspace-toolbar.md) |
 | Keyboard shortcuts, `ui/shortcut.rs`, the F1 shortcuts sheet, typing on the chart to open a picker | [Keyboard shortcuts](docs/keyboard-shortcuts.md) |
-| The AI assistant, LLM providers, or the AI API keys | [AI assistant](docs/ai-assistant.md) |
+| The AI assistant, the chart co-pilot, LLM providers, the Claude Code CLI backend, or the AI API keys | [AI assistant](docs/ai-assistant.md) |
 | Price/Pine alerts or webhooks | [Alerts and webhooks](docs/agent-guides/alerts-webhooks.md) |
+| The chart co-pilot pane: the docked chat on the right of a chart tab, its events, transcript or backend | [Chart co-pilot](docs/copilot.md) |
 | Tab Linking: colour-tagged tabs that share symbol, interval, time or date range across windows | [Tab Linking](docs/tab-linking.md) |
 | Proxies, VPN "system proxy", `HTTP(S)_PROXY`, building an HTTP agent, WebSocket connections, or Settings ▸ Network | [Network proxy](docs/network-proxy.md) |
 | Tabs, windows, workspaces, saved layouts, session state, or app-wide state | [Tabs and state](docs/agent-guides/tabs-state.md) |

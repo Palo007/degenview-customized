@@ -52,6 +52,8 @@ struct Item {
     error: bool,
     /// The script is still running and has been for a while.
     busy: bool,
+    /// Picked on the plot: the row says so.
+    selected: bool,
 }
 
 /// What a chip says about its script beside the name.
@@ -95,6 +97,7 @@ fn items(config: &IndicatorConfig, card: &ChartCard) -> Vec<Item> {
             .pine_status(instance.id)
             .is_some_and(|status| status.error.is_some()),
         busy: card.pine_busy(instance.id, now),
+        selected: card.selected_indicator() == Some(Kind::Script(instance.id)),
     });
     let built_ins = BuiltIn::ALL
         .into_iter()
@@ -105,6 +108,7 @@ fn items(config: &IndicatorConfig, card: &ChartCard) -> Vec<Item> {
             visible: !kind.hidden(config),
             error: false,
             busy: false,
+            selected: card.selected_indicator() == Some(Kind::BuiltIn(kind)),
         });
     scripts.chain(built_ins).collect()
 }
@@ -182,6 +186,7 @@ impl Item {
             visible,
             error: false,
             busy: false,
+            selected: false,
         }
     }
 
@@ -715,9 +720,23 @@ fn chip(
         vec2(CAPSULE_PADDING + content + REMOVE_PADDING, CAPSULE_HEIGHT),
         Sense::click(),
     );
-    let fill = if hovered || popup_open { 0.10 } else { 0.06 };
+    let fill = if item.selected {
+        0.18
+    } else if hovered || popup_open {
+        0.10
+    } else {
+        0.06
+    };
     ui.painter()
         .rect_filled(rect, CAPSULE_HEIGHT / 2.0, kit::primary(fill * opacity));
+    if item.selected {
+        ui.painter().rect_stroke(
+            rect,
+            CAPSULE_HEIGHT / 2.0,
+            egui::Stroke::new(1.0, kit::primary(0.55)),
+            egui::StrokeKind::Inside,
+        );
+    }
 
     // The name: opens the settings when there are any, otherwise it just shows or hides.
     let name_rect = Rect::from_min_size(

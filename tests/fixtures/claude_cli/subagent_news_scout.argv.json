@@ -1,0 +1,21 @@
+[
+  "-p",
+  "--input-format",
+  "stream-json",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--include-partial-messages",
+  "--model",
+  "sonnet",
+  "--tools",
+  "Agent,WebSearch,WebFetch",
+  "--allowedTools",
+  "Agent,WebSearch",
+  "--disable-slash-commands",
+  "--setting-sources",
+  "project",
+  "--strict-mcp-config",
+  "--agents",
+  "{\"news-scout\":{\"description\":\"...\",\"prompt\":\"...\",\"tools\":[\"WebSearch\"],\"model\":\"haiku\"}}"
+]

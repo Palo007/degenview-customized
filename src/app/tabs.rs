@@ -97,6 +97,7 @@ pub(super) fn show_tab(
             workspace.set_card_env(&env.card_env);
             workspace.set_trading_hub(&env.trading_hub);
             workspace.set_snapshots(&env.snapshots);
+            workspace.set_chart_tools(&env.chart_tools);
             workspace.set_liquidations(&env.liquidations, &env.taker_flow);
             workspace.set_link_host(env.tabs.links());
             let actions = workspace.ui(ui, &env.paper_host);
@@ -122,6 +123,7 @@ pub(super) fn show_tab(
                     WorkspaceAction::OpenAlpacaSettings => AppAction::OpenAlpacaSettings,
                     WorkspaceAction::OpenBrokerSettings => AppAction::OpenBrokerSettings,
                     WorkspaceAction::OpenSnapshotSettings => AppAction::OpenSnapshotSettings,
+                    WorkspaceAction::OpenAiSettings => AppAction::OpenAiSettings,
                     WorkspaceAction::SetAlertState { id, state } => {
                         AppAction::SetAlertState { id, state }
                     }

@@ -510,7 +510,10 @@ fn another_market_keeps_the_zoom_but_goes_back_to_the_newest_bars() {
     rig.card.reset_view_keeping_zoom();
     assert_eq!(rig.card.viewport.horizontal.visible, 400);
     assert_eq!(rig.card.viewport.horizontal.right_offset, 0.0);
-    assert_eq!(rig.card.viewport.vertical, ChartViewport::default().vertical);
+    assert_eq!(
+        rig.card.viewport.vertical,
+        ChartViewport::default().vertical
+    );
 }
 
 fn rig_pointing_at(fraction: f32) -> (Rig, Pos2) {
@@ -2422,5 +2425,314 @@ fn gallery_of_zoom_in() {
             last = Some(frame(&mut screen, &mut card, Vec::new()));
         }
         screen.save(&format!("zoom-in-done-{name}"), last.expect("a frame"));
+    }
+}
+
+// MARK: Explain range
+
+mod explain_range {
+    use super::*;
+    use crate::ui::chart::ai_band::AiRunBand;
+
+    fn armed() -> Rig {
+        let mut rig = Rig::new();
+        rig.card.set_explain_armed(true);
+        rig.frames(&[]);
+        rig
+    }
+
+    fn at_bar(rig: &Rig, index: usize) -> Pos2 {
+        Pos2::new(rig.x_of(index), rig.in_plot().y)
+    }
+
+    fn escape() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    fn picked_bars(rig: &mut Rig) -> Option<(i64, i64)> {
+        rig.card
+            .take_explained()
+            .map(|(from, to)| (from / HOUR, to / HOUR))
+    }
+
+    #[test]
+    fn a_drag_picks_the_first_and_last_bar_and_puts_the_mode_down() {
+        let mut rig = armed();
+        let viewport = rig.card.viewport;
+        let (from, to) = (at_bar(&rig, 300), at_bar(&rig, 340));
+        rig.press(from);
+        rig.drag_to(from, to);
+        assert!(rig.card.explain_claims_drag());
+        rig.release(to);
+        assert_eq!(picked_bars(&mut rig), Some((300, 340)));
+        assert!(!rig.card.explain_armed());
+        assert_eq!(rig.card.viewport, viewport, "the chart did not pan");
+        assert!(picked_bars(&mut rig).is_none(), "taken once");
+    }
+
+    #[test]
+    fn a_drag_to_the_left_picks_the_same_range() {
+        let mut rig = armed();
+        let (from, to) = (at_bar(&rig, 340), at_bar(&rig, 300));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.release(to);
+        assert_eq!(picked_bars(&mut rig), Some((300, 340)));
+    }
+
+    #[test]
+    fn a_drag_over_fewer_than_two_bars_cancels() {
+        let mut rig = armed();
+        rig.card.set_visible_candles(30);
+        rig.frames(&[]);
+        let from = at_bar(&rig, 380);
+        let to = from + Vec2::new(rig.slot_width() * 0.45, 0.0);
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.release(to);
+        assert!(picked_bars(&mut rig).is_none());
+        assert!(!rig.card.explain_armed(), "a short drag puts the mode down");
+    }
+
+    #[test]
+    fn two_adjacent_bars_are_enough() {
+        let mut rig = armed();
+        rig.card.set_visible_candles(30);
+        rig.frames(&[]);
+        let (from, to) = (at_bar(&rig, 380), at_bar(&rig, 381));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.release(to);
+        assert_eq!(picked_bars(&mut rig), Some((380, 381)));
+    }
+
+    #[test]
+    fn escape_puts_the_mode_down_and_spends_the_key() {
+        let mut rig = armed();
+        let (from, to) = (at_bar(&rig, 300), at_bar(&rig, 340));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.escape_consumed = false;
+        rig.frame(vec![escape()]);
+        assert!(rig.escape_consumed);
+        assert!(!rig.card.explain_armed());
+        rig.release(to);
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn a_right_click_puts_the_mode_down() {
+        let mut rig = armed();
+        let from = at_bar(&rig, 300);
+        rig.frame(vec![egui::Event::PointerMoved(from)]);
+        rig.frame(vec![egui::Event::PointerButton {
+            pos: from,
+            button: egui::PointerButton::Secondary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+        assert!(!rig.card.explain_armed());
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn disarming_drops_a_half_made_span() {
+        let mut rig = armed();
+        let (from, to) = (at_bar(&rig, 300), at_bar(&rig, 340));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.card.set_explain_armed(false);
+        rig.frame(Vec::new());
+        assert!(!rig.card.explain_claims_drag());
+        rig.release(to);
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn an_unarmed_drag_still_pans() {
+        let mut rig = Rig::new();
+        let from = rig.in_plot();
+        rig.drag(from, Vec2::new(100.0, 0.0));
+        assert!(rig.offset() > 1.0);
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn the_pointer_shows_a_crosshair_over_the_plot_while_armed() {
+        let mut rig = armed();
+        let inside = rig.in_plot();
+        rig.frame(vec![egui::Event::PointerMoved(inside)]);
+        assert_eq!(rig.cursor, egui::CursorIcon::Crosshair);
+    }
+
+    fn failed() -> AiRunBand {
+        AiRunBand {
+            from_ms: 300 * HOUR,
+            to_ms: 340 * HOUR,
+            title: "Explain BTCUSDT".to_owned(),
+            lines: Vec::new(),
+            failed: true,
+        }
+    }
+
+    /// Where the failed band's link starts: inside the header, on its second row.
+    fn link_point(rig: &Rig) -> Pos2 {
+        let plot = rig.probe().plot;
+        Pos2::new(
+            rig.x_of(300) + 6.0 + 8.0 + 4.0,
+            plot.top() + 6.0 + 8.0 + 16.0 + 8.0,
+        )
+    }
+
+    #[test]
+    fn a_click_on_the_failed_links_asks_for_a_retry() {
+        let mut rig = Rig::new();
+        rig.card.set_ai_band(Some(failed()));
+        rig.frames(&[]);
+        let link = link_point(&rig);
+        rig.press(link);
+        rig.release(link);
+        assert!(rig.card.take_band_retry());
+        assert!(!rig.card.take_band_retry(), "asked once");
+    }
+
+    #[test]
+    fn a_click_elsewhere_or_on_a_running_band_asks_for_nothing() {
+        let mut rig = Rig::new();
+        rig.card.set_ai_band(Some(failed()));
+        rig.frames(&[]);
+        let away = at_bar(&rig, 100);
+        rig.press(away);
+        rig.release(away);
+        assert!(!rig.card.take_band_retry());
+        rig.card.set_ai_band(Some(AiRunBand {
+            failed: false,
+            lines: vec!["Thinking\u{2026}".to_owned()],
+            ..failed()
+        }));
+        rig.frames(&[]);
+        let link = link_point(&rig);
+        rig.press(link);
+        rig.release(link);
+        assert!(!rig.card.take_band_retry());
+    }
+}
+
+/// The Explain range draft and the band of a run, as pictures. Run by hand with
+/// `DEGENVIEW_GALLERY_DIR`.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_explain_range() {
+    use crate::ui::chart::ai_band::AiRunBand;
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    use crate::ui::theme::{self, AppTheme};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let candles = series(400);
+    for (name, appearance) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+        let mut screen = Screen::new(SIZE);
+        theme::apply(&screen.ctx, appearance);
+        let mut card = ChartCard::default();
+        card.set_timeframe(Timeframe::HOUR_1);
+        card.set_explain_armed(true);
+        let frame = |screen: &mut Screen, card: &mut ChartCard, events: Vec<egui::Event>| {
+            theme::sync(&screen.ctx);
+            screen.run(events, |ui| {
+                let drawings: Vec<Drawing> = Vec::new();
+                let mut frame = DrawingFrame::new(&drawings, Tool::Cursor, None, 100);
+                let mut replay = ReplayChartFrame {
+                    selecting: false,
+                    active: false,
+                    picked_ms: None,
+                    picked_range: None,
+                };
+                card.body(
+                    ui,
+                    "BTCUSDT",
+                    &candles,
+                    false,
+                    None,
+                    PriceScaleMode::Regular,
+                    DataSource::Binance,
+                    &IndicatorConfig::default(),
+                    None,
+                    1,
+                    &mut frame,
+                    &mut replay,
+                );
+            })
+        };
+        for _ in 0..3 {
+            frame(&mut screen, &mut card, Vec::new());
+        }
+        let plot = card.probe.expect("drawn").plot;
+        let (from, to) = (
+            Pos2::new(plot.left() + 300.0, plot.top() + 60.0),
+            Pos2::new(plot.left() + 470.0, plot.top() + 200.0),
+        );
+        let button = |at: Pos2, pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(
+            &mut screen,
+            &mut card,
+            vec![egui::Event::PointerMoved(from)],
+        );
+        frame(&mut screen, &mut card, vec![button(from, true)]);
+        let mut last = None;
+        for step in 1..=6 {
+            let at = from + (to - from) * (step as f32 / 6.0);
+            last = Some(frame(
+                &mut screen,
+                &mut card,
+                vec![egui::Event::PointerMoved(at)],
+            ));
+        }
+        screen.save(
+            &format!("explain-range-drag-{name}"),
+            last.expect("a frame"),
+        );
+        frame(&mut screen, &mut card, vec![button(to, false)]);
+        let (first, last_bar) = card.take_explained().expect("picked");
+        let mut band = AiRunBand {
+            from_ms: first,
+            to_ms: last_bar,
+            title: "Explain BTCUSDT 1970-01-13\u{2013}1970-01-15".to_owned(),
+            lines: vec![
+                "Reading the structure of the range".to_owned(),
+                "Chart features".to_owned(),
+                "WebSearch".to_owned(),
+            ],
+            failed: false,
+        };
+        card.set_ai_band(Some(band.clone()));
+        let mut shot = None;
+        for _ in 0..3 {
+            shot = Some(frame(&mut screen, &mut card, Vec::new()));
+        }
+        screen.save(
+            &format!("explain-range-running-{name}"),
+            shot.expect("a frame"),
+        );
+        band.failed = true;
+        card.set_ai_band(Some(band));
+        let mut shot = None;
+        for _ in 0..3 {
+            shot = Some(frame(&mut screen, &mut card, Vec::new()));
+        }
+        screen.save(
+            &format!("explain-range-failed-{name}"),
+            shot.expect("a frame"),
+        );
     }
 }

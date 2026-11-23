@@ -1,0 +1,1 @@
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Use the news-scout helper to find one recent headline about Bitcoin. Give me its report in one line."}]},"parent_tool_use_id":null,"session_id":""}

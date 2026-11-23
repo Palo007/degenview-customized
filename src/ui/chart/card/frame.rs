@@ -10,7 +10,10 @@
 use super::overlays::OverlayFrame;
 use super::*;
 use crate::model::chart::canvas::PaneHeights;
-use crate::ui::pine::chart_render::{hover_targets_in_order, target_at};
+use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
+use super::indicator_pick::{self, Target};
+use crate::model::BuiltIn;
 
 /// A script's output, how it is ordered against the chart, and the instance it belongs to.
 pub(super) type Placed = (Arc<VisualOutput>, VisualOrder, u64);
@@ -67,7 +70,7 @@ pub(super) struct FrameLayout<'a> {
     pub pane_specs: Vec<PaneSpec>,
     pub pane_rects: Vec<Rect>,
     pub pane_outputs: Vec<(u64, &'a Arc<VisualOutput>)>,
-    pub overlay_outputs: Vec<(&'a Arc<VisualOutput>, VisualOrder)>,
+    pub overlay_outputs: Vec<(&'a Arc<VisualOutput>, VisualOrder, u64)>,
     pub bar_color_outputs: Vec<&'a Arc<VisualOutput>>,
     /// The pane that fills the chart, if it still exists.
     pub maximized: Option<u64>,
@@ -131,6 +134,20 @@ pub(super) trait Overlays {
     /// The tooltip a script gave the label or table cell under the pointer.
     fn pine_tooltip(&mut self, _target: &HoverTarget) {}
 
+    /// Whether the pointer may pick an indicator's plot this frame: not under a drawing tool, a
+    /// pick of a range, a held press or the eraser. Snapshots never do.
+    fn indicator_picking(&self, _drawing: &DrawingFrame, _layout: &FrameLayout) -> bool {
+        false
+    }
+
+    /// The indicator selected on the plot, drawn with its handles.
+    fn indicator_selected(&self) -> Option<Kind> {
+        None
+    }
+
+    /// The indicator the pointer is on, once the frame knows (for the click that follows).
+    fn indicator_hit(&mut self, _hit: Option<Kind>) {}
+
     /// Last, over the whole plot: alert lines, trading markers, the navigation pill.
     fn finish(
         &mut self,
@@ -188,11 +205,11 @@ impl ChartCard {
             .filter(|(output, _, _)| !output.overlay && !line)
             .map(|(output, _, id)| (*id, output))
             .collect();
-        let overlay_outputs: Vec<(&Arc<VisualOutput>, VisualOrder)> = data
+        let overlay_outputs: Vec<(&Arc<VisualOutput>, VisualOrder, u64)> = data
             .outputs
             .iter()
             .filter(|(output, _, _)| output.overlay || line)
-            .map(|(output, order, _)| (output, *order))
+            .map(|(output, order, id)| (output, *order, *id))
             .collect();
         // `barcolor()` colours the main chart's bars from wherever the script runs, in its own
         // pane too; the first script (in the order they were applied) that colours a bar wins.
@@ -362,7 +379,7 @@ impl ChartCard {
         let pine_layers: Vec<(PineLayer, bool)> = layout
             .overlay_outputs
             .iter()
-            .map(|(pine, order)| {
+            .map(|(pine, order, _)| {
                 (
                     PineLayer {
                         pine,
@@ -615,6 +632,28 @@ impl ChartCard {
             }
         }
 
+        let hit = self.paint_indicator_picks(
+            &main_painter,
+            &IndicatorPicks {
+                picking: overlays.indicator_picking(drawing, layout) && !layer.is_over_drawing(),
+                selected: overlays.indicator_selected(),
+                pointer,
+                plot,
+                x_for: &x_for,
+                x_for_index: &x_for_index,
+                scale,
+                slot_width,
+                tail,
+                shown,
+                series: &series,
+                config: &drawn_indicators,
+                line,
+                pine_layers: &pine_layers,
+            },
+            layout,
+        );
+        overlays.indicator_hit(hit);
+
         if let Some(target) = &tooltip {
             overlays.pine_tooltip(target);
         }
@@ -701,5 +740,155 @@ impl ChartCard {
         if main_visible {
             overlays.finish(data, layout, view, &overlay_frame);
         }
+    }
+}
+
+/// What a frame knows when it looks for the indicator under the pointer.
+struct IndicatorPicks<'a> {
+    picking: bool,
+    selected: Option<Kind>,
+    pointer: Option<Pos2>,
+    plot: Rect,
+    x_for: &'a dyn Fn(usize) -> f32,
+    x_for_index: &'a dyn Fn(i64) -> f32,
+    scale: &'a PriceScale,
+    slot_width: f32,
+    tail: usize,
+    shown: &'a [Kline],
+    series: &'a IndicatorSeries,
+    config: &'a IndicatorConfig,
+    line: bool,
+    pine_layers: &'a [(PineLayer<'a>, bool)],
+}
+
+impl ChartCard {
+    /// Finds the indicator under the pointer and draws the hovered and the selected one. Only
+    /// what the pointer is over, and what is selected, has its shapes measured. Returns the one
+    /// under the pointer, if the pointer may pick one.
+    fn paint_indicator_picks(
+        &self,
+        painter: &egui::Painter,
+        picks: &IndicatorPicks,
+        layout: &FrameLayout,
+    ) -> Option<Kind> {
+        if !picks.picking && picks.selected.is_none() {
+            return None;
+        }
+        let pointer = picks.pointer.filter(|_| picks.picking);
+        let wanted = |kind: Kind, region: Rect| {
+            picks.selected == Some(kind) || pointer.is_some_and(|point| region.contains(point))
+        };
+        let mut targets: Vec<Target> = Vec::new();
+        let plot = picks.plot;
+        if layout.main_visible {
+            self.builtin_targets(picks, &wanted, &mut targets);
+            for ((layer, _), (_, _, id)) in picks.pine_layers.iter().zip(&layout.overlay_outputs) {
+                if wanted(Kind::Script(*id), plot) {
+                    push_target(&mut targets, Kind::Script(*id), layer.plot_shapes());
+                }
+            }
+        }
+        for ((pane_rect, (id, pine)), spec) in layout
+            .pane_rects
+            .iter()
+            .zip(&layout.pane_outputs)
+            .zip(&layout.pane_specs)
+        {
+            if spec.collapsed || !wanted(Kind::Script(*id), *pane_rect) {
+                continue;
+            }
+            let shapes = super::scripts::pane_shapes(
+                *pane_rect,
+                plot,
+                pine,
+                picks.shown,
+                picks.tail,
+                picks.slot_width,
+                picks.x_for_index,
+                self.pane_view(*id, picks.tail),
+            );
+            push_target(&mut targets, Kind::Script(*id), shapes);
+        }
+        let hit = pointer.and_then(|point| indicator_pick::pick(&targets, point));
+        if let Some(hit) = hit.filter(|hit| Some(*hit) != picks.selected)
+            && let Some(target) = targets.iter().find(|target| target.kind == hit)
+        {
+            indicator_pick::paint_hover(painter, &target.shapes);
+        }
+        if let Some(selected) = picks.selected {
+            for target in targets.iter().filter(|target| target.kind == selected) {
+                indicator_pick::paint_selected(painter, &target.shapes);
+            }
+        }
+        hit
+    }
+
+    /// The built-in indicators' plots on the price chart.
+    fn builtin_targets(
+        &self,
+        picks: &IndicatorPicks,
+        wanted: &dyn Fn(Kind, Rect) -> bool,
+        targets: &mut Vec<Target>,
+    ) {
+        let (plot, scale, x_for) = (picks.plot, picks.scale, picks.x_for);
+        let line_of = |values: &[Option<f64>], y: &dyn Fn(f64) -> f32| -> Vec<Vec<Pos2>> {
+            let mut runs: Vec<Vec<Pos2>> = vec![Vec::new()];
+            for (index, value) in values.iter().enumerate() {
+                match value {
+                    Some(value) => runs
+                        .last_mut()
+                        .expect("a run")
+                        .push(Pos2::new(x_for(index), y(*value))),
+                    None => runs.push(Vec::new()),
+                }
+            }
+            runs.retain(|run| !run.is_empty());
+            runs
+        };
+        let on_price = |value: f64| scale.y(value);
+        if !picks.line && picks.config.show_volume && wanted(Kind::BuiltIn(BuiltIn::Volume), plot) {
+            let peak = picks.shown.iter().map(|bar| bar.volume).fold(0.0, f64::max);
+            if peak > 0.0 {
+                let mut shapes = PlotShapes::new(plot);
+                let bar_width = (picks.slot_width * 0.6).clamp(1.0, 8.0);
+                for (index, bar) in picks.shown.iter().enumerate().filter(|(_, bar)| bar.volume > 0.0) {
+                    let height = (plot.height() * 0.22 * (bar.volume / peak) as f32).max(1.0);
+                    let x = x_for(index);
+                    shapes.rects.push(Rect::from_min_max(
+                        Pos2::new(x - bar_width / 2.0, plot.bottom() - height),
+                        Pos2::new(x + bar_width / 2.0, plot.bottom()),
+                    ));
+                }
+                push_target(targets, Kind::BuiltIn(BuiltIn::Volume), shapes);
+            }
+        }
+        if !picks.series.rsi.is_empty() && wanted(Kind::BuiltIn(BuiltIn::Rsi), plot) {
+            let top = plot.bottom() - plot.height() * 0.28;
+            let height = plot.bottom() - top;
+            let on_rsi = |reading: f64| plot.bottom() - (reading as f32 / 100.0) * height;
+            let mut shapes = PlotShapes::new(plot);
+            shapes.paths = line_of(&picks.series.rsi, &on_rsi);
+            push_target(targets, Kind::BuiltIn(BuiltIn::Rsi), shapes);
+        }
+        if picks.config.show_ema && wanted(Kind::BuiltIn(BuiltIn::Ema), plot) {
+            let mut shapes = PlotShapes::new(plot);
+            shapes.paths = line_of(&picks.series.ema, &on_price);
+            push_target(targets, Kind::BuiltIn(BuiltIn::Ema), shapes);
+        }
+        if let Some(bands) = &picks.series.bollinger
+            && wanted(Kind::BuiltIn(BuiltIn::Bollinger), plot)
+        {
+            let mut shapes = PlotShapes::new(plot);
+            for band in [&bands.upper, &bands.middle, &bands.lower] {
+                shapes.paths.extend(line_of(band, &on_price));
+            }
+            push_target(targets, Kind::BuiltIn(BuiltIn::Bollinger), shapes);
+        }
+    }
+}
+
+fn push_target(targets: &mut Vec<Target>, kind: Kind, shapes: PlotShapes) {
+    if !shapes.is_empty() {
+        targets.push(Target { kind, shapes });
     }
 }

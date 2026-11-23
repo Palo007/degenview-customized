@@ -30,9 +30,11 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 mod alert;
+mod drawings;
 mod frame;
 mod pine;
 mod seal;
+mod session;
 
 fn store() -> SharedStore {
     Arc::new(Mutex::new(Store::open_in_memory().unwrap()))

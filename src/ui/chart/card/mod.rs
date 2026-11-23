@@ -328,6 +328,11 @@ pub struct ChartCard {
     timeframe: Option<Timeframe>,
     /// The script pane that fills the chart, if one does. View state, not saved.
     maximized_pane: Option<u64>,
+    /// The indicator picked on the plot (click), for the legend row and the plot to show it and
+    /// for Delete to remove. View state, not saved.
+    selected_indicator: Option<indicator_strip::Kind>,
+    /// The indicator the pointer was on at the last frame, if it may pick one.
+    hovered_indicator: Option<indicator_strip::Kind>,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
     /// Each script pane's vertical zoom, where the user changed it. View state, not saved.
@@ -345,6 +350,8 @@ pub struct ChartCard {
     /// The Zoom In tool: armed state, the rectangle being dragged, the views to zoom out to.
     /// View state, never saved.
     zoom: zoom_rect::ZoomTool,
+    /// The Explain range mode and the band of the chat bound to this chart. View state, never saved.
+    explain: explain_range::ExplainTool,
     /// The bars the wheel or a pinch asked to show, before rounding to whole bars, so slow smooth
     /// scrolling adds up. Meaningful only while it rounds to what the viewport shows.
     zoom_exact: f64,
@@ -442,6 +449,8 @@ impl Default for ChartCard {
             drawn_type: ChartType::Candles,
             timeframe: None,
             maximized_pane: None,
+            selected_indicator: None,
+            hovered_indicator: None,
             pane_ids: Vec::new(),
             pane_scales: HashMap::new(),
             time_lock: None,
@@ -449,6 +458,7 @@ impl Default for ChartCard {
             logs_range: None,
             scroll_from: None,
             zoom: zoom_rect::ZoomTool::default(),
+            explain: explain_range::ExplainTool::default(),
             zoom_exact: 0.0,
             snapshot_select: false,
             cursor: crate::model::CursorMode::default(),
@@ -806,6 +816,7 @@ mod cursor;
 mod demonstration;
 mod frame;
 mod header;
+mod indicator_pick;
 mod live_overlays;
 mod navigation;
 mod overlay_card;
@@ -821,6 +832,7 @@ mod sync;
 mod table;
 mod values_tooltip;
 mod view;
+mod explain_range;
 mod zoom_rect;
 pub use bar_marker::Scrolled;
 pub use zoom_rect::{ViewMove, ViewStep};
@@ -830,7 +842,11 @@ mod time_lock;
 #[cfg(test)]
 mod canvas_tests;
 #[cfg(test)]
+mod indicator_pick_tests;
+#[cfg(test)]
 mod overlay_tests;
+#[cfg(test)]
+mod news_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

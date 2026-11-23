@@ -1795,3 +1795,56 @@ fn a_snapshot_never_holds_what_the_demonstration_cursor_marked() {
         "and the snapshot does not know them"
     );
 }
+/// The colours of the text a snapshot paints for the words `needle`.
+fn text_colours(shapes: &[ClippedShape], needle: &str) -> Vec<egui::Color32> {
+    fn walk(shape: &Shape, needle: &str, found: &mut Vec<egui::Color32>) {
+        match shape {
+            Shape::Text(text) if text.galley.text().contains(needle) => found.extend(
+                text.galley
+                    .job
+                    .sections
+                    .iter()
+                    .map(|section| text.override_text_color.unwrap_or(section.format.color)),
+            ),
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, needle, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for clipped in shapes {
+        walk(&clipped.shape, needle, &mut found);
+    }
+    found
+}
+
+/// A text label the co-pilot adds with a colour is painted by the whole chart card in that colour,
+/// not in the Text tool's blue: from the tool's arguments to the text the card draws.
+#[test]
+fn a_text_label_added_over_mcp_is_painted_by_the_card_in_its_colour() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    settled(&mut harness);
+    let label = |color: &str, price: f64| {
+        serde_json::from_value::<crate::mcp::chart::drawings::NewDrawingArg>(serde_json::json!({
+            "tool": "text",
+            "a": {"time": 250 * HOUR, "price": price},
+            "color": color,
+            "text": format!("KO {color}"),
+        }))
+        .expect("arguments")
+        .check()
+        .expect("accepted")
+    };
+    harness.drawings = crate::mcp::chart::data::plan_add(
+        &[],
+        &harness.candles,
+        1,
+        &[label("#ef4444", 222.0), label("#22c55e", 240.0)],
+    )
+    .expect("planned");
+    let rect = Rect::from_min_size(Pos2::ZERO, SIZE);
+    let shapes = snapshot_shapes(&harness, rect, false);
+    let red = text_colours(&shapes, "KO #ef4444");
+    let green = text_colours(&shapes, "KO #22c55e");
+    assert_eq!(red, [egui::Color32::from_rgb(239, 68, 68)], "the red label");
+    assert_eq!(green, [egui::Color32::from_rgb(34, 197, 94)], "the green label");
+}

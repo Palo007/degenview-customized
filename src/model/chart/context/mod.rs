@@ -156,6 +156,8 @@ pub struct Facts {
     pub table_open: bool,
     pub tree_open: bool,
     pub stats_open: bool,
+    /// The co-pilot can run on this tab, so "Explain a range" is offered.
+    pub explain_range: bool,
     /// The chart's price-scale mode, which the price-axis menu marks.
     pub scale_mode: PriceScaleMode,
     pub templates: Vec<TemplateRow>,
@@ -182,6 +184,7 @@ impl Default for Facts {
             table_open: false,
             tree_open: false,
             stats_open: false,
+            explain_range: false,
             scale_mode: PriceScaleMode::Regular,
             templates: Vec::new(),
             pane: None,
@@ -213,6 +216,8 @@ pub enum Command {
     ToggleTable,
     ToggleObjectTree,
     ToggleSessionStats,
+    /// Arm the one-shot drag that picks a range for a new co-pilot chat.
+    ExplainRange,
     ApplyTemplate(u64),
     SaveTemplate,
     ManageTemplates,
@@ -643,12 +648,18 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         .disabled_unless(facts.time_locked || context.time_ms.is_some(), NO_PRICE),
     ];
 
-    let utilities = vec![
+    let mut utilities = vec![
         Item::new(Command::ToggleTable, "Table view").checked(facts.table_open),
         Item::new(Command::ToggleObjectTree, "Object tree").checked(facts.tree_open),
         Item::new(Command::ToggleSessionStats, "Session statistics").checked(facts.stats_open),
-        template_submenu(facts),
     ];
+    if facts.explain_range {
+        utilities.push(
+            Item::new(Command::ExplainRange, "Explain a range with co-pilot…")
+                .disabled_unless(!facts.replay, IN_REPLAY),
+        );
+    }
+    utilities.push(template_submenu(facts));
 
     let cleanup = vec![
         Item::new(

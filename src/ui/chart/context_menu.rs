@@ -172,6 +172,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::ToggleTable => Icon::List,
         Command::ToggleObjectTree => Icon::Layers,
         Command::ToggleSessionStats => Icon::ChartUptrend,
+        Command::ExplainRange => Icon::Sparkles,
         Command::ApplyTemplate(_) => Icon::Palette,
         Command::SaveTemplate => Icon::Plus,
         Command::ManageTemplates => Icon::Sliders,

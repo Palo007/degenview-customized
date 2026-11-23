@@ -39,6 +39,7 @@ workspace calls its methods:
 | `LayoutSession` | `layout` | `layout/session` | The open layout's id and name, the saved fingerprint and drawings (dirty state, merging another Mac's edit), the name prompt, the pending open, the error alert, the autosave debounce |
 | `UndoHistory` | `history` | `undo` | The undo and redo stacks, and the runs (a drawing's restyles, an overlay's colour drag) that collapse into one step; `record` is the one way to take a step |
 | `ReplayState` | `replay` | `replay` | The replay clock, its step timer, the rebase after a timeframe change, the date sheet |
+| `CopilotPane` | `copilot` | `copilot` | The co-pilot pane: whether it shows and its width (the two things a saved tab keeps), the conversation and which saved session it writes to, the box's text, the request in flight or the compaction summary being written, the send queue and the notice; it draws through `ui::copilot` |
 | `WatchlistPane` | `watchlist_pane` | `watchlist` | Whether the sidebar shows, its view state, notices, import report and export, the list the symbol picker adds to, a row's open-in-new-tab request |
 | `TradeSide` | `trade` | `trade/` | The trading hub, the order sheet and orders panel and whether they show, the venue, the broker and paper panels |
 | `AlertUi` | `alerts` | `alerts` | The bell's unseen count, the requested and open price-alert sheet, its FX rates |
@@ -93,6 +94,8 @@ name: `model::paper::engine`, not `model::paper_engine`. The domain's own types 
 | `drawings/`, `annotation/`, `pattern/`, `fib/`, `forecast/` | Drawings and their tools: the shared model and styles, text/image/post/table content, patterns and Elliott waves, Fibonacci and Gann, positions and measurers |
 | `indicators/`, `overlay/`, `pine/` | Built-in indicators and the catalog, markets compared on a chart, Pine instances and logs on a chart, script value types (`script`) and the Pine indicators bundled with the app (`bundled/`) |
 | `mcp/`, `tab/`, `session_stats/`, `editor_theme/` | MCP activity, tabs, windows and Tab Linking, session statistics, editor themes |
+| `analysis/` | Numeric chart analysis for the co-pilot tools (port of OpenChart's `chart-features`): ATR, zigzag pivots, market structure, support/resistance zones, Fibonacci confluence, divergences, Elliott rule checks and drawing checks over `FeatureBar`s, and the `chart_features` / `elliott_check` entry points whose output serializes to the compact JSON tables. Pure |
+| `copilot/` | The chart co-pilot's conversation: `Message` (with the model that answered), `Part` (text, reasoning, tool calls, helper tasks with their nested calls), `ToolState`, the `AgentEvent` a run streams and the `Transcript` reducer that folds events into messages, the saved `Library` of sessions with its caps, recovery and title cleanup, and compaction (`/` commands, where a marker goes, the automatic threshold). Pure |
 | `liquidation/`, `taker_flow/` | Forced liquidations (`Liquidation`, the rolling `Tape` and its `Snapshot` of totals and rows) and taker flow (`Trade`, `Venue`, the per-second `Flow` and its `Snapshot`, `asset_of`). Pure |
 | `ids/` | The id space engines mint into (`LEGACY_LIMIT`, `GLOBAL_BASE`); sync tags it in `sync::record::ids` |
 | `encoding/` | Standard base64 (`base64_encode`, `base64_decode`) for MCP images, the CloudKit bridge, stored pictures and proxy sign-in |
@@ -124,11 +127,11 @@ mistakes, on an import that points up a layer, and on drawing code outside the v
 | `portfolio/`, `webhook/`, `alert/`, `editor_theme/` | Portfolio history, performers, quotes and ticker mapping; webhook delivery; macOS notifications and the login item; theme files and the font catalog (`fonts/`) |
 | `system/` | `entitlements`, `file_dialog`, `sandbox`, `timezone` |
 | `sound/` | Short system sounds through the platform's own player (`NSSound`, `PlaySoundW`, `canberra-gtk-play`), no audio crate; `Sounder` is the seam tests replace. The paper-fill sound: `PaperHost` counts fills this Mac made (`drain_fills`, never a reload or a mirrored account), `app/background.rs` plays one sound per frame, and the Notifications page's "Fill sound" switch is the local setting `paper.prefs` |
-| `llm/`, `watchlist_quotes/` | The AI providers; the shared quote stream |
+| `llm/`, `watchlist_quotes/` | The AI providers (`backend`: the `AgentBackend` seam the co-pilot runs on; `claude_code`: its backend over the Claude Code CLI, with the Haiku helper agents and the per-run logs); the shared quote stream |
 | `liquidation/`, `taker_flow/`, `stream/` | The exchanges' public liquidation sockets and trade sockets (`binance`, `bybit` each) filling one `Tape` or `Flow`; `stream` is the lease, watchdog and thread runner both share |
 
 `host/` has only `mod.rs` at its root. One directory per domain, the host in `mod.rs` and its helpers
-beside it: `alert/` (with `runtime`), `broker/`, `editor_theme/`, `mcp/` (with `confirmation`), `paper/`,
+beside it: `alert/` (with `runtime`), `broker/`, `claude_code/` (the Settings card's check and sign-in job), `copilot/` (the co-pilot's `Run`: a worker thread and the channel its events come back on, the run's chart-tool credential, the system prompt, the saved conversations in the `copilot.history` setting, the title one-shot and the compaction summary job), `editor_theme/`, `mcp/` (with `confirmation`), `paper/`,
 `pine/` (with `chart/`, the runs of a chart's scripts and their workers; `batch`, scripts run once
 each; `subscription`), `portfolio/` (with `card` and `import_flow`), `settings/` (the Settings
 window's controller: it builds the page's input and applies its actions), `snapshot/`, `sync/` (with
@@ -156,6 +159,7 @@ beside them, not SQLite) and `sync/`. `sync/` keeps one file per table or concer
 | `tests/` | End-to-end sync tests, one file per concern |
 
 `mcp/` keeps `mod.rs`, `bridge` (the queue and `McpCommand`, one variant per domain), `state`,
+`session/` (the co-pilot's in-memory session credential and its fixed permission set),
 `types` (results and their word enums), `confirm`, `audit`, `tools` (names, permissions, the `Caller`
 extractor, the routers put together and the handler that guards them), `replay`, `snapshot` and
 `tests/` at its root. Tools are grouped by domain: `alert/`, `chart/` (`control`, `data`, `drawings`),
@@ -242,6 +246,7 @@ picture test sits beside it (`broker/panel_gallery.rs`). A helper used by severa
 | --- | --- |
 | `chart/` | The chart card (`card/`, one child per concern: `header`, `body` and `frame`, `paint`, `crosshair`, `price_scale`, `view`, `scripts`, ...), canvas and series rendering, chart menus, scale menu, indicator strip, table view, object tree, session stats, the snapshot scene builder (`snapshot_scene`), chart settings with templates and overlays (`settings/`, one child per page: `appearance`, `indicators`, `scripts/`, `canvas`, `compare`, ...), the symbol and indicator pickers, and the pieces the symbol picker shares with the portfolio pickers (`picker_kit/`: recents, suggestions, artwork, result rows, search box, header art) |
 | `drawing/` | Drawings: pure geometry (`geometry/`, with `fib`, `line`, `annotation`, `pattern`), the interaction layer (`layer/`), the properties panel (`properties/`, one child per page plus the shared `rows` and the saved `templates`), `render`, and the text/note/table content tools (`content/`) |
+| `copilot/` | The co-pilot pane: header, transcript (working trace, tool cards, answer, compaction markers, queued messages), notice and composer; returns `Action`s |
 | `alert/`, `webhook/`, `mcp/` | Alert center, editors, banner and chart lines; webhook editor, picker and settings; MCP activity and confirmation |
 | `paper/`, `broker/`, `trade/` | Paper trading screens (the panel under a chart in `panel/`), live trading screens, and what both share (the order sheet and its fields) |
 | `portfolio/`, `watchlist/`, `replay/` | The Portfolio tab (`tab/`: its bar, pages and import sheets), its Overview (`overview/`) and Statistics (`statistics/`) pages and the blocks both draw with (`blocks`), and its cards; the watchlist sidebar (`sidebar/`: `header`, `content`, `detail`, `menus`, `modals`); the replay bar, date sheet and overlay |

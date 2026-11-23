@@ -9,6 +9,7 @@
 
 use crate::mcp::audit::{AuditGuard, outcome_of};
 use crate::mcp::bridge::{BridgeClient, McpError};
+use crate::mcp::chart::analysis::{CHART_FEATURES, ELLIOTT_CHECK};
 use crate::mcp::chart::control::{REMOVE_CHART, SET_CHART_TYPE, SET_TIMEFRAME};
 use crate::mcp::indicator::tools::{GET_INDICATOR_VALUES, REMOVE_INDICATOR};
 use crate::mcp::market::tools::{
@@ -26,7 +27,7 @@ use crate::mcp::replay::{CONTROL_REPLAY, GET_REPLAY};
 use crate::mcp::session_stats::tools::GET_SESSION_STATS;
 use crate::mcp::snapshot::GET_CHART_SNAPSHOT;
 use crate::mcp::state::{ClientIdentity, McpShared};
-use crate::model::mcp::{McpAuditOutcome, Permission};
+use crate::model::mcp::{McpAuditOutcome, Permission, PermissionSet};
 use crate::model::{BuiltIn, DataSource};
 use rmcp::handler::server::common::{AsRequestContext, FromContextPart};
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -66,8 +67,10 @@ pub const REMOVE_PINE_INSTANCE: &str = "degenview_remove_pine_instance";
 pub const GET_CANDLES: &str = "degenview_get_candles";
 pub const LIST_DRAWINGS: &str = "degenview_list_drawings";
 pub const ADD_DRAWINGS: &str = "degenview_add_drawings";
+pub const ADD_NEWS_NOTES: &str = "degenview_add_news_notes";
 pub const UPDATE_DRAWING: &str = "degenview_update_drawing";
 pub const DELETE_DRAWINGS: &str = "degenview_delete_drawings";
+pub const CLEAR_AI_DRAWINGS: &str = "degenview_clear_ai_drawings";
 pub const PAUSE_ALERT: &str = "degenview_pause_price_alert";
 pub const RESUME_ALERT: &str = "degenview_resume_price_alert";
 pub const DELETE_ALERT: &str = "degenview_delete_price_alert";
@@ -86,12 +89,12 @@ pub fn required_permission(tool: &str) -> Option<Permission> {
         CONTROL_REPLAY => Some(Permission::ChartsReplayWrite),
         SET_TIMEFRAME | SET_CHART_TYPE => Some(Permission::ChartsViewWrite),
         REMOVE_CHART => Some(Permission::ChartsDelete),
-        GET_CANDLES | GET_INDICATOR_VALUES | GET_SESSION_STATS => {
+        GET_CANDLES | GET_INDICATOR_VALUES | GET_SESSION_STATS | CHART_FEATURES | ELLIOTT_CHECK => {
             Some(Permission::ChartsCandlesRead)
         }
         LIST_DRAWINGS => Some(Permission::DrawingsRead),
-        ADD_DRAWINGS | UPDATE_DRAWING => Some(Permission::DrawingsWrite),
-        DELETE_DRAWINGS => Some(Permission::DrawingsDelete),
+        ADD_DRAWINGS | ADD_NEWS_NOTES | UPDATE_DRAWING => Some(Permission::DrawingsWrite),
+        DELETE_DRAWINGS | CLEAR_AI_DRAWINGS => Some(Permission::DrawingsDelete),
         LIST_ALERTS => Some(Permission::AlertsRead),
         CREATE_ALERT => Some(Permission::AlertsCreate),
         UPDATE_ALERT => Some(Permission::AlertsEdit),
@@ -122,6 +125,18 @@ pub fn required_permission(tool: &str) -> Option<Permission> {
         DELETE_WATCHLIST => Some(Permission::WatchlistsDelete),
         _ => None,
     }
+}
+
+/// The routed tools a credential holding exactly `permissions` may call, by name: each tool whose
+/// required permission is in the set. Derived from the routing table, so a new tool never
+/// reaches a session by being missed from a hand-written list.
+pub fn tools_allowed_by(permissions: &PermissionSet) -> Vec<String> {
+    let mut names: Vec<String> = DegenViewMcp::routed_tool_names()
+        .into_iter()
+        .filter(|name| required_permission(name).is_some_and(|needed| permissions.contains(needed)))
+        .collect();
+    names.sort();
+    names
 }
 
 /// Providers a chart can be added from by symbol alone. Prediction markets (they need an event)
@@ -260,24 +275,28 @@ impl DegenViewMcp {
         Self {
             bridge,
             shared,
-            tool_router: Self::chart_router()
-                + Self::alert_router()
-                + Self::pine_router()
-                + Self::market_router()
-                + Self::indicator_router()
-                + Self::session_stats_router()
-                + Self::chart_control_router()
-                + Self::paper_router()
-                + Self::portfolio_router()
-                + Self::replay_router()
-                + Self::snapshot_router(),
+            tool_router: Self::router(),
         }
     }
 
+    fn router() -> ToolRouter<Self> {
+        Self::chart_router()
+            + Self::alert_router()
+            + Self::pine_router()
+            + Self::market_router()
+            + Self::indicator_router()
+            + Self::session_stats_router()
+            + Self::chart_analysis_router()
+            + Self::chart_control_router()
+            + Self::paper_router()
+            + Self::portfolio_router()
+            + Self::replay_router()
+            + Self::snapshot_router()
+    }
+
     /// Every tool this server routes, by name.
-    #[cfg(test)]
-    pub(crate) fn routed_tool_names(&self) -> Vec<String> {
-        self.tool_router
+    pub(crate) fn routed_tool_names() -> Vec<String> {
+        Self::router()
             .list_all()
             .into_iter()
             .map(|tool| tool.name.to_string())

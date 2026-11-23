@@ -11,6 +11,8 @@ use crate::mcp::types::parse_color;
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::drawings::MAX_TEXT_CHARS;
 use crate::model::drawings::style::MAX_STROKE_WIDTH;
+use crate::model::drawings::tool::Caps;
+use crate::model::pattern::elliott::{Degree, WaveKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +21,8 @@ pub const MAX_DRAWINGS_PER_CALL: usize = 25;
 /// Drawings a chart may hold once a client has added to it. The app itself has no cap; this keeps
 /// a looping client from burying a chart.
 pub const MAX_DRAWINGS_PER_CHART: usize = 500;
+/// Most points a polyline or a path takes.
+pub const MAX_OPEN_POINTS: usize = 32;
 /// Drawings one `degenview_delete_drawings` call may remove.
 pub const MAX_DELETES_PER_CALL: usize = 50;
 /// Latest time accepted: the end of year 9999.
@@ -53,10 +57,64 @@ pub enum McpDrawingTool {
     Crossline,
     /// A text label at `a` (give no `b`); needs `text`.
     Text,
+    /// Trend-based Fibonacci extension: `points` are the start and end of the first move, then
+    /// the retracement point the extension levels project from (3 points).
+    FibExtension,
+    /// Fibonacci channel (3 points): a trend line through the first two, and the third sets
+    /// the channel's width.
+    FibChannel,
+    /// Parallel channel (3 points): a line through the first two and a parallel through the
+    /// third.
+    ParallelChannel,
+    /// Flat top/bottom channel (3 points): a sloped line through the first two and a flat edge
+    /// at the price of the third.
+    FlatChannel,
+    /// Disjoint channel (3 points).
+    DisjointChannel,
+    /// Andrews pitchfork (3 points: the pivot, then the next swing high and low).
+    Pitchfork,
+    /// Schiff pitchfork (3 points).
+    SchiffPitchfork,
+    /// Modified Schiff pitchfork (3 points).
+    ModifiedSchiffPitchfork,
+    /// Inside pitchfork (3 points).
+    InsidePitchfork,
+    /// Elliott impulse wave (6 points: the start 0, then the ends of waves 1 to 5). Writes its own
+    /// wave labels.
+    ElliottImpulse,
+    /// Elliott correction wave (4 points: the start 0, then the ends of A, B and C).
+    ElliottCorrection,
+    /// Elliott triangle (6 points: the start 0, then the ends of A to E).
+    ElliottTriangle,
+    /// Elliott double combination (4 points: the start 0, then the ends of W, X and Y).
+    ElliottDoubleCombo,
+    /// Elliott triple combination (6 points: the start 0, then the ends of W, X, Y, X and Z).
+    ElliottTripleCombo,
+    /// An ellipse in the box between two opposite corners (`a`, `b`); `fill_color` and `text`
+    /// apply.
+    Ellipse,
+    /// A circle: its centre (`a`) and a point on its edge (`b`).
+    Circle,
+    /// A triangle through 3 points.
+    Triangle,
+    /// An open line through 2 to 32 points, in order.
+    Polyline,
+    /// A path through 2 to 32 points, in order, with its own line ends.
+    Path,
+    /// A curve (3 points: its two ends, then the point the curve bends towards).
+    Curve,
+    /// A volume weighted average price line that starts at `a` (give no `b`).
+    AnchoredVwap,
+    /// A volume profile of the bars between two times (`a`, `b`; the prices are ignored but
+    /// still needed).
+    FixedRangeVolumeProfile,
+    /// A volume profile from the time of `a` to the newest bar (give no `b`; the price is
+    /// ignored but still needed).
+    AnchoredVolumeProfile,
 }
 
 impl McpDrawingTool {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 34] = [
         Self::TrendLine,
         Self::Rectangle,
         Self::Ray,
@@ -68,6 +126,29 @@ impl McpDrawingTool {
         Self::VerticalLine,
         Self::Crossline,
         Self::Text,
+        Self::FibExtension,
+        Self::FibChannel,
+        Self::ParallelChannel,
+        Self::FlatChannel,
+        Self::DisjointChannel,
+        Self::Pitchfork,
+        Self::SchiffPitchfork,
+        Self::ModifiedSchiffPitchfork,
+        Self::InsidePitchfork,
+        Self::ElliottImpulse,
+        Self::ElliottCorrection,
+        Self::ElliottTriangle,
+        Self::ElliottDoubleCombo,
+        Self::ElliottTripleCombo,
+        Self::Ellipse,
+        Self::Circle,
+        Self::Triangle,
+        Self::Polyline,
+        Self::Path,
+        Self::Curve,
+        Self::AnchoredVwap,
+        Self::FixedRangeVolumeProfile,
+        Self::AnchoredVolumeProfile,
     ];
 
     /// The app's tool.
@@ -85,6 +166,29 @@ impl McpDrawingTool {
             Self::VerticalLine => Tool::VerticalLine,
             Self::Crossline => Tool::Crossline,
             Self::Text => Tool::Text,
+            Self::FibExtension => Tool::FibExtension,
+            Self::FibChannel => Tool::FibChannel,
+            Self::ParallelChannel => Tool::ParallelChannel,
+            Self::FlatChannel => Tool::FlatChannel,
+            Self::DisjointChannel => Tool::DisjointChannel,
+            Self::Pitchfork => Tool::Pitchfork,
+            Self::SchiffPitchfork => Tool::SchiffPitchfork,
+            Self::ModifiedSchiffPitchfork => Tool::ModifiedSchiffPitchfork,
+            Self::InsidePitchfork => Tool::InsidePitchfork,
+            Self::ElliottImpulse => Tool::ElliottImpulse,
+            Self::ElliottCorrection => Tool::ElliottCorrection,
+            Self::ElliottTriangle => Tool::ElliottTriangle,
+            Self::ElliottDoubleCombo => Tool::ElliottDoubleCombo,
+            Self::ElliottTripleCombo => Tool::ElliottTripleCombo,
+            Self::Ellipse => Tool::Ellipse,
+            Self::Circle => Tool::Circle,
+            Self::Triangle => Tool::Triangle,
+            Self::Polyline => Tool::Polyline,
+            Self::Path => Tool::Path,
+            Self::Curve => Tool::Curve,
+            Self::AnchoredVwap => Tool::AnchoredVwap,
+            Self::FixedRangeVolumeProfile => Tool::FixedRangeVolumeProfile,
+            Self::AnchoredVolumeProfile => Tool::AnchoredVolumeProfile,
         }
     }
 
@@ -95,31 +199,110 @@ impl McpDrawingTool {
             .find(|candidate| candidate.tool() == tool)
     }
 
-    /// How many points place it: one for a level, a marker or a label, two for the rest.
+    /// How many points place it: one for a level, a marker or a label, two for a line or a box,
+    /// three for a channel, a pitchfork or a Fibonacci extension, and the app's own count for an
+    /// Elliott wave. A polyline or a path takes any number from this one up to
+    /// [`MAX_OPEN_POINTS`] ([`Self::accepts`]).
     pub fn points(self) -> usize {
         match self {
             Self::HorizontalLine
             | Self::HorizontalRay
             | Self::VerticalLine
             | Self::Crossline
-            | Self::Text => 1,
-            _ => 2,
+            | Self::Text
+            | Self::AnchoredVwap
+            | Self::AnchoredVolumeProfile => 1,
+            Self::TrendLine
+            | Self::Rectangle
+            | Self::Ray
+            | Self::ExtendedLine
+            | Self::Arrow
+            | Self::FibRetracement
+            | Self::Ellipse
+            | Self::Circle
+            | Self::Polyline
+            | Self::Path
+            | Self::FixedRangeVolumeProfile => 2,
+            Self::Triangle
+            | Self::Curve
+            | Self::FibExtension
+            | Self::FibChannel
+            | Self::ParallelChannel
+            | Self::FlatChannel
+            | Self::DisjointChannel
+            | Self::Pitchfork
+            | Self::SchiffPitchfork
+            | Self::ModifiedSchiffPitchfork
+            | Self::InsidePitchfork => 3,
+            Self::ElliottImpulse
+            | Self::ElliottCorrection
+            | Self::ElliottTriangle
+            | Self::ElliottDoubleCombo
+            | Self::ElliottTripleCombo => {
+                WaveKind::of_tool(self.tool()).map_or(0, WaveKind::points)
+            }
         }
     }
 
-    /// Whether a line width and dash apply: a text label has no line to draw them on.
+    /// Whether it runs through as many points as it is given (a polyline, a path).
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Polyline | Self::Path)
+    }
+
+    /// Whether `count` points place it.
+    pub fn accepts(self, count: usize) -> bool {
+        if self.is_open() {
+            (self.points()..=MAX_OPEN_POINTS).contains(&count)
+        } else {
+            count == self.points()
+        }
+    }
+
+    /// The count a client is told to give: "3", or "2 to 32".
+    pub fn points_text(self) -> String {
+        if self.is_open() {
+            format!("{} to {MAX_OPEN_POINTS}", self.points())
+        } else {
+            self.points().to_string()
+        }
+    }
+
+    /// Whether it is a volume profile, which has no line, colour or fill of its own to set.
+    pub fn is_profile(self) -> bool {
+        matches!(
+            self,
+            Self::FixedRangeVolumeProfile | Self::AnchoredVolumeProfile
+        )
+    }
+
+    /// Whether it is an Elliott wave, whose labels a degree writes.
+    pub fn is_wave(self) -> bool {
+        WaveKind::of_tool(self.tool()).is_some()
+    }
+
+    /// Whether a line width and dash apply: a text label and a profile have no line to draw them
+    /// on.
     pub fn takes_stroke(self) -> bool {
-        self != Self::Text
+        self != Self::Text && !self.is_profile()
     }
 
     /// Whether a fill colour applies.
     pub fn takes_fill(self) -> bool {
-        self == Self::Rectangle
+        matches!(self, Self::Rectangle | Self::Ellipse | Self::Circle)
+            || (self.points() > 2 && self.tool().spec().caps.has(Caps::FILL))
+    }
+
+    /// Whether a text colour applies: a label, a box's label or a wave's pivot labels.
+    pub fn takes_text_color(self) -> bool {
+        self.takes_text() || self.is_wave()
     }
 
     /// Whether text applies (a label inside a box, or the label itself).
     pub fn takes_text(self) -> bool {
-        matches!(self, Self::Rectangle | Self::Text)
+        matches!(
+            self,
+            Self::Rectangle | Self::Text | Self::Ellipse | Self::Circle
+        )
     }
 
     /// Whether the tool has its own left and right extension to set.
@@ -140,11 +323,37 @@ impl McpDrawingTool {
             Self::VerticalLine => "vertical lines",
             Self::Crossline => "crosslines",
             Self::Text => "text labels",
+            Self::FibExtension => "Fibonacci extensions",
+            Self::FibChannel => "Fibonacci channels",
+            Self::ParallelChannel => "parallel channels",
+            Self::FlatChannel => "flat channels",
+            Self::DisjointChannel => "disjoint channels",
+            Self::Pitchfork => "pitchforks",
+            Self::SchiffPitchfork => "Schiff pitchforks",
+            Self::ModifiedSchiffPitchfork => "modified Schiff pitchforks",
+            Self::InsidePitchfork => "inside pitchforks",
+            Self::ElliottImpulse => "Elliott impulses",
+            Self::ElliottCorrection => "Elliott corrections",
+            Self::ElliottTriangle => "Elliott triangles",
+            Self::ElliottDoubleCombo => "Elliott double combinations",
+            Self::ElliottTripleCombo => "Elliott triple combinations",
+            Self::Ellipse => "ellipses",
+            Self::Circle => "circles",
+            Self::Triangle => "triangles",
+            Self::Polyline => "polylines",
+            Self::Path => "paths",
+            Self::Curve => "curves",
+            Self::AnchoredVwap => "anchored VWAPs",
+            Self::FixedRangeVolumeProfile => "fixed range volume profiles",
+            Self::AnchoredVolumeProfile => "anchored volume profiles",
         }
     }
 
     /// The patch is refused when it names something this tool does not take.
     pub fn check_patch(self, patch: &StylePatch) -> Result<(), McpError> {
+        if patch.color.is_some() && self.is_profile() {
+            return Err(invalid(format!("color does not apply to {}", self.name())));
+        }
         if (patch.width.is_some() || patch.dash.is_some()) && !self.takes_stroke() {
             return Err(invalid(format!(
                 "width and dash do not apply to {}",
@@ -159,6 +368,15 @@ impl McpDrawingTool {
         }
         if patch.text.is_some() && !self.takes_text() {
             return Err(invalid(format!("text does not apply to {}", self.name())));
+        }
+        if patch.text_color.is_some() && !self.takes_text_color() {
+            return Err(invalid(format!(
+                "text_color does not apply to {}",
+                self.name()
+            )));
+        }
+        if patch.degree.is_some() && !self.is_wave() {
+            return Err(invalid(format!("degree does not apply to {}", self.name())));
         }
         if (patch.extend_left.is_some() || patch.extend_right.is_some()) && !self.takes_extension()
         {
@@ -249,6 +467,11 @@ pub struct StylePatch {
     pub fill_color: Option<Rgba>,
     /// A label; rectangles only. An empty string clears it.
     pub text: Option<String>,
+    /// The colour of a text label, a box's label or a wave's pivot labels. Without it they follow
+    /// `color`.
+    pub text_color: Option<Rgba>,
+    /// The degree an Elliott wave writes its labels in.
+    pub degree: Option<Degree>,
 }
 
 impl StylePatch {
@@ -262,9 +485,21 @@ impl StylePatch {
 pub struct NewDrawing {
     pub tool: McpDrawingTool,
     pub a: AnchorSpec,
-    /// Present exactly for the tools that take two points.
+    /// Present exactly for the tools that take two or more points.
     pub b: Option<AnchorSpec>,
+    /// The points after the second, for the tools that take more than two.
+    pub more: Vec<AnchorSpec>,
     pub patch: StylePatch,
+}
+
+impl NewDrawing {
+    /// Every point, in placement order.
+    pub fn points(&self) -> Vec<AnchorSpec> {
+        std::iter::once(self.a)
+            .chain(self.b)
+            .chain(self.more.iter().copied())
+            .collect()
+    }
 }
 
 /// Changes to a drawing that exists.
@@ -273,6 +508,8 @@ pub struct DrawingEdit {
     pub drawing_id: u64,
     pub a: Option<AnchorSpec>,
     pub b: Option<AnchorSpec>,
+    /// Every point of a multi-point drawing, in placement order: as many as it has now.
+    pub points: Option<Vec<AnchorSpec>>,
     pub patch: StylePatch,
     pub hidden: Option<bool>,
 }
@@ -282,12 +519,23 @@ pub struct DrawingEdit {
 #[serde(deny_unknown_fields)]
 pub struct NewDrawingArg {
     pub tool: McpDrawingTool,
-    /// First point: one end of a trend line, or one corner of a rectangle.
-    pub a: AnchorArg,
+    /// First point: one end of a trend line, or one corner of a rectangle. For one- and
+    /// two-point tools; tools with more points take `points` instead.
+    pub a: Option<AnchorArg>,
     /// Second point: the other end, or the opposite corner. Required for two-point tools
     /// (trend_line, rectangle, ray, extended_line, arrow, fib_retracement), refused for
     /// one-point tools (horizontal_line, horizontal_ray, vertical_line, crossline, text).
     pub b: Option<AnchorArg>,
+    /// All the points in placement order, for any tool (required for those with three or
+    /// more: channels, pitchforks, fib_extension, Elliott waves). The exact count is checked:
+    /// 1 for one-point tools (horizontal_line, horizontal_ray, vertical_line, crossline, text,
+    /// anchored_vwap, anchored_volume_profile), 2 for two-point tools (also ellipse, circle,
+    /// fixed_range_volume_profile), 3 for channels, pitchforks, fib_extension, fib_channel,
+    /// triangle and curve, 2 to 32 for polyline and path, 6 for elliott_impulse,
+    /// elliott_triangle and elliott_triple_combo, 4 for elliott_correction and
+    /// elliott_double_combo. Give this or `a`/`b`, not both.
+    #[schemars(length(max = 32))]
+    pub points: Option<Vec<AnchorArg>>,
     /// Line colour as `#RRGGBB` or `#RRGGBBAA`. Default: the app's own for that tool.
     #[schemars(length(max = 9))]
     pub color: Option<String>,
@@ -300,12 +548,44 @@ pub struct NewDrawingArg {
     pub extend_left: Option<bool>,
     /// Prolong to the right edge of the chart.
     pub extend_right: Option<bool>,
-    /// Rectangles only: the fill as `#RRGGBB` (translucent) or `#RRGGBBAA`.
+    /// Rectangles, ellipses, circles and the filled 3-point tools: the fill as `#RRGGBB`
+    /// (translucent) or `#RRGGBBAA`.
     #[schemars(length(max = 9))]
     pub fill_color: Option<String>,
-    /// Rectangles: a label inside the box. Text: the label itself (required).
+    /// Rectangles, ellipses and circles: a label inside the shape. Text: the label itself
+    /// (required).
     #[schemars(length(max = 500))]
     pub text: Option<String>,
+    /// Colour of a `text` drawing, a rectangle's label or an Elliott wave's pivot labels, as
+    /// `#RRGGBB` or `#RRGGBBAA`. Without it they take `color`.
+    #[schemars(length(max = 9))]
+    pub text_color: Option<String>,
+    /// Elliott waves only: the degree that writes the labels, one of grand_supercycle,
+    /// supercycle, cycle, primary, intermediate (default), minor, minute, minuette,
+    /// subminuette.
+    #[schemars(length(max = 20))]
+    pub degree: Option<String>,
+}
+
+/// A degree from its snake_case name.
+pub fn parse_degree(name: &str) -> Result<Degree, McpError> {
+    Degree::ALL
+        .into_iter()
+        .find(|degree| {
+            let mut snake = String::new();
+            for (index, c) in format!("{degree:?}").chars().enumerate() {
+                if c.is_uppercase() && index > 0 {
+                    snake.push('_');
+                }
+                snake.extend(c.to_lowercase());
+            }
+            snake == name
+        })
+        .ok_or_else(|| {
+            invalid(format!(
+                "degree must be one of grand_supercycle, supercycle, cycle, primary, intermediate, minor, minute, minuette, subminuette, not '{name}'"
+            ))
+        })
 }
 
 fn invalid(message: impl Into<String>) -> McpError {
@@ -464,7 +744,30 @@ impl StylePatch {
                     rgba
                 }),
             text,
+            text_color: None,
+            degree: None,
         })
+    }
+}
+
+impl StylePatch {
+    /// Adds the text colour and the wave degree to a checked patch.
+    pub fn with_extras(
+        mut self,
+        text_color: Option<&str>,
+        degree: Option<&str>,
+    ) -> Result<Self, McpError> {
+        self.text_color = text_color
+            .map(|value| {
+                parse_color(value).map(|(rgba, _)| rgba).ok_or_else(|| {
+                    invalid(format!(
+                        "text_color must be #RRGGBB or #RRGGBBAA, not '{value}'"
+                    ))
+                })
+            })
+            .transpose()?;
+        self.degree = degree.map(parse_degree).transpose()?;
+        Ok(self)
     }
 }
 
@@ -477,7 +780,8 @@ impl NewDrawingArg {
             (self.extend_left, self.extend_right),
             self.fill_color.as_deref(),
             self.text.as_deref(),
-        )?;
+        )?
+        .with_extras(self.text_color.as_deref(), self.degree.as_deref())?;
         self.tool.check_patch(&patch)?;
         if self.tool == McpDrawingTool::Text
             && patch
@@ -487,7 +791,47 @@ impl NewDrawingArg {
         {
             return Err(invalid("a text drawing needs text"));
         }
-        let b = match (self.tool.points(), &self.b) {
+        let count = self.tool.points();
+        if let Some(points) = &self.points {
+            if self.a.is_some() || self.b.is_some() {
+                return Err(invalid("give `points` or `a`/`b`, not both"));
+            }
+            if !self.tool.accepts(points.len()) {
+                return Err(invalid(format!(
+                    "{:?} takes {} point{} in `points`, not {}",
+                    self.tool,
+                    self.tool.points_text(),
+                    if count == 1 { "" } else { "s" },
+                    points.len()
+                )));
+            }
+            let mut specs = Vec::with_capacity(points.len());
+            for (index, point) in points.iter().enumerate() {
+                specs.push(point.check(&format!("points[{index}]"))?);
+            }
+            let mut specs = specs.into_iter();
+            let a = specs.next().ok_or_else(|| invalid("`points` is empty"))?;
+            let b = specs.next();
+            return Ok(NewDrawing {
+                tool: self.tool,
+                a,
+                b,
+                more: specs.collect(),
+                patch,
+            });
+        }
+        if count > 2 {
+            return Err(invalid(format!(
+                "{:?} takes {count} points: give them in `points`",
+                self.tool
+            )));
+        }
+        let a = self
+            .a
+            .as_ref()
+            .ok_or_else(|| invalid(format!("{:?} needs a first point `a`", self.tool)))?
+            .check("a")?;
+        let b = match (count, &self.b) {
             (2, Some(b)) => Some(b.check("b")?),
             (2, None) => {
                 return Err(invalid(format!("{:?} needs a second point `b`", self.tool)));
@@ -502,8 +846,9 @@ impl NewDrawingArg {
         };
         Ok(NewDrawing {
             tool: self.tool,
-            a: self.a.check("a")?,
+            a,
             b,
+            more: Vec::new(),
             patch,
         })
     }
@@ -670,8 +1015,9 @@ mod tests {
     fn a_trend_line_has_no_fill_or_label() {
         let arg = |fill: Option<&str>, label: Option<&str>| NewDrawingArg {
             tool: McpDrawingTool::TrendLine,
-            a: anchor(TimeArg::Millis(1_000), Some(1.0), None),
+            a: Some(anchor(TimeArg::Millis(1_000), Some(1.0), None)),
             b: Some(anchor(TimeArg::Millis(2_000), Some(2.0), None)),
+            points: None,
             color: None,
             width: None,
             dash: None,
@@ -679,11 +1025,120 @@ mod tests {
             extend_right: Some(true),
             fill_color: fill.map(str::to_owned),
             text: label.map(str::to_owned),
+            text_color: None,
+            degree: None,
         };
         let line = arg(None, None).check().unwrap();
         assert_eq!(line.patch.extend_right, Some(true));
         assert!(arg(Some("#FFFFFF"), None).check().is_err());
         assert!(arg(None, Some("hi")).check().is_err());
+    }
+
+    fn arg(json: serde_json::Value) -> Result<NewDrawing, McpError> {
+        serde_json::from_value::<NewDrawingArg>(json)
+            .map_err(|error| invalid(error.to_string()))?
+            .check()
+    }
+
+    fn pt(day: i64, price: f64) -> serde_json::Value {
+        serde_json::json!({"time": 1_000_000 + day * 86_400_000, "price": price})
+    }
+
+    #[test]
+    fn points_carry_the_right_count_for_every_tool() {
+        use serde_json::json;
+        let counts = [
+            (McpDrawingTool::FibExtension, 3),
+            (McpDrawingTool::FibChannel, 3),
+            (McpDrawingTool::ParallelChannel, 3),
+            (McpDrawingTool::FlatChannel, 3),
+            (McpDrawingTool::DisjointChannel, 3),
+            (McpDrawingTool::Pitchfork, 3),
+            (McpDrawingTool::SchiffPitchfork, 3),
+            (McpDrawingTool::ModifiedSchiffPitchfork, 3),
+            (McpDrawingTool::InsidePitchfork, 3),
+            (McpDrawingTool::ElliottImpulse, 6),
+            (McpDrawingTool::ElliottCorrection, 4),
+            (McpDrawingTool::ElliottTriangle, 6),
+            (McpDrawingTool::ElliottDoubleCombo, 4),
+            (McpDrawingTool::ElliottTripleCombo, 6),
+        ];
+        for (tool, count) in counts {
+            assert_eq!(tool.points(), count, "{tool:?}");
+            let make = |n: usize| {
+                let points: Vec<_> = (0..n).map(|i| pt(i as i64, 100.0 + i as f64)).collect();
+                arg(json!({"tool": snake(tool), "points": points}))
+            };
+            let ok = make(count).unwrap_or_else(|e| panic!("{tool:?}: {e:?}"));
+            assert_eq!(ok.points().len(), count);
+            for wrong in [count - 1, count + 1] {
+                let error = make(wrong).unwrap_err();
+                assert!(
+                    matches!(&error, McpError::InvalidArgument(m) if m.contains(&count.to_string())),
+                    "{tool:?} {wrong}: {error:?}"
+                );
+            }
+            // A three-or-more point tool refuses a/b.
+            let ab = arg(json!({"tool": snake(tool), "a": pt(0, 1.0), "b": pt(1, 2.0)}));
+            assert!(ab.is_err(), "{tool:?}");
+        }
+    }
+
+    fn snake(tool: McpDrawingTool) -> String {
+        let mut out = String::new();
+        for (index, c) in format!("{tool:?}").chars().enumerate() {
+            if c.is_uppercase() && index > 0 {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        }
+        out
+    }
+
+    #[test]
+    fn a_b_still_works_and_points_may_not_be_mixed_with_it() {
+        use serde_json::json;
+        let old = arg(json!({"tool": "trend_line", "a": pt(0, 1.0), "b": pt(1, 2.0)})).unwrap();
+        assert_eq!(old.points().len(), 2);
+        assert!(old.more.is_empty());
+        let new = arg(json!({"tool": "trend_line", "points": [pt(0, 1.0), pt(1, 2.0)]})).unwrap();
+        assert_eq!(new.points(), old.points());
+        let one = arg(json!({"tool": "text", "points": [pt(0, 1.0)], "text": "x"})).unwrap();
+        assert_eq!(one.points().len(), 1);
+        assert!(
+            arg(json!({"tool": "trend_line", "a": pt(0, 1.0), "points": [pt(0, 1.0), pt(1, 2.0)]}))
+                .is_err()
+        );
+        assert!(arg(json!({"tool": "elliott_impulse"})).is_err());
+        assert!(arg(json!({"tool": "parallel_channel", "a": pt(0, 1.0)})).is_err());
+    }
+
+    #[test]
+    fn degree_and_text_colour_apply_where_they_show() {
+        use serde_json::json;
+        let six: Vec<_> = (0..6).map(|i| pt(i, 100.0 + i as f64)).collect();
+        let wave = arg(json!({
+            "tool": "elliott_impulse", "points": six, "degree": "minor", "text_color": "#00FF00"
+        }))
+        .unwrap();
+        assert_eq!(wave.patch.degree, Some(Degree::Minor));
+        assert_eq!(wave.patch.text_color, Some([0, 255, 0, 255]));
+        assert!(arg(json!({"tool": "elliott_impulse", "points": six, "degree": "huge"})).is_err());
+        assert!(
+            arg(json!({"tool": "trend_line", "a": pt(0, 1.0), "b": pt(1, 2.0), "degree": "minor"}))
+                .is_err()
+        );
+        assert!(
+            arg(json!({"tool": "trend_line", "a": pt(0, 1.0), "b": pt(1, 2.0), "text_color": "#00FF00"}))
+                .is_err()
+        );
+        let label =
+            arg(json!({"tool": "text", "a": pt(0, 1.0), "text": "x", "text_color": "#FF0000"}))
+                .unwrap();
+        assert_eq!(label.patch.text_color, Some([255, 0, 0, 255]));
+        for name in ["grand_supercycle", "intermediate", "subminuette"] {
+            assert!(parse_degree(name).is_ok(), "{name}");
+        }
     }
 
     #[test]
@@ -754,7 +1209,7 @@ mod tests {
                         color: Some([1, 2, 3, 255]),
                         ..StylePatch::default()
                     }),
-                    true,
+                    !tool.is_profile(),
                 ),
             ];
             for (field, patch, applies) in fields {

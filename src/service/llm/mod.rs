@@ -9,6 +9,8 @@
 //! the only part that touches the network.
 
 pub mod anthropic;
+pub mod backend;
+pub mod claude_code;
 pub mod openai;
 pub mod prefs;
 pub mod report;
@@ -233,6 +235,12 @@ pub enum LlmError {
     /// Nothing was sent: the settings are incomplete.
     #[error("{0}")]
     Config(String),
+    /// The Claude Code CLI is not on this machine.
+    #[error("Claude Code is not installed.")]
+    NotInstalled,
+    /// The Claude Code CLI is installed but not signed in to a subscription.
+    #[error("Claude Code is not signed in.")]
+    SignedOut,
 }
 
 fn http_text(status: u16, message: &str) -> String {

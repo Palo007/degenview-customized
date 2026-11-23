@@ -99,3 +99,29 @@ program (the license forbids added restrictions, and share-alike needs the same 
 license), their Terms of Service forbid crawling and storing site material without written
 permission, and there is no bulk source API. LuxAlgo's license page asks to be emailed
 (partners@luxalgo.com) about redistribution or embedding. Until that is settled none is included.
+
+## Picking an indicator on the chart
+
+A script's plots and the built-in lines and bars (Volume, RSI, EMA, Bollinger) can be picked on the
+canvas, in the price pane and in script panes. The code is `ui/chart/card/indicator_pick.rs`; the
+shapes come from the painters' own geometry (`PineLayer::plot_shapes` in
+`ui/pine/chart_render/plot_hit.rs` for scripts, `ChartCard::builtin_targets` in `card/frame.rs`
+for built-ins), so what is hit is what is seen. Only shapes the pointer is over, or that are
+selected, are measured each frame.
+
+- **Hover**: within 4 px of a line, or on a bar or the fill under an area, the plot gets a halo a
+  little wider than it and the pointer becomes a hand. A drawing under the pointer wins (the drawing
+  layer's hover is checked first), and nothing is picked under an armed drawing tool, the Eraser, a
+  range pick, a held press or a dialog.
+- **Click** selects it: the halo stays with small square handles along the line (bars get an outline)
+  and its legend chip is lit. Selecting clears the drawing selection and selecting a drawing clears
+  this. A click elsewhere on the chart, a press outside the card, or Esc lets go.
+- **Double click** opens the same settings the legend's chip opens (`Action::ConfigureScript`,
+  anchored at the pointer; a built-in opens the chart's indicator settings).
+- **Delete or Backspace** removes the selected indicator through the legend's own actions
+  (`Action::RemoveScript` / `Action::Remove`), so it is one undo step. Not while a text field or a
+  dialog has the keyboard (`egui_wants_keyboard_input`, `DrawingFrame::keys_blocked`).
+- Indicators the co-pilot added over MCP are ordinary instances, so all of this applies to them.
+- The selection is view state on the card (`selected_indicator`), not saved. Not covered: the
+  Trend flips markers (no line), and a pane's own forced overlay plots are hit as the script's.
+- Tests: `card/indicator_pick_tests.rs` and `plot_hit.rs`.

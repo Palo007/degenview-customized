@@ -92,6 +92,7 @@ pub const GROUPS: &[Group] = &[
             chord("Copy", shortcut::COPY),
             chord("Paste", shortcut::PASTE),
             key("Remove the selected drawing", "Delete"),
+            key("Remove the selected indicator", "Delete"),
         ],
     },
     Group {

@@ -260,6 +260,8 @@ impl ChartWorkspace {
         self.give_pointer_to_tool_over_selection();
         let selecting_portion = self.is_selecting_portion();
         let (active_tool, zoom_armed) = (self.tools.active_tool(), self.tools.is_zoom_armed());
+        let ai_band = self.copilot_band();
+        let ghosts = self.ghosts.clone();
         let cursor = self.tools.cursor();
         let values_tooltip = self.tools.values_tooltip();
         let selected_drawing = self.tools.selection().cloned();
@@ -543,6 +545,12 @@ impl ChartWorkspace {
                                             .with_pending_content(pending)
                                             .with_picture_work(place_now, replace_with)
                                             .with_selection(selected)
+                                            .with_ghost(
+                                                ghosts
+                                                    .iter()
+                                                    .find(|ghost| ghost.chart_id == chart_id)
+                                                    .map_or(&[][..], |ghost| &ghost.drawings),
+                                            )
                                             .with_view(timeframe, hide_all_drawings)
                                             .with_behavior(magnet, keep_drawing)
                                             .with_style_clipboard(style_clipboard)
@@ -558,6 +566,12 @@ impl ChartWorkspace {
                                                     .map(|(_, draft)| draft),
                                             );
                                             chart.chart.set_zoom_armed(zoom_armed);
+                                            chart.chart.set_ai_band(
+                                                ai_band
+                                                    .as_ref()
+                                                    .filter(|(on, _)| *on == chart_id.to_string())
+                                                    .map(|(_, band)| band.clone()),
+                                            );
                                             chart.chart.set_cursor_mode(cursor);
                                             chart.chart.set_values_tooltip(values_tooltip);
                                             chart.chart.set_snapshot_select(selecting_portion);
@@ -935,6 +949,29 @@ impl ChartWorkspace {
         if let Some(&(chart_id, _)) = zoomed.last() {
             self.tools.disarm_zoom();
             self.focus_chart(chart_id);
+        }
+        let explained: Vec<(u64, i64, i64)> = self
+            .charts
+            .iter_mut()
+            .filter_map(|chart| {
+                chart
+                    .chart
+                    .take_explained()
+                    .map(|(from_ms, to_ms)| (chart.id, from_ms, to_ms))
+            })
+            .collect();
+        if let Some(&(chart_id, from_ms, to_ms)) = explained.last() {
+            self.explain_range(&ctx, chart_id, from_ms, to_ms);
+        }
+        // Every chart is asked, so none keeps a stale click.
+        if self
+            .charts
+            .iter_mut()
+            .filter_map(|chart| chart.chart.take_band_retry().then_some(()))
+            .count()
+            > 0
+        {
+            self.retry_copilot(&ctx);
         }
         self.picture_work_done();
         if picture_used {

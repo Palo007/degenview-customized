@@ -14,6 +14,7 @@ fn row(key: Key, label: &str, shown: Option<bool>, locked: Option<bool>) -> Row 
         count: 0,
         group: None,
         named: false,
+        ai: false,
     }
 }
 
@@ -440,10 +441,17 @@ fn a_folded_folder_hides_what_is_in_it_and_a_filter_lists_it_anyway() {
     let mut state = TreeState::default();
     assert_eq!(visible(&rows, &state, false).len(), rows.len());
     state.folded.insert(4);
-    let keys: Vec<Key> = visible(&rows, &state, false).iter().map(|r| r.key).collect();
+    let keys: Vec<Key> = visible(&rows, &state, false)
+        .iter()
+        .map(|r| r.key)
+        .collect();
     assert_eq!(
         keys,
-        [Key::Heading(Section::Drawings), Key::Folder(4), Key::Drawing(9)]
+        [
+            Key::Heading(Section::Drawings),
+            Key::Folder(4),
+            Key::Drawing(9)
+        ]
     );
     assert_eq!(visible(&rows, &state, true).len(), rows.len());
 }
@@ -456,7 +464,10 @@ fn clicking_a_folder_folds_it_and_the_members_sit_in_from_it() {
     assert!(member.top() > folder.top());
     rig.click(folder.left_center() + vec2(80.0, 0.0));
     assert!(rig.state.folded.contains(&4));
-    assert!(rig.actions.is_empty(), "folding is the panel's own business");
+    assert!(
+        rig.actions.is_empty(),
+        "folding is the panel's own business"
+    );
     rig.frame(Vec::new());
     assert!(!rig.drawn(Key::Drawing(8)) || rig.state.folded.contains(&4));
     let folder = rig.row(Key::Folder(4));
@@ -468,7 +479,10 @@ fn clicking_a_folder_folds_it_and_the_members_sit_in_from_it() {
 fn a_folder_has_a_delete_a_lock_and_an_eye_that_act_on_the_folder() {
     let mut rig = Rig::with(folder_rows());
     let folder = rig.row(Key::Folder(4));
-    assert_eq!(row_buttons(&rig.rows[1]), [Btn::Delete, Btn::Lock, Btn::Show]);
+    assert_eq!(
+        row_buttons(&rig.rows[1]),
+        [Btn::Delete, Btn::Lock, Btn::Show]
+    );
     assert_eq!(row_icon(&rig.rows[1]), Icon::Folder);
     rig.click(button_slot(folder, 0).center());
     assert_eq!(rig.actions, [TreeAction::Delete(Key::Folder(4))]);

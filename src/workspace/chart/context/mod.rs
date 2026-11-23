@@ -279,6 +279,7 @@ impl ChartWorkspace {
             table_open: self.context.table_chart == Some(chart.id),
             tree_open: self.context.tree_chart == Some(chart.id),
             stats_open: self.context.stats_chart == Some(chart.id),
+            explain_range: chart.is_market() && self.copilot.can_run(),
             scale_mode: chart.scale_mode,
             ..Facts::default()
         };
@@ -479,6 +480,13 @@ impl ChartWorkspace {
             }
             Command::ToggleSessionStats => {
                 self.context.stats_chart = toggled(self.context.stats_chart, chart_id);
+            }
+            Command::ExplainRange => {
+                for other in &mut self.charts {
+                    other.chart.set_explain_armed(false);
+                }
+                self.tools.disarm_zoom();
+                self.charts[index].chart.set_explain_armed(true);
             }
             Command::ApplyTemplate(id) => {
                 let store = self.store.clone();

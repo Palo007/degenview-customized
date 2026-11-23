@@ -423,3 +423,35 @@ fn long_names_are_rejected() {
     );
     assert!(rejected(&r).contains("too long"));
 }
+
+#[test]
+fn a_news_note_syncs_and_a_kind_this_build_does_not_know_is_still_accepted() {
+    use crate::model::annotation::news_note::{NewsNote, NewsSource};
+    use crate::model::{Anchor, Drawing};
+    let note = NewsNote::new(
+        "Oct 20: tariff pause, +3.1%",
+        "Why it matters.",
+        vec![NewsSource::new("Story", "https://www.reuters.com/a", "Reuters").unwrap()],
+        0.6,
+    )
+    .unwrap();
+    let drawing = Drawing::news(
+        3,
+        Anchor {
+            time_ms: 1_760_000_000_000,
+            price: 105.0,
+        },
+        note,
+    )
+    .unwrap();
+    let news = record(
+        EntityKind::LayoutDrawing,
+        "1.2.3",
+        json!({"drawing": serde_json::to_value(&drawing).unwrap()}),
+    );
+    assert!(matches!(validate(&news), Verdict::Accept(_)));
+    // A geometry written by a newer build than this one: accepted, and kept as unreadable data.
+    let future = json!({"Shape": {"id": 4, "geometry": {"future_kind": {"x": 1}}}});
+    let record = record(EntityKind::LayoutDrawing, "1.2.4", json!({"drawing": future}));
+    assert!(matches!(validate(&record), Verdict::Accept(_)));
+}

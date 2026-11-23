@@ -3,10 +3,11 @@
 //! the Keychain (`keychain::ai_keys`).
 
 use super::ProviderKind;
+use super::claude_code::DEFAULT_MODEL;
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AiPrefs {
     pub provider: ProviderKind,
@@ -19,6 +20,37 @@ pub struct AiPrefs {
     /// the user turns it on. A safety choice about this user's own scripts, so it stays on this Mac
     /// with the rest of `ai.prefs`.
     pub auto_apply: bool,
+    /// The model alias the chart co-pilot asks Claude Code for.
+    pub claude_code_model: String,
+    /// The `claude` executable to run; none means look for it.
+    pub claude_code_path: Option<String>,
+    /// Let the chart co-pilot search the web and read public pages (the CLI's WebSearch and
+    /// WebFetch). On unless the user turns it off.
+    pub copilot_web_tools: bool,
+    /// Let the chart co-pilot hand data reading and news search to Haiku helper agents. On unless
+    /// the user turns it off.
+    pub copilot_helpers: bool,
+    /// Keep a log of every co-pilot run in a folder on this computer, for troubleshooting. On
+    /// unless the user turns it off.
+    pub copilot_run_logs: bool,
+}
+
+impl Default for AiPrefs {
+    fn default() -> Self {
+        Self {
+            provider: ProviderKind::default(),
+            openai_model: String::new(),
+            anthropic_model: String::new(),
+            compatible_model: String::new(),
+            compatible_base_url: String::new(),
+            auto_apply: false,
+            claude_code_model: DEFAULT_MODEL.to_owned(),
+            claude_code_path: None,
+            copilot_web_tools: true,
+            copilot_helpers: true,
+            copilot_run_logs: true,
+        }
+    }
 }
 
 impl AiPrefs {
@@ -77,6 +109,38 @@ mod tests {
         assert_eq!(prefs, AiPrefs::default());
         let prefs: AiPrefs = serde_json::from_str(r#"{"provider":"anthropic"}"#).unwrap();
         assert_eq!(prefs.provider, ProviderKind::Anthropic);
+    }
+
+    #[test]
+    fn claude_code_defaults_to_sonnet_and_a_search_for_the_executable() {
+        let prefs: AiPrefs = serde_json::from_str("{}").unwrap();
+        assert_eq!(prefs.claude_code_model, "sonnet");
+        assert_eq!(prefs.claude_code_path, None);
+        let set: AiPrefs =
+            serde_json::from_str(r#"{"claudeCodeModel":"haiku","claudeCodePath":"/x/claude"}"#)
+                .unwrap();
+        assert_eq!(set.claude_code_model, "haiku");
+        assert_eq!(set.claude_code_path.as_deref(), Some("/x/claude"));
+    }
+
+    #[test]
+    fn web_tools_are_on_unless_saved_off() {
+        assert!(AiPrefs::default().copilot_web_tools);
+        let old: AiPrefs = serde_json::from_str(r#"{"provider":"openAi"}"#).unwrap();
+        assert!(old.copilot_web_tools);
+        let off: AiPrefs = serde_json::from_str(r#"{"copilotWebTools":false}"#).unwrap();
+        assert!(!off.copilot_web_tools);
+    }
+
+    #[test]
+    fn helpers_and_run_logs_are_on_unless_saved_off() {
+        let prefs = AiPrefs::default();
+        assert!(prefs.copilot_helpers && prefs.copilot_run_logs);
+        let old: AiPrefs = serde_json::from_str(r#"{"provider":"openAi"}"#).unwrap();
+        assert!(old.copilot_helpers && old.copilot_run_logs);
+        let off: AiPrefs =
+            serde_json::from_str(r#"{"copilotHelpers":false,"copilotRunLogs":false}"#).unwrap();
+        assert!(!off.copilot_helpers && !off.copilot_run_logs);
     }
 
     #[test]

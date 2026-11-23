@@ -214,8 +214,12 @@ no bars or a number that is not a number is a damaged row: it is kept as `Drawin
 as part of saved layouts, one record each: nothing in the sync engine changed, and an older build keeps one as unreadable and
 syncs it back untouched ([newer versions](icloud-sync.md#newer-versions)). Mocked-sync tests run all twelve across two Macs,
 move a position's stop and draw another ghost run (each uploads one record), and the database keeps them exactly.
-**Real CloudKit and two real Macs were not exercised.** MCP lists the new tools read-only
-(`long_position`, `anchored_vwap`, ...) and can delete them; it cannot create or edit them.
+**Real CloudKit and two real Macs were not exercised.** MCP lists the new tools by name
+(`long_position`, ...) and can delete them. Of the volume-based tools it also draws and moves the anchored VWAP,
+the fixed range volume profile and the anchored volume profile (`anchored_vwap`, `fixed_range_volume_profile`,
+`anchored_volume_profile`): one point for the VWAP and the anchored profile, two times for the fixed range. They take
+the app's own default look; a profile takes no colour, width or dash over MCP, a VWAP takes colour, width and dash.
+The positions, forecasts and measurers cannot be created or edited over MCP.
 
 ## Not done, approximate or unverified
 
@@ -234,7 +238,7 @@ move a position's stop and draw another ghost run (each uploads one record), and
   position's point value is one and its amounts carry no currency.
 - **Not offered**: a position's reverse action, its alerts, "Open P&L" of a position drawn in the future in TradingView's sense
   (here: to the last close), the volume profile's developing lines and value labels, anchored VWAP's other band modes, a measurer's
-  extend flags, creating or editing these over MCP.
+  extend flags, creating or editing the positions, forecasts and measurers over MCP.
 
 ## Tests
 

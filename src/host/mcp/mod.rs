@@ -112,6 +112,18 @@ pub struct McpHost {
     tls_dir: Option<std::path::PathBuf>,
     /// Fingerprint of that certificate, for the Settings page.
     tls_fingerprint: Option<String>,
+    /// The listener kept for the chart co-pilot while the user's server is off.
+    session_listener: SessionListener,
+}
+
+/// Whether the server running now is the co-pilot's own and not the user's. It is never saved:
+/// `McpSettings::enabled` is the user's choice alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SessionListener {
+    Off,
+    On,
+    /// It could not start; tried again once no session is left.
+    Failed,
 }
 
 impl McpHost {
@@ -162,6 +174,7 @@ impl McpHost {
                 crate::store::data_dir()
             },
             tls_fingerprint: None,
+            session_listener: SessionListener::Off,
         };
         host.reload();
         if host.load_error.is_none() {
@@ -357,7 +370,12 @@ impl McpHost {
         self.shared.clone()
     }
 
+    /// The status of the server the user switches in Settings. The loopback listener kept for the
+    /// co-pilot is not that server, so while only it runs this says Disabled.
     pub fn status(&self) -> McpStatus {
+        if self.session_listener == SessionListener::On {
+            return McpStatus::Disabled;
+        }
         self.shared.status()
     }
 
@@ -416,6 +434,7 @@ impl McpHost {
         for action in std::mem::take(&mut self.pending) {
             self.apply(action);
         }
+        self.serve_sessions();
         if self.last_audit_flush.elapsed() >= AUDIT_FLUSH_INTERVAL {
             self.flush_activity(false);
         }
@@ -658,7 +677,52 @@ impl McpHost {
         }
     }
 
+    /// Keeps a loopback listener up for the co-pilot's credentials while the user's server is off,
+    /// and closes it when none is left. It uses a free port of its own and never touches the saved
+    /// settings. When the user's server is on it is the one the co-pilot uses.
+    fn serve_sessions(&mut self) {
+        let sessions = self.shared.session_count();
+        if sessions == 0 {
+            if self.session_listener == SessionListener::On {
+                self.stop_server();
+            }
+            self.session_listener = SessionListener::Off;
+            return;
+        }
+        if self.settings.enabled
+            || self.load_error.is_some()
+            || self.session_listener != SessionListener::Off
+        {
+            return;
+        }
+        let listen = Listen {
+            bind: BindMode::Loopback,
+            port: 0,
+            tls: None,
+        };
+        // Before the socket opens: no request is ever judged without the mark.
+        self.shared.set_sessions_only(true);
+        match McpServer::start_listening(self.shared.clone(), self.bridge.clone(), listen) {
+            Ok(server) => {
+                self.server = Some(server);
+                self.shared.set_bind_loopback(true);
+                self.session_listener = SessionListener::On;
+            }
+            Err(message) => {
+                // Not the user's server (it is off), but the co-pilot waits on this status: it
+                // fails at once with the reason instead of waiting for tools that cannot come.
+                self.shared.set_sessions_only(false);
+                self.shared.set_status(McpStatus::Failed(message));
+                self.session_listener = SessionListener::Failed;
+            }
+        }
+    }
+
     fn start_server(&mut self) {
+        self.session_listener = SessionListener::Off;
+        self.shared.set_sessions_only(false);
+        self.shared
+            .set_bind_loopback(self.settings.bind == BindMode::Loopback);
         let tls = match self.tls_identity() {
             Ok(tls) => tls,
             Err(message) => {
@@ -707,6 +771,10 @@ impl McpHost {
     }
 
     fn stop_server(&mut self) {
+        self.shared.set_sessions_only(false);
+        if self.session_listener == SessionListener::On {
+            self.session_listener = SessionListener::Off;
+        }
         if let Some(mut server) = self.server.take() {
             server.stop();
         } else {

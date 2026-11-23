@@ -70,6 +70,20 @@ pub enum IndicatorError {
     InvalidEmaPeriod,
 }
 
+/// One script's plotted series on a chart, for the analysis tools: each plot as `(title, value per
+/// bar the script ran over)`.
+#[derive(Clone, Debug)]
+pub struct ScriptPlots {
+    pub name: String,
+    /// The script draws in a pane of its own, not over the price.
+    pub own_pane: bool,
+    /// Bars the script ran over; its plots hold this many values.
+    pub bar_count: usize,
+    /// Why there are no plots: the script has not run, or its last run failed.
+    pub error: Option<String>,
+    pub plots: Vec<(String, Vec<Option<f64>>)>,
+}
+
 /// What the Pine alert runtime needs from one chart: its market, the bars its scripts run over
 /// and the scripts. Those are the market's candles, or the bars the chart type constructs from
 /// them, so a script's alert sees what the chart shows.
@@ -118,6 +132,57 @@ impl ChartWorkspace {
                                 None
                             },
                         }),
+                })
+                .collect(),
+        )
+    }
+
+    /// The plots of the scripts drawn on a market chart (hidden scripts do not run, so they are
+    /// left out). `None` for an unknown chart or a portfolio card.
+    pub fn script_plots(&self, chart_id: u64) -> Option<Vec<ScriptPlots>> {
+        let chart = self
+            .charts
+            .iter()
+            .find(|chart| chart.id == chart_id && chart.is_market())?;
+        Some(
+            chart
+                .chart
+                .pine_instances()
+                .iter()
+                .filter(|instance| instance.visible)
+                .map(|instance| {
+                    let mut plots = ScriptPlots {
+                        name: instance.name.clone(),
+                        own_pane: false,
+                        bar_count: 0,
+                        error: None,
+                        plots: Vec::new(),
+                    };
+                    match chart.chart.pine_status(instance.id) {
+                        None => plots.error = Some("The script has not run yet".to_owned()),
+                        Some(status) if status.error.is_some() => {
+                            plots.error = status.error.map(|error| error.message.clone());
+                        }
+                        Some(status) => {
+                            let output = status.output;
+                            plots.bar_count = output.bar_count;
+                            plots.own_pane = !output.overlay
+                                && output.plots.iter().any(|plot| !plot.force_overlay);
+                            plots.plots = output
+                                .plots
+                                .iter()
+                                .map(|plot| {
+                                    let title = plot
+                                        .title
+                                        .clone()
+                                        .filter(|title| !title.trim().is_empty())
+                                        .unwrap_or_else(|| format!("plot {}", plot.id));
+                                    (title, plot.values.clone())
+                                })
+                                .collect();
+                        }
+                    }
+                    plots
                 })
                 .collect(),
         )

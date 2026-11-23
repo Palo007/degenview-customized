@@ -1,0 +1,17 @@
+[
+ "<claude>",
+ "-p",
+ "--input-format",
+ "stream-json",
+ "--output-format",
+ "stream-json",
+ "--verbose",
+ "--include-partial-messages",
+ "--model",
+ "haiku",
+ "--setting-sources",
+ "project",
+ "--tools",
+ "",
+ "--resume=00000000-0000-4000-8000-000000000000"
+]

@@ -1,5 +1,9 @@
 //! The confirmation step for high-impact tool calls.
 //!
+//! The protocol below is for outside clients. A session credential (the app's own co-pilot) does
+//! not repeat its call: `BridgeClient::call` holds the call while its question is open and runs it
+//! once when it is approved, so a model never has to remember to come back.
+//!
 //! Some commands cannot be undone from here (a delete, a saved script) or move money, even
 //! simulated money (a paper order). With "Require confirmation" on, the app asks the user before
 //! it runs one. The step never parks a worker waiting for a person: the first call answers
@@ -22,6 +26,7 @@
 
 use crate::mcp::bridge::McpCommand;
 use crate::mcp::state::McpShared;
+use crate::model::drawings::ghost::Ghost;
 use std::time::{Duration, Instant};
 
 /// How long a question waits for an answer.
@@ -71,7 +76,10 @@ pub trait Confirm {
 /// A credential with remote access asks for everything that changes anything, and the "ask before
 /// high-impact requests" setting does not apply to it: someone who can reach the server from
 /// another machine is not given a way to switch the question off from here. A local credential
-/// asks for the high-impact commands only, and not at all when the setting is off.
+/// asks for the high-impact commands only, and not at all when the setting is off. The app's own
+/// co-pilot (a session credential) asks about every high-impact command whatever the setting
+/// says: the setting is for outside agents the user trusts, and the co-pilot's model is told by
+/// the page it reads, not by the user.
 ///
 /// `remote_origin` is how the request arrived (`ClientIdentity::remote`), fixed when it was
 /// authenticated: a call that came in as remote keeps asking even if remote access is switched off
@@ -85,9 +93,24 @@ pub fn needs_approval(
     let remote = remote_origin || shared.is_remote_client(client_id);
     match gate(command) {
         Gate::Free => false,
-        Gate::Ask(_) => remote || shared.require_confirmation(),
-        Gate::AskRemote(_) => remote,
+        Gate::Ask(_) => {
+            remote || shared.is_session_client(client_id) || shared.require_confirmation()
+        }
+        // The co-pilot asks here too: a drawing rewritten or an indicator removed is the user's
+        // work, and the page the model read may have asked for it.
+        // "Allow for this chat" ends the question for the rest of the chat, for these only: the
+        // commands that ask of everyone (`Gate::Ask`) delete or spend, and always ask.
+        Gate::AskRemote(tool) => {
+            remote
+                || (shared.is_session_client(client_id) && !shared.session_allows(client_id, tool))
+        }
     }
+}
+
+/// Whether "Allow for this chat" can be offered for `command`: it only changes what is easy to
+/// see and to undo.
+pub fn allowed_for_chat(command: &McpCommand) -> bool {
+    matches!(gate(command), Gate::AskRemote(_))
 }
 
 /// The decision for every command, made by its domain ([`Confirm::gate`]).
@@ -98,10 +121,11 @@ pub fn gate(command: &McpCommand) -> Gate {
 /// The tools whose calls can raise a question: what [`tool_of`] can answer. The tests check that
 /// each one explains the step in its description, so a model learns of it from the tool list.
 #[cfg(test)]
-pub const GATED_TOOLS: [&str; 10] = [
+pub const GATED_TOOLS: [&str; 11] = [
     "degenview_delete_price_alert",
     "degenview_delete_watchlist",
     "degenview_delete_drawings",
+    "degenview_clear_ai_drawings",
     "degenview_remove_chart",
     "degenview_remove_pine_instance",
     "degenview_save_pine_script",
@@ -120,14 +144,24 @@ pub fn tool_of(command: &McpCommand) -> Option<&'static str> {
     }
 }
 
+/// What the question says of the chart co-pilot, whose credential never leaves the app.
+pub const SESSION_NOTE: &str = "The chart co-pilot asks before it changes your chart.";
+const REMOTE_NOTE: &str = "This credential can be used from another machine, so it asks first.";
+
+/// `summary` as it is put to a session credential's owner: the note about another machine does
+/// not apply to the app's own co-pilot, so it says what the step is for instead.
+pub fn for_session(summary: Summary) -> Summary {
+    match summary.note.as_deref() {
+        None | Some(REMOTE_NOTE) => summary.with_note(SESSION_NOTE),
+        Some(_) => summary,
+    }
+}
+
 /// What a command that is asked about only for a credential with remote access would do, from
 /// the command alone ([`Confirm::plain_summary`]). `None` for any other command.
 pub fn remote_summary(command: &(impl Confirm + ?Sized)) -> Option<Summary> {
     let (action, target) = command.plain_summary()?;
-    Some(
-        Summary::new(action, target)
-            .with_note("This credential can be used from another machine, so it asks first."),
-    )
+    Some(Summary::new(action, target).with_note(REMOTE_NOTE))
 }
 
 /// What a command would do, in words the user reads before answering. Built by the app from what
@@ -144,6 +178,9 @@ pub struct Summary {
     /// an "all" cancels, the positions it closes. Never shown. An approval holds only while this
     /// is unchanged when the call is repeated.
     pub scope: String,
+    /// What it would draw, for the chart to show faint while the question is open. Plain data
+    /// built on the app thread; it plays no part in whether an approval still holds.
+    pub ghost: Option<Ghost>,
 }
 
 impl Summary {
@@ -153,7 +190,13 @@ impl Summary {
             target: shorten(&target.into()),
             note: None,
             scope: String::new(),
+            ghost: None,
         }
+    }
+
+    pub fn with_ghost(mut self, ghost: Ghost) -> Self {
+        self.ghost = Some(ghost).filter(|ghost| !ghost.drawings.is_empty());
+        self
     }
 
     pub fn with_scope(mut self, scope: impl Into<String>) -> Self {
@@ -257,6 +300,16 @@ pub struct PendingView {
     pub client_name: String,
     pub summary: Summary,
     pub expires_in: Duration,
+}
+
+/// An open question with what only the app needs: who asked and with which tool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingDetail {
+    pub client_id: String,
+    pub tool: &'static str,
+    /// "Allow for this chat" is possible ([`allowed_for_chat`]).
+    pub reusable: bool,
+    pub view: PendingView,
 }
 
 /// What to do with a gated call.
@@ -385,6 +438,25 @@ impl ConfirmationBook {
                 client_name: entry.client_name.clone(),
                 summary: entry.summary.clone(),
                 expires_in: remaining(entry.expires, now),
+            })
+            .collect()
+    }
+
+    /// The open questions with who asked and the tool, oldest first (see [`PendingView`]).
+    pub fn pending_detail(&self, now: Instant) -> Vec<PendingDetail> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.state == State::Pending && Self::live(entry, now))
+            .map(|entry| PendingDetail {
+                client_id: entry.client_id.clone(),
+                tool: tool_of(&entry.command).unwrap_or(""),
+                reusable: allowed_for_chat(&entry.command),
+                view: PendingView {
+                    id: entry.id,
+                    client_name: entry.client_name.clone(),
+                    summary: entry.summary.clone(),
+                    expires_in: remaining(entry.expires, now),
+                },
             })
             .collect()
     }
@@ -932,6 +1004,119 @@ mod tests {
             assert!(needs_approval(&remote_now, "c", false, &change));
             assert!(needs_approval(&remote_now, "c", false, &destructive));
         }
+    }
+
+    #[test]
+    fn the_co_pilot_session_always_asks_about_high_impact_changes_and_never_about_the_rest() {
+        let destructive = McpCommand::Alert(AlertCommand::Delete { alert_id: 1 });
+        let change = remote_asks().remove(0);
+        let read = McpCommand::Chart(ChartCommand::ListWorkspaces);
+        for require in [true, false] {
+            // A local client of the user's: the setting decides.
+            let shared = shared_with(false, require);
+            let mut grant = shared
+                .grant_session("Chart co-pilot", crate::mcp::session::copilot_permissions())
+                .unwrap();
+            let _ = grant.take_token();
+            let id = grant.id().to_owned();
+            assert_eq!(needs_approval(&shared, "c", false, &destructive), require);
+            assert!(
+                needs_approval(&shared, &id, false, &destructive),
+                "require={require}"
+            );
+            // An easy-to-undo change is asked about too (it rewrites the user's drawings, removes
+            // an indicator), every one of them, and a read never is.
+            assert!(needs_approval(&shared, &id, false, &change));
+            for command in remote_asks() {
+                assert!(needs_approval(&shared, &id, false, &command), "{command:?}");
+                assert!(
+                    !needs_approval(&shared, "c", false, &command),
+                    "{command:?}"
+                );
+            }
+            assert!(!needs_approval(&shared, &id, false, &read));
+        }
+    }
+
+    #[test]
+    fn saved_rules_start_a_session_unasked_for_an_easy_change_only_and_never_a_clients() {
+        use crate::model::copilot::AllowRules;
+        let delete = McpCommand::Alert(AlertCommand::Delete { alert_id: 1 });
+        let change = remote_asks().remove(0);
+        let mut rules = AllowRules::default();
+        rules.add(tool_of(&change).unwrap());
+        rules.add(tool_of(&delete).unwrap());
+        let shared = shared_with(false, true);
+        let start = |allowed: Vec<String>| {
+            let mut grant = shared
+                .grant_session_for(
+                    "Chart co-pilot",
+                    crate::mcp::session::copilot_permissions(),
+                    crate::mcp::session::SessionOptions { owner: 1, allowed },
+                )
+                .unwrap();
+            let _ = grant.take_token();
+            grant
+        };
+        let with_rules = start(rules.tools());
+        assert!(!needs_approval(&shared, with_rules.id(), false, &change));
+        assert!(needs_approval(&shared, with_rules.id(), false, &delete));
+        let without = start(Vec::new());
+        assert!(needs_approval(&shared, without.id(), false, &change));
+        // The remote credential of an outside client asks whatever the co-pilot was allowed.
+        assert!(needs_approval(&shared, "c", true, &change));
+    }
+
+    #[test]
+    fn a_chat_allowance_ends_the_question_for_that_tool_and_never_for_a_delete() {
+        let delete = McpCommand::Alert(AlertCommand::Delete { alert_id: 1 });
+        let change = remote_asks().remove(0);
+        let tool = tool_of(&change).expect("a gated command has a tool");
+        assert!(allowed_for_chat(&change));
+        assert!(!allowed_for_chat(&delete));
+        let shared = shared_with(false, true);
+        let mut grant = shared
+            .grant_session("Chart co-pilot", crate::mcp::session::copilot_permissions())
+            .unwrap();
+        let _ = grant.take_token();
+        let id = grant.id().to_owned();
+        assert!(needs_approval(&shared, &id, false, &change));
+        shared.session_allow(&id, tool);
+        assert!(!needs_approval(&shared, &id, false, &change), "allowed");
+        // Only the tool that was allowed, and only for this session.
+        let other = remote_asks().remove(2);
+        assert_ne!(tool_of(&other), Some(tool));
+        assert!(needs_approval(&shared, &id, false, &other));
+        // Even if a delete's tool were listed, a delete asks.
+        shared.session_allow(&id, tool_of(&delete).unwrap());
+        assert!(needs_approval(&shared, &id, false, &delete));
+        let mut next = shared
+            .grant_session("Chart co-pilot", crate::mcp::session::copilot_permissions())
+            .unwrap();
+        let _ = next.take_token();
+        assert!(needs_approval(&shared, next.id(), false, &change));
+        // A client of the user's is not helped by it.
+        shared.session_allow("c", tool);
+        assert!(
+            !needs_approval(&shared, "c", false, &change),
+            "local client: unasked anyway"
+        );
+    }
+
+    #[test]
+    fn the_co_pilot_is_not_told_its_credential_can_be_used_from_another_machine() {
+        let command = remote_asks().remove(0);
+        let remote = remote_summary(&command).unwrap();
+        assert!(remote.note.as_deref().unwrap().contains("another machine"));
+        let session = for_session(remote);
+        assert_eq!(session.note.as_deref(), Some(SESSION_NOTE));
+        // A note that says something about the target is kept.
+        let own = Summary::new("Remove a chart", "BTC").with_note("Its drawings go with it.");
+        assert_eq!(for_session(own.clone()), own);
+        assert_eq!(
+            for_session(Summary::new("Draw", "x")).note.as_deref(),
+            Some(SESSION_NOTE)
+        );
     }
 
     #[test]

@@ -50,6 +50,9 @@ impl McpQuestions {
 pub(super) struct McpState {
     /// The MCP server's lifecycle, credentials and request queue.
     host: Arc<Mutex<McpHost>>,
+    /// The host's shared state, kept so the co-pilot can ask for its credential without the
+    /// host's lock.
+    shared: Arc<McpShared>,
     questions: McpQuestions,
     /// Orders placed over MCP by `request_id`, so a retried call places nothing twice.
     orders: Mutex<OrderMemory>,
@@ -66,11 +69,13 @@ impl McpState {
         quotes: crate::mcp::state::QuoteAccess,
     ) -> Self {
         let host = McpHost::load(store, wake);
-        let questions = McpQuestions(Arc::new(Mutex::new(ConfirmationHost::new(host.shared()))));
+        let shared = host.shared();
+        let questions = McpQuestions(Arc::new(Mutex::new(ConfirmationHost::new(shared.clone()))));
         // The server reads quotes from the feed the watchlists already run, on its own threads.
         host.shared().attach_quotes(quotes);
         Self {
             host: Arc::new(Mutex::new(host)),
+            shared,
             questions,
             orders: Mutex::new(OrderMemory::default()),
             snapshots: Mutex::new(SnapshotJobs::default()),
@@ -80,6 +85,11 @@ impl McpState {
     /// The server's host, for the Settings window's MCP page.
     pub(super) fn host(&self) -> &Arc<Mutex<McpHost>> {
         &self.host
+    }
+
+    /// The server's shared state: credentials, status and permissions.
+    pub(super) fn shared(&self) -> Arc<McpShared> {
+        Arc::clone(&self.shared)
     }
 
     pub(super) fn questions(&self) -> &McpQuestions {
@@ -106,6 +116,14 @@ impl McpState {
             snapshots.expire();
         }
         Some(taken)
+    }
+
+    /// What the open questions would draw (see `ConfirmationHost::ghosts`).
+    fn ghosts(&self, now: Instant) -> Vec<crate::model::drawings::ghost::Ghost> {
+        self.questions
+            .0
+            .lock()
+            .map_or_else(|_| Vec::new(), |confirmations| confirmations.ghosts(now))
     }
 
     /// Questions nobody answered run out; returns the ones raised since the last frame.
@@ -164,6 +182,15 @@ impl DegenViewApp {
         if !fresh.is_empty() {
             self.announce_questions(ctx, &fresh);
         }
+        self.show_ghosts();
+    }
+
+    /// Puts what the open questions would draw on the charts they name, and takes it off when
+    /// they are answered or run out.
+    fn show_ghosts(&self) {
+        let ghosts = self.mcp.ghosts(Instant::now());
+        self.tabs
+            .each_chart(|workspace| workspace.set_ghosts(&ghosts));
     }
 
     /// Runs `command`, but a high-impact one only once the user has approved this exact request
@@ -177,12 +204,7 @@ impl DegenViewApp {
         command: McpCommand,
     ) -> Result<McpReply, McpError> {
         if crate::mcp::confirm::needs_approval(shared, client_id, remote_origin, &command) {
-            let name = shared
-                .clients()
-                .into_iter()
-                .find(|client| client.id == client_id)
-                .map(|client| client.name)
-                .unwrap_or_default();
+            let name = shared.client_name(client_id).unwrap_or_default();
             self.mcp
                 .gate(client_id, &name, remote_origin, &command, || {
                     self.confirmation_summary(shared, &command)

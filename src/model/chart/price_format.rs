@@ -188,7 +188,10 @@ fn auto_places(magnitude: f64) -> usize {
         2
     } else {
         // 0.5 has no zeros after the point, 0.05 has one: the digits start that much later.
+        // A value just under 1 rounds up to 1.00e0, and zero is 0.00e0: both count as 0.x, so
+        // the exponent never reaches 0 (it would wrap the count around).
         let (_, exponent) = scientific(magnitude);
+        let exponent = exponent.min(-1);
         (-exponent) as usize - 1 + SMALL_SIGNIFICANT
     }
 }
@@ -374,6 +377,18 @@ mod tests {
         assert_eq!(fixed(1).format_tick(67_432.26, 0.25), "67,432.3");
         // A tiny price does not take decimals from its step.
         assert_eq!(AUTO.format_tick(0.000_002_78, 0.000_000_1), "0.0₅278");
+    }
+
+    /// A script pane's axis can hold zero or a step that rounds up to 1 (0.09996 x 10): both
+    /// once made the place count wrap below zero and crash the app.
+    #[test]
+    fn a_tick_of_zero_or_just_under_one_does_not_crash() {
+        assert_eq!(auto_places(0.0), SMALL_SIGNIFICANT);
+        assert_eq!(auto_places(0.999_96), SMALL_SIGNIFICANT);
+        assert_eq!(tick_places(0.5, 0.099_996), auto_places(0.5));
+        let _ = AUTO.format_tick(0.0, 0.0);
+        let _ = AUTO.format_tick(0.3, 0.099_996);
+        let _ = AUTO.format_tick(-0.2, 0.0);
     }
 
     #[test]

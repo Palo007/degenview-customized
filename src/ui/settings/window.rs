@@ -487,7 +487,7 @@ pub fn show(
             page_shell(
                 &mut page,
                 section,
-                "Describe a change and an AI model edits your Pine script, using your own API key.",
+                crate::ui::settings::ai::SUBTITLE,
                 |ui| crate::ui::settings::ai::body(ui, &mut state.ai, &input.ai, &mut ai_actions),
             );
             actions.extend(ai_actions.into_iter().map(SettingsAction::Ai));
@@ -950,8 +950,8 @@ mod tests {
             for _ in 0..3 {
                 last = Some(screen.run(Vec::new(), |ui| {
                     let mut page = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
-                    page_shell(&mut page, SettingsSection::Ai, "Describe a change and an AI model edits your Pine script, using your own API key.", |ui| {
-                        ai::body(ui, &mut state, &AiSettingsInput { prefs: &prefs }, &mut actions)
+                    page_shell(&mut page, SettingsSection::Ai, crate::ui::settings::ai::SUBTITLE, |ui| {
+                        ai::body(ui, &mut state, &AiSettingsInput { prefs: &prefs, rules: &crate::model::copilot::AllowRules::default(), claude_code: crate::ui::settings::claude_code::ClaudeCodeView { snapshot: None, checking: false, sign_in: None, now_ms: 0 } }, &mut actions)
                     });
                 }));
             }
@@ -961,6 +961,94 @@ mod tests {
             );
             if gallery_dir().is_some() {
                 screen.save(&format!("settings-ai-{name}"), last.expect("a frame"));
+            }
+        }
+    }
+
+    /// The Claude Code card on the AI page in each state it has, in both themes; with
+    /// `DEGENVIEW_GALLERY_DIR` set the pictures are written out to look at.
+    #[test]
+    fn the_claude_code_card_draws_each_state_in_both_themes() {
+        use crate::service::keychain::ai_keys::AiKeyStore;
+        use crate::service::llm::claude_code::check::{Health, Snapshot};
+        use crate::service::llm::claude_code::login::LoginEnd;
+        use crate::service::llm::claude_code::models::ModelChoice;
+        use crate::service::llm::claude_code::usage::{Meter, Quota, Usage};
+        use crate::service::llm::prefs::AiPrefs;
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        use crate::ui::settings::ai::{self, AiSettingsInput};
+        use crate::ui::settings::claude_code::{ClaudeCodeView, SignInView};
+        use crate::ui::theme::AppTheme;
+        let _theme = crate::ui::theme::RestoreDefaultTheme;
+        let _ = AiKeyStore::shared();
+        let model = |value: &str, name: &str, description: &str| ModelChoice {
+            value: value.to_owned(),
+            name: name.to_owned(),
+            description: description.to_owned(),
+            supports_effort: true,
+            effort_levels: Vec::new(),
+        };
+        let snapshot = |health: Health, exe: bool| Snapshot {
+            exe: exe.then(|| std::path::PathBuf::from(r"C:\Users\me\AppData\Roaming\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe")),
+            health,
+            plan: None,
+            models: vec![
+                model("haiku", "Haiku 4.5", "Fastest for quick answers"),
+                model("sonnet", "Sonnet 5.5", "Most efficient for simpler tasks"),
+                model("opus", "Opus 5.5", "For complex work and everyday tasks"),
+            ],
+            usage: None,
+            probe_problem: None,
+        };
+        let now_ms = 1_795_420_000_000;
+        let mut signed_in = snapshot(Health::SignedIn, true);
+        signed_in.plan = Some("Pro".to_owned());
+        signed_in.usage = Some(Usage {
+            plan: Some("Pro".to_owned()),
+            quota: Quota::Meters {
+                five_hour: Some(Meter { percent: 65.0, resets_at_ms: Some(now_ms + 134 * 60_000) }),
+                weekly: Some(Meter { percent: 92.0, resets_at_ms: Some(now_ms + (3 * 1_440 + 5 * 60) * 60_000) }),
+            },
+        });
+        let signed_out = snapshot(Health::SignedOut, true);
+        let not_installed = snapshot(Health::NotInstalled, false);
+        let failing = snapshot(Health::Error("Could not check whether Claude Code is signed in.".to_owned()), true);
+        let output = "Opening browser to sign in...\nIf the browser did not open, visit: https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code&redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode%2Fcallback&scope=user%3Aprofile\nPaste code here if prompted >";
+        let scenes: Vec<(&str, &Snapshot, bool, Option<SignInView>)> = vec![
+            ("not-installed", &not_installed, false, None),
+            ("signed-out", &signed_out, false, None),
+            ("signing-in", &signed_out, false, Some(SignInView { output, end: None })),
+            ("sign-in-failed", &signed_out, false, Some(SignInView { output: "Login failed: the code was not accepted.", end: Some(LoginEnd::Exited(Some(1))) })),
+            ("signed-in", &signed_in, false, None),
+            ("checking", &signed_in, true, None),
+            ("error", &failing, false, None),
+        ];
+        for (name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+            for (scene, snapshot, checking, sign_in) in &scenes {
+                let mut screen = Screen::new(Vec2::new(WINDOW_SIZE.x - SIDEBAR_WIDTH, 1000.0));
+                theme::apply(&screen.ctx, app_theme);
+                let prefs = AiPrefs::default();
+                let mut state = ai::AiSettingsState::default();
+                let mut actions = Vec::new();
+                let mut last = None;
+                for _ in 0..3 {
+                    last = Some(screen.run(Vec::new(), |ui| {
+                        let view = ClaudeCodeView {
+                            snapshot: Some(snapshot),
+                            checking: *checking,
+                            sign_in: sign_in.as_ref().map(|sign_in| SignInView { output: sign_in.output, end: sign_in.end }),
+                            now_ms,
+                        };
+                        let mut page = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
+                        page_shell(&mut page, SettingsSection::Ai, ai::SUBTITLE, |ui| {
+                            ai::body(ui, &mut state, &AiSettingsInput { prefs: &prefs, rules: &crate::model::copilot::AllowRules::default(), claude_code: view }, &mut actions)
+                        });
+                    }));
+                }
+                assert!(actions.is_empty(), "{scene} {name}: drawing asked for {actions:?}");
+                if gallery_dir().is_some() {
+                    screen.save(&format!("settings-claude-code-{scene}-{name}"), last.expect("a frame"));
+                }
             }
         }
     }

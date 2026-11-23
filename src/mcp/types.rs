@@ -809,6 +809,8 @@ pub struct DrawingStyleInfo {
     pub extend_right: bool,
     /// `#RRGGBBAA` when the drawing is filled.
     pub fill_color: Option<String>,
+    /// `#RRGGBBAA`: the colour of the drawing's text (a label, or a wave's pivot labels).
+    pub text_color: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -824,6 +826,8 @@ pub struct DrawingInfo {
     pub text: Option<String>,
     pub locked: bool,
     pub hidden: bool,
+    /// Drawn by an AI client (this co-pilot or an MCP client), as opposed to by the user.
+    pub ai: bool,
     /// Whether this server can change it: a tool `degenview_add_drawings` draws, not locked.
     pub editable: bool,
 }

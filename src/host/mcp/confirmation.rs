@@ -15,17 +15,21 @@ use crate::host::mcp::alert::{find_alert, require_loaded};
 use crate::host::paper::PaperHost;
 use crate::mcp::bridge::{McpCommand, McpError};
 use crate::mcp::chart::data;
+use crate::mcp::chart::drawings::{DrawingEdit, NewDrawing};
 use crate::mcp::confirm::{
     Confirm, ConfirmationBook, OpenError, PendingInfo, PendingView, Settled, Settlement, Summary,
-    Verdict, remote_summary,
+    Verdict, for_session, remote_summary,
 };
+use crate::mcp::session::{Answer, Choice, SessionQuestion};
 use crate::mcp::state::McpShared;
 use crate::mcp::types::AlertConditionKind;
 use crate::model::alert::AlertId;
 use crate::model::alert::pine::PineAlertSubscription;
+use crate::model::drawings::ghost::Ghost;
 use crate::model::mcp::{McpAuditEntry, McpAuditKind, McpAuditOutcome};
 use crate::model::paper::{PaperOrderChanges, PaperOrderRequest, PaperOrderSide, PaperOrderType};
 use crate::model::watchlist::{new_id, now_ms};
+use crate::model::{Drawing, DrawingCommand};
 use crate::store::watchlist::WatchlistStore;
 use crate::workspace::ChartWorkspace;
 use std::sync::{Arc, Mutex};
@@ -53,9 +57,30 @@ impl ConfirmationHost {
         }
     }
 
-    /// The open questions, oldest first, as the dialog shows them.
+    /// The open questions, oldest first, as the dialog shows them. A question of the co-pilot
+    /// that its pane is showing is left to the pane, which has the same answers and one more.
     pub fn pending(&self, now: Instant) -> Vec<PendingView> {
-        self.book.pending(now)
+        self.book
+            .pending_detail(now)
+            .into_iter()
+            .filter(|detail| {
+                !self
+                    .shared
+                    .session_owner(&detail.client_id)
+                    .is_some_and(|owner| self.shared.pane_shows_questions(owner, now))
+            })
+            .map(|detail| detail.view)
+            .collect()
+    }
+
+    /// What the open questions would draw, for each chart to show faint. Every open question
+    /// counts, including those the co-pilot's pane shows itself: the picture is on the chart.
+    pub fn ghosts(&self, now: Instant) -> Vec<Ghost> {
+        self.book
+            .pending_detail(now)
+            .into_iter()
+            .filter_map(|detail| detail.view.summary.ghost)
+            .collect()
     }
 
     /// Questions opened since the last call (each is returned once).
@@ -67,6 +92,7 @@ impl ConfirmationHost {
     pub fn approve(&mut self, now: Instant, id: u64) {
         if let Some(settled) = self.book.approve(now, id) {
             self.record(&settled);
+            self.shared.notify_settled();
         }
     }
 
@@ -74,15 +100,83 @@ impl ConfirmationHost {
     pub fn deny(&mut self, now: Instant, id: u64) {
         if let Some(settled) = self.book.deny(now, id) {
             self.record(&settled);
+            self.shared.notify_settled();
         }
+    }
+
+    /// Applies what the co-pilot's pane answered since the last frame.
+    fn take_pane_answers(&mut self, now: Instant) {
+        for answer in self.shared.take_answers() {
+            match answer {
+                Answer::Question { id, choice } => {
+                    if choice == Choice::Deny {
+                        self.deny(now, id);
+                        continue;
+                    }
+                    let reusable = self
+                        .book
+                        .pending_detail(now)
+                        .iter()
+                        .any(|detail| detail.view.id == id && detail.reusable);
+                    let Some(settled) = self.book.approve(now, id) else {
+                        continue;
+                    };
+                    if matches!(choice, Choice::ForChat | Choice::Always) && reusable {
+                        self.shared.session_allow(&settled.client_id, settled.tool);
+                    }
+                    self.record(&settled);
+                    self.shared.notify_settled();
+                }
+                Answer::Owner(owner) => {
+                    let mine: Vec<u64> = self
+                        .book
+                        .pending_detail(now)
+                        .into_iter()
+                        .filter(|detail| {
+                            self.shared.session_owner(&detail.client_id) == Some(owner)
+                        })
+                        .map(|detail| detail.view.id)
+                        .collect();
+                    for id in mine {
+                        self.deny(now, id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Puts the open questions of session credentials where their panes read them.
+    fn publish_board(&self, now: Instant) {
+        let board = self
+            .book
+            .pending_detail(now)
+            .into_iter()
+            .filter_map(|detail| {
+                let owner = self.shared.session_owner(&detail.client_id)?;
+                Some(SessionQuestion {
+                    owner,
+                    tool: detail.tool.to_owned(),
+                    reusable: detail.reusable,
+                    view: detail.view,
+                    published: now,
+                })
+            })
+            .collect();
+        self.shared.publish_questions(board);
     }
 
     /// Housekeeping, once a frame: questions nobody answered are dropped (and logged), what was
     /// asked by a client that no longer exists is forgotten, and with confirmation switched off
     /// or the server stopped and started again nothing is left waiting or approved.
     pub fn tick(&mut self, now: Instant) {
-        for settled in self.book.sweep(now) {
-            self.record(&settled);
+        self.take_pane_answers(now);
+        let swept = self.book.sweep(now);
+        for settled in &swept {
+            self.record(settled);
+            self.shared.note_expired(settled.id);
+        }
+        if !swept.is_empty() {
+            self.shared.notify_settled();
         }
         // Turning the server off is a stop signal: a yes given before it must not fire after it
         // comes back, even within the time it would have lasted.
@@ -91,7 +185,9 @@ impl ConfirmationHost {
             self.generation = generation;
             for settled in self.book.drain() {
                 self.record(&settled);
+                self.shared.note_expired(settled.id);
             }
+            self.shared.notify_settled();
             self.fresh.clear();
         } else if !self.shared.require_confirmation() {
             // Switching the setting off ends the questions of local credentials. A credential
@@ -103,16 +199,19 @@ impl ConfirmationHost {
                 .into_iter()
                 .filter(|client| client.remote_allowed)
                 .map(|client| client.id)
+                .chain(self.shared.session_ids())
                 .collect();
             for settled in self.book.drain_where(|id| !remote.iter().any(|r| r == id)) {
                 self.record(&settled);
+                self.shared.note_expired(settled.id);
+                self.shared.notify_settled();
             }
             let alive: Vec<u64> = self.book.pending(now).iter().map(|view| view.id).collect();
             self.fresh.retain(|view| alive.contains(&view.id));
         }
         // A question and its answer are tied to the client that asked.
-        let known: Vec<String> = self.shared.clients().into_iter().map(|c| c.id).collect();
-        self.book.retain_clients(&known);
+        self.book.retain_clients(&self.shared.client_ids());
+        self.publish_board(now);
     }
 
     /// Writes the answer into the activity log.
@@ -164,6 +263,11 @@ pub fn gate_command(
         .verdict(now, client_id, command);
     let ask = |summary: Summary| {
         let mut host = host.lock().map_err(|_| unavailable())?;
+        let summary = if host.shared.is_session_client(client_id) {
+            for_session(summary)
+        } else {
+            summary
+        };
         match host
             .book
             .open(now, client_id, client_name, command.clone(), summary)
@@ -334,6 +438,97 @@ pub fn remove_drawings(
         format!("on {label}"),
     )
     .with_note("The user can undo it in the app."))
+}
+
+/// What drawing planned drawings would put on the chart: the question the owner approves, and
+/// the ghosts the chart shows while it is open. The plan is made here, as the call itself will
+/// make it, so a drawing that cannot be placed is refused unasked.
+pub fn add_drawings(
+    workspace: &ChartWorkspace,
+    chart_id: u64,
+    specs: &[NewDrawing],
+) -> Result<Summary, McpError> {
+    let label = chart_label(workspace, chart_id)?;
+    let data = workspace
+        .chart_data(chart_id)
+        .ok_or_else(|| super::chart::no_chart(workspace, chart_id))?;
+    let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
+    let planned = data::plan_add(data.drawings, data.candles, first_id, specs)?;
+    Ok(Summary::new(
+        "Draw on a chart",
+        format!("{} on {label}", drawing_names(&planned)),
+    )
+    .with_ghost(Ghost::new(workspace.id(), chart_id, planned)))
+}
+
+/// What a change of one drawing would do; its ghost is the drawing as it would be.
+pub fn edit_drawing(
+    workspace: &ChartWorkspace,
+    chart_id: u64,
+    edit: &DrawingEdit,
+) -> Result<Summary, McpError> {
+    let label = chart_label(workspace, chart_id)?;
+    let data = workspace
+        .chart_data(chart_id)
+        .ok_or_else(|| super::chart::no_chart(workspace, chart_id))?;
+    let planned = match data::plan_edit(data.drawings, data.candles, edit)? {
+        Some(DrawingCommand::Replace { drawing, .. }) => vec![drawing],
+        _ => Vec::new(),
+    };
+    Ok(Summary::new(
+        "Change a drawing",
+        format!("{} on {label}", drawing_names(&planned)),
+    )
+    .with_ghost(Ghost::new(workspace.id(), chart_id, planned)))
+}
+
+/// "2 drawings (Ellipse, Triangle)": how many, and of what kinds, in the order drawn.
+fn drawing_names(drawings: &[Drawing]) -> String {
+    let mut kinds: Vec<&str> = Vec::new();
+    for tool in drawings.iter().filter_map(Drawing::tool) {
+        let name = tool.label();
+        if !kinds.contains(&name) {
+            kinds.push(name);
+        }
+    }
+    format!(
+        "{} ({})",
+        plural(drawings.len(), "drawing", "drawings"),
+        kinds.join(", ")
+    )
+}
+
+/// The AI drawings a clear would remove, and the ones it leaves because they are locked.
+pub fn clear_ai_drawings(workspace: &ChartWorkspace, chart_id: u64) -> Result<Summary, McpError> {
+    let label = chart_label(workspace, chart_id)?;
+    let data = workspace
+        .chart_data(chart_id)
+        .ok_or_else(|| super::chart::no_chart(workspace, chart_id))?;
+    let commands = data::plan_clear_ai(data.drawings);
+    let locked = data
+        .drawings
+        .iter()
+        .filter(|drawing| drawing.ai() && drawing.locked())
+        .count();
+    let note = if locked == 0 {
+        "Your own drawings stay. The user can undo it in the app.".to_owned()
+    } else {
+        format!(
+            "Your own drawings and {} stay. The user can undo it in the app.",
+            plural(locked, "locked one", "locked ones")
+        )
+    };
+    Ok(Summary::new(
+        format!(
+            "Remove {}",
+            plural(commands.len(), "AI drawing", "AI drawings")
+        ),
+        format!("on {label}"),
+    )
+    .with_note(note)
+    .with_scope(scope_of(
+        commands.iter().map(|command| format!("{command:?}")),
+    )))
 }
 
 pub fn remove_pine_instance(
@@ -912,5 +1107,360 @@ mod tests {
         assert_eq!(number(0.0), "0");
         assert_eq!(plural(1, "market", "markets"), "1 market");
         assert_eq!(plural(0, "market", "markets"), "0 markets");
+    }
+
+    // MARK: A session credential waits for its answer
+
+    mod session_waits {
+        use super::*;
+        use crate::mcp::bridge::{BridgeClient, McpReply, channel};
+        use crate::mcp::session::{Choice, SessionGrant, SessionOptions};
+        use crate::mcp::state::ClientIdentity;
+        use crate::model::mcp::{Peer, Permission};
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::thread::JoinHandle;
+        use std::time::Duration;
+
+        type Reply = Result<McpReply, McpError>;
+
+        fn timeframe(workspace_id: u64) -> McpCommand {
+            McpCommand::Chart(ChartCommand::SetTimeframe {
+                workspace_id,
+                timeframe: crate::model::Timeframe::DAY_1,
+            })
+        }
+
+        fn describe(command: &McpCommand) -> Result<Summary, McpError> {
+            match command {
+                McpCommand::Chart(chart) => plainly(chart),
+                _ => say(),
+            }
+        }
+
+        /// The app's side: runs what the bridge queues through [`gate_command`], once a frame, and
+        /// counts what actually ran.
+        struct Frames {
+            stop: Arc<AtomicBool>,
+            ran: Arc<AtomicUsize>,
+            thread: Option<JoinHandle<()>>,
+        }
+
+        impl Drop for Frames {
+            fn drop(&mut self) {
+                self.stop.store(true, Ordering::Relaxed);
+                if let Some(thread) = self.thread.take() {
+                    let _ = thread.join();
+                }
+            }
+        }
+
+        struct Rig {
+            host: Arc<Mutex<ConfirmationHost>>,
+            shared: Arc<McpShared>,
+            client: BridgeClient,
+            session: ClientIdentity,
+            grant: Option<SessionGrant>,
+            frames: Frames,
+        }
+
+        const OWNER: u64 = 77;
+
+        fn rig(allowed: &[&str]) -> Rig {
+            let (host, shared) = host_with(&["c1"], true);
+            let mut grant = shared
+                .grant_session_for(
+                    "Chart co-pilot",
+                    crate::mcp::session::copilot_permissions(),
+                    SessionOptions {
+                        owner: OWNER,
+                        allowed: allowed.iter().map(|tool| (*tool).to_owned()).collect(),
+                    },
+                )
+                .unwrap();
+            let _ = grant.take_token();
+            let peer = Peer {
+                ip: "127.0.0.1".parse().unwrap(),
+                local: true,
+            };
+            let session = ClientIdentity {
+                id: grant.id().to_owned(),
+                name: "Chart co-pilot".into(),
+                peer,
+                remote: false,
+            };
+            let (client, inbox) = channel(shared.clone(), Arc::new(|| {}));
+            let stop = Arc::new(AtomicBool::new(false));
+            let ran = Arc::new(AtomicUsize::new(0));
+            let thread = {
+                let (stop, ran, host, shared) =
+                    (stop.clone(), ran.clone(), host.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        for request in inbox.take(8) {
+                            let id = request.client_id.clone();
+                            let name = shared.client_name(&id).unwrap_or_default();
+                            request.run(&shared, |command, origin| {
+                                gate_command(
+                                    &host,
+                                    Instant::now(),
+                                    &id,
+                                    &name,
+                                    origin.remote,
+                                    &command,
+                                    || describe(&command),
+                                )?;
+                                ran.fetch_add(1, Ordering::Relaxed);
+                                Ok(McpReply::Workspaces(Vec::new()))
+                            });
+                        }
+                        if let Ok(mut host) = host.lock() {
+                            host.tick(Instant::now());
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                })
+            };
+            Rig {
+                host,
+                shared,
+                client,
+                session,
+                grant: Some(grant),
+                frames: Frames {
+                    stop,
+                    ran,
+                    thread: Some(thread),
+                },
+            }
+        }
+
+        impl Rig {
+            fn call(&self, command: McpCommand) -> JoinHandle<Reply> {
+                let (client, identity) = (self.client.clone(), self.session.clone());
+                std::thread::spawn(move || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_time()
+                        .build()
+                        .unwrap()
+                        .block_on(client.call(
+                            &identity,
+                            Permission::ChartsIndicatorsWrite,
+                            command,
+                            Duration::from_secs(10),
+                        ))
+                })
+            }
+
+            /// The open question, once the app has raised it.
+            fn question(&self) -> PendingView {
+                for _ in 0..400 {
+                    if let Some(view) = self.host.lock().unwrap().pending(Instant::now()).pop() {
+                        return view;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                panic!("no question was raised");
+            }
+
+            fn ran(&self) -> usize {
+                self.frames.ran.load(Ordering::Relaxed)
+            }
+        }
+
+        fn finished(call: JoinHandle<Reply>) -> Reply {
+            for _ in 0..600 {
+                if call.is_finished() {
+                    return call.join().unwrap();
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            panic!("the call did not end");
+        }
+
+        #[test]
+        fn a_call_waits_for_the_answer_then_runs_once() {
+            let rig = rig(&[]);
+            let call = rig.call(timeframe(1));
+            let view = rig.question();
+            assert_eq!(view.client_name, "Chart co-pilot");
+            assert_eq!(
+                view.summary.note.as_deref(),
+                Some(crate::mcp::confirm::SESSION_NOTE),
+                "the co-pilot's question does not say the credential can be used from elsewhere"
+            );
+            std::thread::sleep(Duration::from_millis(150));
+            assert!(
+                !call.is_finished(),
+                "it holds the call, it does not answer at once"
+            );
+            assert_eq!(rig.ran(), 0);
+            rig.host.lock().unwrap().approve(Instant::now(), view.id);
+            assert!(matches!(finished(call), Ok(McpReply::Workspaces(_))));
+            assert_eq!(rig.ran(), 1, "it ran exactly once");
+            assert!(rig.host.lock().unwrap().pending(Instant::now()).is_empty());
+        }
+
+        #[test]
+        fn a_no_is_the_declined_error_and_nothing_runs() {
+            let rig = rig(&[]);
+            let call = rig.call(timeframe(1));
+            let view = rig.question();
+            rig.host.lock().unwrap().deny(Instant::now(), view.id);
+            assert!(matches!(
+                finished(call),
+                Err(McpError::ConfirmationDenied(_))
+            ));
+            assert_eq!(rig.ran(), 0);
+        }
+
+        #[test]
+        fn no_answer_in_time_ends_the_call_with_an_error_that_says_so() {
+            let rig = rig(&[]);
+            let call = rig.call(timeframe(1));
+            rig.question();
+            // The question's time is up (the app's clock moves, not the test's).
+            let late = Instant::now() + crate::mcp::confirm::PENDING_TTL + Duration::from_secs(1);
+            rig.host.lock().unwrap().tick(late);
+            let Err(McpError::AppUnavailable(text)) = finished(call) else {
+                panic!("expected the unanswered error");
+            };
+            assert!(text.contains("did not answer in time"), "{text}");
+            assert_eq!(rig.ran(), 0);
+            assert!(
+                rig.host.lock().unwrap().pending(Instant::now()).is_empty(),
+                "it did not ask a second time"
+            );
+        }
+
+        #[test]
+        fn stop_declines_the_open_question_and_ends_the_call() {
+            let rig = rig(&[]);
+            let call = rig.call(timeframe(1));
+            rig.question();
+            rig.shared.deny_owner(OWNER);
+            assert!(matches!(
+                finished(call),
+                Err(McpError::ConfirmationDenied(_))
+            ));
+            assert_eq!(rig.ran(), 0);
+        }
+
+        #[test]
+        fn a_run_that_ends_while_a_call_waits_ends_the_call() {
+            let mut rig = rig(&[]);
+            let call = rig.call(timeframe(1));
+            rig.question();
+            rig.grant = None;
+            assert!(finished(call).is_err());
+            assert_eq!(rig.ran(), 0);
+        }
+
+        #[test]
+        fn the_pane_sees_the_question_and_its_answer_settles_the_dialog_too() {
+            let rig = rig(&[]);
+            let call = rig.call(timeframe(1));
+            rig.question();
+            let board = rig.shared.session_questions(OWNER, Instant::now());
+            assert_eq!(board.len(), 1);
+            assert!(board[0].reusable);
+            assert_eq!(board[0].tool, "degenview_set_timeframe");
+            assert!(
+                rig.shared
+                    .session_questions(OWNER + 1, Instant::now())
+                    .is_empty(),
+                "another pane's questions are not shown here"
+            );
+            // The pane has drawn it, so the global dialog leaves it to the pane.
+            assert!(rig.host.lock().unwrap().pending(Instant::now()).is_empty());
+            rig.shared.answer_question(board[0].view.id, Choice::Once);
+            assert!(matches!(finished(call), Ok(McpReply::Workspaces(_))));
+            assert_eq!(rig.ran(), 1);
+        }
+
+        #[test]
+        fn allow_for_this_chat_stops_the_questions_about_that_tool_only() {
+            let rig = rig(&[]);
+            let first = rig.call(timeframe(1));
+            let id = rig.question().id;
+            rig.shared.answer_question(id, Choice::ForChat);
+            assert!(finished(first).is_ok());
+            // Another call of the same tool, with other arguments, runs unasked.
+            assert!(finished(rig.call(timeframe(2))).is_ok());
+            assert_eq!(rig.ran(), 2);
+            assert!(rig.host.lock().unwrap().pending(Instant::now()).is_empty());
+
+            // A delete is never covered: it asks every time, whatever was chosen.
+            let delete = rig.call(alert_command());
+            let id = rig.question().id;
+            rig.shared.answer_question(id, Choice::ForChat);
+            assert!(finished(delete).is_ok());
+            let again = rig.call(alert_command());
+            rig.question();
+            rig.shared.deny_owner(OWNER);
+            assert!(matches!(
+                finished(again),
+                Err(McpError::ConfirmationDenied(_))
+            ));
+        }
+
+        #[test]
+        fn always_allow_runs_the_call_and_covers_the_tool_but_never_a_delete() {
+            let rig = rig(&[]);
+            let first = rig.call(timeframe(1));
+            let id = rig.question().id;
+            rig.shared.answer_question(id, Choice::Always);
+            assert!(finished(first).is_ok());
+            assert!(finished(rig.call(timeframe(2))).is_ok());
+            assert_eq!(rig.ran(), 2);
+
+            // A delete is not covered by it, and the same answer does not stop its next question.
+            let delete = rig.call(alert_command());
+            let id = rig.question().id;
+            rig.shared.answer_question(id, Choice::Always);
+            assert!(finished(delete).is_ok());
+            let again = rig.call(alert_command());
+            rig.question();
+            rig.shared.deny_owner(OWNER);
+            assert!(matches!(
+                finished(again),
+                Err(McpError::ConfirmationDenied(_))
+            ));
+        }
+
+        #[test]
+        fn an_allowance_handed_to_the_run_skips_the_question() {
+            let rig = rig(&["degenview_set_timeframe"]);
+            assert!(finished(rig.call(timeframe(1))).is_ok());
+            assert_eq!(rig.ran(), 1);
+            assert!(rig.host.lock().unwrap().pending(Instant::now()).is_empty());
+        }
+
+        #[test]
+        fn an_outside_client_still_gets_the_question_back_to_repeat() {
+            let (host, shared) = host_with(&["c1"], true);
+            let now = Instant::now();
+            // The same call by a client of the user's: answered at once, no waiting.
+            let first = gate_command(&host, now, "c1", "Claude", false, &alert_command(), say);
+            assert!(matches!(first, Err(McpError::ConfirmationRequired(_))));
+            let (client, _inbox) = channel(shared.clone(), Arc::new(|| {}));
+            assert!(!shared.is_session_client("c1"));
+            drop(client);
+            // Its note is the one about another machine, not the co-pilot's.
+            let remote = gate_command(&host, now, "c1", "Claude", true, &timeframe(1), || {
+                describe(&timeframe(1))
+            });
+            assert!(remote.is_err());
+            let notes: Vec<_> = host
+                .lock()
+                .unwrap()
+                .pending(now)
+                .into_iter()
+                .filter_map(|view| view.summary.note)
+                .collect();
+            assert!(
+                notes.iter().any(|note| note.contains("another machine")),
+                "{notes:?}"
+            );
+        }
     }
 }

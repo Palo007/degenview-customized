@@ -154,6 +154,10 @@ never shows a polygon and never costs more than a bounded amount.
 
 ## Drawing
 
+MCP clients and the co-pilot can draw all five Elliott waves with `degenview_add_drawings` (`elliott_impulse`
+6 points, `elliott_correction` 4, `elliott_triangle` 6, `elliott_double_combo` 4, `elliott_triple_combo` 6,
+given in `points`, with an optional `degree`); the wave writes its own labels (see `docs/agent-guides/mcp.md`).
+
 The projection is `ui/drawing/layer/pattern_shapes.rs`; the preview while placing and the finished
 drawing go through the same function (`Geometry::preview` fills the pivots still to come with the
 pointer), so one never differs from the other.

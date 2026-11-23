@@ -13,7 +13,7 @@ use crate::model::drawings::label::{Folder, MAX_NAME_CHARS};
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
 use crate::ui::{accessibility, kit, theme};
-use eframe::egui::{self, Align, Layout, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
 use std::collections::HashSet;
 
 const TOOLBAR_HEIGHT: f32 = 44.0;
@@ -627,11 +627,15 @@ fn row_ui(
         galley.clone(),
         color,
     );
+    let mut after_label = text_left + galley.size().x + 8.0;
+    if row.ai && folder.is_none() {
+        after_label = paint_ai_chip(ui, pos2(after_label, rect.center().y), right) + 6.0;
+    }
     // A folder's quiet detail is how many drawings it holds.
     let count = row.count.to_string();
     let detail = if folder.is_some() { &count } else { &row.detail };
     if !detail.is_empty() {
-        let detail_left = text_left + galley.size().x + 8.0;
+        let detail_left = after_label;
         let room = right - detail_left - 6.0;
         if room > 30.0 {
             let detail = kit::galley(
@@ -707,6 +711,37 @@ fn rename_field(ui: &mut Ui, rect: Rect, rename: &mut Rename) -> Option<Option<S
     }
     let escaped = ui.input(|input| input.key_pressed(egui::Key::Escape));
     Some((!escaped).then(|| rename.text.clone()))
+}
+
+/// A small gray "AI" tag, hairline-framed, whose left edge is at `at.x`, vertically centred on
+/// `at.y`; nothing is drawn when it would not fit before `right`. Returns where it ends (where
+/// it started when it was not drawn).
+fn paint_ai_chip(ui: &Ui, at: Pos2, right: f32) -> f32 {
+    let text = kit::galley(
+        ui,
+        "AI",
+        kit::size::CAPTION,
+        kit::SEMIBOLD,
+        theme::text_secondary(),
+        40.0,
+    );
+    let size = text.size() + vec2(8.0, 2.0);
+    if at.x + size.x > right {
+        return at.x;
+    }
+    let chip = Rect::from_min_size(pos2(at.x, at.y - size.y / 2.0), size);
+    ui.painter().rect_stroke(
+        chip,
+        3.0,
+        egui::Stroke::new(1.0, theme::border()),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(
+        pos2(chip.left() + 4.0, chip.center().y - text.size().y / 2.0),
+        text,
+        theme::text_secondary(),
+    );
+    chip.right()
 }
 
 /// What a row's menu offers: a drawing is renamed, filed and reordered; a folder renamed and

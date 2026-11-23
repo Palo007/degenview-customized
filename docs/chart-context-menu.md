@@ -35,6 +35,7 @@ before).
 | Lock / Unlock vertical cursor line by time | Pins a vertical line to the clicked time. | `ChartCard::time_lock` |
 | Table view | Docks the bars and indicator values as a table under the charts. | `model::chart::table`, `ui::chart::table_view` |
 | Object tree | Docks the symbol, compared symbols, indicators, scripts and drawings as a list on the right. | `model::chart::object_tree`, `ui::chart::object_tree` |
+| Explain a range with co-pilot… | Only where the tab's co-pilot has the chart tools; greyed in a replay. Arms a one-shot horizontal drag on this chart; the released range starts a new co-pilot chat bound to it. See [Chart co-pilot](copilot.md#explain-range). | `Command::ExplainRange`, `ui::chart::card::explain_range` |
 | Session statistics | Docks a panel on the right that counts how often something happened on the chart's days, with N and a 95% interval. See [Session statistics](session-stats.md). | `model::session_stats`, `ui::chart::session_stats_view` |
 | Chart template ▸ | Applies a preset or saved appearance template, saves the current look, manages templates, resets. | `ChartTemplateStore`, `ChartCard::apply_template`, the settings sheet's dialogs |
 | Remove *N* drawings | Asks, then removes the chart's drawings as one undo step. | `confirm_drawings_removal`, `apply_drawing_commands` |

@@ -295,6 +295,7 @@ pub fn tool_icon(tool: Tool) -> Icon {
         Tool::Table => Icon::TableTool,
         Tool::Image => Icon::ImageTool,
         Tool::Post => Icon::XLogo,
+        Tool::NewsNote => Icon::NoteTool,
         Tool::XabcdPattern => Icon::PatternXabcd,
         Tool::CypherPattern => Icon::PatternCypher,
         Tool::HeadAndShoulders => Icon::PatternHeadShoulders,
