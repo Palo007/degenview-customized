@@ -153,12 +153,6 @@ impl Navigation<'_> {
             })
     }
 
-    /// The chart's height the panes' shares are of: the main chart's top to the last pane's foot.
-    fn total_height(&self) -> f32 {
-        self.panes
-            .last()
-            .map_or(0.0, |(_, rect)| rect.bottom() - self.regions.main.top())
-    }
 
     /// The pane under `point`, with whether `point` is on its value axis.
     fn pane_at(&self, point: Pos2) -> Option<(u64, Rect, bool)> {
