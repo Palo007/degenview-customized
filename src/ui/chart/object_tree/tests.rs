@@ -775,6 +775,148 @@ fn gallery_a_press_and_hold_rename() {
     picture(&mut rig, "object-tree-hold-rename");
 }
 
+fn layout_symbols() -> Vec<crate::model::drawings::layout::Symbol> {
+    use crate::model::drawings::layout::{Entry, Symbol};
+    let entry = |id, name: &str, on_screen| Entry {
+        chart: 1,
+        id,
+        name: name.to_owned(),
+        on_screen,
+        changed_at: None,
+    };
+    vec![
+        Symbol {
+            market: "binance:BTCUSDT".into(),
+            label: "BTCUSDT".into(),
+            detail: "Binance".into(),
+            entries: vec![entry(2, "Rectangle 1", true), entry(1, "Entry", true)],
+        },
+        Symbol {
+            market: "coinbase:ETH-USD".into(),
+            label: "ETH-USD".into(),
+            detail: "coinbase".into(),
+            entries: vec![entry(5, "Trend line 1", false)],
+        },
+    ]
+}
+
+#[test]
+fn manage_layout_lists_symbols_and_asks_before_removing() {
+    let mut rig = Rig::with(folder_rows());
+    rig.state.managing = true;
+    rig.state.layout = layout_symbols();
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty());
+    rig.state.removing = Some(crate::model::drawings::layout::Removal::Symbol(
+        "coinbase:ETH-USD".into(),
+    ));
+    rig.frame(Vec::new());
+    assert!(
+        rig.actions.is_empty(),
+        "nothing is removed before the answer"
+    );
+    assert!(rig.state.removing.is_some());
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_manage_layout_drawings() {
+    let mut rig = Rig::with(folder_rows());
+    rig.screen = Some(crate::ui::render_tests::Screen::new(vec2(320.0, 330.0)));
+    rig.state.managing = true;
+    rig.state.layout = layout_symbols();
+    rig.state.layout_open.insert("binance:BTCUSDT".into());
+    let mut rig = rig.settled();
+    picture(&mut rig, "object-tree-manage-layout");
+    rig.state.removing = Some(crate::model::drawings::layout::Removal::Symbol(
+        "coinbase:ETH-USD".into(),
+    ));
+    rig.wait(0.5);
+    picture(&mut rig, "object-tree-manage-layout-confirm");
+}
+
+const DAY: i64 = 86_400;
+const NOW: i64 = 1_800 * DAY;
+
+/// The layout's drawings with times: one fresh, two old (130 and 400 days), one of unknown age.
+fn dated_symbols() -> Vec<crate::model::drawings::layout::Symbol> {
+    let mut symbols = layout_symbols();
+    let ages = [Some(130), Some(3), Some(400)];
+    for (entry, age) in symbols.iter_mut().flat_map(|s| &mut s.entries).zip(ages) {
+        entry.changed_at = age.map(|days| NOW - days * DAY);
+    }
+    let mut unknown = symbols[1].entries[0].clone();
+    (unknown.id, unknown.name, unknown.changed_at) = (6, "Text 1".into(), None);
+    symbols[1].entries.push(unknown);
+    symbols
+}
+
+fn old_rig() -> Rig {
+    let mut rig = Rig::with(folder_rows());
+    rig.state.managing = true;
+    rig.state.old = true;
+    rig.state.now = NOW;
+    rig.state.layout = dated_symbols();
+    rig
+}
+
+#[test]
+fn manage_old_drawings_asks_before_removing_what_is_shown() {
+    use crate::model::drawings::layout::{older_than, removal_of};
+    let mut rig = old_rig();
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty());
+    let old = older_than(&rig.state.layout, NOW, 90);
+    let count: usize = old.iter().map(|s| s.entries.len()).sum();
+    assert_eq!(count, 2, "the 130 and the 400 days old");
+    rig.state.removing = Some(removal_of(&old));
+    rig.frame(Vec::new());
+    assert!(
+        rig.actions.is_empty(),
+        "nothing is removed before the answer"
+    );
+    assert!(rig.state.removing.is_some());
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_manage_old_drawings() {
+    let mut rig = old_rig();
+    rig.screen = Some(crate::ui::render_tests::Screen::new(vec2(320.0, 360.0)));
+    rig.state.layout_open.insert("binance:BTCUSDT".into());
+    rig.state.layout_open.insert("?binance:BTCUSDT".into());
+    let mut rig = rig.settled();
+    picture(&mut rig, "object-tree-manage-old");
+    let old = crate::model::drawings::layout::older_than(&rig.state.layout, NOW, 90);
+    rig.state.removing = Some(crate::model::drawings::layout::removal_of(&old));
+    rig.wait(0.5);
+    picture(&mut rig, "object-tree-manage-old-confirm");
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_manage_layout_sorted_by_last_modified() {
+    let mut rig = Rig::with(folder_rows());
+    rig.screen = Some(crate::ui::render_tests::Screen::new(vec2(320.0, 330.0)));
+    rig.state.managing = true;
+    rig.state.now = NOW;
+    rig.state.sort = crate::model::drawings::layout::Sort::Modified;
+    rig.state.layout = dated_symbols();
+    rig.state.layout_open.insert("binance:BTCUSDT".into());
+    rig.state.layout_open.insert("coinbase:ETH-USD".into());
+    let mut rig = rig.settled();
+    picture(&mut rig, "object-tree-manage-layout-modified");
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_toolbar_with_selection() {
+    let mut rig = gallery_rig(folder_rows());
+    rig.selected = vec![9];
+    rig.wait(0.3);
+    picture(&mut rig, "object-tree-toolbar");
+}
+
 fn lower_part(rect: Rect) -> Pos2 {
     // The list shifts a little once a drag starts: stay clear of both edges.
     pos2(rect.center().x, rect.bottom() - 10.0)

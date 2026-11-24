@@ -11,6 +11,7 @@ pub mod favorites;
 pub mod folders;
 pub mod ghost;
 pub mod label;
+pub mod layout;
 pub mod market;
 pub mod regression;
 pub mod style;
@@ -1533,6 +1534,7 @@ impl Drawing {
             name: String::new(),
             folder: None,
             ai: false,
+            changed_at: None,
         };
         match self {
             Self::Brush { label, .. } | Self::Shape { label, .. } => label,
@@ -1549,6 +1551,18 @@ impl Drawing {
     pub fn set_ai(&mut self, value: bool) {
         let mut label = self.label().clone();
         label.ai = value;
+        self.set_label(label);
+    }
+
+    /// When it was drawn or last changed (unix seconds); `None` for one saved before the time was kept.
+    pub fn changed_at(&self) -> Option<i64> {
+        self.label().changed_at
+    }
+
+    /// Records that it changed at `now` (unix seconds). The ruler and unreadable rows keep nothing.
+    pub fn stamp(&mut self, now: i64) {
+        let mut label = self.label().clone();
+        label.changed_at = Some(now);
         self.set_label(label);
     }
 
@@ -1721,19 +1735,44 @@ pub enum DrawingCommand {
 /// Applies a batch of commands to a chart's drawings. Returns whether anything other than the
 /// transient ruler changed, which is what makes the batch one undo step: a batch that only
 /// adds a ruler, replaces a drawing with itself or names one that is gone is no edit at all.
+#[cfg(test)]
 pub fn apply_commands(drawings: &mut Vec<Drawing>, commands: Vec<DrawingCommand>) -> bool {
+    apply_commands_at(drawings, commands, None)
+}
+
+/// The current time in unix seconds, what [`apply_commands_at`] stamps drawings with.
+pub fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(0))
+}
+
+/// [`apply_commands`], stamping every drawing it adds or changes with `now` (when given). A
+/// reorder moves a drawing without changing it, so it keeps its time.
+pub fn apply_commands_at(
+    drawings: &mut Vec<Drawing>,
+    commands: Vec<DrawingCommand>,
+    now: Option<i64>,
+) -> bool {
     let mut changed = false;
     for command in commands {
         match command {
-            DrawingCommand::Add(drawing) => {
+            DrawingCommand::Add(mut drawing) => {
                 changed |= !drawing.is_ruler();
+                if let Some(now) = now {
+                    drawing.stamp(now);
+                }
                 drawings.push(drawing);
             }
-            DrawingCommand::Replace { id, drawing } | DrawingCommand::Style { id, drawing } => {
+            DrawingCommand::Replace { id, mut drawing }
+            | DrawingCommand::Style { id, mut drawing } => {
                 if let Some(slot) = drawings.iter_mut().find(|d| d.id() == id)
                     && *slot != drawing
                 {
                     changed |= !slot.is_ruler();
+                    if let Some(now) = now {
+                        drawing.stamp(now);
+                    }
                     *slot = drawing;
                 }
             }
@@ -2729,6 +2768,38 @@ mod tests {
         let ids: Vec<u64> = drawings.iter().map(Drawing::id).collect();
         assert_eq!(ids, vec![2, 3, 4]);
         assert!(drawings[0].locked());
+    }
+
+    #[test]
+    fn a_drawing_is_stamped_when_added_or_changed_and_not_when_only_moved_or_untouched() {
+        let mut drawings = vec![rect(1), rect(2)];
+        assert_eq!(drawings[0].changed_at(), None);
+        let mut locked = rect(1);
+        locked.set_locked(true);
+        let batch = vec![
+            DrawingCommand::Replace { id: 1, drawing: locked },
+            DrawingCommand::Replace { id: 2, drawing: rect(2) },
+            DrawingCommand::Add(rect(3)),
+        ];
+        assert!(apply_commands_at(&mut drawings, batch, Some(500)));
+        assert_eq!(drawings[0].changed_at(), Some(500), "changed");
+        assert_eq!(drawings[1].changed_at(), None, "replaced with itself");
+        assert_eq!(drawings[2].changed_at(), Some(500), "added");
+        assert!(apply_commands_at(
+            &mut drawings,
+            vec![DrawingCommand::Reorder { id: 3, step: -2 }],
+            Some(900)
+        ));
+        assert_eq!(drawings[0].id(), 3);
+        assert_eq!(drawings[0].changed_at(), Some(500), "moved, not changed");
+        // Without a clock nothing is stamped, and the time survives a save and a load.
+        assert!(apply_commands(&mut drawings, vec![DrawingCommand::Add(rect(4))]));
+        assert_eq!(drawings[3].changed_at(), None);
+        let json = serde_json::to_string(&drawings[0]).unwrap();
+        let back: Drawing = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.changed_at(), Some(500));
+        assert_eq!(back.format(), MARKET_FORMAT, "older builds still read it");
+        assert!(!serde_json::to_string(&drawings[3]).unwrap().contains("changed_at"));
     }
 
     #[test]

@@ -8,12 +8,14 @@
 //! controls use. Only the rows on screen are laid out.
 
 mod drag;
+mod layout_view;
 
 use crate::model::BuiltIn;
 use crate::model::chart::object_tree::{IndicatorKey, Key, Row, Section};
 use crate::model::chart::tree_select::{self, Click};
 use crate::model::drawings::arrange::{self, Moving, Place};
 use crate::model::drawings::label::{Folder, MAX_NAME_CHARS};
+use crate::model::drawings::layout::{self, Removal, Symbol};
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
 use crate::ui::{accessibility, kit, shortcut, theme};
@@ -49,6 +51,33 @@ pub struct TreeState {
     drag: Option<Drag>,
     /// The last click that selected a drawing, and when: a slow second click on its name renames it.
     last_click: Option<(Key, f64)>,
+    /// Whether the panel lists the layout's drawings by symbol instead of the tree.
+    pub managing: bool,
+    /// While `managing`: list the old drawings by age instead of every drawing.
+    pub old: bool,
+    /// How old "Manage old drawings" starts at, in days; 0 is the default.
+    pub age: i64,
+    /// How "Manage layout drawings" orders its list.
+    pub sort: layout::Sort,
+    /// The time now (unix seconds), for the ages: the owner fills it each frame while `managing`.
+    pub now: i64,
+    /// The layout's drawings by symbol: the owner fills it each frame while `managing`.
+    pub layout: Vec<Symbol>,
+    /// The symbols of that list that are opened (market keys).
+    layout_open: HashSet<String>,
+    /// A removal waiting for the answer to "Remove drawings?".
+    removing: Option<Removal>,
+}
+
+impl TreeState {
+    /// The age "Manage old drawings" lists from, in days.
+    fn age_days(&self) -> i64 {
+        if self.age == 0 {
+            layout::DEFAULT_AGE
+        } else {
+            self.age
+        }
+    }
 }
 
 /// A name being typed into a row: Enter keeps it, Escape drops it.
@@ -105,6 +134,8 @@ pub enum TreeAction {
     Ungroup(u64),
     /// Lock, or unlock, everything in a folder.
     ToggleFolderLocked(u64),
+    /// Drawings of the layout were removed from "Manage layout drawings", and confirmed.
+    Remove(Removal),
 }
 
 // MARK: Rows to show
@@ -147,8 +178,12 @@ pub fn show(
     let mut actions = Vec::new();
     // The content fills the panel however short the list is.
     ui.set_min_height(ui.available_height());
-    toolbar(ui, title, &mut actions);
+    toolbar(ui, title, state, selected, &mut actions);
     kit::divider(ui);
+    if state.managing {
+        layout_view::show(ui, state, &mut actions);
+        return actions;
+    }
     ui.add_space(10.0);
     search(ui, state);
     ui.add_space(8.0);
@@ -339,16 +374,44 @@ fn drop_rows(ui: &mut Ui, state: &mut TreeState, list: Rect, actions: &mut Vec<T
     }
 }
 
-fn toolbar(ui: &mut Ui, title: &str, actions: &mut Vec<TreeAction>) {
+fn toolbar(
+    ui: &mut Ui,
+    title: &str,
+    state: &mut TreeState,
+    selected: &[u64],
+    actions: &mut Vec<TreeAction>,
+) {
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
         vec2(width, TOOLBAR_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-            ui.add_space(16.0);
+            if state.managing {
+                ui.add_space(8.0);
+                let back = icons::button(
+                    ui,
+                    Icon::ChevronLeft,
+                    26.0,
+                    theme::text_secondary(),
+                    "Back to the object tree",
+                );
+                if back.clicked() {
+                    state.managing = false;
+                    state.old = false;
+                    state.removing = None;
+                }
+            } else {
+                ui.add_space(16.0);
+            }
             ui.label(kit::text(
-                "Object tree",
+                if state.old {
+                    "Manage old drawings"
+                } else if state.managing {
+                    "Manage layout drawings"
+                } else {
+                    "Object tree"
+                },
                 kit::size::HEADLINE,
                 kit::SEMIBOLD,
                 theme::text_primary(),
@@ -366,7 +429,45 @@ fn toolbar(ui: &mut Ui, title: &str, actions: &mut Vec<TreeAction>) {
                     actions.push(TreeAction::Close);
                 }
                 ui.add_space(2.0);
+                if !state.managing {
+                    let manage = icons::button(
+                        ui,
+                        Icon::Layers,
+                        26.0,
+                        theme::text_secondary(),
+                        "Manage layout drawings",
+                    );
+                    if manage.clicked() {
+                        state.managing = true;
+                    }
+                    let old = icons::button(
+                        ui,
+                        Icon::Clock,
+                        26.0,
+                        theme::text_secondary(),
+                        "Manage old drawings",
+                    );
+                    if old.clicked() {
+                        state.managing = true;
+                        state.old = true;
+                    }
+                    let (tip, tint) = if selected.is_empty() {
+                        (
+                            "New folder: select drawings to put in it",
+                            theme::text_tertiary(),
+                        )
+                    } else {
+                        ("New folder from the selection", theme::text_secondary())
+                    };
+                    let folder = icons::button(ui, Icon::Folder, 26.0, tint, tip);
+                    if folder.clicked() && !selected.is_empty() {
+                        actions.push(TreeAction::Group(selected.to_vec()));
+                    }
+                }
                 // What the tree is of, quietly, in the space between.
+                if state.managing {
+                    return;
+                }
                 let room = (ui.available_width() - 8.0).max(0.0);
                 let galley = kit::galley(
                     ui,

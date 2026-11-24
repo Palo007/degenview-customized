@@ -8,7 +8,7 @@
 //! Colours are the Charting Library's defaults where it states them (**lib**) and chosen here
 //! otherwise (**inferred**). Pure: no egui types.
 
-use crate::model::chart::kind::{PriceSource, Rgba};
+use crate::model::chart::kind::{LineDash, PriceSource, Rgba};
 use serde::{Deserialize, Serialize};
 
 /// `value` when finite and within `range`, clamped into it; `fallback` when it is not a number.
@@ -301,6 +301,10 @@ pub struct ProfileOptions {
     pub down: Rgba,
     pub poc_color: Rgba,
     pub value_area_color: Rgba,
+    /// The point of control line's style.
+    pub poc_dash: LineDash,
+    /// The value area lines' style (dashed, as they were drawn before it was a choice).
+    pub value_area_dash: LineDash,
 }
 
 impl Default for ProfileOptions {
@@ -320,6 +324,8 @@ impl Default for ProfileOptions {
             down: [251, 192, 45, 153],
             poc_color: [242, 54, 69, 255],
             value_area_color: [41, 98, 255, 255],
+            poc_dash: LineDash::Solid,
+            value_area_dash: LineDash::Dashed,
         }
     }
 }
@@ -373,6 +379,26 @@ impl Default for MeasureOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_profile_saved_before_line_styles_loads_with_the_old_look() {
+        let old = r#"{"rows":30,"poc":true,"poc_color":[1,2,3,255]}"#;
+        let options: ProfileOptions = serde_json::from_str(old).unwrap();
+        assert_eq!(options.rows, 30);
+        assert_eq!(options.poc_dash, LineDash::Solid);
+        assert_eq!(options.value_area_dash, LineDash::Dashed);
+        let set = ProfileOptions {
+            poc_dash: LineDash::Dotted,
+            value_area_dash: LineDash::Solid,
+            ..options
+        };
+        let back: ProfileOptions =
+            serde_json::from_str(&serde_json::to_string(&set.sanitized()).unwrap()).unwrap();
+        assert_eq!(
+            (back.poc_dash, back.value_area_dash),
+            (LineDash::Dotted, LineDash::Solid)
+        );
+    }
 
     #[test]
     fn the_defaults_are_the_charting_librarys() {

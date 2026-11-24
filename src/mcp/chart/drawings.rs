@@ -352,11 +352,12 @@ impl McpDrawingTool {
     /// The patch is refused when it names something this tool does not take.
     pub fn check_patch(self, patch: &StylePatch) -> Result<(), McpError> {
         // A volume profile has no line: `color` sets its up and down bars, `width` the share of
-        // the range its longest bar spans (percent), and it has no dash.
+        // the range its longest bar spans (percent), and `dash` styles its point of control and
+        // value area lines.
         if patch.width.is_some() && !self.takes_stroke() && !self.is_profile() {
             return Err(invalid(format!("width does not apply to {}", self.name())));
         }
-        if patch.dash.is_some() && !self.takes_stroke() {
+        if patch.dash.is_some() && !self.takes_stroke() && !self.is_profile() {
             return Err(invalid(format!("dash does not apply to {}", self.name())));
         }
         if patch.closed.is_some() && self != Self::Polyline {
@@ -1181,7 +1182,7 @@ mod tests {
                         dash: Some(LineDash::Dashed),
                         ..StylePatch::default()
                     }),
-                    tool.takes_stroke(),
+                    tool.takes_stroke() || tool.is_profile(),
                 ),
                 (
                     "fill_color",

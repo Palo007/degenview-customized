@@ -243,7 +243,7 @@ mod tests {
         let drawings = filed(commands, drawings);
         let drawings = filed(move_to_folder(&drawings, 3, Some(folder.id)), drawings);
         assert_eq!(members(&drawings, folder.id), [2, 3]);
-        assert_eq!(folders(&drawings), [folder.clone()]);
+        assert_eq!(folders(&drawings), std::slice::from_ref(&folder));
         let (second, _) = new_folder(&drawings, 1).unwrap();
         assert_eq!((second.id, second.name.as_str()), (folder.id + 1, "Folder 2"));
         assert!(move_to_folder(&drawings, 1, Some(99)).is_empty(), "no such folder");

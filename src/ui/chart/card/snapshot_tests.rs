@@ -1183,6 +1183,18 @@ fn forecast_drawings() -> Vec<(&'static str, Drawing)> {
                 &[at(225, 230.0), at(272, 230.0)],
             ),
         ),
+        ("profile-line-styles", {
+            let mut style = Tool::FixedRangeVolumeProfile.default_style();
+            style.profile.poc_dash = crate::model::chart::kind::LineDash::Dashed;
+            style.profile.value_area_dash = crate::model::chart::kind::LineDash::Dotted;
+            Drawing::build(
+                Tool::FixedRangeVolumeProfile,
+                90,
+                &[at(225, 230.0), at(272, 230.0)],
+                style,
+            )
+            .expect("a drawing")
+        }),
         (
             "anchored-volume-profile",
             build(Tool::AnchoredVolumeProfile, &[at(246, 230.0)]),
@@ -1846,5 +1858,9 @@ fn a_text_label_added_over_mcp_is_painted_by_the_card_in_its_colour() {
     let red = text_colours(&shapes, "KO #ef4444");
     let green = text_colours(&shapes, "KO #22c55e");
     assert_eq!(red, [egui::Color32::from_rgb(239, 68, 68)], "the red label");
-    assert_eq!(green, [egui::Color32::from_rgb(34, 197, 94)], "the green label");
+    assert_eq!(
+        green,
+        [egui::Color32::from_rgb(34, 197, 94)],
+        "the green label"
+    );
 }

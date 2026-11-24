@@ -82,6 +82,24 @@ pub(super) fn color_card(
     card::card(ui, icon, title, hint, |ui| color_well(ui, title, color));
 }
 
+/// A colour card with the line's style beside the colour.
+pub(super) fn color_dash_card(
+    ui: &mut Ui,
+    icon: Icon,
+    title: &str,
+    color: &mut Rgba,
+    dash: &mut LineDash,
+) {
+    card::card(ui, icon, title, None, |ui| {
+        color_well(ui, title, color);
+        let selected = LineDash::ALL.iter().position(|d| d == dash).unwrap_or(0);
+        let labels: Vec<String> = LineDash::ALL.iter().map(|d| d.label().to_owned()).collect();
+        if let Some(index) = kit::menu_picker(ui, 92.0, &labels, selected, true) {
+            *dash = LineDash::ALL[index];
+        }
+    });
+}
+
 pub(super) fn dash_card(ui: &mut Ui, title: &str, dash: &mut LineDash) {
     let options: Vec<(LineDash, &str)> = LineDash::ALL
         .iter()

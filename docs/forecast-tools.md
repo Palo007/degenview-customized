@@ -182,7 +182,8 @@ anchors, or an anchor to the latest bar).
   method: TradingView does not document its own (**inferred**), and the area is not simply the middle 70 % of the price range.
 - Drawn: bars from the range's left edge (or its right, leftwards) up to 70 % of its width; rows outside
   the value area dimmer; the point of control (optionally run on to the edge of the chart) and the value area's
-  high and low as lines.
+  high and low as lines. Each line has its own style (solid, dashed or dotted): `ProfileOptions::poc_dash` (default
+  solid) and `value_area_dash` (default dashed, as they were drawn before). Old saved profiles load with these defaults.
 
 **What the data can and cannot say.** A bar carries one volume and a range, not the trades inside it. TradingView
 refines a profile with lower-timeframe bars (down to one second, stepping through 1, 5, 15, 30, 60, 240 minutes and a day until

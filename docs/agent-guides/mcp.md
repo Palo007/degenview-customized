@@ -145,7 +145,8 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   (2 to `MAX_OPEN_POINTS` = 32 points, `McpDrawingTool::accepts`), anchored VWAP, fixed range volume profile
   and anchored volume profile. Points come as
   `a`/`b` (old form) or as `points` (exact count, refused otherwise); the app's own constructors
-  (`Drawing::build`) make the geometry, so no new drawing kind exists. A profile has no line: `color` sets its up and down bars (`style.profile.up/down`, alpha kept unless given), `width` its longest bar's share of the range in percent (5 to 60, `style.profile.width`), and a dash is refused
+  (`Drawing::build`) make the geometry, so no new drawing kind exists. A profile has no line: `color` sets its up and down bars (`style.profile.up/down`, alpha kept unless given), `width` its longest bar's share of the range in percent (5 to 60, `style.profile.width`), and `dash` (`solid`, `dashed` or `dotted`) styles its point of control and value area lines together
+  (`style.profile.poc_dash` and `value_area_dash`; a listing shows it as `style.dash`)
   (`McpDrawingTool::is_profile`). `closed` (polyline only, 3 or more points, add and update) joins the last point to the first; a path has no closed flag; listings carry `closed` (null for other tools). `degree` sets an Elliott wave's
   labels (`style.pattern.degree`); `color` sets the stroke and, for text, a box's label and a wave, the text
   colour too; `text_color` overrides the text colour. `degenview_update_drawing` moves points with `a`/`b` (one or two

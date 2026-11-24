@@ -29,12 +29,16 @@ pub struct Label {
     /// unknown key is ignored) and drop the mark if they save it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ai: bool,
+    /// When the drawing was drawn or last changed, in unix seconds. `None`: saved before the time
+    /// was kept. Older builds ignore it and drop it when they save the drawing again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<i64>,
 }
 
 impl Label {
-    /// Nothing to store: no name, no folder and not AI-made.
+    /// Nothing to store: no name, no folder, not AI-made and no time of change.
     pub fn is_empty(&self) -> bool {
-        self.is_plain() && !self.ai
+        self.is_plain() && !self.ai && self.changed_at.is_none()
     }
 
     /// Neither a name nor a folder, the two parts that older builds cannot read (the AI mark is
@@ -113,6 +117,7 @@ mod tests {
                 name: "Plan".into(),
             }),
             ai: true,
+            changed_at: Some(1_700_000_000),
         };
         let back: Label = serde_json::from_str(&serde_json::to_string(&both).unwrap()).unwrap();
         assert_eq!(back, both);

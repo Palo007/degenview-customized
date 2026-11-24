@@ -287,7 +287,11 @@ impl ChartWorkspace {
                 .collect()
         };
         // One batch is one undo step, and a batch that changes nothing (or only a ruler) none.
-        if crate::model::drawings::apply_commands(&mut chart.drawings, commands) {
+        if crate::model::drawings::apply_commands_at(
+            &mut chart.drawings,
+            commands,
+            Some(crate::model::drawings::unix_now()),
+        ) {
             self.layout.drawings_edited();
             // A restyle that follows another of the same drawing moments ago is part of it.
             self.history.record_drawing_edit(

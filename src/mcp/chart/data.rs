@@ -392,6 +392,11 @@ fn apply_patch(
     }
     if let Some(dash) = patch.dash {
         style.stroke.dash = dash;
+        if tool.is_profile() {
+            // A profile has no stroke: the dash styles its point of control and value area lines.
+            style.profile.poc_dash = dash;
+            style.profile.value_area_dash = dash;
+        }
     }
     if let Some(extend) = patch.extend_left {
         style.extend_left = extend;
@@ -1086,6 +1091,21 @@ mod tests {
         }
         let error = resolve_anchor(&at(T0, PriceField::High), &[], "a").unwrap_err();
         assert!(matches!(&error, McpError::InvalidArgument(m) if m.contains("no candles")));
+    }
+
+    #[test]
+    fn a_volume_profiles_dash_styles_its_point_of_control_and_value_area_lines() {
+        let data = bars(10);
+        let mut profile = spec(
+            (T0 + DAY, value(100.0)),
+            (T0 + 6 * DAY, value(100.0)),
+            McpDrawingTool::FixedRangeVolumeProfile,
+        );
+        profile.patch.dash = Some(LineDash::Dotted);
+        let planned = plan_add(&[], &data, 1, &[profile]).unwrap();
+        let options = planned[0].style().unwrap().profile;
+        assert_eq!(options.poc_dash, LineDash::Dotted);
+        assert_eq!(options.value_area_dash, LineDash::Dotted);
     }
 
     #[test]

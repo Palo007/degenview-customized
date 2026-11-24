@@ -208,7 +208,6 @@ fn a_tool_gets_only_the_points_and_styles_it_takes() {
         json!({"tool": "ellipse", "a": a, "b": a}),
         json!({"tool": "polyline", "points": [a]}),
         json!({"tool": "fixed_range_volume_profile", "a": a, "b": a}),
-        json!({"tool": "anchored_volume_profile", "a": a, "dash": "dashed"}),
         json!({"tool": "fib_extension", "a": a, "b": b}),
     ] {
         assert!(
@@ -426,7 +425,7 @@ fn a_polyline_can_be_closed_and_a_profile_takes_colour_and_width() {
         json!([
             {"tool": "polyline", "points": [p(22, 100.0), p(24, 110.0), p(26, 104.0)], "closed": true},
             {"tool": "polyline", "points": [p(22, 100.0), p(24, 110.0)]},
-            {"tool": "anchored_volume_profile", "a": p(25, 100.0), "color": "#00FF00", "width": 40.0},
+            {"tool": "anchored_volume_profile", "a": p(25, 100.0), "color": "#00FF00", "width": 40.0, "dash": "dotted"},
         ]),
     );
     assert_eq!(added["isError"], json!(false), "{added}");
@@ -436,6 +435,7 @@ fn a_polyline_can_be_closed_and_a_profile_takes_colour_and_width() {
     assert_eq!(shown[2]["closed"], Value::Null);
     assert_eq!(shown[2]["style"]["color"], json!("#00FF00FF"));
     assert_eq!(shown[2]["style"]["width"], json!(40.0));
+    assert_eq!(shown[2]["style"]["dash"], json!("dotted"));
 
     let opened = edit("1", json!({"closed": false}));
     assert_eq!(opened["isError"], json!(false), "{opened}");
@@ -445,11 +445,10 @@ fn a_polyline_can_be_closed_and_a_profile_takes_colour_and_width() {
     let recoloured = edit("3", json!({"color": "#FF0000", "width": 55.0}));
     assert_eq!(recoloured["isError"], json!(false), "{recoloured}");
     assert_eq!(listed(&url)[2]["style"]["width"], json!(55.0));
-    for bad in [
-        json!({"dash": "dashed"}),
-        json!({"width": 2.0}),
-        json!({"closed": true}),
-    ] {
+    let dashed = edit("3", json!({"dash": "dashed"}));
+    assert_eq!(dashed["isError"], json!(false), "{dashed}");
+    assert_eq!(listed(&url)[2]["style"]["dash"], json!("dashed"));
+    for bad in [json!({"width": 2.0}), json!({"closed": true})] {
         assert!(
             rejected(
                 &url,

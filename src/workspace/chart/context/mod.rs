@@ -18,7 +18,7 @@ use crate::model::chart::context::{
 use crate::model::chart::object_tree::{IndicatorKey, Key as TreeKey};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
-use crate::model::drawings::{arrange, folders};
+use crate::model::drawings::{arrange, folders, layout};
 use crate::model::overlay::OverlayCommand;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::session_stats;
@@ -1034,6 +1034,10 @@ impl ChartWorkspace {
         let Some(index) = self.chart_index(chart_id) else {
             return;
         };
+        if self.context.tree.managing {
+            self.context.tree.layout = self.layout_symbols();
+            self.context.tree.now = crate::model::drawings::unix_now();
+        }
         let chart = &self.charts[index];
         let title = format!("{} · {}", chart.symbol, chart.source.display_name());
         let rows = chart::object_tree::rows(
@@ -1059,6 +1063,42 @@ impl ChartWorkspace {
         );
         for action in actions {
             self.apply_tree_action(chart_id, action);
+        }
+    }
+
+    /// The drawings of every chart of the layout, symbol by symbol.
+    fn layout_symbols(&self) -> Vec<layout::Symbol> {
+        let markets: Vec<String> = self.charts.iter().map(Chart::drawing_market).collect();
+        let sources: Vec<_> = self
+            .charts
+            .iter()
+            .zip(&markets)
+            .map(|(chart, market)| layout::ChartDrawings {
+                chart: chart.id,
+                market,
+                label: &chart.symbol,
+                detail: chart.source.display_name(),
+                shown: &chart.drawings,
+                parked: &chart.parked_drawings,
+            })
+            .collect();
+        layout::list(&sources)
+    }
+
+    /// "Manage layout drawings" removed these: drawings on screen go as one undoable step per
+    /// chart, those of symbols no chart shows are dropped for good.
+    fn remove_layout_drawings(&mut self, removal: &layout::Removal) {
+        for cut in layout::plan(&self.layout_symbols(), removal) {
+            if cut.on_screen {
+                let commands = cut.ids.iter().map(|id| DrawingCommand::Remove(*id)).collect();
+                self.apply_drawing_commands(cut.chart, commands);
+                for id in cut.ids {
+                    self.tools.deselect(id);
+                }
+            } else if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == cut.chart) {
+                layout::remove_parked(&mut chart.parked_drawings, &cut.market, &cut.ids);
+                self.layout.drawings_edited();
+            }
         }
     }
 
@@ -1093,6 +1133,7 @@ impl ChartWorkspace {
                 let commands = arrange::commands(&self.charts[index].drawings, &moving, &place);
                 self.apply_drawing_commands(chart_id, commands);
             }
+            TreeAction::Remove(removal) => self.remove_layout_drawings(&removal),
             TreeAction::Group(ids) => {
                 // One new folder, ready to be named, with every listed drawing in it.
                 if let Some((folder, commands)) = folders::group(&self.charts[index].drawings, &ids)

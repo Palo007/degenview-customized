@@ -234,6 +234,7 @@ mod tests {
                 name: "Plan".into(),
             }),
             ai: false,
+            changed_at: None,
         });
         let mut drawings = MarketDrawings::default();
         drawings.put("BINANCE:BTCUSDT", vec![named.clone(), line(2)]);

@@ -108,6 +108,31 @@ drawing (the workspace's one selection, so it highlights on the chart too); doub
 settings; the row buttons hide, lock and delete; the row menu reorders and deletes. Everything goes
 through the paths the chart's own controls use, so drawing changes are undoable.
 
+The header has two icon buttons before Close. "New folder" groups the selected drawings like Ctrl+G
+(`TreeAction::Group`); a folder exists only through its members, so with nothing selected the button is
+grey and does nothing. "Manage layout drawings" swaps the tree for a list of the drawings of every
+chart in the workspace, by symbol, with a back arrow (`ui::chart::object_tree::layout_view`). The
+model is `model::drawings::layout`: it merges each chart's on-screen set and parked sets by market,
+names drawings as the tree does, and plans removals. A symbol row shows its count, and a trash can on
+hover removes all its drawings; open it to remove single drawings. Both ask "Remove drawings?" first.
+Drawings on a chart that shows the symbol go through drawing commands (one undo step per chart); drawings of a
+symbol no chart shows are dropped from the parked sets, and the dialog says that cannot be undone.
+The list sorts by name or by last modified (newest first, drawings with no time last), and with the
+last-modified sort each row shows how long ago it changed.
+
+A drawing remembers when it was drawn or last changed: `changed_at`, unix seconds, in its label
+(`model::drawings::label`). `apply_commands_at` stamps every drawing a batch adds or changes (not one only
+reordered, nor one replaced by itself); `ChartWorkspace::apply_drawing_commands` is the one place that
+passes the clock. A drawing saved before this has no time ("unknown age"). The field is stored only when
+set, and older builds ignore it and drop it when they save the drawing again; it does not raise the
+drawing format.
+
+"Manage old drawings" (clock button) is the same list filtered by age: a picker for 30, 90, 180 or 365
+days (default 90) lists the drawings not changed for that long, by symbol, oldest first, each with its
+age ("4 months"); drawings with no time are under "Unknown age". Trash cans remove one drawing or a
+symbol's shown drawings, and "Remove all N drawings shown" removes only the dated ones; drawings of unknown age are removed one by one or by symbol. Each asks "Remove N
+drawings?" first, with the same undo note as above (`Removal::Many`).
+
 A drawing can be named and filed in a folder (`model::drawings::label`, `model::drawings::folders`).
 A row shows the name when there is one (the tool's numbered label stays in the detail, so the filter
 finds either) and the tool's label otherwise. The row menu has Rename… (the label becomes a text field
