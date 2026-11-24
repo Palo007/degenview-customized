@@ -1,5 +1,5 @@
 //! The app's Settings window: a sidebar of badge-and-title rows beside the selected page —
-//! Appearance, Alpaca, Oanda, CoinMarketCap, Notifications (how alerts are delivered, and the
+//! Appearance, Graphics, Alpaca, Oanda, CoinMarketCap, Notifications (how alerts are delivered, and the
 //! background agent's health), Webhooks, Data sources (which markets the pickers offer),
 //! Storage (the cache) and About.
 //!
@@ -38,6 +38,7 @@ pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 574.0);
 pub enum SettingsSection {
     #[default]
     Appearance,
+    Graphics,
     PineStudio,
     Alpaca,
     Oanda,
@@ -59,8 +60,9 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Appearance,
+        Self::Graphics,
         Self::PineStudio,
         Self::Alpaca,
         Self::Oanda,
@@ -91,6 +93,7 @@ impl SettingsSection {
     pub fn title(self) -> &'static str {
         match self {
             Self::Appearance => tr!("Appearance"),
+            Self::Graphics => tr!("Graphics"),
             Self::PineStudio => tr!("Pine Studio"),
             Self::Alpaca => "Alpaca",
             Self::Oanda => "Oanda",
@@ -116,6 +119,7 @@ impl SettingsSection {
     pub fn tint(self) -> Color32 {
         match self {
             Self::Appearance => Color32::from_rgb(94, 92, 230),
+            Self::Graphics => Color32::from_rgb(255, 149, 0),
             Self::PineStudio => Color32::from_rgb(172, 142, 104),
             Self::Alpaca => Color32::from_rgb(255, 159, 10),
             Self::Oanda => Color32::from_rgb(0, 166, 81),
@@ -141,6 +145,7 @@ impl SettingsSection {
     pub fn key(self) -> &'static str {
         match self {
             Self::Appearance => "appearance",
+            Self::Graphics => "graphics",
             Self::PineStudio => "pinestudio",
             Self::Alpaca => "alpaca",
             Self::Oanda => "oanda",
@@ -201,6 +206,8 @@ pub enum SettingsAction {
     Network(crate::ui::settings::network::NetworkAction),
     /// A switch on the Data sources page: the source, and whether the pickers offer it now.
     SetSourceEnabled(degenview_market_core::DataSource, bool),
+    /// The Graphics page changed how frames are presented or which backend to start with.
+    Graphics(crate::ui::settings::graphics::GraphicsAction),
     /// An update was swapped in and a helper will reopen the app: quit now.
     QuitForUpdate,
     /// The About page chose which releases updates offer.
@@ -217,6 +224,7 @@ pub struct SettingsInput<'a> {
     pub network: crate::ui::settings::network::NetworkInput<'a>,
     /// The saved contact address for the SEC; empty when none.
     pub sec_contact: &'a str,
+    pub graphics: crate::ui::settings::graphics::GraphicsInput<'a>,
     pub updates: &'a crate::host::update::UpdateHost,
     pub sync: &'a crate::host::sync::SyncHost,
     pub trading_hub: &'a std::sync::Arc<crate::host::trading::TradingHub>,
@@ -236,6 +244,7 @@ pub struct SettingsState {
     pub ai: crate::ui::settings::ai::AiSettingsState,
     pub network: crate::ui::settings::network::NetworkState,
     pub sec_edgar: crate::ui::settings::sec_edgar::SecEdgarState,
+    pub graphics: crate::ui::settings::graphics::GraphicsState,
     pub storage: StorageState,
     pub tiingo: TiingoState,
     pub mcp: McpSettingsState,
@@ -393,6 +402,7 @@ impl SettingsSection {
     pub(in crate::ui) fn icon(self) -> Icon {
         match self {
             Self::Appearance => Icon::Paintbrush,
+            Self::Graphics => Icon::GaugeHigh,
             Self::PineStudio => Icon::AngleBrackets,
             Self::Alpaca => Icon::AlpacaMark,
             Self::Oanda => Icon::OandaMark,
@@ -510,6 +520,25 @@ pub fn show(
                     }
                 },
             );
+        }
+        SettingsSection::Graphics => {
+            let mut graphics_actions = Vec::new();
+            page_shell(
+                &mut page,
+                section,
+                tr!(
+                    "If the mouse feels sticky inside DegenView, leave VSync off. Open Advanced only if you still need to tune it."
+                ),
+                |ui| {
+                    crate::ui::settings::graphics::body(
+                        ui,
+                        &mut state.graphics,
+                        &input.graphics,
+                        &mut graphics_actions,
+                    )
+                },
+            );
+            actions.extend(graphics_actions.into_iter().map(SettingsAction::Graphics));
         }
         SettingsSection::PineStudio => {
             crate::ui::settings::pine_studio::page(

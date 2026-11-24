@@ -401,6 +401,8 @@ mod tests {
             "drawing.favoritesBar",
             // Which data sources the pickers offer suits the accounts and region of this Mac.
             "disabled_sources",
+            // Present mode and GPU backend are this machine's GPU and display, not another Mac's.
+            "graphics.prefs",
         ] {
             assert_eq!(setting_policy(key), SettingPolicy::Local, "{key}");
         }

@@ -11,6 +11,7 @@ pub mod card;
 pub mod claude_code;
 pub mod connection_test;
 pub mod data_sources;
+pub mod graphics;
 pub mod mcp;
 pub mod network;
 pub mod pine_studio;
