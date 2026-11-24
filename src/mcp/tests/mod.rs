@@ -863,31 +863,162 @@ fn stub_app(
                 crate::mcp::chart::data::candles_result(&meta, &chart.candles, limit, before),
             )))
         }
+        McpCommand::Chart(ChartCommand::AnalysisData {
+            workspace_id,
+            chart_id,
+            window,
+            include_drawings,
+            include_indicators,
+        }) => {
+            stub_chart_known(workspace_id, chart_id)?;
+            let chart = stub.chart.lock().unwrap();
+            let times: Vec<i64> = chart.candles.iter().map(|bar| bar.open_time).collect();
+            let (start, end) = crate::mcp::chart::analysis::window_range(&times, &window)
+                .ok_or_else(|| McpError::InvalidArgument("No bars in the window".into()))?;
+            let bars: Vec<crate::model::analysis::FeatureBar> = chart.candles[start..end]
+                .iter()
+                .map(|bar| {
+                    crate::model::analysis::FeatureBar::new(
+                        bar.open_time,
+                        bar.high,
+                        bar.low,
+                        bar.close,
+                    )
+                    .with_open(bar.open)
+                })
+                .collect();
+            // Every window holds a rising oscillator and a flat one (dropped as constant).
+            let indicators = if include_indicators {
+                vec![crate::model::analysis::IndicatorInput {
+                    name: "Osc".into(),
+                    own_pane: true,
+                    outputs: vec![crate::model::analysis::OutputSeries {
+                        id: "Osc.line".into(),
+                        values: (0..bars.len()).map(|i| Some(i as f64)).collect(),
+                    }],
+                    error: None,
+                }]
+            } else {
+                Vec::new()
+            };
+            let drawings = if include_drawings {
+                chart
+                    .drawings
+                    .iter()
+                    .filter_map(crate::host::mcp::chart::analysis_drawing)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Ok(McpReply::Analysis(Box::new(
+                crate::mcp::chart::analysis::AnalysisData {
+                    bars,
+                    indicators,
+                    drawings,
+                    meta: crate::model::analysis::FeaturesMeta {
+                        workspace_id: workspace_id.to_string(),
+                        chart_id: chart_id.to_string(),
+                        provider: "binance".into(),
+                        symbol: "BTCUSDT".into(),
+                        resolution: "1D".into(),
+                        has_more_before: start > 0,
+                    },
+                    notes: vec!["stub".into()],
+                },
+            )))
+        }
+        McpCommand::Chart(ChartCommand::AnalysisTarget {
+            workspace_id,
+            chart_id,
+        }) => {
+            stub_chart_known(workspace_id, chart_id)?;
+            Ok(McpReply::AnalysisTarget(Box::new(
+                crate::mcp::chart::analysis::AnalysisTarget {
+                    instrument: InstrumentId::new(crate::model::DataSource::Binance, "BTCUSDT"),
+                    chart_timeframe: crate::model::Timeframe::DAY_1,
+                    replay_ms: None,
+                },
+            )))
+        }
         McpCommand::Chart(ChartCommand::ListDrawings {
             workspace_id,
             chart_id,
+            only_ai,
         }) => {
             stub.draw_calls.lock().unwrap().push("list".into());
             stub_chart_known(workspace_id, chart_id)?;
             let chart = stub.chart.lock().unwrap();
             Ok(McpReply::Drawings(Box::new(
-                crate::mcp::chart::data::drawings_result(workspace_id, chart_id, &chart.drawings),
+                crate::mcp::chart::data::drawings_result(
+                    workspace_id,
+                    chart_id,
+                    &chart.drawings,
+                    only_ai,
+                ),
             )))
+        }
+        McpCommand::Chart(ChartCommand::ClearAiDrawings {
+            workspace_id,
+            chart_id,
+        }) => {
+            stub.draw_calls.lock().unwrap().push("clear_ai".into());
+            stub_chart_known(workspace_id, chart_id)?;
+            let removed: Vec<u64> = {
+                let mut chart = stub.chart.lock().unwrap();
+                let removed: Vec<u64> = crate::mcp::chart::data::plan_clear_ai(&chart.drawings)
+                    .iter()
+                    .filter_map(|command| match command {
+                        crate::model::DrawingCommand::Remove(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect();
+                chart.drawings.retain(|d| !removed.contains(&d.id()));
+                removed
+            };
+            Ok(stub_drawings_changed(
+                stub,
+                DrawingsStatus::Removed,
+                &removed,
+            ))
         }
         McpCommand::Chart(ChartCommand::AddDrawings {
             workspace_id,
             chart_id,
             drawings,
+            folder,
         }) => {
             stub.draw_calls.lock().unwrap().push("add".into());
             stub_chart_known(workspace_id, chart_id)?;
             let ids = {
                 let mut chart = stub.chart.lock().unwrap();
-                let planned = crate::mcp::chart::data::plan_add(
+                let planned = crate::mcp::chart::data::plan_add_in(
                     &chart.drawings,
                     &chart.candles,
                     chart.next_id,
                     &drawings,
+                    folder.as_deref(),
+                )?;
+                chart.next_id += planned.len() as u64;
+                let ids: Vec<u64> = planned.iter().map(crate::model::Drawing::id).collect();
+                chart.drawings.extend(planned);
+                ids
+            };
+            Ok(stub_drawings_changed(stub, DrawingsStatus::Added, &ids))
+        }
+        McpCommand::Chart(ChartCommand::AddNewsNotes {
+            workspace_id,
+            chart_id,
+            notes,
+        }) => {
+            stub.draw_calls.lock().unwrap().push("news".into());
+            stub_chart_known(workspace_id, chart_id)?;
+            let ids = {
+                let mut chart = stub.chart.lock().unwrap();
+                let planned = crate::mcp::chart::news::plan_add_news(
+                    &chart.drawings,
+                    &chart.candles,
+                    chart.next_id,
+                    &notes,
                 )?;
                 chart.next_id += planned.len() as u64;
                 let ids: Vec<u64> = planned.iter().map(crate::model::Drawing::id).collect();
@@ -1547,9 +1678,7 @@ fn a_bad_id_names_the_tool_that_lists_good_ones() {
 #[test]
 fn every_routed_tool_has_a_permission_and_an_unmapped_name_is_not_run() {
     use crate::mcp::tools::{DegenViewMcp, required_permission};
-    let shared = McpShared::new();
-    let (bridge, _inbox) = crate::mcp::bridge::channel(shared.clone(), Arc::new(|| {}));
-    let routed = DegenViewMcp::new(bridge, shared).routed_tool_names();
+    let routed = DegenViewMcp::routed_tool_names();
     assert!(routed.len() >= 30, "{routed:?}");
     for name in &routed {
         assert!(
@@ -1582,15 +1711,18 @@ fn every_routed_tool_has_a_permission_and_an_unmapped_name_is_not_run() {
 #[test]
 fn the_tool_list_and_its_permissions_are_pinned() {
     use crate::mcp::tools::{DegenViewMcp, required_permission};
-    const TOOLS: [(&str, &str); 58] = [
+    const TOOLS: [(&str, &str); 64] = [
         ("degenview_add_chart", "charts.create"),
         ("degenview_add_drawings", "drawings.write"),
         ("degenview_add_indicator", "charts.indicators.write"),
+        ("degenview_add_news_notes", "drawings.write"),
         (
             "degenview_add_pine_script_to_chart",
             "charts.pine_instances.write",
         ),
         ("degenview_cancel_paper_orders", "paper.orders.cancel"),
+        ("degenview_chart_features", "charts.candles.read"),
+        ("degenview_clear_ai_drawings", "drawings.delete"),
         ("degenview_close_paper_positions", "paper.positions.close"),
         ("degenview_compile_pine_script", "pine.diagnostics.read"),
         ("degenview_control_replay", "charts.replay.write"),
@@ -1599,6 +1731,8 @@ fn the_tool_list_and_its_permissions_are_pinned() {
         ("degenview_delete_drawings", "drawings.delete"),
         ("degenview_delete_price_alert", "alerts.delete"),
         ("degenview_delete_watchlist", "watchlists.delete"),
+        ("degenview_elliott_check", "charts.candles.read"),
+        ("degenview_elliott_projections", "charts.candles.read"),
         ("degenview_get_candles", "charts.candles.read"),
         ("degenview_get_chart_snapshot", "charts.snapshot.read"),
         ("degenview_get_indicator_values", "charts.candles.read"),
@@ -1631,6 +1765,7 @@ fn the_tool_list_and_its_permissions_are_pinned() {
         ("degenview_modify_paper_order", "paper.orders.place"),
         ("degenview_pause_price_alert", "alerts.pause"),
         ("degenview_place_paper_order", "paper.orders.place"),
+        ("degenview_plan_elliott_drawings", "charts.candles.read"),
         ("degenview_remove_chart", "charts.delete"),
         ("degenview_remove_indicator", "charts.indicators.write"),
         (
@@ -1651,9 +1786,7 @@ fn the_tool_list_and_its_permissions_are_pinned() {
         ("degenview_update_price_alert", "alerts.edit"),
         ("degenview_update_watchlist", "watchlists.write"),
     ];
-    let shared = McpShared::new();
-    let (bridge, _inbox) = crate::mcp::bridge::channel(shared.clone(), Arc::new(|| {}));
-    let mut routed = DegenViewMcp::new(bridge, shared).routed_tool_names();
+    let mut routed = DegenViewMcp::routed_tool_names();
     routed.sort();
     let found: Vec<(String, &str)> = routed
         .into_iter()
@@ -3470,19 +3603,27 @@ fn candles_and_drawings_have_their_own_permissions() {
     assert_eq!(
         tool_names(&url, "candles-tok"),
         [
+            "degenview_chart_features",
+            "degenview_elliott_check",
+            "degenview_elliott_projections",
             "degenview_get_candles",
             "degenview_get_indicator_values",
-            "degenview_get_session_stats"
+            "degenview_get_session_stats",
+            "degenview_plan_elliott_drawings"
         ]
     );
     assert_eq!(tool_names(&url, "read-tok"), ["degenview_list_drawings"]);
     assert_eq!(
         tool_names(&url, "write-tok"),
-        ["degenview_add_drawings", "degenview_update_drawing"]
+        [
+            "degenview_add_drawings",
+            "degenview_add_news_notes",
+            "degenview_update_drawing"
+        ]
     );
     assert_eq!(
         tool_names(&url, "delete-tok"),
-        ["degenview_delete_drawings"]
+        ["degenview_clear_ai_drawings", "degenview_delete_drawings"]
     );
     // Neither seeing the chart nor creating charts implies reading its candles or drawing on it.
     assert!(
@@ -3898,9 +4039,11 @@ fn tool_schemas_use_only_standard_formats() {
     assert!(reply.body.contains("\"minimum\":0"), "{}", reply.body);
 }
 
+mod analysis;
 mod audit;
 mod chart_control;
 mod confirmation;
+mod copilot;
 mod drawing_tools;
 mod hardening;
 mod indicator;

@@ -15,8 +15,7 @@ use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::markdown_view;
 use crate::ui::{kit, theme};
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Id, Key, Layout, Margin, Modifiers, Rect, Sense, Ui,
-    pos2, vec2,
+    self, Align, Align2, Color32, FontId, Id, Key, Layout, Margin, Rect, Sense, Ui, pos2, vec2,
 };
 use std::time::{Duration, Instant};
 
@@ -523,23 +522,7 @@ fn suggestion(ui: &mut Ui, text: &str) -> bool {
 fn user_message(ui: &mut Ui, text: &str, editable: bool) -> bool {
     let mut edit = false;
     ui.with_layout(Layout::top_down(Align::Max), |ui| {
-        let widest = ui.available_width() * 0.9;
-        egui::Frame::new()
-            .fill(theme::selected_tint(false))
-            .corner_radius(12.0)
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.set_max_width((widest - 24.0).max(40.0));
-                ui.add(
-                    egui::Label::new(kit::text(
-                        text,
-                        kit::size::BODY,
-                        kit::REGULAR,
-                        theme::text_primary(),
-                    ))
-                    .selectable(true),
-                );
-            });
+        kit::user_bubble(ui, text);
         if editable
             && icons::button(
                 ui,
@@ -652,22 +635,7 @@ fn tool_step(ui: &mut Ui, id: Id, step: &ToolStep, running: bool) {
         ui.data_mut(|data| data.insert_temp(open_id, !open));
     }
     if open && let Some(outcome) = &step.outcome {
-        egui::Frame::new()
-            .fill(theme::with_alpha(theme::text_primary(), 0.04))
-            .corner_radius(6.0)
-            .inner_margin(Margin::symmetric(8, 6))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(outcome.detail.trim_end())
-                            .monospace()
-                            .size(11.0)
-                            .color(theme::text_secondary()),
-                    )
-                    .selectable(true),
-                );
-            });
+        kit::mono_block(ui, outcome.detail.trim_end(), theme::text_secondary());
     }
 }
 
@@ -970,12 +938,8 @@ fn compile_summary(proposal: &Proposal) -> (String, Color32) {
 fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<PanelAction>) {
     let id = Id::new("ai-input");
     let can_send = !ai.is_running() && setup.problem.is_none() && !ai.input.trim().is_empty();
-    // Enter sends; Shift-Enter adds a line. Taken before the field sees it, and not while an
-    // input method is composing text, where Enter confirms the composition instead.
-    let composing = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
-    let enter = !composing
-        && ui.memory(|m| m.has_focus(id))
-        && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    // Enter sends; Shift+Enter adds a line.
+    let enter = kit::take_send_key(ui, id);
     if enter && can_send {
         actions.push(PanelAction::Send);
     }

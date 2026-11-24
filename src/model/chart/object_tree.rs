@@ -71,6 +71,8 @@ pub struct Row {
     pub group: Option<u64>,
     /// Whether the label is a name the user gave, rather than the tool's own.
     pub named: bool,
+    /// Whether an AI client (the co-pilot or an MCP client) drew the drawing.
+    pub ai: bool,
 }
 
 impl Row {
@@ -86,6 +88,7 @@ impl Row {
             count: 0,
             group: None,
             named: false,
+            ai: false,
         }
     }
 }
@@ -209,6 +212,7 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
                 tool: drawing.tool(),
                 group: label.folder.as_ref().map(|folder| folder.id),
                 named,
+                ai: drawing.ai(),
                 ..Row::new(
                     Key::Drawing(drawing.id()),
                     if named { label.name.clone() } else { default },
@@ -265,7 +269,10 @@ fn file_in_folders(drawings: Vec<Row>, folders: &[Folder]) -> Vec<Row> {
             shown: Some(members.iter().any(|member| member.shown == Some(true))),
             locked: Some(members.iter().all(|member| member.locked == Some(true))),
             count: members.len(),
-            ..Row::new(Key::Folder(id), if name.is_empty() { "Folder" } else { name })
+            ..Row::new(
+                Key::Folder(id),
+                if name.is_empty() { "Folder" } else { name },
+            )
         });
         out.extend(members.into_iter().cloned());
     }
@@ -584,11 +591,27 @@ mod tests {
         assert_eq!((entry.label.as_str(), entry.named), ("Entry", true));
         assert_eq!(entry.detail, "Trend line 2");
         // The numbering does not depend on names.
-        assert_eq!(all.iter().find(|r| r.key == Key::Drawing(1)).unwrap().label, "Trend line 1");
+        assert_eq!(
+            all.iter().find(|r| r.key == Key::Drawing(1)).unwrap().label,
+            "Trend line 1"
+        );
         let by_name = rows(&inputs(&config, &[], &drawings), "entry");
         assert_eq!(labels(&by_name), ["Drawings", "Entry"]);
         let by_tool = rows(&inputs(&config, &[], &drawings), "trend line 2");
         assert_eq!(labels(&by_tool), ["Drawings", "Entry"]);
+    }
+
+    #[test]
+    fn an_ai_drawing_is_flagged_and_keeps_its_name_and_number() {
+        let config = IndicatorConfig::default();
+        let mut marked = line(2);
+        marked.set_ai(true);
+        let drawings = [line(1), marked];
+        let all = rows(&inputs(&config, &[], &drawings), "");
+        let flag = |id| all.iter().find(|r| r.key == Key::Drawing(id)).unwrap();
+        assert!(!flag(1).ai);
+        assert!(flag(2).ai);
+        assert_eq!(flag(2).label, "Trend line 2");
     }
 
     #[test]
@@ -614,8 +637,14 @@ mod tests {
         );
         let folder = all.iter().find(|r| r.key == Key::Folder(5)).unwrap();
         assert_eq!((folder.label.as_str(), folder.count), ("Plan", 2));
-        assert_eq!(all.iter().find(|r| r.key == Key::Drawing(3)).unwrap().group, Some(5));
-        assert_eq!(all.iter().find(|r| r.key == Key::Drawing(2)).unwrap().group, None);
+        assert_eq!(
+            all.iter().find(|r| r.key == Key::Drawing(3)).unwrap().group,
+            Some(5)
+        );
+        assert_eq!(
+            all.iter().find(|r| r.key == Key::Drawing(2)).unwrap().group,
+            None
+        );
         // The badge counts drawings, not the folder row.
         assert_eq!(all[2].count, 3);
     }
@@ -642,13 +671,19 @@ mod tests {
             named(line(3), "Stop loose"),
         ];
         let input = inputs(&config, &[], &drawings);
-        assert_eq!(labels(&rows(&input, "stop")), ["Drawings", "Stop loose", "Plan", "Stop"]);
+        assert_eq!(
+            labels(&rows(&input, "stop")),
+            ["Drawings", "Stop loose", "Plan", "Stop"]
+        );
         assert_eq!(
             labels(&rows(&input, "plan")),
             ["Drawings", "Plan", "Stop", "Entry"],
             "a folder that matches shows everything in it"
         );
-        assert_eq!(labels(&rows(&input, "entry")), ["Drawings", "Plan", "Entry"]);
+        assert_eq!(
+            labels(&rows(&input, "entry")),
+            ["Drawings", "Plan", "Entry"]
+        );
         assert!(rows(&input, "nothing").is_empty());
     }
 }

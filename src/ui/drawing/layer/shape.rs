@@ -288,6 +288,8 @@ pub(super) struct Screen {
     pub picture: Option<PictureDraw>,
     /// A Post card, painted in its rectangle.
     pub card: Option<CardDraw>,
+    /// A news note's pill, leader and badges.
+    pub news: Option<super::news_shapes::NewsDraw>,
     /// A table's inner grid lines, stroked in the drawing's border.
     pub rules: Vec<[Pos2; 2]>,
     /// A table's cell texts, each with the cell it sits in.
@@ -356,6 +358,7 @@ impl Screen {
             hit: Vec::new(),
             picture: None,
             card: None,
+            news: None,
             rules: Vec::new(),
             cell_texts: Vec::new(),
             dividers: Vec::new(),
@@ -877,6 +880,9 @@ fn shape(
         Geometry::Table(table) => return table_shapes::project(table, style, proj),
         Geometry::Image(image) => return note_shapes::picture(image, &anchors),
         Geometry::Card { card, .. } => return note_shapes::card(card, style, proj, &anchors),
+        Geometry::News { anchor, note } => {
+            return super::news_shapes::project(note, anchor.time_ms, *anchors.first()?, proj);
+        }
         Geometry::Annotation { .. } | Geometry::Leader { .. } | Geometry::Signpost { .. } => {
             return note_shapes::project(geometry, style, text, proj, &anchors);
         }

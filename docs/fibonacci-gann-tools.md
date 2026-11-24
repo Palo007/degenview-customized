@@ -202,6 +202,9 @@ list has at most 24 levels, so a set of time lines or levels is at most that man
 
 ## Not done / unverified
 
+- Over MCP (`degenview_add_drawings`) only the retracement, the extension (3 points) and the Fibonacci channel
+  (3 points) can be drawn, with the app's default levels; custom levels and the other Fibonacci and Gann tools
+  are listed but not drawn. Channels and pitchforks are drawn the same way (`points`).
 - Nothing was run in a real window: the hand-run galleries draw every tool, the menu, the dialog pages
   and a selection from the app's own renderer, which is not the app and not TradingView.
 - No pixel comparison with TradingView. The defaults are the Charting Library's; the choices marked

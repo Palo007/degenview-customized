@@ -49,6 +49,7 @@ impl ChartWorkspace {
             active_view: self.layout.active_view_id,
             custom_title: self.custom_title.clone(),
             link: self.link,
+            copilot: self.copilot.persisted(),
         }
     }
 

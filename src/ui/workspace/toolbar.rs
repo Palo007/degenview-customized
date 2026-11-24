@@ -33,6 +33,8 @@ pub struct ToolbarInput<'a> {
     pub layouts: &'a [(u64, String)],
     pub active_layout: Option<u64>,
     pub watchlist_visible: bool,
+    /// The co-pilot pane is open.
+    pub copilot_open: bool,
     /// The Object tree is open on the focused chart.
     pub tree_open: bool,
     pub liquidations_visible: bool,
@@ -100,6 +102,7 @@ pub enum ToolbarAction {
     OpenLayout(u64),
     DeleteLayout(u64),
     ToggleWatchlist,
+    ToggleCopilot,
     ToggleLiquidations,
     OpenPortfolio,
     OpenPineStudio,
@@ -388,6 +391,11 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     } else {
         "Show Market Flow"
     };
+    let copilot_tip = if input.copilot_open {
+        "Hide Co-pilot"
+    } else {
+        "Co-pilot"
+    };
     vec![
         Item::Button(layout),
         Item::Button(
@@ -434,6 +442,12 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
                 .icon(Icon::List)
                 .active(input.watchlist_visible)
                 .on_click(ToolbarAction::ToggleWatchlist),
+        ),
+        Item::Button(
+            Button::new("copilot", copilot_tip)
+                .icon(Icon::Sparkles)
+                .active(input.copilot_open)
+                .on_click(ToolbarAction::ToggleCopilot),
         ),
     ]
 }
@@ -676,6 +690,7 @@ mod tests {
             layouts,
             active_layout: None,
             watchlist_visible: true,
+            copilot_open: false,
             tree_open: false,
             liquidations_visible: false,
             symbol: focused.then_some("BTCUSDT"),

@@ -35,6 +35,9 @@ use eframe::egui::{
 pub const WIN_COLOR: u32 = 0x26a6_9aff;
 pub const LOSS_COLOR: u32 = 0xef53_50ff;
 
+mod plot_hit;
+pub use plot_hit::{LINE_REACH, PlotShapes};
+
 const AREA_OPACITY: f32 = 0.3;
 const CROSS_HALF_SIZE: f32 = 3.0;
 const MARKER_OFFSET: f32 = 8.0;

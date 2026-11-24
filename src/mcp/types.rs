@@ -809,6 +809,8 @@ pub struct DrawingStyleInfo {
     pub extend_right: bool,
     /// `#RRGGBBAA` when the drawing is filled.
     pub fill_color: Option<String>,
+    /// `#RRGGBBAA`: the colour of the drawing's text (a label, or a wave's pivot labels).
+    pub text_color: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -819,11 +821,15 @@ pub struct DrawingInfo {
     /// The first 20 points, in placement order.
     pub anchors: Vec<DrawingAnchorInfo>,
     pub anchor_count: usize,
+    /// Polylines only: whether the last point joins back to the first. Null for other drawings.
+    pub closed: Option<bool>,
     /// Null for drawings that carry no style (the ruler).
     pub style: Option<DrawingStyleInfo>,
     pub text: Option<String>,
     pub locked: bool,
     pub hidden: bool,
+    /// Drawn by an AI client (this co-pilot or an MCP client), as opposed to by the user.
+    pub ai: bool,
     /// Whether this server can change it: a tool `degenview_add_drawings` draws, not locked.
     pub editable: bool,
 }

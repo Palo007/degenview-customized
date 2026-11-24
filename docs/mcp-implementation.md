@@ -213,6 +213,30 @@ If standard OAuth discovery is necessary for target clients, implement a complia
 
 A later remote-access mode would require a separate security design, HTTPS, proper OAuth authorization, audience-bound tokens, and additional protections. Do not expose the local-token implementation remotely.
 
+## The chart co-pilot's session credential
+
+The app's own chart co-pilot ([copilot](copilot.md)) talks to this server through the `claude` CLI,
+so it needs a bearer token. It gets one per run, not a client of the user's:
+
+- `McpShared::grant_session(name, permissions)` (`src/mcp/session/`) mints a token with
+  `generate_token`, keeps only `verifier_hex` in a memory list beside `Config.clients`, and returns a
+  `SessionGrant`; its `take_token` gives the token once, its `Drop` revokes. Nothing is written or
+  sealed, and the list is not in `clients()`, Settings or the usage save.
+- The private loopback listener (user's server off) is marked `McpShared::sessions_only`: there
+  `authenticate_from` refuses a user's client token like an unknown one (401), so a persisted
+  credential is only good on the user's own listener.
+- `authenticate_from` checks it in the same function after the user's clients, accepts it from a
+  local peer only and never as remote. Its rights are the fixed `COPILOT_PERMISSIONS` (charts, candles,
+  snapshots, drawings read/write/delete (`degenview_add_drawings` also draws the channels, pitchforks,
+  Fibonacci extension/channel and Elliott waves through `points`, under the same `drawings.write`), indicators write, markets read), not capped by the global
+  set. `tools::tools_allowed_by` derives the tool names for `--allowedTools` from the routing table.
+- Calls are audited and rate limited like any client's, as "Chart co-pilot". `confirm::needs_approval`
+  asks a session about every `Gate::Ask` and `Gate::AskRemote` command (an `update_drawing` or
+  `remove_indicator` too) even with "ask before high-impact requests" off. `degenview_clear_ai_drawings`
+  (drawings.delete) is a `Gate::Ask` command: it asks every time and has no "Allow for this chat". Drawings
+  a session adds carry the AI mark, and the question for an add or a change shows them faint on the chart.
+- Listener: see "Remote access" in [MCP guidance](agent-guides/mcp.md).
+
 ## Remote access: what exists
 
 Listening beyond loopback is off by default and is turned on in Settings ▸ MCP Server ▸ Remote Access
@@ -285,7 +309,10 @@ that expects OAuth discovery will not work with it.
   chart, create or pause an alert, indicators, applied scripts, drawings, timeframe, chart type, replay,
   watchlists, a script draft) are described from the command alone (each domain's `Confirm::plain_summary`, through
   `confirm::remote_summary`). Turning
-  the setting off ends only local credentials' open questions. A revoked client counts as remote.
+  the setting off ends only local credentials' open questions. A session credential (the co-pilot) is
+  asked about every `Gate::Ask`/`Gate::AskRemote` command, but its call waits for the answer inside
+  `BridgeClient::call` instead of returning `CONFIRMATION_REQUIRED`; "Allow for this chat" (a per-session
+  tool allowance, `Gate::AskRemote` only) skips the question; see `docs/copilot.md`. A revoked client counts as remote.
   A request carries the origin it arrived with (`ClientIdentity::remote`, fixed at authentication, via
   `BridgeClient::call(&identity, ..)` and `Request::origin`): a call that came in as remote keeps asking
   even if remote access is switched off while it waits in the queue, and `Request::run` judges its

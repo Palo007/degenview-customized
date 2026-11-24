@@ -166,6 +166,9 @@ of drawing a line it made up. A bar that is not a number is skipped.
 `model/forecast/volume_profile.rs`, and one engine for both tools: they differ only in which bars they cover (two
 anchors, or an anchor to the latest bar).
 
+- Over MCP (`degenview_add_drawings` and `degenview_update_drawing`) a profile takes `color` (the up and
+  down bars) and `width` (the longest bar's percent of the range, 5 to 60); rows, volume type, value area and the
+  other options stay in the app. It has no dash.
 - The rows span the lowest low to the highest high of the bars, as a number of rows (default 24, at
   most 500) or rows of so many steps of the chart's last printed price place (TradingView's "Ticks Per Row").
 - **Each bar's volume is spread evenly over its low to its high**, each row taking the share its prices
@@ -179,7 +182,8 @@ anchors, or an anchor to the latest bar).
   method: TradingView does not document its own (**inferred**), and the area is not simply the middle 70 % of the price range.
 - Drawn: bars from the range's left edge (or its right, leftwards) up to 70 % of its width; rows outside
   the value area dimmer; the point of control (optionally run on to the edge of the chart) and the value area's
-  high and low as lines.
+  high and low as lines. Each line has its own style (solid, dashed or dotted): `ProfileOptions::poc_dash` (default
+  solid) and `value_area_dash` (default dashed, as they were drawn before). Old saved profiles load with these defaults.
 
 **What the data can and cannot say.** A bar carries one volume and a range, not the trades inside it. TradingView
 refines a profile with lower-timeframe bars (down to one second, stepping through 1, 5, 15, 30, 60, 240 minutes and a day until
@@ -214,8 +218,12 @@ no bars or a number that is not a number is a damaged row: it is kept as `Drawin
 as part of saved layouts, one record each: nothing in the sync engine changed, and an older build keeps one as unreadable and
 syncs it back untouched ([newer versions](icloud-sync.md#newer-versions)). Mocked-sync tests run all twelve across two Macs,
 move a position's stop and draw another ghost run (each uploads one record), and the database keeps them exactly.
-**Real CloudKit and two real Macs were not exercised.** MCP lists the new tools read-only
-(`long_position`, `anchored_vwap`, ...) and can delete them; it cannot create or edit them.
+**Real CloudKit and two real Macs were not exercised.** MCP lists the new tools by name
+(`long_position`, ...) and can delete them. Of the volume-based tools it also draws and moves the anchored VWAP,
+the fixed range volume profile and the anchored volume profile (`anchored_vwap`, `fixed_range_volume_profile`,
+`anchored_volume_profile`): one point for the VWAP and the anchored profile, two times for the fixed range. They take
+the app's own default look; a profile takes no colour, width or dash over MCP, a VWAP takes colour, width and dash.
+The positions, forecasts and measurers cannot be created or edited over MCP.
 
 ## Not done, approximate or unverified
 
@@ -234,7 +242,7 @@ move a position's stop and draw another ghost run (each uploads one record), and
   position's point value is one and its amounts carry no currency.
 - **Not offered**: a position's reverse action, its alerts, "Open P&L" of a position drawn in the future in TradingView's sense
   (here: to the last close), the volume profile's developing lines and value labels, anchored VWAP's other band modes, a measurer's
-  extend flags, creating or editing these over MCP.
+  extend flags, creating or editing the positions, forecasts and measurers over MCP.
 
 ## Tests
 

@@ -64,6 +64,8 @@ pub(super) struct WindowEnv {
     pub(super) portfolio_host: Arc<Mutex<PortfolioHost>>,
     pub(super) card_env: PortfolioCardEnv,
     pub(super) paper_host: Arc<Mutex<PaperHost>>,
+    /// The MCP server's shared state, which the chart co-pilot takes its tools from.
+    pub(super) chart_tools: Arc<crate::mcp::state::McpShared>,
     pub(super) trading_hub: Arc<crate::host::trading::TradingHub>,
     pub(super) alert_host: Arc<Mutex<AlertHost>>,
     pub(super) alert_fx: SharedFxRates,
@@ -341,6 +343,7 @@ impl DegenViewApp {
             portfolio_host: Arc::clone(&self.portfolio),
             card_env: self.card_env.clone(),
             paper_host: Arc::clone(&self.paper),
+            chart_tools: self.mcp.shared(),
             trading_hub: Arc::clone(&self.trading_hub),
             alert_host: Arc::clone(self.alerts.host()),
             alert_fx: self.alerts.fx_shared().clone(),

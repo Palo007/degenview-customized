@@ -23,6 +23,7 @@ mod line_shapes;
 #[cfg(test)]
 mod line_tests;
 mod menu;
+mod news_shapes;
 mod note_shapes;
 mod pattern_shapes;
 #[cfg(test)]
@@ -54,6 +55,9 @@ use std::sync::Arc;
 pub(in crate::ui) use text::TextMeasure;
 
 /// Brush samples closer than this (px) to the previous one are dropped.
+/// How opaque a proposed drawing is painted: enough to see where it would go, faint enough that
+/// it cannot be taken for one that is there.
+const GHOST_OPACITY: f32 = 0.4;
 const BRUSH_MIN_STEP: f32 = 1.5;
 /// A drag shorter than this (px) starts a click-move-click draft instead.
 const MIN_DRAG: f32 = 4.0;
@@ -97,6 +101,9 @@ pub struct DrawingFrame<'a> {
     /// A drawing shown in place of the stored one with its id: the properties dialog's live
     /// preview of an edit not yet committed.
     pub preview: Option<&'a Drawing>,
+    /// Drawings only proposed (what the co-pilot asks to draw): painted faint over the chart's
+    /// own, never picked, edited or saved.
+    pub ghost: &'a [Drawing],
     /// The cursor the pointer rests on: the Eraser erases instead of picking, moving or drawing,
     /// and a cursor that marks the chart (Demonstration) leaves the drawings alone.
     pub cursor: CursorMode,
@@ -170,6 +177,7 @@ impl<'a> DrawingFrame<'a> {
             style_clipboard: None,
             keys_blocked: false,
             preview: None,
+            ghost: &[],
             cursor: CursorMode::Cross,
             long_press_values: false,
             commands: Vec::new(),
@@ -244,6 +252,11 @@ impl<'a> DrawingFrame<'a> {
 
     pub fn with_preview(mut self, preview: Option<&'a Drawing>) -> Self {
         self.preview = preview;
+        self
+    }
+
+    pub fn with_ghost(mut self, ghost: &'a [Drawing]) -> Self {
+        self.ghost = ghost;
         self
     }
 
@@ -417,6 +430,9 @@ struct Edit {
     currents: Vec<Drawing>,
     part: Part,
     press: Pos2,
+    /// A news note's pill (its rectangle on screen) when it is the one thing pressed: a body
+    /// drag moves the pill from there, not the note's anchor.
+    pill_origin: Option<Rect>,
 }
 
 enum Gesture {
@@ -487,6 +503,12 @@ pub(in crate::ui) struct DrawingLayer {
     /// The frame the layer last ran on: a gap means the card was not shown, and a gesture
     /// begun before it must not wait for a pointer that is long gone.
     last_frame: u64,
+    /// The row each news note's pill is stacked on this frame (0 is nearest its anchor).
+    news_levels: HashMap<u64, usize>,
+    /// Where the open news cards' parts were painted, for the next click.
+    news_hits: news_shapes::NewsHits,
+    /// A source link a click asked to open, opened at the end of the frame's input.
+    pending_url: Option<String>,
 }
 
 // MARK: Original line drawings
@@ -654,6 +676,31 @@ impl DrawingLayer {
                     };
                     let style = drawing.style().copied().unwrap_or_default();
                     let open = self.open_notes.contains(&drawing.id());
+                    if let Some(news) = &screen.news {
+                        let level = self.news_levels.get(&drawing.id()).copied().unwrap_or(0);
+                        let on_pill = news.pill_at(level).expand(HIT_TOLERANCE).contains(pointer);
+                        let on_card = open
+                            && self
+                                .news_hits
+                                .cards
+                                .iter()
+                                .any(|(id, rect)| *id == drawing.id() && rect.contains(pointer));
+                        // The diamond is the note's anchor: it moves the note to another bar.
+                        let part = if on_pill || on_card {
+                            Some(Part::Body)
+                        } else {
+                            (news.anchor.distance(pointer) <= HANDLE_REACH)
+                                .then_some(Part::Anchor(0))
+                        };
+                        if let Some(part) = part {
+                            return Some(Hit {
+                                id: drawing.id(),
+                                part,
+                                locked: drawing.locked(),
+                            });
+                        }
+                        continue;
+                    }
                     let tolerance = HIT_TOLERANCE + style.stroke.width / 2.0;
                     // A trend line's ends can be grabbed without selecting it first, as they
                     // always could, whether or not it has text.
@@ -821,6 +868,9 @@ impl DrawingLayer {
         }
 
         self.set_cursor(ui, pointer.filter(|_| response.hovered()), frame, plot);
+        if let Some(url) = self.pending_url.take() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        }
         self.claims_drag()
     }
 
@@ -1015,6 +1065,9 @@ impl DrawingLayer {
                     originals,
                     part: hit.part,
                     press,
+                    pill_origin: (hit.part == Part::Body && !moving_group)
+                        .then(|| self.pill_rect(frame, hit.id, proj))
+                        .flatten(),
                 }));
             }
             return;
@@ -1079,6 +1132,36 @@ impl DrawingLayer {
             quick.b = proj.anchor(pointer);
         }
         match &mut self.gesture {
+            Some(Gesture::Edit(edit)) if edit.pill_origin.is_some() => {
+                // The pill moves; the anchor stays, so the leader stretches.
+                let origin = edit
+                    .pill_origin
+                    .unwrap_or(Rect::from_min_max(edit.press, edit.press));
+                let corner = origin.min + (pointer - edit.press);
+                edit.currents = edit
+                    .originals
+                    .iter()
+                    .map(|original| {
+                        let mut moved = original.clone();
+                        if let Some(Geometry::News { note, .. }) = moved.geometry_mut() {
+                            // The pill stays inside the plot, so it can never be lost off its edge.
+                            let size = origin.size();
+                            let at = Pos2::new(
+                                corner.x.clamp(
+                                    proj.plot.left(),
+                                    (proj.plot.right() - size.x).max(proj.plot.left()),
+                                ),
+                                corner.y.clamp(
+                                    proj.plot.top(),
+                                    (proj.plot.bottom() - size.y).max(proj.plot.top()),
+                                ),
+                            );
+                            note.label = Some(proj.anchor(at));
+                        }
+                        moved
+                    })
+                    .collect();
+            }
             Some(Gesture::Edit(edit)) => {
                 let target = match edit.part {
                     Part::Body => proj.anchor(pointer),
@@ -1254,6 +1337,21 @@ impl DrawingLayer {
             return;
         }
         if frame.tool == Tool::Cursor && self.quick_click(point, modifiers, proj) {
+            return;
+        }
+        // An open news card takes its own clicks: a link opens, the cross closes, and the rest of
+        // the card is left as it is.
+        if frame.tool == Tool::Cursor
+            && !modifiers.command
+            && let Some(reaction) = self.news_hits.at(point)
+        {
+            match reaction {
+                news_shapes::Reaction::Close(id) | news_shapes::Reaction::Collapse(id) => {
+                    self.open_notes.remove(&id);
+                }
+                news_shapes::Reaction::Open(url) => self.pending_url = Some(url),
+                news_shapes::Reaction::Keep => {}
+            }
             return;
         }
         match frame.tool {
@@ -1566,6 +1664,8 @@ impl DrawingLayer {
         let single = frame.selected.len() == 1;
         let mut live = HashSet::new();
         self.tags.clear();
+        self.news_hits.clear();
+        let mut news_shown: Vec<&Drawing> = Vec::new();
         self.textures.begin();
         for stored in frame.drawings {
             live.insert(stored.id());
@@ -1579,6 +1679,9 @@ impl DrawingLayer {
                 _ => stored,
             };
             let id = drawing.id();
+            if matches!(drawing.geometry(), Some(Geometry::News { .. })) {
+                news_shown.push(drawing);
+            }
             let selected = frame.is_selected(id);
             let emphasized = selected || hovered == Some(id);
             // What a sweep has passed over is about to go: drawn faint.
@@ -1601,8 +1704,18 @@ impl DrawingLayer {
                 false,
             );
         }
+        if !frame.ghost.is_empty() {
+            let mut faint = clipped.clone();
+            faint.set_opacity(GHOST_OPACITY);
+            for ghost in frame.ghost {
+                live.insert(ghost.id());
+                self.paint_drawing(&faint, proj, ghost, false, false, false);
+            }
+        }
         self.cache.retain(|id, _| live.contains(id));
         self.text_boxes.retain(|id, _| live.contains(id));
+        self.update_news_levels(&news_shown, proj);
+        self.paint_news_cards(&clipped, proj, frame, &news_shown);
 
         if let Some(Gesture::Draft(draft)) = &gesture {
             self.paint_draft(&clipped, proj, frame, draft);
@@ -1673,6 +1786,99 @@ impl DrawingLayer {
         drop(editing);
         self.gesture = gesture;
         self.textures.end();
+    }
+
+    /// Works out which row each news note's pill is on, so pills near each other in x do not
+    /// overlap: notes above their bar stack upwards, notes below it downwards. A pill the user
+    /// put somewhere stays there and is not stacked.
+    fn update_news_levels(&mut self, notes: &[&Drawing], proj: &Projection) {
+        let mut rows: [Vec<(u64, f32, f32)>; 2] = [Vec::new(), Vec::new()];
+        for drawing in notes {
+            if let Some(screen) = self.screen(drawing, proj)
+                && let Some(news) = &screen.news
+                && !news.placed
+            {
+                rows[usize::from(news.below)].push((
+                    drawing.id(),
+                    news.pill.left(),
+                    news.pill.right(),
+                ));
+            }
+        }
+        self.news_levels.clear();
+        for row in rows {
+            let spans: Vec<(f32, f32)> =
+                row.iter().map(|(_, left, right)| (*left, *right)).collect();
+            for ((id, ..), level) in row.iter().zip(news_shapes::stack_levels(&spans)) {
+                self.news_levels.insert(*id, level);
+            }
+        }
+    }
+
+    /// The rectangle on screen of the pill of news note `id`, as painted now.
+    fn pill_rect(&mut self, frame: &DrawingFrame, id: u64, proj: &Projection) -> Option<Rect> {
+        let drawing = frame.drawings.iter().find(|drawing| drawing.id() == id)?;
+        let level = self.news_levels.get(&id).copied().unwrap_or(0);
+        let screen = self.screen(drawing, proj)?;
+        Some(screen.news.as_ref()?.pill_at(level))
+    }
+
+    /// Paints the news notes: every leader and diamond first (to the pill, or to the card that
+    /// replaced it), then the collapsed pills, then the open cards over everything else.
+    fn paint_news_cards(
+        &mut self,
+        painter: &Painter,
+        proj: &Projection,
+        frame: &DrawingFrame,
+        notes: &[&Drawing],
+    ) {
+        let single = frame.selected.len() == 1;
+        let mut items = Vec::new();
+        for drawing in notes {
+            let id = drawing.id();
+            let Some(screen) = self.screen(drawing, proj) else {
+                continue;
+            };
+            let Some(news) = &screen.news else {
+                continue;
+            };
+            let level = self.news_levels.get(&id).copied().unwrap_or(0);
+            let card = self
+                .open_notes
+                .contains(&id)
+                .then(|| news_shapes::layout_card(painter, proj.plot, news, level));
+            if card.is_none() && !screen.bounds.intersects(proj.plot) {
+                continue;
+            }
+            items.push((id, drawing.locked(), screen.clone(), level, card));
+        }
+        for (id, locked, screen, level, card) in &items {
+            let Some(news) = &screen.news else {
+                continue;
+            };
+            let (target, corner) = match card {
+                Some(card) => (card.rect, f32::from(news_shapes::CARD_CORNER)),
+                None => (news.pill_at(*level), news_shapes::PILL_H / 2.0),
+            };
+            news_shapes::paint_leader(painter, news, target, corner);
+            if frame.is_selected(*id) && single {
+                if *locked {
+                    draw::paint_locked_frame(painter, screen.bounds, Color32::WHITE);
+                } else {
+                    draw::paint_handles(painter, screen, crate::ui::theme::text_primary());
+                }
+            }
+        }
+        for (_, _, screen, level, card) in &items {
+            if let (None, Some(news)) = (card, &screen.news) {
+                news_shapes::paint_pill(painter, news, *level, false);
+            }
+        }
+        for (id, _, screen, _, card) in items {
+            if let (Some(card), Some(news)) = (card, &screen.news) {
+                news_shapes::paint_card(painter, id, news, card, &mut self.news_hits);
+            }
+        }
     }
 
     /// Paints the tags the drawings painted this frame asked for on the price and time axes.
@@ -1794,6 +2000,22 @@ impl DrawingLayer {
                 };
                 if !draft {
                     self.tags.extend(screen.tags.iter().copied());
+                }
+                if let Some(news) = &screen.news {
+                    let level = self.news_levels.get(&drawing.id()).copied().unwrap_or(0);
+                    let open = !draft && self.open_notes.contains(&drawing.id());
+                    // Placed notes are painted by `paint_news_cards`, once every note is known.
+                    if draft {
+                        news_shapes::paint_leader(
+                            painter,
+                            news,
+                            news.pill_at(level),
+                            news_shapes::PILL_H / 2.0,
+                        );
+                        news_shapes::paint_pill(painter, news, level, open);
+                    }
+                    self.text_boxes.remove(&drawing.id());
+                    return;
                 }
                 let text = if self
                     .text_edit

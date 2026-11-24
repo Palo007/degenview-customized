@@ -255,7 +255,7 @@ fn profile(
             to,
             options.poc_color,
             1.5,
-            LineDash::Solid,
+            options.poc_dash,
         ));
     }
     if options.value_area_lines {
@@ -265,7 +265,7 @@ fn profile(
                 right,
                 options.value_area_color,
                 1.0,
-                LineDash::Dashed,
+                options.value_area_dash,
             ));
         }
     }

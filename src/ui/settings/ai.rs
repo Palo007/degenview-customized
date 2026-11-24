@@ -4,6 +4,7 @@
 //! rule (what may be saved, what the badge says, what a test reports) is a plain method tested
 //! against in-memory stores and a scripted provider.
 
+use crate::model::copilot::AllowRules;
 use crate::service::keychain::ai_keys::{self, AiKeyStore};
 use crate::service::llm::prefs::AiPrefs;
 use crate::service::llm::report::ErrorReport;
@@ -17,6 +18,7 @@ use crate::ui::kit::{
     error_notice::{self, ErrorEvent, ErrorNotice},
 };
 use crate::ui::settings::card::StatusMessage;
+use crate::ui::settings::claude_code::{self, ClaudeCodeAction, ClaudeCodeState, ClaudeCodeView};
 use crate::ui::settings::window::{card, section, status_message};
 use crate::ui::{kit, theme};
 use eframe::egui;
@@ -25,12 +27,27 @@ use eframe::egui;
 #[derive(Clone, Debug, PartialEq)]
 pub enum AiAction {
     SavePrefs(AiPrefs),
+    /// The Claude Code card: a check, a sign-in.
+    ClaudeCode(ClaudeCodeAction),
     /// Forget every saved assistant conversation.
     ClearHistory,
+    /// Forget every saved chart co-pilot conversation.
+    ClearCopilotHistory,
+    /// Stop always allowing a tool (its name).
+    RemoveRule(String),
+    /// Stop always allowing any tool.
+    RemoveAllRules,
 }
+
+/// What the page says under its title.
+pub const SUBTITLE: &str =
+    "The chart co-pilot uses your Claude plan. The Pine Studio assistant uses an API key.";
 
 pub struct AiSettingsInput<'a> {
     pub prefs: &'a AiPrefs,
+    /// What the co-pilot is always allowed to do without asking.
+    pub rules: &'a AllowRules,
+    pub claude_code: ClaudeCodeView<'a>,
 }
 
 #[derive(Default)]
@@ -45,6 +62,9 @@ pub struct AiSettingsState {
     pub status: Option<StatusMessage>,
     test: Option<Pending<Result<usize, ErrorReport>>>,
     autosave: Autosave,
+    claude_code: ClaudeCodeState,
+    /// The co-pilot's "Clear saved conversations" has been pressed and awaits its answer.
+    pub confirm_clear_copilot: bool,
 }
 
 /// What the Test button needs to build its provider, taken from the page so the saved key can be
@@ -256,35 +276,66 @@ pub fn body(
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(150));
     }
-    let (text, tone) = state.badge(store);
-    kit::status_badge(ui, text, tone);
-    ui.add_space(18.0);
+    group_heading(ui, "Chart co-pilot", None);
+    section(
+        ui,
+        "Claude Code",
+        Some(
+            "Runs on your Claude subscription through the Claude Code program. No API key is needed.",
+        ),
+        |ui| {
+            let mut asked = Vec::new();
+            claude_code::show(
+                ui,
+                &mut state.claude_code,
+                &input.claude_code,
+                &mut state.draft,
+                &mut state.autosave,
+                &mut asked,
+            );
+            actions.extend(asked.into_iter().map(AiAction::ClaudeCode));
+        },
+    );
+    section(ui, "Always allowed", None, |ui| {
+        card(ui, |ui| always_allowed(ui, input.rules, actions));
+    });
+    section(ui, "Conversations", None, |ui| {
+        card(ui, |ui| copilot_conversations(ui, state, actions));
+    });
+    let badge = state.badge(store);
+    group_heading(ui, "Pine Studio assistant", Some(badge));
     failure_card(ui, state);
 
-    section(ui, "Provider", None, |ui| {
-        card(ui, |ui| {
-            let options: Vec<(ProviderKind, &str)> = ProviderKind::ALL
-                .into_iter()
-                .map(|kind| (kind, kind.title()))
-                .collect();
-            let mut selected = state.kind();
-            kit::segmented(ui, egui::Id::new("ai-provider"), &options, &mut selected);
-            if selected != state.kind() {
-                state.select(selected);
-                state.autosave.touch();
-            }
-            let kind = state.kind();
-            let mut model = state.draft.model(kind);
-            let suggestion = kind.default_model();
-            let hint = (!suggestion.is_empty())
-                .then(|| format!("Model names change often. Suggested: {suggestion}."));
-            let edit = ui
-                .vertical(|ui| field(ui, "Model", hint.as_deref(), suggestion, &mut model, false))
-                .inner;
-            state.autosave.watch(&edit, false);
-            state.draft.set_model(kind, &model);
-            if kind == ProviderKind::Compatible {
+    section(
+        ui,
+        "Provider",
+        Some("The assistant in Pine Studio calls a provider with your own API key."),
+        |ui| {
+            card(ui, |ui| {
+                let options: Vec<(ProviderKind, &str)> = ProviderKind::ALL
+                    .into_iter()
+                    .map(|kind| (kind, kind.title()))
+                    .collect();
+                let mut selected = state.kind();
+                kit::segmented(ui, egui::Id::new("ai-provider"), &options, &mut selected);
+                if selected != state.kind() {
+                    state.select(selected);
+                    state.autosave.touch();
+                }
+                let kind = state.kind();
+                let mut model = state.draft.model(kind);
+                let suggestion = kind.default_model();
+                let hint = (!suggestion.is_empty())
+                    .then(|| format!("Model names change often. Suggested: {suggestion}."));
                 let edit = ui
+                    .vertical(|ui| {
+                        field(ui, "Model", hint.as_deref(), suggestion, &mut model, false)
+                    })
+                    .inner;
+                state.autosave.watch(&edit, false);
+                state.draft.set_model(kind, &model);
+                if kind == ProviderKind::Compatible {
+                    let edit = ui
                     .vertical(|ui| {
                         field(
                             ui,
@@ -298,16 +349,17 @@ pub fn body(
                         )
                     })
                     .inner;
-                state.autosave.watch(&edit, false);
-            }
-            // What stops it being saved, said where it is typed.
-            if let Some(problem) = state.problem()
-                && !state.draft.compatible_base_url.trim().is_empty()
-            {
-                status_message(ui, &problem, true);
-            }
-        });
-    });
+                    state.autosave.watch(&edit, false);
+                }
+                // What stops it being saved, said where it is typed.
+                if let Some(problem) = state.problem()
+                    && !state.draft.compatible_base_url.trim().is_empty()
+                {
+                    status_message(ui, &problem, true);
+                }
+            });
+        },
+    );
     ui.add_space(18.0);
 
     let (title, hint) = (state.field_title(store), state.field_hint(store));
@@ -382,6 +434,105 @@ pub fn body(
             }
         });
     });
+}
+
+/// The tools the co-pilot may use without asking: one row each with Remove, and Remove all.
+fn always_allowed(ui: &mut egui::Ui, rules: &AllowRules, actions: &mut Vec<AiAction>) {
+    let note = |ui: &mut egui::Ui, text: &str| {
+        ui.add(
+            egui::Label::new(kit::text(
+                text,
+                kit::size::SUBHEADLINE + 1.0,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ))
+            .wrap(),
+        );
+    };
+    if rules.is_empty() {
+        note(
+            ui,
+            "Nothing yet. When the co-pilot asks to change a chart, choose Always allow to add a rule here. Deleting and clearing always ask.",
+        );
+        return;
+    }
+    note(
+        ui,
+        "The co-pilot does these on any chart without asking. The rules stay on this Mac and apply to the co-pilot only.",
+    );
+    for rule in rules.rules() {
+        ui.horizontal(|ui| {
+            ui.label(kit::text(
+                crate::ui::copilot::tool_label(&rule.tool),
+                kit::size::BODY,
+                kit::REGULAR,
+                theme::text_primary(),
+            ));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if kit::sheet_button(ui, "Remove", false, true).clicked() {
+                    actions.push(AiAction::RemoveRule(rule.tool.clone()));
+                }
+            });
+        });
+    }
+    if destructive_button(ui, "Remove all").clicked() {
+        actions.push(AiAction::RemoveAllRules);
+    }
+}
+
+/// The co-pilot's saved conversations: what is kept, and a clear that asks first.
+fn copilot_conversations(
+    ui: &mut egui::Ui,
+    state: &mut AiSettingsState,
+    actions: &mut Vec<AiAction>,
+) {
+    let text = if state.confirm_clear_copilot {
+        "Delete every saved co-pilot conversation? This cannot be undone."
+    } else {
+        "Each co-pilot conversation is kept on this Mac so it is there after a restart. It is never synced."
+    };
+    ui.add(
+        egui::Label::new(kit::text(
+            text,
+            kit::size::SUBHEADLINE + 1.0,
+            kit::REGULAR,
+            theme::text_secondary(),
+        ))
+        .wrap(),
+    );
+    if !state.confirm_clear_copilot {
+        if destructive_button(ui, "Clear saved conversations").clicked() {
+            state.confirm_clear_copilot = true;
+        }
+        return;
+    }
+    ui.horizontal(|ui| {
+        if kit::sheet_button(ui, "Cancel", false, true).clicked() {
+            state.confirm_clear_copilot = false;
+        }
+        if destructive_button(ui, "Delete all").clicked() {
+            state.confirm_clear_copilot = false;
+            actions.push(AiAction::ClearCopilotHistory);
+        }
+    });
+}
+
+/// A heading over a group of sections, with a state badge at its right edge.
+fn group_heading(ui: &mut egui::Ui, title: &str, badge: Option<(&str, Tone)>) {
+    ui.horizontal(|ui| {
+        ui.label(kit::text(
+            title,
+            kit::size::TITLE2,
+            kit::BOLD,
+            theme::text_primary(),
+        ));
+        if let Some((text, tone)) = badge {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                kit::status_badge(ui, text, tone);
+            });
+        }
+    });
+    ui.add_space(12.0);
 }
 
 /// Whether an error has more to say than one line: it also gets a card in the page,

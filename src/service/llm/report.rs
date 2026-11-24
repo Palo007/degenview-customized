@@ -8,6 +8,9 @@
 
 use super::LlmError;
 
+/// Where Claude Code is installed from.
+const CLAUDE_CODE_SETUP: &str = "https://docs.claude.com/en/docs/claude-code/setup";
+
 /// The most characters of the provider's message a report keeps.
 const DETAIL_LIMIT: usize = 400;
 
@@ -92,6 +95,18 @@ impl LlmError {
             Self::Protocol(message) | Self::Config(message) => {
                 ErrorReport::message(limited(message.trim()))
             }
+            Self::NotInstalled => ErrorReport {
+                headline: "Claude Code is not installed.".to_owned(),
+                detail: format!(
+                    "Install it from {CLAUDE_CODE_SETUP}, then sign in under Settings \u{25b8} AI."
+                ),
+                request_id: None,
+            },
+            Self::SignedOut => ErrorReport {
+                headline: "Sign in to Claude Code.".to_owned(),
+                detail: "Sign in under Settings \u{25b8} AI.".to_owned(),
+                request_id: None,
+            },
         }
     }
 }
@@ -173,6 +188,16 @@ mod tests {
         // The message is whatever the provider wrote, in any language: it is detail, untouched.
         let report = http(500, "Der Server hat einen Fehler gemeldet.", None).report();
         assert_eq!(report.detail, "Der Server hat einen Fehler gemeldet.");
+    }
+
+    #[test]
+    fn claude_code_errors_say_what_to_do_by_variant() {
+        let missing = LlmError::NotInstalled.report();
+        assert_eq!(missing.headline, "Claude Code is not installed.");
+        assert!(missing.detail.contains("https://"));
+        let signed_out = LlmError::SignedOut.report();
+        assert_eq!(signed_out.headline, "Sign in to Claude Code.");
+        assert!(signed_out.detail.contains("Settings"));
     }
 
     #[test]

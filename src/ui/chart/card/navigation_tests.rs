@@ -510,7 +510,10 @@ fn another_market_keeps_the_zoom_but_goes_back_to_the_newest_bars() {
     rig.card.reset_view_keeping_zoom();
     assert_eq!(rig.card.viewport.horizontal.visible, 400);
     assert_eq!(rig.card.viewport.horizontal.right_offset, 0.0);
-    assert_eq!(rig.card.viewport.vertical, ChartViewport::default().vertical);
+    assert_eq!(
+        rig.card.viewport.vertical,
+        ChartViewport::default().vertical
+    );
 }
 
 fn rig_pointing_at(fraction: f32) -> (Rig, Pos2) {
@@ -2423,4 +2426,521 @@ fn gallery_of_zoom_in() {
         }
         screen.save(&format!("zoom-in-done-{name}"), last.expect("a frame"));
     }
+}
+
+// MARK: Explain range
+
+mod explain_range {
+    use super::*;
+    use crate::ui::chart::ai_band::AiRunBand;
+
+    fn armed() -> Rig {
+        let mut rig = Rig::new();
+        rig.card.set_explain_armed(true);
+        rig.frames(&[]);
+        rig
+    }
+
+    fn at_bar(rig: &Rig, index: usize) -> Pos2 {
+        Pos2::new(rig.x_of(index), rig.in_plot().y)
+    }
+
+    fn escape() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    fn picked_bars(rig: &mut Rig) -> Option<(i64, i64)> {
+        rig.card
+            .take_explained()
+            .map(|(from, to)| (from / HOUR, to / HOUR))
+    }
+
+    #[test]
+    fn a_drag_picks_the_first_and_last_bar_and_puts_the_mode_down() {
+        let mut rig = armed();
+        let viewport = rig.card.viewport;
+        let (from, to) = (at_bar(&rig, 300), at_bar(&rig, 340));
+        rig.press(from);
+        rig.drag_to(from, to);
+        assert!(rig.card.explain_claims_drag());
+        rig.release(to);
+        assert_eq!(picked_bars(&mut rig), Some((300, 340)));
+        assert!(!rig.card.explain_armed());
+        assert_eq!(rig.card.viewport, viewport, "the chart did not pan");
+        assert!(picked_bars(&mut rig).is_none(), "taken once");
+    }
+
+    #[test]
+    fn a_drag_to_the_left_picks_the_same_range() {
+        let mut rig = armed();
+        let (from, to) = (at_bar(&rig, 340), at_bar(&rig, 300));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.release(to);
+        assert_eq!(picked_bars(&mut rig), Some((300, 340)));
+    }
+
+    #[test]
+    fn a_drag_over_fewer_than_two_bars_cancels() {
+        let mut rig = armed();
+        rig.card.set_visible_candles(30);
+        rig.frames(&[]);
+        let from = at_bar(&rig, 380);
+        let to = from + Vec2::new(rig.slot_width() * 0.45, 0.0);
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.release(to);
+        assert!(picked_bars(&mut rig).is_none());
+        assert!(!rig.card.explain_armed(), "a short drag puts the mode down");
+    }
+
+    #[test]
+    fn two_adjacent_bars_are_enough() {
+        let mut rig = armed();
+        rig.card.set_visible_candles(30);
+        rig.frames(&[]);
+        let (from, to) = (at_bar(&rig, 380), at_bar(&rig, 381));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.release(to);
+        assert_eq!(picked_bars(&mut rig), Some((380, 381)));
+    }
+
+    #[test]
+    fn escape_puts_the_mode_down_and_spends_the_key() {
+        let mut rig = armed();
+        let (from, to) = (at_bar(&rig, 300), at_bar(&rig, 340));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.escape_consumed = false;
+        rig.frame(vec![escape()]);
+        assert!(rig.escape_consumed);
+        assert!(!rig.card.explain_armed());
+        rig.release(to);
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn a_right_click_puts_the_mode_down() {
+        let mut rig = armed();
+        let from = at_bar(&rig, 300);
+        rig.frame(vec![egui::Event::PointerMoved(from)]);
+        rig.frame(vec![egui::Event::PointerButton {
+            pos: from,
+            button: egui::PointerButton::Secondary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+        assert!(!rig.card.explain_armed());
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn disarming_drops_a_half_made_span() {
+        let mut rig = armed();
+        let (from, to) = (at_bar(&rig, 300), at_bar(&rig, 340));
+        rig.press(from);
+        rig.drag_to(from, to);
+        rig.card.set_explain_armed(false);
+        rig.frame(Vec::new());
+        assert!(!rig.card.explain_claims_drag());
+        rig.release(to);
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn an_unarmed_drag_still_pans() {
+        let mut rig = Rig::new();
+        let from = rig.in_plot();
+        rig.drag(from, Vec2::new(100.0, 0.0));
+        assert!(rig.offset() > 1.0);
+        assert!(picked_bars(&mut rig).is_none());
+    }
+
+    #[test]
+    fn the_pointer_shows_a_crosshair_over_the_plot_while_armed() {
+        let mut rig = armed();
+        let inside = rig.in_plot();
+        rig.frame(vec![egui::Event::PointerMoved(inside)]);
+        assert_eq!(rig.cursor, egui::CursorIcon::Crosshair);
+    }
+
+    fn failed() -> AiRunBand {
+        AiRunBand {
+            from_ms: 300 * HOUR,
+            to_ms: 340 * HOUR,
+            title: "Explain BTCUSDT".to_owned(),
+            lines: Vec::new(),
+            failed: true,
+        }
+    }
+
+    /// Where the failed band's link starts: inside the header, on its second row.
+    fn link_point(rig: &Rig) -> Pos2 {
+        let plot = rig.probe().plot;
+        Pos2::new(
+            rig.x_of(300) + 6.0 + 8.0 + 4.0,
+            plot.top() + 6.0 + 8.0 + 16.0 + 8.0,
+        )
+    }
+
+    #[test]
+    fn a_click_on_the_failed_links_asks_for_a_retry() {
+        let mut rig = Rig::new();
+        rig.card.set_ai_band(Some(failed()));
+        rig.frames(&[]);
+        let link = link_point(&rig);
+        rig.press(link);
+        rig.release(link);
+        assert!(rig.card.take_band_retry());
+        assert!(!rig.card.take_band_retry(), "asked once");
+    }
+
+    #[test]
+    fn a_click_elsewhere_or_on_a_running_band_asks_for_nothing() {
+        let mut rig = Rig::new();
+        rig.card.set_ai_band(Some(failed()));
+        rig.frames(&[]);
+        let away = at_bar(&rig, 100);
+        rig.press(away);
+        rig.release(away);
+        assert!(!rig.card.take_band_retry());
+        rig.card.set_ai_band(Some(AiRunBand {
+            failed: false,
+            lines: vec!["Thinking\u{2026}".to_owned()],
+            ..failed()
+        }));
+        rig.frames(&[]);
+        let link = link_point(&rig);
+        rig.press(link);
+        rig.release(link);
+        assert!(!rig.card.take_band_retry());
+    }
+}
+
+/// The Explain range draft and the band of a run, as pictures. Run by hand with
+/// `DEGENVIEW_GALLERY_DIR`.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_explain_range() {
+    use crate::ui::chart::ai_band::AiRunBand;
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    use crate::ui::theme::{self, AppTheme};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let candles = series(400);
+    for (name, appearance) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+        let mut screen = Screen::new(SIZE);
+        theme::apply(&screen.ctx, appearance);
+        let mut card = ChartCard::default();
+        card.set_timeframe(Timeframe::HOUR_1);
+        card.set_explain_armed(true);
+        let frame = |screen: &mut Screen, card: &mut ChartCard, events: Vec<egui::Event>| {
+            theme::sync(&screen.ctx);
+            screen.run(events, |ui| {
+                let drawings: Vec<Drawing> = Vec::new();
+                let mut frame = DrawingFrame::new(&drawings, Tool::Cursor, None, 100);
+                let mut replay = ReplayChartFrame {
+                    selecting: false,
+                    active: false,
+                    picked_ms: None,
+                    picked_range: None,
+                };
+                card.body(
+                    ui,
+                    "BTCUSDT",
+                    &candles,
+                    false,
+                    None,
+                    PriceScaleMode::Regular,
+                    DataSource::Binance,
+                    &IndicatorConfig::default(),
+                    None,
+                    1,
+                    &mut frame,
+                    &mut replay,
+                );
+            })
+        };
+        for _ in 0..3 {
+            frame(&mut screen, &mut card, Vec::new());
+        }
+        let plot = card.probe.expect("drawn").plot;
+        let (from, to) = (
+            Pos2::new(plot.left() + 300.0, plot.top() + 60.0),
+            Pos2::new(plot.left() + 470.0, plot.top() + 200.0),
+        );
+        let button = |at: Pos2, pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(
+            &mut screen,
+            &mut card,
+            vec![egui::Event::PointerMoved(from)],
+        );
+        frame(&mut screen, &mut card, vec![button(from, true)]);
+        let mut last = None;
+        for step in 1..=6 {
+            let at = from + (to - from) * (step as f32 / 6.0);
+            last = Some(frame(
+                &mut screen,
+                &mut card,
+                vec![egui::Event::PointerMoved(at)],
+            ));
+        }
+        screen.save(
+            &format!("explain-range-drag-{name}"),
+            last.expect("a frame"),
+        );
+        frame(&mut screen, &mut card, vec![button(to, false)]);
+        let (first, last_bar) = card.take_explained().expect("picked");
+        let mut band = AiRunBand {
+            from_ms: first,
+            to_ms: last_bar,
+            title: "Explain BTCUSDT 1970-01-13\u{2013}1970-01-15".to_owned(),
+            lines: vec![
+                "Reading the structure of the range".to_owned(),
+                "Chart features".to_owned(),
+                "WebSearch".to_owned(),
+            ],
+            failed: false,
+        };
+        card.set_ai_band(Some(band.clone()));
+        let mut shot = None;
+        for _ in 0..3 {
+            shot = Some(frame(&mut screen, &mut card, Vec::new()));
+        }
+        screen.save(
+            &format!("explain-range-running-{name}"),
+            shot.expect("a frame"),
+        );
+        band.failed = true;
+        card.set_ai_band(Some(band));
+        let mut shot = None;
+        for _ in 0..3 {
+            shot = Some(frame(&mut screen, &mut card, Vec::new()));
+        }
+        screen.save(
+            &format!("explain-range-failed-{name}"),
+            shot.expect("a frame"),
+        );
+    }
+}
+
+// MARK: Maximizing a pane
+
+const PANE_SCRIPT: &str = "//@version=6\nindicator(\"Pane\")\nplot(close)\n";
+
+impl Rig {
+    /// A chart with one script pane, run.
+    fn with_pane() -> Self {
+        let mut rig = Self::new();
+        rig.card.add_pine_instance(None, "Pane", PANE_SCRIPT);
+        for _ in 0..200 {
+            rig.frames(&[]);
+            if rig.card.pane_count() == 1 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(rig.card.pane_count(), 1, "the script ran");
+        rig.frames(&[]);
+        rig
+    }
+
+    fn double_click(&mut self, at: Pos2) {
+        // Long enough after the last one that this is not its third click.
+        self.time += 2.0;
+        self.frame(vec![egui::Event::PointerMoved(at)]);
+        self.frame(Vec::new());
+        for _ in 0..2 {
+            self.frame(vec![self.button(at, true)]);
+            self.frame(vec![self.button(at, false)]);
+        }
+        self.frames(&[]);
+    }
+
+    fn in_pane(&self) -> Pos2 {
+        Pos2::new(self.rect.left() + 300.0, self.rect.bottom() - 40.0)
+    }
+
+    fn plot_height(&self) -> f32 {
+        self.probe().plot.height()
+    }
+}
+
+#[test]
+fn double_clicking_the_price_plot_maximizes_it_and_again_restores_the_heights() {
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    rig.card.set_pane_height(id, Some(0.2));
+    rig.frames(&[]);
+    let before = rig.plot_height();
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(rig.card.maximized_main, "the price chart is maximized");
+    assert!(rig.plot_height() > before, "it takes the panes' room");
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(
+        !rig.card.maximized_main,
+        "the second double click gives it back"
+    );
+    assert_eq!(rig.plot_height(), before, "the same split as before");
+    assert_eq!(
+        rig.card.pane_height(id),
+        Some(0.2),
+        "the pane's own height stays"
+    );
+    assert!(
+        !rig.card
+            .instances
+            .iter()
+            .any(|instance| instance.pane_collapsed),
+        "no pane was left folded"
+    );
+}
+
+#[test]
+fn double_clicking_a_script_pane_maximizes_it_and_again_restores_the_chart() {
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    let before = rig.plot_height();
+    let at = rig.in_pane();
+    rig.double_click(at);
+    assert_eq!(rig.card.maximized_pane, Some(id));
+    assert!(!rig.card.maximized_main);
+    let at = rig.in_pane();
+    rig.double_click(at);
+    assert_eq!(rig.card.maximized_pane, None);
+    assert_eq!(rig.plot_height(), before);
+}
+
+#[test]
+fn a_double_click_on_a_drawing_or_with_a_tool_armed_does_not_maximize() {
+    let mut rig = Rig::with_pane();
+    rig.drawings = vec![trend_line()];
+    rig.frames(&[]);
+    let on_line = line_start(&rig);
+    rig.double_click(on_line);
+    assert!(
+        !rig.card.maximized_main,
+        "the drawing keeps its double click"
+    );
+    rig.drawings.clear();
+    rig.tool = Tool::TrendLine;
+    rig.frames(&[]);
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(!rig.card.maximized_main, "an armed tool keeps its clicks");
+}
+
+#[test]
+fn a_chart_without_panes_has_nothing_to_maximize() {
+    let mut rig = Rig::new();
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(!rig.card.maximized_main);
+}
+
+#[test]
+fn removing_the_maximized_pane_restores_the_others() {
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    let before = rig.plot_height();
+    let at = rig.in_pane();
+    rig.double_click(at);
+    assert_eq!(rig.card.maximized_pane, Some(id));
+    rig.card.apply_pane_action(id, PaneAction::Remove);
+    rig.frames(&[]);
+    assert_eq!(rig.card.maximized_pane, None);
+    assert!(rig.plot_height() > before, "the chart has the room again");
+    // The price chart maximized, then its last pane removed: nothing stays folded.
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(rig.card.maximized_main);
+    rig.card.apply_pane_action(id, PaneAction::Remove);
+    rig.frames(&[]);
+    assert!(!rig.card.maximized_main);
+}
+
+/// A maximized indicator pane and a maximized price chart, as pictures. Run by hand with
+/// `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_maximized_panes -- --ignored`.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_maximized_panes() {
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    use crate::ui::theme::{self, AppTheme};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let candles = series(400);
+    let mut screen = Screen::new(SIZE);
+    theme::apply(&screen.ctx, AppTheme::Dark);
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::HOUR_1);
+    card.add_pine_instance(None, "Pane", PANE_SCRIPT);
+    let frame = |screen: &mut Screen, card: &mut ChartCard| {
+        theme::sync(&screen.ctx);
+        screen.run(Vec::new(), |ui| {
+            let drawings: Vec<Drawing> = Vec::new();
+            let mut frame = DrawingFrame::new(&drawings, Tool::Cursor, None, 100);
+            let mut replay = ReplayChartFrame {
+                selecting: false,
+                active: false,
+                picked_ms: None,
+                picked_range: None,
+            };
+            card.body(
+                ui,
+                "BTCUSDT",
+                &candles,
+                false,
+                None,
+                PriceScaleMode::Regular,
+                DataSource::Binance,
+                &IndicatorConfig::default(),
+                None,
+                1,
+                &mut frame,
+                &mut replay,
+            );
+        })
+    };
+    for _ in 0..200 {
+        frame(&mut screen, &mut card);
+        if card.pane_count() == 1 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    for _ in 0..3 {
+        frame(&mut screen, &mut card);
+    }
+    let id = card.pane_ids[0];
+    card.apply_pane_action(id, PaneAction::ToggleMaximize);
+    let mut last = frame(&mut screen, &mut card);
+    for _ in 0..3 {
+        last = frame(&mut screen, &mut card);
+    }
+    screen.save("maximized-indicator-pane", last);
+    card.apply_pane_action(id, PaneAction::ToggleMaximize);
+    card.maximized_main = true;
+    let mut last = frame(&mut screen, &mut card);
+    for _ in 0..3 {
+        last = frame(&mut screen, &mut card);
+    }
+    screen.save("maximized-price-pane", last);
 }

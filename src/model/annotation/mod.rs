@@ -2,4 +2,5 @@
 
 pub mod image_content;
 pub mod link_card;
+pub mod news_note;
 pub mod table;

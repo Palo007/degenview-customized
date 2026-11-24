@@ -6,6 +6,7 @@
 
 use crate::lock::{lock, read, write};
 use crate::mcp::audit::AuditQueue;
+use crate::mcp::session::Sessions;
 use crate::mcp::transport::cancel::CallRegistry;
 use crate::mcp::transport::limits::{RateLimiter, RateLimits};
 use crate::model::DataSource;
@@ -157,6 +158,15 @@ pub struct McpShared {
     market_search: RwLock<MarketSearch>,
     quotes: RwLock<Option<QuoteAccess>>,
     next_quote_owner: AtomicU64,
+    /// Credentials of the app's own co-pilot: memory only, apart from the clients.
+    pub(super) sessions: Sessions,
+    /// What the co-pilot's pane and the app say to each other about its open questions.
+    pub(super) approvals: crate::mcp::session::Approvals,
+    /// Whether the listener is on this machine's loopback (the co-pilot reaches it only there).
+    bind_loopback: AtomicBool,
+    /// Whether the listener is the private one that only serves the co-pilot's credentials (the
+    /// user's own server is off). The user's clients are refused on it like unknown tokens.
+    sessions_only: AtomicBool,
 }
 
 impl McpShared {
@@ -184,6 +194,10 @@ impl McpShared {
             })),
             quotes: RwLock::new(None),
             next_quote_owner: AtomicU64::new(QUOTE_OWNER_BASE),
+            sessions: Sessions::default(),
+            approvals: Default::default(),
+            bind_loopback: AtomicBool::new(true),
+            sessions_only: AtomicBool::new(false),
         })
     }
 
@@ -195,12 +209,24 @@ impl McpShared {
         write(&self.config)
     }
 
+    /// Drops the rate-limit buckets of credentials that are gone (a session that ended).
+    pub(super) fn forget_buckets(&self) {
+        let ids = self.client_ids();
+        lock(&self.limiter).retain_clients(ids.iter().map(String::as_str));
+    }
+
     pub fn set_remote_ceiling(&self, ceiling: PermissionSet) {
         self.write().remote_ceiling = ceiling;
     }
 
     pub fn replace(&self, clients: Vec<McpClient>, global: PermissionSet) {
-        lock(&self.limiter).retain_clients(clients.iter().map(|client| client.id.as_str()));
+        let sessions = self.sessions.ids();
+        lock(&self.limiter).retain_clients(
+            clients
+                .iter()
+                .map(|client| client.id.as_str())
+                .chain(sessions.iter().map(String::as_str)),
+        );
         let mut config = self.write();
         config.clients = clients;
         config.global = global;
@@ -299,7 +325,17 @@ impl McpShared {
                 }
             }
         }
-        let id = matched?;
+        // The private session listener never takes a user's token, so a client's credential
+        // (made for the user's own server and its settings) is not valid there: refused like an
+        // unknown token, before any use is recorded.
+        if self.sessions_only() {
+            matched = None;
+        }
+        let Some(id) = matched else {
+            // Not one of the user's clients: maybe the co-pilot's credential for this run, which
+            // is judged here too, so there is one way to authenticate.
+            return self.sessions.authenticate(&presented, peer);
+        };
         between();
         let mut config = self.write();
         let client = config.clients.iter_mut().find(|client| {
@@ -325,6 +361,9 @@ impl McpShared {
     /// What `client_id` may do right now: its grants capped by the global permissions. A
     /// revoked (unknown) client has nothing.
     pub fn effective(&self, client_id: &str) -> PermissionSet {
+        if let Some(session) = self.sessions.effective(client_id) {
+            return session;
+        }
         let config = self.read();
         config
             .clients
@@ -337,6 +376,9 @@ impl McpShared {
     /// Whether `client_id` may be used from other machines. A revoked (unknown) client counts as
     /// remote: a question about it is never skipped on the strength of a client that is gone.
     pub fn is_remote_client(&self, client_id: &str) -> bool {
+        if self.sessions.contains(client_id) {
+            return false;
+        }
         self.read()
             .clients
             .iter()
@@ -349,6 +391,9 @@ impl McpShared {
     /// remote access switched off, or its address taken out of the allowed ranges, in between
     /// stops it.
     pub fn accepts_origin(&self, client_id: &str, origin: &Origin) -> bool {
+        if self.sessions.contains(client_id) {
+            return origin.peer.local;
+        }
         self.read()
             .clients
             .iter()
@@ -438,6 +483,25 @@ impl McpShared {
     #[cfg(test)]
     pub fn set_script_locator(&self, locator: ScriptLocator) {
         *write(&self.script_locator) = locator;
+    }
+
+    /// Whether the listener is on this machine's loopback. False only while the user has the
+    /// server on a network interface.
+    pub fn bind_loopback(&self) -> bool {
+        self.bind_loopback.load(Ordering::Acquire)
+    }
+
+    pub fn set_bind_loopback(&self, loopback: bool) {
+        self.bind_loopback.store(loopback, Ordering::Release);
+    }
+
+    /// Marks the listener as the co-pilot's private one: only session credentials pass it.
+    pub fn set_sessions_only(&self, sessions_only: bool) {
+        self.sessions_only.store(sessions_only, Ordering::Release);
+    }
+
+    pub fn sessions_only(&self) -> bool {
+        self.sessions_only.load(Ordering::Acquire)
     }
 
     pub fn status(&self) -> McpStatus {

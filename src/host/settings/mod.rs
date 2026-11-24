@@ -68,7 +68,11 @@ pub struct SettingsHost {
     tab_titles: crate::host::tab::title::TabTitleHost,
     /// The saved assistant settings, read from the store when Settings first needs them.
     ai_prefs: Option<AiPrefs>,
+    /// The Claude Code card on the AI page.
+    claude_code: crate::host::claude_code::ClaudeCodeHost,
     ai_prefs_read_at: Option<std::time::Instant>,
+    /// What the co-pilot is always allowed to do, read with the assistant settings.
+    ai_rules: crate::model::copilot::AllowRules,
     /// When the snapshot choices were last read again, for what iCloud Sync applied meanwhile.
     snapshots_read_at: Option<std::time::Instant>,
     state: SettingsState,
@@ -184,9 +188,15 @@ impl SettingsHost {
                 .is_none_or(|at| at.elapsed() > Duration::from_secs(1))
         {
             self.ai_prefs = Some(AiPrefs::load(store));
+            self.ai_rules = crate::host::copilot::rules::load(store);
             self.ai_prefs_read_at = Some(std::time::Instant::now());
         }
         let ai_prefs = self.ai_prefs.clone().unwrap_or_default();
+        self.claude_code.update(
+            ctx,
+            ai_prefs.claude_code_path.as_deref(),
+            self.state.section == crate::ui::settings::window::SettingsSection::Ai,
+        );
         let network_config = store.proxy_config_cached();
         let proxy_status = proxy::status();
         self.collect_network();
@@ -205,7 +215,11 @@ impl SettingsHost {
                 prefs: &snapshot_prefs,
                 secrets: self.snapshots.secrets(),
             },
-            ai: crate::ui::settings::ai::AiSettingsInput { prefs: &ai_prefs },
+            ai: crate::ui::settings::ai::AiSettingsInput {
+                prefs: &ai_prefs,
+                rules: &self.ai_rules,
+                claude_code: self.claude_code.view(now_ms),
+            },
             network: crate::ui::settings::network::NetworkInput {
                 config: &network_config,
                 status: &proxy_status,
@@ -234,6 +248,10 @@ impl SettingsHost {
                     self.ai_prefs = Some(prefs);
                     self.ai_prefs_read_at = Some(std::time::Instant::now());
                 }
+                SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClaudeCode(action)) => {
+                    self.claude_code
+                        .apply(ctx, action, ai_prefs.claude_code_path.as_deref());
+                }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClearHistory) => {
                     use crate::pine_studio::ai::history::History;
                     let mut history = History::load(store);
@@ -244,6 +262,20 @@ impl SettingsHost {
                             StatusMessage::error(format!("Could not clear them: {error}"))
                         }
                     });
+                }
+                SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClearCopilotHistory) => {
+                    self.state.ai.status = Some(match crate::host::copilot::history::clear(store) {
+                        Ok(()) => StatusMessage::ok("Saved co-pilot conversations cleared."),
+                        Err(error) => StatusMessage::error(format!("Could not clear them: {error}")),
+                    });
+                }
+                SettingsAction::Ai(crate::ui::settings::ai::AiAction::RemoveRule(tool)) => {
+                    self.change_rules(store, |store| {
+                        crate::host::copilot::rules::remove(store, &tool)
+                    });
+                }
+                SettingsAction::Ai(crate::ui::settings::ai::AiAction::RemoveAllRules) => {
+                    self.change_rules(store, crate::host::copilot::rules::clear);
                 }
                 SettingsAction::SetTheme(theme) => {
                     let _ = store.set_setting(crate::ui::theme::THEME_KEY, &theme);
@@ -346,6 +378,17 @@ impl SettingsHost {
                 StorageEvent::Cleared(outcome) => self.state.storage.finish_clear(outcome),
             }
         }
+    }
+
+    /// Changes the co-pilot's "Always allow" rules and reads them again. A failure is said on the
+    /// AI page.
+    fn change_rules(&mut self, store: &Store, change: impl FnOnce(&Store) -> Result<(), String>) {
+        if let Err(error) = change(store) {
+            self.state.ai.status = Some(StatusMessage::error(format!(
+                "Could not change the rules: {error}"
+            )));
+        }
+        self.ai_rules = crate::host::copilot::rules::load(store);
     }
 
     /// Applies what the Snapshots page changed. A failure is said on the page, on the row it is

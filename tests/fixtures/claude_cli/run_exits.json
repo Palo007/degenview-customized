@@ -1,0 +1,44 @@
+{
+ "mock_mcp_tool_and_permission": {
+  "stdout_lines": 54,
+  "exit": {
+   "code": 0,
+   "stderr": ""
+  }
+ },
+ "interrupt": {
+  "stdout_lines": 13,
+  "exit": {
+   "code": 1,
+   "stderr": ""
+  }
+ },
+ "get_usage": {
+  "stdout_lines": 14,
+  "exit": {
+   "code": 0,
+   "stderr": ""
+  }
+ },
+ "resume_missing_session": {
+  "stdout_lines": 1,
+  "exit": {
+   "code": 1,
+   "stderr": "No conversation found with session ID: 00000000-0000-4000-8000-000000000000\n"
+  }
+ },
+ "degenview_mcp_drawings": {
+  "stdout_lines": 140,
+  "exit": {
+   "code": 0,
+   "stderr": ""
+  }
+ },
+ "safe_mode_drops_mcp": {
+  "stdout_lines": 59,
+  "exit": {
+   "code": "killed",
+   "stderr": ""
+  }
+ }
+}

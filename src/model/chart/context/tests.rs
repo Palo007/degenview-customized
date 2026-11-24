@@ -266,6 +266,31 @@ fn panels_show_whether_they_are_open() {
     assert!(find(&menu, &Command::ToggleSessionStats).unwrap().checked);
 }
 
+#[test]
+fn explain_a_range_is_offered_only_where_the_copilot_can_run() {
+    let mut facts = facts();
+    let without = menu(&context(Some(1.0)), &facts);
+    assert!(find(&without, &Command::ExplainRange).is_none());
+    facts.explain_range = true;
+    let with = menu(&context(Some(1.0)), &facts);
+    let item = find(&with, &Command::ExplainRange).expect("offered");
+    assert_eq!(item.label, "Explain a range with co-pilot…");
+    assert_eq!(item.disabled, None);
+    facts.replay = true;
+    let replaying = menu(&context(Some(1.0)), &facts);
+    assert_eq!(
+        find(&replaying, &Command::ExplainRange)
+            .expect("offered")
+            .disabled,
+        Some(IN_REPLAY)
+    );
+    for target in [Target::PriceAxis, Target::TimeAxis] {
+        let mut other = context(Some(1.0));
+        other.target = target;
+        assert!(find(&super::menu(&other, &facts), &Command::ExplainRange).is_none());
+    }
+}
+
 fn template(id: u64, name: &str, built_in: bool, current: bool) -> TemplateRow {
     TemplateRow {
         id,

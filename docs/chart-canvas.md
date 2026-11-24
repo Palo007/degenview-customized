@@ -139,7 +139,14 @@ reorders that list and there is no second representation. Collapse is stored on 
 not saved. Remove is the same removal as Scripts ▸ Remove from Chart. Layout is
 `model::chart::canvas::split_panes`: expanded panes share 30 % of the height, a collapsed one is a 24 pt
 strip, and a maximized pane takes everything but the strips and the time axis; the price chart
-then draws nothing but its time axis. Built-in indicators (volume, RSI, Bollinger) are drawn
+then draws nothing but its time axis. A double-click on empty space in a script pane toggles its
+maximize (`ChartCard::handle_pane_double_click`); one on the price plot, on a chart with panes,
+maximizes the price chart (`maximized_main`): the panes show as their title strips, whatever
+their own collapse, and their heights and `pane_collapsed` are untouched, so the second
+double-click restores the same split. Their scripts keep running. Both are view state, not saved;
+removing the pane that fills the chart, or the last pane, drops the state. The strips' expand
+button gives the chart back too. A double-click on a drawing, with a tool armed, during a range
+pick, on an axis or on the line above a pane keeps its older meaning. Built-in indicators (volume, RSI, Bollinger) are drawn
 inside the price plot, not in panes, so they have no pane buttons.
 
 ## The colour picker

@@ -38,9 +38,13 @@ fn the_indicator_tools_are_listed_only_for_their_permissions() {
     assert_eq!(
         tool_names(&url, "r-tok"),
         [
+            "degenview_chart_features",
+            "degenview_elliott_check",
+            "degenview_elliott_projections",
             "degenview_get_candles",
             "degenview_get_indicator_values",
-            "degenview_get_session_stats"
+            "degenview_get_session_stats",
+            "degenview_plan_elliott_drawings"
         ]
     );
     let write = tool_names(&url, "w-tok");

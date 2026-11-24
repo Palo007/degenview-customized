@@ -35,6 +35,7 @@ before).
 | Lock / Unlock vertical cursor line by time | Pins a vertical line to the clicked time. | `ChartCard::time_lock` |
 | Table view | Docks the bars and indicator values as a table under the charts. | `model::chart::table`, `ui::chart::table_view` |
 | Object tree | Docks the symbol, compared symbols, indicators, scripts and drawings as a list on the right. | `model::chart::object_tree`, `ui::chart::object_tree` |
+| Explain a range with co-pilot… | Only where the tab's co-pilot has the chart tools; greyed in a replay. Arms a one-shot horizontal drag on this chart; the released range starts a new co-pilot chat bound to it. See [Chart co-pilot](copilot.md#explain-range). | `Command::ExplainRange`, `ui::chart::card::explain_range` |
 | Session statistics | Docks a panel on the right that counts how often something happened on the chart's days, with N and a 95% interval. See [Session statistics](session-stats.md). | `model::session_stats`, `ui::chart::session_stats_view` |
 | Chart template ▸ | Applies a preset or saved appearance template, saves the current look, manages templates, resets. | `ChartTemplateStore`, `ChartCard::apply_template`, the settings sheet's dialogs |
 | Remove *N* drawings | Asks, then removes the chart's drawings as one undo step. | `confirm_drawings_removal`, `apply_drawing_commands` |
@@ -107,6 +108,31 @@ drawing (the workspace's one selection, so it highlights on the chart too); doub
 settings; the row buttons hide, lock and delete; the row menu reorders and deletes. Everything goes
 through the paths the chart's own controls use, so drawing changes are undoable.
 
+The header has two icon buttons before Close. "New folder" groups the selected drawings like Ctrl+G
+(`TreeAction::Group`); a folder exists only through its members, so with nothing selected the button is
+grey and does nothing. "Manage layout drawings" swaps the tree for a list of the drawings of every
+chart in the workspace, by symbol, with a back arrow (`ui::chart::object_tree::layout_view`). The
+model is `model::drawings::layout`: it merges each chart's on-screen set and parked sets by market,
+names drawings as the tree does, and plans removals. A symbol row shows its count, and a trash can on
+hover removes all its drawings; open it to remove single drawings. Both ask "Remove drawings?" first.
+Drawings on a chart that shows the symbol go through drawing commands (one undo step per chart); drawings of a
+symbol no chart shows are dropped from the parked sets, and the dialog says that cannot be undone.
+The list sorts by name or by last modified (newest first, drawings with no time last), and with the
+last-modified sort each row shows how long ago it changed.
+
+A drawing remembers when it was drawn or last changed: `changed_at`, unix seconds, in its label
+(`model::drawings::label`). `apply_commands_at` stamps every drawing a batch adds or changes (not one only
+reordered, nor one replaced by itself); `ChartWorkspace::apply_drawing_commands` is the one place that
+passes the clock. A drawing saved before this has no time ("unknown age"). The field is stored only when
+set, and older builds ignore it and drop it when they save the drawing again; it does not raise the
+drawing format.
+
+"Manage old drawings" (clock button) is the same list filtered by age: a picker for 30, 90, 180 or 365
+days (default 90) lists the drawings not changed for that long, by symbol, oldest first, each with its
+age ("4 months"); drawings with no time are under "Unknown age". Trash cans remove one drawing or a
+symbol's shown drawings, and "Remove all N drawings shown" removes only the dated ones; drawings of unknown age are removed one by one or by symbol. Each asks "Remove N
+drawings?" first, with the same undo note as above (`Removal::Many`).
+
 A drawing can be named and filed in a folder (`model::drawings::label`, `model::drawings::folders`).
 A row shows the name when there is one (the tool's numbered label stays in the detail, so the filter
 finds either) and the tool's label otherwise. The row menu has Rename… (the label becomes a text field
@@ -123,6 +149,22 @@ Reorder acts on the stack, not on the folder. A folder with no drawing is gone, 
 own state, not saved. Every change is one `apply_drawing_commands` step. A drawing this version cannot read (from
 a newer build) is a row too, "From a newer version", with only Delete: it is not drawn or selectable,
 and nothing else changes it.
+
+Selecting and moving (`ui::chart::object_tree::drag`, `model::chart::tree_select`,
+`model::drawings::arrange`): Ctrl (Cmd) click toggles a drawing in the selection, Shift click selects
+the range from the last plain click, a plain click selects one. Hide, lock and delete in a row act on
+the whole selection when the row is part of it, as one undo step. Ctrl+A (Cmd+A) selects every
+drawing, Ctrl+G (Cmd+G) files the selected ones in a new folder, Esc ends a drag or else clears the
+selection; the keys answer only while the pointer is over the tree and no name is being typed. A
+drawing or folder row is dragged to reorder or to file it: a line shows where it lands, a folder (or
+the Drawings heading, which takes it out of any folder) is lit when it would go in, and the empty
+space under the list sends it to the back. A folder is dragged with its members and never onto
+itself or another folder. The list scrolls when the pointer is near its top or bottom edge. A drag
+starts only after the pointer has moved a few points. Renaming: press and hold a name for 0.8 s
+without moving, or click the name of an already selected drawing a second time, slowly (between 0.5 and
+2 s after the first click); both turn the name into a text field, like Rename… Only drawings and
+folders can be renamed: indicators and scripts have no names. Pictures: the ignored gallery tests in
+`ui/chart/object_tree/tests.rs` (`gallery_a_drag_in_progress`, `gallery_a_press_and_hold_rename`).
 
 ## Pine logs
 

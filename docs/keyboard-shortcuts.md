@@ -19,6 +19,9 @@ its tab, and keeps its state (open, filter text) in egui memory under the window
   `Ctrl` `Shift` `S`, or `⇧` `⌘` `S` on a Mac), a key the code reads directly (`Delete`, `Esc`,
   `Enter`), or plain text for typing on the chart. `every_shortcut_of_the_table_is_listed` fails when
   a shortcut is added to the table and not to the catalog.
+- **Delete** (and Backspace) removes the selected drawing, or the indicator picked on the chart (see
+  [Indicator catalog](indicator-picker.md#picking-an-indicator-on-the-chart)); both are one row each
+  in the Drawings group.
 - **The filter** has the keyboard when the sheet opens; every word typed must appear in the action,
   the group or the keys (`Row::matches`). The list keeps one height while filtered, so the sheet does
   not jump; with nothing left it says so.
@@ -58,6 +61,8 @@ the workspace keeps the text in `typed_timeframe` and the toolbar calls `timefra
 | Symbol search | ⌘K, or type a letter | Ctrl+K, or type a letter |
 | Add an indicator (`OPEN_INDICATORS`; the focused chart must take indicators; not while typing) | / | / |
 | Show or hide the Object tree (`TOGGLE_OBJECT_TREE`; TradingView has no default; the toolbar's Layers button does the same) | ⌥⇧O | Alt+Shift+O |
+| In the Object tree: file the selected drawings in a new folder (`GROUP_DRAWINGS`; the same chord as the Pine editor's Find Next, each answers only where it has the keyboard) | ⌘G | Ctrl+G |
+| In the Object tree: select every drawing (`SELECT_ALL`) / end a drag or clear the selection | ⌘A / Esc | Ctrl+A / Esc |
 | Timeframe | type a digit or `,` | type a digit or `,` |
 | Reset chart view (`RESET_CHART_VIEW`) | ⌥R | Alt+R |
 | Percent / logarithmic scale | ⌥P / ⌥L | Alt+P / Alt+L |

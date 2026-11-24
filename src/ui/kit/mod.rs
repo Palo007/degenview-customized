@@ -9,6 +9,7 @@ mod autosave;
 pub mod bar;
 mod button;
 mod card;
+mod chat;
 pub mod color_picker;
 mod confirm;
 pub mod date_picker;
@@ -46,6 +47,7 @@ pub use button::{
     sheet_button, tinted_button,
 };
 pub use card::{CARD_RADIUS, card_frame, divider, paint_card_badge, paint_well, panel_divider};
+pub use chat::{mono_block, take_send_key, user_bubble};
 pub use confirm::{Alert, Confirm, ConfirmOutcome, Notice, alert, confirm, notice, notice_with};
 pub use field::{FIELD_HEIGHT, field, field_frame, input_frame, plain_field, search_field};
 pub use form::{

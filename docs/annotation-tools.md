@@ -214,6 +214,73 @@ write PNGs for a person to look at:
 DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_the_ -- --ignored
 ```
 
+## News notes
+
+A News note is a drawing written by the chart co-pilot (or any MCP client), not armed from the
+toolbar: `Tool::NewsNote`, geometry `Geometry::News { anchor, note }`, model in
+`src/model/annotation/news_note.rs`. **This is saved and synced data, so it ships as a release
+candidate first** (AGENTS.md, "Choosing the release type"): a new `Geometry` variant, no schema
+number change.
+
+* **Content.** `title` (80 characters), `body` (600), up to 8 `sources` (`title`, `url`, `site`) and a
+  `sentiment` clamped to -1..1. The anchor is the bar's time and the price the leader's diamond sits
+  on (the bar's high for sentiment 0 or more, its low below 0, unless a price is given). The card's
+  date is the bar's date (UTC), not stored.
+* **URLs.** `clean_url` accepts only `http`/`https` on a named public host: no credentials, spaces,
+  control characters, IP addresses, `localhost`, single-label or `.local` hosts, nothing over 2048
+  bytes. A stored note that breaks a limit fails `is_valid`, so it loads as `Drawing::Unreadable`
+  (kept, never drawn, written back untouched); `Drawing::news` sanitises what a client sends.
+* **Old builds and other devices.** An older build decodes the unknown variant as
+  `Drawing::Unreadable` and syncs it byte for byte (see [iCloud Sync](icloud-sync.md)). Tested in
+  `model::drawings` and `sync::record::validate`.
+* **Paint** (`src/ui/drawing/layer/news_shapes.rs`). A pill near the bar: favicon badges (overlapping
+  circles, at most 3; the site's first letter in a gray circle until the icon is there or when it
+  has none) and the title cut with an ellipsis, outlined in the chart's up colour above sentiment
+  0.15, the down colour below -0.15, else gray; a 1 px leader to a small diamond on the anchor.
+  Pills close in x are stacked by `stack_levels` (rows away from the anchor), worked out each frame
+  by the layer, so a row never rebuilds a shape. A pill the user dragged (`note.label`) is never
+  stacked and the others stack without it.
+* **Dragging.** The anchor (bar time, price) is the diamond and stays where it is when the pill is
+  dragged. `NewsNote.label: Option<Anchor>` is the pill's top-left corner pinned to data (time and
+  price), like OpenChart's `labelAnchor` (`types.ts`, `AnnotationItem`): it follows the chart and
+  survives a timeframe switch, which a pixel offset would not. `None` (serde default, left out of the
+  JSON) is automatic placement, so old rows decode and a note nobody dragged is unchanged. A body
+  drag of the pill or the open card sets it (kept inside the plot) and commits one `Replace` on
+  release, one undo step through the normal drawing edit path; a group move shifts it with the
+  anchors (`edit::translate`); dragging the diamond moves the anchor (the bar) and leaves a placed
+  pill where it is. The leader is painted every frame from the nearest point of the pill's (or the
+  open card's) rounded edge to the diamond (`leader_end`), so it stretches, and is not drawn when
+  the diamond is under the card. The field is new in the same unreleased variant, so no shipped build
+  can strip it (see [iCloud Sync](icloud-sync.md)).
+* **Card.** A click on the pill expands it in place (the Pin's open-note mechanism:
+  `Caps::COLLAPSIBLE`, `open_notes`, view state only, never saved): the card replaces the pill at the
+  pill's top-left corner (`layout_card`); when that would put it on its own diamond it grows upward
+  from the pill's bottom edge instead, and it is kept inside the plot. A top border in
+  the sentiment colour, the title in bold, badges and "N sources · YYYY-MM-DD", the body, then the
+  sources as gray underlined links that open in the browser (`open_url`); the cross, a click on its header,
+  Escape or a click elsewhere folds it back into the pill. Paint order: leaders and diamonds, then
+  collapsed pills, then open cards. It is the only part of a note with a shadow, as a floating card.
+* **Favicons** (`src/service/annotation/favicon.rs`). Fetched from each source's own site
+  (`https://<host>/favicon.ico`, else the page's own `<link rel="icon">` on that host); never a
+  third-party icon service. Through the app's proxy setting ([Network proxy](network-proxy.md)), 5 s,
+  https only, one redirect to the same site at most, at most 64 KB read; PNG, ICO or JPEG decoded
+  (the `image` crate's `ico` feature is on; no new crate), scaled to 32 px and re-encoded as a PNG,
+  kept in the shared disk cache (`Kind::Images`, one file per host) and in memory. A host with no icon
+  is remembered for the session. Tests never touch the network.
+* **MCP.** `degenview_add_news_notes` (permission `drawings.write`; asks the same "Draw on a chart"
+  question as `degenview_add_drawings`, so one approval covers both). One undo step, all or none,
+  up to 12 per call; a time outside the loaded bars moves to the nearest end; a note whose first
+  source (else title) is already on the chart is refused. Listed by `degenview_list_drawings` as
+  `news_note` with its title as text, read-only (delete with `degenview_delete_drawings`). The co-pilot
+  prompt tells the model to add one note per event with sources it found.
+* **Snapshots** use the same layer, so open cards and pills appear in them.
+* **Tests.** `model::annotation::news_note`, `service::annotation::favicon`, `mcp::chart::news`,
+  `mcp::tests::drawing_tools`, `ui::drawing::layer::tests::news_tests`; the pictures:
+  `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_news_notes -- --ignored`; the live check:
+  `cargo test co_pilot_live_news_note -- --ignored`.
+* **Not done.** An `AiRunBand`; news in the Object tree beyond its
+  title; pills of a note that sits under another note's open card stay hidden until it closes.
+
 ## Not verified, and known gaps
 
 * **Real CloudKit and a second Mac.** Picture records are exercised on `MockCloud` only. Whether a

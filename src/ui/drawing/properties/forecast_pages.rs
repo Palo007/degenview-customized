@@ -5,7 +5,7 @@
 //! Every control here is one the drawing honours: nothing is offered that the painter or the
 //! arithmetic ignores.
 
-use super::rows::{Page, color_card, color_well, toggle_row};
+use super::rows::{Page, color_card, color_dash_card, color_well, toggle_row};
 use super::{DrawingProperties, Icon, Id, Ui, card, number_field, picker_row};
 use crate::model::chart::kind::PriceSource;
 use crate::model::forecast::style::{
@@ -533,19 +533,19 @@ impl DrawingProperties {
         page.section(ui, "Colors", None);
         color_card(ui, Icon::Palette, "Up volume", None, &mut options.up);
         color_card(ui, Icon::Palette, "Down volume", None, &mut options.down);
-        color_card(
+        color_dash_card(
             ui,
             Icon::Palette,
             "Point of control",
-            None,
             &mut options.poc_color,
+            &mut options.poc_dash,
         );
-        color_card(
+        color_dash_card(
             ui,
             Icon::Palette,
             "Value area lines",
-            None,
             &mut options.value_area_color,
+            &mut options.value_area_dash,
         );
         if style != before {
             self.set_style(style);

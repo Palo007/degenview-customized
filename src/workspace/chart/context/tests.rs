@@ -1130,7 +1130,8 @@ fn the_tree_deletes_a_drawing_undoably_and_never_a_locked_one() {
     use crate::model::chart::object_tree::Key as TreeKey;
     use crate::ui::chart::object_tree::TreeAction;
     let (mut rig, chart) = tree_rig();
-    rig.workspace.tools.select(chart, vec![1, 2]);
+    // A row outside the selection acts alone.
+    rig.workspace.tools.select(chart, vec![2]);
     rig.workspace
         .apply_tree_action(chart, TreeAction::Delete(TreeKey::Drawing(1)));
     assert_eq!(rig.drawing_ids(chart), [2]);
@@ -1147,6 +1148,125 @@ fn the_tree_deletes_a_drawing_undoably_and_never_a_locked_one() {
     rig.workspace
         .apply_tree_action(chart, TreeAction::Delete(TreeKey::Drawing(2)));
     assert_eq!(rig.drawing_ids(chart), [1, 2], "a locked drawing stays");
+}
+
+#[test]
+fn a_row_in_the_selection_hides_and_locks_every_selected_drawing_in_one_step() {
+    use crate::model::chart::object_tree::Key as TreeKey;
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    rig.workspace.tools.select(chart, vec![1, 2]);
+    let steps = rig.workspace.history.steps();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::ToggleShown(TreeKey::Drawing(1)));
+    assert!(rig.chart_mut(chart).drawings.iter().all(|d| d.hidden()));
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::ToggleLocked(2));
+    assert!(rig.chart_mut(chart).drawings.iter().all(|d| d.locked()));
+}
+
+#[test]
+fn deleting_the_selection_from_the_tree_is_one_undo_that_spares_a_locked_drawing() {
+    use crate::model::chart::object_tree::Key as TreeKey;
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    rig.chart_mut(chart).drawings.push(rectangle(3, 300));
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::ToggleLocked(3));
+    rig.workspace.tools.select(chart, vec![1, 2, 3]);
+    let steps = rig.workspace.history.steps();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::Delete(TreeKey::Drawing(2)));
+    assert_eq!(rig.drawing_ids(chart), [3], "the locked one stays");
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert_eq!(
+        rig.workspace.tools.selection().cloned(),
+        Some((chart, vec![3]))
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.drawing_ids(chart), [1, 2, 3]);
+}
+
+#[test]
+fn selecting_many_and_clearing_go_through_the_workspace_selection() {
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::SelectMany(vec![1, 2]));
+    assert_eq!(rig.workspace.tools.selected_on(chart), [1, 2]);
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::SelectMany(Vec::new()));
+    assert!(rig.workspace.tools.selected_on(chart).is_empty());
+}
+
+#[test]
+fn a_drop_in_the_tree_restacks_and_files_as_one_undo_step() {
+    use crate::model::drawings::arrange::{Moving, Place};
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    let steps = rig.workspace.history.steps();
+    rig.workspace.apply_tree_action(
+        chart,
+        TreeAction::Move(Moving::Drawings(vec![1]), Place::Above(2)),
+    );
+    assert_eq!(rig.drawing_ids(chart), [2, 1]);
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.drawing_ids(chart), [1, 2]);
+}
+
+#[test]
+fn grouping_files_the_drawings_in_one_new_folder_and_opens_its_name() {
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    let steps = rig.workspace.history.steps();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::Group(vec![1, 2]));
+    let filed = names_and_folders(&mut rig, chart);
+    assert!(
+        filed[0].1.is_some() && filed[0].1 == filed[1].1,
+        "{filed:?}"
+    );
+    assert!(rig.workspace.context.tree.renaming.is_some());
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    rig.workspace.undo(&rig.ctx);
+    assert!(
+        names_and_folders(&mut rig, chart)
+            .iter()
+            .all(|d| d.1.is_none())
+    );
+}
+
+#[test]
+fn removing_a_layout_symbol_is_one_undoable_step_and_a_parked_one_is_dropped_for_good() {
+    use crate::model::drawings::layout::Removal;
+    let (mut rig, chart) = tree_rig();
+    let market = rig.chart_mut(chart).drawing_market();
+    let kept = rig.chart_mut(chart).drawings.clone();
+    rig.chart_mut(chart)
+        .parked_drawings
+        .put("coinbase:ETH-USD", kept.clone());
+    let steps = rig.workspace.history.steps();
+    rig.workspace
+        .apply_tree_action(chart, TreeAction::Remove(Removal::Symbol(market)));
+    assert!(rig.drawing_ids(chart).is_empty());
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.drawing_ids(chart), [1, 2]);
+    let first = kept[0].stored_id();
+    rig.workspace.apply_tree_action(
+        chart,
+        TreeAction::Remove(Removal::Drawing {
+            market: "coinbase:ETH-USD".into(),
+            chart,
+            id: first,
+        }),
+    );
+    let left = rig.workspace.layout_symbols();
+    let parked = left.iter().find(|s| s.market == "coinbase:ETH-USD").unwrap();
+    assert_eq!(parked.entries.len(), kept.len() - 1);
+    assert_eq!(rig.workspace.history.steps(), steps, "a parked removal is no undo step");
 }
 
 fn names_and_folders(rig: &mut Rig, chart: u64) -> Vec<(String, Option<u64>)> {

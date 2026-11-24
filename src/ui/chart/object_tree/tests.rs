@@ -14,6 +14,7 @@ fn row(key: Key, label: &str, shown: Option<bool>, locked: Option<bool>) -> Row 
         count: 0,
         group: None,
         named: false,
+        ai: false,
     }
 }
 
@@ -55,6 +56,13 @@ struct Rig {
     rows: Vec<Row>,
     selected: Vec<u64>,
     actions: Vec<TreeAction>,
+    /// The clock, in seconds; every frame is a twentieth of a second on.
+    time: f64,
+    /// The keys held down.
+    held: Modifiers,
+    /// Draws like the app, for the gallery pictures; the frames run on it instead of `ctx`.
+    screen: Option<crate::ui::render_tests::Screen>,
+    last: Option<egui::FullOutput>,
 }
 
 impl Rig {
@@ -70,6 +78,10 @@ impl Rig {
             rows,
             selected: Vec::new(),
             actions: Vec::new(),
+            time: 0.0,
+            held: Modifiers::NONE,
+            screen: None,
+            last: None,
         };
         rig.settled()
     }
@@ -83,19 +95,28 @@ impl Rig {
     }
 
     fn frame(&mut self, events: Vec<Event>) {
+        self.time += 0.05;
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(320.0, 700.0))),
-            events,
+            time: Some(self.time),
+            events: std::iter::once(Event::ModifiersChanged(self.held))
+                .chain(events)
+                .collect(),
             ..RawInput::default()
         };
         let rows = self.rows.clone();
         let selected = self.selected.clone();
         let state = &mut self.state;
         let mut found = Vec::new();
-        let mut output = self.ctx.run_ui(input, |ui| {
+        let mut body = |ui: &mut egui::Ui| {
             found = show(ui, state, "BTCUSDT", &rows, &[], &selected);
-        });
-        output.textures_delta.clear();
+        };
+        if let Some(screen) = self.screen.as_mut() {
+            self.last = Some(screen.run(input.events, &mut body));
+        } else {
+            let mut output = self.ctx.run_ui(input, &mut body);
+            output.textures_delta.clear();
+        }
         self.actions.extend(found);
     }
 
@@ -440,10 +461,17 @@ fn a_folded_folder_hides_what_is_in_it_and_a_filter_lists_it_anyway() {
     let mut state = TreeState::default();
     assert_eq!(visible(&rows, &state, false).len(), rows.len());
     state.folded.insert(4);
-    let keys: Vec<Key> = visible(&rows, &state, false).iter().map(|r| r.key).collect();
+    let keys: Vec<Key> = visible(&rows, &state, false)
+        .iter()
+        .map(|r| r.key)
+        .collect();
     assert_eq!(
         keys,
-        [Key::Heading(Section::Drawings), Key::Folder(4), Key::Drawing(9)]
+        [
+            Key::Heading(Section::Drawings),
+            Key::Folder(4),
+            Key::Drawing(9)
+        ]
     );
     assert_eq!(visible(&rows, &state, true).len(), rows.len());
 }
@@ -456,7 +484,10 @@ fn clicking_a_folder_folds_it_and_the_members_sit_in_from_it() {
     assert!(member.top() > folder.top());
     rig.click(folder.left_center() + vec2(80.0, 0.0));
     assert!(rig.state.folded.contains(&4));
-    assert!(rig.actions.is_empty(), "folding is the panel's own business");
+    assert!(
+        rig.actions.is_empty(),
+        "folding is the panel's own business"
+    );
     rig.frame(Vec::new());
     assert!(!rig.drawn(Key::Drawing(8)) || rig.state.folded.contains(&4));
     let folder = rig.row(Key::Folder(4));
@@ -468,7 +499,10 @@ fn clicking_a_folder_folds_it_and_the_members_sit_in_from_it() {
 fn a_folder_has_a_delete_a_lock_and_an_eye_that_act_on_the_folder() {
     let mut rig = Rig::with(folder_rows());
     let folder = rig.row(Key::Folder(4));
-    assert_eq!(row_buttons(&rig.rows[1]), [Btn::Delete, Btn::Lock, Btn::Show]);
+    assert_eq!(
+        row_buttons(&rig.rows[1]),
+        [Btn::Delete, Btn::Lock, Btn::Show]
+    );
     assert_eq!(row_icon(&rig.rows[1]), Icon::Folder);
     rig.click(button_slot(folder, 0).center());
     assert_eq!(rig.actions, [TreeAction::Delete(Key::Folder(4))]);
@@ -596,4 +630,527 @@ fn the_row_menu_opens_with_folders_to_file_into() {
         output.textures_delta.clear();
     }
     assert!(egui::Popup::is_any_open(&rig.ctx));
+}
+
+// MARK: Selecting, dragging and holding
+
+/// Ctrl, or Cmd on a Mac.
+fn primary() -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers {
+            mac_cmd: true,
+            command: true,
+            ..Modifiers::NONE
+        }
+    } else {
+        Modifiers {
+            ctrl: true,
+            command: true,
+            ..Modifiers::NONE
+        }
+    }
+}
+
+fn chord(key: egui::Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+/// Three loose drawings, 7 on top.
+fn three() -> Vec<Row> {
+    let drawing = |id: u64, label: &str| Row {
+        tool: Some(Tool::TrendLine),
+        ..row(Key::Drawing(id), label, Some(true), Some(false))
+    };
+    vec![
+        heading_row(Section::Drawings, 3),
+        drawing(7, "Seven"),
+        drawing(8, "Eight"),
+        drawing(9, "Nine"),
+    ]
+}
+
+impl Rig {
+    fn on_label(&self, key: Key) -> Pos2 {
+        let rect = self.row(key);
+        let indent = if matches!(key, Key::Folder(_)) {
+            68.0
+        } else {
+            60.0
+        };
+        rect.left_center() + vec2(indent, 0.0)
+    }
+
+    fn click_holding(&mut self, point: Pos2, modifiers: Modifiers) {
+        self.held = modifiers;
+        self.click(point);
+        self.held = Modifiers::NONE;
+    }
+
+    fn press(&mut self, point: Pos2) {
+        self.move_to(point);
+        self.frame(vec![Event::PointerButton {
+            pos: point,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+
+    fn release(&mut self, point: Pos2) {
+        self.frame(vec![Event::PointerButton {
+            pos: point,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+
+    /// Presses on `from` and carries the pointer to `to`, still down.
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.press(from);
+        self.frame(vec![Event::PointerMoved(from + vec2(0.0, 12.0))]);
+        self.frame(vec![Event::PointerMoved(to)]);
+        self.frame(Vec::new());
+    }
+
+    fn wait(&mut self, seconds: f64) {
+        let until = self.time + seconds;
+        while self.time < until {
+            self.frame(Vec::new());
+        }
+    }
+
+    fn moves(&self) -> Vec<(Moving, Place)> {
+        self.actions
+            .iter()
+            .filter_map(|action| match action {
+                TreeAction::Move(moving, place) => Some((moving.clone(), *place)),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// The row being renamed and the text in its field.
+fn renaming(rig: &Rig) -> Option<(Key, String)> {
+    rig.state
+        .renaming
+        .as_ref()
+        .map(|rename| (rename.key, rename.text.clone()))
+}
+
+/// A rig whose frames are drawn at the app's scale, so a picture of the last one can be made.
+fn gallery_rig(rows: Vec<Row>) -> Rig {
+    let mut rig = Rig::with(rows);
+    rig.screen = Some(crate::ui::render_tests::Screen::new(vec2(320.0, 330.0)));
+    rig.settled()
+}
+
+fn picture(rig: &mut Rig, name: &str) {
+    let output = rig.last.take().expect("a frame was drawn");
+    rig.screen.as_mut().expect("a screen").save(name, output);
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_a_drag_in_progress() {
+    let mut rig = gallery_rig(folder_rows());
+    let target = lower_part(rig.row(Key::Drawing(8)));
+    rig.drag(rig.on_label(Key::Drawing(9)), target);
+    picture(&mut rig, "object-tree-drag");
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_a_press_and_hold_rename() {
+    let mut rig = gallery_rig(folder_rows());
+    rig.press(rig.on_label(Key::Drawing(9)));
+    rig.wait(1.0);
+    picture(&mut rig, "object-tree-hold-rename");
+}
+
+fn layout_symbols() -> Vec<crate::model::drawings::layout::Symbol> {
+    use crate::model::drawings::layout::{Entry, Symbol};
+    let entry = |id, name: &str, on_screen| Entry {
+        chart: 1,
+        id,
+        name: name.to_owned(),
+        on_screen,
+        changed_at: None,
+    };
+    vec![
+        Symbol {
+            market: "binance:BTCUSDT".into(),
+            label: "BTCUSDT".into(),
+            detail: "Binance".into(),
+            entries: vec![entry(2, "Rectangle 1", true), entry(1, "Entry", true)],
+        },
+        Symbol {
+            market: "coinbase:ETH-USD".into(),
+            label: "ETH-USD".into(),
+            detail: "coinbase".into(),
+            entries: vec![entry(5, "Trend line 1", false)],
+        },
+    ]
+}
+
+#[test]
+fn manage_layout_lists_symbols_and_asks_before_removing() {
+    let mut rig = Rig::with(folder_rows());
+    rig.state.managing = true;
+    rig.state.layout = layout_symbols();
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty());
+    rig.state.removing = Some(crate::model::drawings::layout::Removal::Symbol(
+        "coinbase:ETH-USD".into(),
+    ));
+    rig.frame(Vec::new());
+    assert!(
+        rig.actions.is_empty(),
+        "nothing is removed before the answer"
+    );
+    assert!(rig.state.removing.is_some());
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_manage_layout_drawings() {
+    let mut rig = Rig::with(folder_rows());
+    rig.screen = Some(crate::ui::render_tests::Screen::new(vec2(320.0, 330.0)));
+    rig.state.managing = true;
+    rig.state.layout = layout_symbols();
+    rig.state.layout_open.insert("binance:BTCUSDT".into());
+    let mut rig = rig.settled();
+    picture(&mut rig, "object-tree-manage-layout");
+    rig.state.removing = Some(crate::model::drawings::layout::Removal::Symbol(
+        "coinbase:ETH-USD".into(),
+    ));
+    rig.wait(0.5);
+    picture(&mut rig, "object-tree-manage-layout-confirm");
+}
+
+const DAY: i64 = 86_400;
+const NOW: i64 = 1_800 * DAY;
+
+/// The layout's drawings with times: one fresh, two old (130 and 400 days), one of unknown age.
+fn dated_symbols() -> Vec<crate::model::drawings::layout::Symbol> {
+    let mut symbols = layout_symbols();
+    let ages = [Some(130), Some(3), Some(400)];
+    for (entry, age) in symbols.iter_mut().flat_map(|s| &mut s.entries).zip(ages) {
+        entry.changed_at = age.map(|days| NOW - days * DAY);
+    }
+    let mut unknown = symbols[1].entries[0].clone();
+    (unknown.id, unknown.name, unknown.changed_at) = (6, "Text 1".into(), None);
+    symbols[1].entries.push(unknown);
+    symbols
+}
+
+fn old_rig() -> Rig {
+    let mut rig = Rig::with(folder_rows());
+    rig.state.managing = true;
+    rig.state.old = true;
+    rig.state.now = NOW;
+    rig.state.layout = dated_symbols();
+    rig
+}
+
+#[test]
+fn manage_old_drawings_asks_before_removing_what_is_shown() {
+    use crate::model::drawings::layout::{older_than, removal_of};
+    let mut rig = old_rig();
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty());
+    let old = older_than(&rig.state.layout, NOW, 90);
+    let count: usize = old.iter().map(|s| s.entries.len()).sum();
+    assert_eq!(count, 2, "the 130 and the 400 days old");
+    rig.state.removing = Some(removal_of(&old));
+    rig.frame(Vec::new());
+    assert!(
+        rig.actions.is_empty(),
+        "nothing is removed before the answer"
+    );
+    assert!(rig.state.removing.is_some());
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_manage_old_drawings() {
+    let mut rig = old_rig();
+    rig.screen = Some(crate::ui::render_tests::Screen::new(vec2(320.0, 360.0)));
+    rig.state.layout_open.insert("binance:BTCUSDT".into());
+    rig.state.layout_open.insert("?binance:BTCUSDT".into());
+    let mut rig = rig.settled();
+    picture(&mut rig, "object-tree-manage-old");
+    let old = crate::model::drawings::layout::older_than(&rig.state.layout, NOW, 90);
+    rig.state.removing = Some(crate::model::drawings::layout::removal_of(&old));
+    rig.wait(0.5);
+    picture(&mut rig, "object-tree-manage-old-confirm");
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_manage_layout_sorted_by_last_modified() {
+    let mut rig = Rig::with(folder_rows());
+    rig.screen = Some(crate::ui::render_tests::Screen::new(vec2(320.0, 330.0)));
+    rig.state.managing = true;
+    rig.state.now = NOW;
+    rig.state.sort = crate::model::drawings::layout::Sort::Modified;
+    rig.state.layout = dated_symbols();
+    rig.state.layout_open.insert("binance:BTCUSDT".into());
+    rig.state.layout_open.insert("coinbase:ETH-USD".into());
+    let mut rig = rig.settled();
+    picture(&mut rig, "object-tree-manage-layout-modified");
+}
+
+#[test]
+#[ignore = "writes pictures when DEGENVIEW_GALLERY_DIR names a folder"]
+fn gallery_toolbar_with_selection() {
+    let mut rig = gallery_rig(folder_rows());
+    rig.selected = vec![9];
+    rig.wait(0.3);
+    picture(&mut rig, "object-tree-toolbar");
+}
+
+fn lower_part(rect: Rect) -> Pos2 {
+    // The list shifts a little once a drag starts: stay clear of both edges.
+    pos2(rect.center().x, rect.bottom() - 10.0)
+}
+
+#[test]
+fn ctrl_click_toggles_a_drawing_and_shift_click_ranges_from_the_anchor() {
+    let mut rig = Rig::with(three());
+    rig.click(rig.on_label(Key::Drawing(7)));
+    assert_eq!(rig.actions, [TreeAction::Select(Key::Drawing(7))]);
+    rig.actions.clear();
+    rig.selected = vec![7];
+    rig.click_holding(rig.on_label(Key::Drawing(9)), Modifiers::SHIFT);
+    assert_eq!(rig.actions, [TreeAction::SelectMany(vec![7, 8, 9])]);
+    rig.actions.clear();
+    rig.selected = vec![7, 8, 9];
+    rig.click_holding(rig.on_label(Key::Drawing(8)), primary());
+    assert_eq!(rig.actions, [TreeAction::SelectMany(vec![7, 9])]);
+}
+
+#[test]
+fn a_plain_click_on_a_selected_row_leaves_just_that_row_selected() {
+    let mut rig = Rig::with(three());
+    rig.selected = vec![7, 8, 9];
+    rig.click(rig.on_label(Key::Drawing(8)));
+    assert_eq!(rig.actions, [TreeAction::Select(Key::Drawing(8))]);
+}
+
+#[test]
+fn ctrl_a_selects_every_drawing_and_escape_clears_when_the_pointer_is_on_the_tree() {
+    let mut rig = Rig::with(three());
+    rig.move_to(pos2(100.0, 400.0));
+    rig.frame(vec![chord(egui::Key::A, primary())]);
+    assert_eq!(rig.actions, [TreeAction::SelectMany(vec![7, 8, 9])]);
+    rig.actions.clear();
+    rig.selected = vec![7, 8];
+    rig.frame(vec![chord(egui::Key::Escape, Modifiers::NONE)]);
+    assert_eq!(rig.actions, [TreeAction::SelectMany(Vec::new())]);
+}
+
+#[test]
+fn the_keys_do_nothing_while_the_pointer_is_elsewhere_or_a_name_is_typed() {
+    let mut rig = Rig::with(three());
+    rig.move_to(pos2(900.0, 900.0));
+    rig.frame(vec![chord(egui::Key::A, primary())]);
+    assert!(rig.actions.is_empty());
+    let mut rig = rig_renaming(Key::Drawing(9), "Trend line 1");
+    rig.move_to(pos2(100.0, 400.0));
+    rig.frame(vec![chord(egui::Key::A, primary())]);
+    assert!(
+        rig.actions
+            .iter()
+            .all(|action| !matches!(action, TreeAction::SelectMany(_)))
+    );
+}
+
+#[test]
+fn ctrl_g_groups_the_selected_drawings_and_nothing_when_none_are_selected() {
+    let mut rig = Rig::with(three());
+    rig.move_to(pos2(100.0, 400.0));
+    rig.frame(vec![chord(egui::Key::G, primary())]);
+    assert!(rig.actions.is_empty());
+    rig.selected = vec![8, 9];
+    rig.frame(vec![chord(egui::Key::G, primary())]);
+    assert_eq!(rig.actions, [TreeAction::Group(vec![8, 9])]);
+}
+
+#[test]
+fn dragging_a_row_below_another_drops_it_there_and_selects_it() {
+    let mut rig = Rig::with(three());
+    let target = lower_part(rig.row(Key::Drawing(8)));
+    rig.drag(rig.on_label(Key::Drawing(7)), target);
+    assert!(
+        rig.state
+            .drag
+            .as_ref()
+            .is_some_and(|drag| drag.over == Some(Place::Below(8)))
+    );
+    rig.release(target);
+    assert_eq!(rig.moves(), [(Moving::Drawings(vec![7]), Place::Below(8))]);
+    assert!(rig.actions.contains(&TreeAction::Select(Key::Drawing(7))));
+    assert!(rig.state.drag.is_none());
+}
+
+#[test]
+fn dragging_a_selected_row_drags_every_selected_row() {
+    let mut rig = Rig::with(three());
+    rig.selected = vec![7, 9];
+    let target = rig.row(Key::Drawing(8)).left_top() + vec2(120.0, 3.0);
+    rig.drag(rig.on_label(Key::Drawing(9)), target);
+    rig.release(target);
+    assert_eq!(
+        rig.moves(),
+        [(Moving::Drawings(vec![7, 9]), Place::Above(8))]
+    );
+    assert!(
+        !rig.actions
+            .iter()
+            .any(|action| matches!(action, TreeAction::Select(_))),
+        "the selection is kept: {:?}",
+        rig.actions
+    );
+}
+
+#[test]
+fn dropping_on_a_folder_files_in_it_and_the_heading_takes_out() {
+    let mut rig = Rig::with(folder_rows());
+    let folder = rig.row(Key::Folder(4)).center();
+    rig.drag(rig.on_label(Key::Drawing(9)), folder);
+    rig.release(folder);
+    assert_eq!(rig.moves(), [(Moving::Drawings(vec![9]), Place::Into(4))]);
+
+    rig.actions.clear();
+    let heading = rig.row(Key::Heading(Section::Drawings)).center();
+    rig.drag(rig.on_label(Key::Drawing(7)), heading);
+    rig.release(heading);
+    assert_eq!(rig.moves(), [(Moving::Drawings(vec![7]), Place::Out)]);
+}
+
+#[test]
+fn the_empty_space_below_the_list_takes_a_drawing_out_to_the_back() {
+    let mut rig = Rig::with(three());
+    let below = pos2(160.0, rig.row(Key::Drawing(9)).bottom() + 60.0);
+    rig.drag(rig.on_label(Key::Drawing(7)), below);
+    rig.release(below);
+    assert_eq!(rig.moves(), [(Moving::Drawings(vec![7]), Place::Bottom)]);
+}
+
+#[test]
+fn a_folder_is_dragged_with_its_members_and_never_onto_itself() {
+    let mut rig = Rig::with(folder_rows());
+    let target = lower_part(rig.row(Key::Drawing(9)));
+    rig.drag(rig.on_label(Key::Folder(4)), target);
+    rig.release(target);
+    assert_eq!(rig.moves(), [(Moving::Folder(4), Place::Below(9))]);
+
+    rig.actions.clear();
+    let own = rig.row(Key::Drawing(7)).center();
+    rig.drag(rig.on_label(Key::Folder(4)), own);
+    rig.release(own);
+    assert!(rig.moves().is_empty(), "{:?}", rig.actions);
+}
+
+#[test]
+fn escape_cancels_a_drag_and_the_drop_does_nothing() {
+    let mut rig = Rig::with(three());
+    let target = lower_part(rig.row(Key::Drawing(9)));
+    rig.drag(rig.on_label(Key::Drawing(7)), target);
+    assert!(rig.state.drag.is_some());
+    rig.frame(vec![chord(egui::Key::Escape, Modifiers::NONE)]);
+    assert!(rig.state.drag.is_none());
+    rig.release(target);
+    assert!(rig.moves().is_empty());
+}
+
+#[test]
+fn letting_go_where_nothing_takes_a_drop_does_nothing() {
+    let mut rig = Rig::with(three());
+    let toolbar = pos2(160.0, 10.0);
+    rig.drag(rig.on_label(Key::Drawing(7)), toolbar);
+    rig.release(toolbar);
+    assert!(rig.moves().is_empty());
+    assert!(rig.state.drag.is_none());
+}
+
+#[test]
+fn a_dragged_row_is_not_a_drop_onto_itself() {
+    let mut rig = Rig::with(three());
+    let own = rig.row(Key::Drawing(8)).center();
+    rig.drag(rig.on_label(Key::Drawing(8)), own);
+    rig.release(own);
+    assert!(rig.moves().is_empty());
+}
+
+#[test]
+fn pressing_a_name_without_moving_turns_it_into_a_text_field_after_the_hold_time() {
+    let mut rig = Rig::with(three());
+    rig.press(rig.on_label(Key::Drawing(9)));
+    rig.wait(0.4);
+    assert!(rig.state.renaming.is_none(), "too early");
+    rig.wait(0.8);
+    assert_eq!(renaming(&rig), Some((Key::Drawing(9), "Nine".to_string())));
+}
+
+#[test]
+fn a_folder_name_turns_into_a_text_field_the_same_way() {
+    let mut rig = Rig::with(folder_rows());
+    rig.press(rig.on_label(Key::Folder(4)));
+    rig.wait(1.2);
+    assert_eq!(renaming(&rig), Some((Key::Folder(4), "Plan".to_string())));
+}
+
+#[test]
+fn a_press_that_moves_is_a_drag_and_never_a_rename() {
+    let mut rig = Rig::with(three());
+    let from = rig.on_label(Key::Drawing(9));
+    rig.press(from);
+    rig.frame(vec![Event::PointerMoved(from + vec2(0.0, -40.0))]);
+    rig.wait(1.2);
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn a_press_on_a_button_or_beside_the_name_is_not_a_hold() {
+    let mut rig = Rig::with(three());
+    let row = rig.row(Key::Drawing(9));
+    rig.press(row.right_center() - vec2(60.0, 0.0));
+    rig.wait(1.2);
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn a_second_slow_click_on_a_selected_name_renames_but_a_quick_one_does_not() {
+    let mut rig = Rig::with(three());
+    let name = rig.on_label(Key::Drawing(9));
+    rig.click(name);
+    rig.selected = vec![9];
+    rig.wait(0.7);
+    rig.click(name);
+    assert_eq!(renaming(&rig), Some((Key::Drawing(9), "Nine".to_string())));
+
+    let mut rig = Rig::with(three());
+    rig.click(name);
+    rig.selected = vec![9];
+    rig.click(name);
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn a_slow_click_on_a_row_that_is_not_selected_only_selects_it() {
+    let mut rig = Rig::with(three());
+    let name = rig.on_label(Key::Drawing(9));
+    rig.click(name);
+    rig.wait(0.7);
+    rig.click(name);
+    assert!(rig.state.renaming.is_none());
 }

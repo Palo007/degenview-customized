@@ -192,7 +192,13 @@ fn style_info(style: &DrawingStyle) -> DrawingStyleInfo {
         extend_left: style.extend_left,
         extend_right: style.extend_right,
         fill_color: style.fill.enabled.then(|| hex(style.fill.color)),
+        text_color: hex(style.text.color),
     }
+}
+
+/// A drawing tool's name as the tools write it (`trend_line`).
+pub fn tool_name(tool: Tool) -> String {
+    snake(&format!("{tool:?}"))
 }
 
 /// The tool of a drawing this server can change, if it is one.
@@ -212,6 +218,10 @@ pub fn drawing_info(drawing: &Drawing) -> Option<DrawingInfo> {
         drawing_id: drawing.id().to_string(),
         tool: snake(&format!("{tool:?}")),
         anchor_count: anchors.len(),
+        closed: match drawing.geometry() {
+            Some(crate::model::Geometry::Polyline { closed, .. }) => Some(*closed),
+            _ => None,
+        },
         anchors: anchors
             .iter()
             .take(MAX_ANCHORS_SHOWN)
@@ -223,15 +233,30 @@ pub fn drawing_info(drawing: &Drawing) -> Option<DrawingInfo> {
         style: drawing.style().map(style_info),
         text: Some(drawing.text())
             .filter(|text| !text.is_empty())
-            .map(str::to_owned),
+            .map(str::to_owned)
+            .or_else(|| match drawing.geometry() {
+                Some(crate::model::Geometry::News { note, .. }) => Some(note.title.clone()),
+                _ => None,
+            }),
         locked: drawing.locked(),
         hidden: drawing.hidden(),
+        ai: drawing.ai(),
         editable: mcp_tool(Some(tool)).is_some() && !drawing.locked(),
     })
 }
 
-pub fn drawings_result(workspace_id: u64, chart_id: u64, drawings: &[Drawing]) -> DrawingsResult {
-    let infos: Vec<DrawingInfo> = drawings.iter().filter_map(drawing_info).collect();
+/// The drawings of a chart as a listing; `only_ai` keeps those an AI client drew.
+pub fn drawings_result(
+    workspace_id: u64,
+    chart_id: u64,
+    drawings: &[Drawing],
+    only_ai: bool,
+) -> DrawingsResult {
+    let infos: Vec<DrawingInfo> = drawings
+        .iter()
+        .filter(|drawing| !only_ai || drawing.ai())
+        .filter_map(drawing_info)
+        .collect();
     DrawingsResult {
         workspace_id: workspace_id.to_string(),
         chart_id: chart_id.to_string(),
@@ -261,7 +286,7 @@ fn invalid(message: impl Into<String>) -> McpError {
 
 /// The bar a time falls in, when the candles cover it: the last bar that starts at or before it,
 /// unless it is past the end of the newest bar.
-fn bar_at(candles: &[Kline], time_ms: i64) -> Option<&Kline> {
+pub(super) fn bar_at(candles: &[Kline], time_ms: i64) -> Option<&Kline> {
     let index = candles.partition_point(|bar| bar.open_time <= time_ms);
     let bar = candles.get(index.checked_sub(1)?)?;
     (index < candles.len() || time_ms <= bar.close_time.max(bar.open_time)).then_some(bar)
@@ -319,27 +344,59 @@ fn apply_patch(
     tool: McpDrawingTool,
 ) -> Result<(), McpError> {
     tool.check_patch(patch)?;
-    let rectangle = tool == McpDrawingTool::Rectangle;
     if let Some(color) = patch.color {
-        if tool == McpDrawingTool::Text {
-            // A label has no line: its colour is its text's.
-            style.text.color = color;
-        } else {
-            style.stroke.color = color;
+        if tool.is_profile() {
+            // The bars: a colour given without an alpha keeps each side's own.
+            let tint = |old: [u8; 4]| {
+                [
+                    color[0],
+                    color[1],
+                    color[2],
+                    if color[3] == 255 { old[3] } else { color[3] },
+                ]
+            };
+            style.profile.up = tint(style.profile.up);
+            style.profile.down = tint(style.profile.down);
         }
-        if rectangle {
+        // A label's colour is its text's; the stroke is kept in step so a listing shows it too.
+        style.stroke.color = color;
+        if tool.takes_text_color() {
+            // A box's label and a wave's pivot labels follow the line until `text_color` says
+            // otherwise.
             style.text.color = color;
+        }
+        if tool == McpDrawingTool::Rectangle {
             style.middle_line.color = color;
-            if style.fill.enabled {
-                style.fill.color = [color[0], color[1], color[2], style.fill.color[3]];
-            }
         }
+        if tool.takes_fill() && style.fill.enabled {
+            style.fill.color = [color[0], color[1], color[2], style.fill.color[3]];
+        }
+    }
+    if let Some(color) = patch.text_color {
+        style.text.color = color;
+    }
+    if let Some(degree) = patch.degree {
+        style.pattern.degree = degree;
     }
     if let Some(width) = patch.width {
         style.stroke.width = width;
+        if tool.is_profile() {
+            // A profile has no line: the width is its longest bar's share of the range, percent.
+            if !(5.0..=100.0).contains(&width) {
+                return Err(invalid(
+                    "width for a volume profile is a percent of the range, 5 to 60",
+                ));
+            }
+            style.profile.width = width;
+        }
     }
     if let Some(dash) = patch.dash {
         style.stroke.dash = dash;
+        if tool.is_profile() {
+            // A profile has no stroke: the dash styles its point of control and value area lines.
+            style.profile.poc_dash = dash;
+            style.profile.value_area_dash = dash;
+        }
     }
     if let Some(extend) = patch.extend_left {
         style.extend_left = extend;
@@ -350,6 +407,21 @@ fn apply_patch(
     if let Some(fill) = patch.fill_color {
         style.fill.enabled = true;
         style.fill.color = fill;
+    }
+    Ok(())
+}
+
+/// Opens or closes a polyline. A closed one needs three points to make a shape.
+fn apply_closed(drawing: &mut Drawing, closed: Option<bool>) -> Result<(), McpError> {
+    let Some(closed) = closed else {
+        return Ok(());
+    };
+    let count = drawing.anchors().len();
+    if closed && count < 3 {
+        return Err(invalid("A closed polyline needs three or more points"));
+    }
+    if let Some(crate::model::Geometry::Polyline { closed: flag, .. }) = drawing.geometry_mut() {
+        *flag = closed;
     }
     Ok(())
 }
@@ -382,12 +454,37 @@ pub fn next_free_id(drawings: &[Drawing], counter: u64) -> u64 {
 }
 
 /// The drawings for `specs`, with ids from `first_id`. All or none: one bad spec refuses the call.
+#[cfg(test)]
 pub fn plan_add(
     existing: &[Drawing],
     candles: &[Kline],
     first_id: u64,
     specs: &[NewDrawing],
 ) -> Result<Vec<Drawing>, McpError> {
+    plan_add_in(existing, candles, first_id, specs, None)
+}
+
+/// [`plan_add`], filing every drawing in the folder called `folder`: the chart's folder of that
+/// name when it has one, else a new folder (one id for the whole set).
+pub fn plan_add_in(
+    existing: &[Drawing],
+    candles: &[Kline],
+    first_id: u64,
+    specs: &[NewDrawing],
+    folder: Option<&str>,
+) -> Result<Vec<Drawing>, McpError> {
+    let folder = folder
+        .map(crate::model::drawings::label::clean)
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            crate::model::drawings::folders::folders(existing)
+                .into_iter()
+                .find(|known| known.name == name)
+                .unwrap_or_else(|| crate::model::drawings::label::Folder {
+                    id: crate::model::drawings::folders::next_folder_id(existing),
+                    name,
+                })
+        });
     // The ids `first_id..first_id + specs.len()`, and the counter after them, must exist. A
     // stored drawing with the highest possible id (a corrupt or newer-version layout) leaves none:
     // refuse instead of wrapping to zero or to an id already in use.
@@ -412,11 +509,17 @@ pub fn plan_add(
                 }
                 other => other,
             };
-            let mut points = vec![resolve_anchor(&spec.a, candles, "a").map_err(label)?];
-            if let Some(b) = &spec.b {
-                points.push(resolve_anchor(b, candles, "b").map_err(label)?);
+            let specs = spec.points();
+            let mut points = Vec::with_capacity(specs.len());
+            for (position, point) in specs.iter().enumerate() {
+                let name = match (position, specs.len() > 2) {
+                    (_, true) => format!("points[{position}]"),
+                    (0, false) => "a".to_owned(),
+                    _ => "b".to_owned(),
+                };
+                points.push(resolve_anchor(point, candles, &name).map_err(label)?);
             }
-            if points.len() != spec.tool.points() {
+            if !spec.tool.accepts(points.len()) {
                 return Err(label(invalid("The number of points does not fit the tool")));
             }
             check_extent(spec.tool, &points).map_err(label)?;
@@ -427,6 +530,13 @@ pub fn plan_add(
                 .ok_or_else(|| label(invalid("The points do not make that drawing")))?;
             if let Some(text) = &spec.patch.text {
                 drawing.set_text(text);
+            }
+            apply_closed(&mut drawing, spec.patch.closed).map_err(label)?;
+            drawing.set_ai(true);
+            if let Some(folder) = &folder {
+                let mut label = drawing.label().clone();
+                label.folder = Some(folder.clone());
+                drawing.set_label(label);
             }
             Ok(drawing)
         })
@@ -452,7 +562,7 @@ pub fn plan_edit(
         })?;
     let tool = mcp_tool(current.tool()).ok_or_else(|| {
         McpError::Unsupported(
-            "Only trend lines, rectangles, rays, extended lines, arrows, Fibonacci retracements, horizontal and vertical lines, crosslines and text labels can be changed over MCP"
+            "Only the drawings degenview_add_drawings can draw (lines, rectangles, text labels, Fibonacci retracements, extensions and channels, channels, pitchforks and Elliott waves) can be changed over MCP"
                 .to_owned(),
         )
     })?;
@@ -463,7 +573,32 @@ pub fn plan_edit(
         )));
     }
     let mut next = current.clone();
-    if edit.a.is_some() || edit.b.is_some() {
+    if let Some(specs) = &edit.points {
+        if edit.a.is_some() || edit.b.is_some() {
+            return Err(invalid("give `points` or `a`/`b`, not both"));
+        }
+        let count = next.anchors().len();
+        if specs.len() != count {
+            return Err(invalid(format!(
+                "A {tool:?} has {count} point{}: `points` must give exactly that many, not {}",
+                if count == 1 { "" } else { "s" },
+                specs.len()
+            )));
+        }
+        let mut points = Vec::with_capacity(count);
+        for (index, spec) in specs.iter().enumerate() {
+            points.push(resolve_anchor(spec, candles, &format!("points[{index}]"))?);
+        }
+        check_extent(tool, &points)?;
+        if !current.geometry().is_some_and(|geometry| {
+            crate::model::Geometry::from_anchors(geometry.tool(), &points).is_some()
+        }) {
+            return Err(invalid("The points do not make that drawing"));
+        }
+        for (slot, point) in next.anchors_mut().into_iter().zip(points) {
+            *slot = point;
+        }
+    } else if edit.a.is_some() || edit.b.is_some() {
         let (a, b) = (
             edit.a
                 .map(|spec| resolve_anchor(&spec, candles, "a"))
@@ -475,6 +610,12 @@ pub fn plan_edit(
         if b.is_some() && tool.points() < 2 {
             return Err(invalid(format!(
                 "A {tool:?} has one point: change `a` only"
+            )));
+        }
+        if tool.points() > 2 || tool.is_open() {
+            return Err(invalid(format!(
+                "A {tool:?} has {} points: give all of them in `points`",
+                next.anchors().len()
             )));
         }
         let mut points = next.anchors_mut();
@@ -495,6 +636,7 @@ pub fn plan_edit(
             "This drawing has no style to change".to_owned(),
         ));
     }
+    apply_closed(&mut next, edit.patch.closed)?;
     if let Some(text) = &edit.patch.text {
         if tool == McpDrawingTool::Text && text.trim().is_empty() {
             return Err(invalid("A text drawing needs text: delete it instead"));
@@ -508,6 +650,16 @@ pub fn plan_edit(
         id: edit.drawing_id,
         drawing: next,
     }))
+}
+
+/// The removal of every drawing an AI client drew, except the locked ones: a lock is the user's
+/// word that it stays.
+pub fn plan_clear_ai(existing: &[Drawing]) -> Vec<DrawingCommand> {
+    existing
+        .iter()
+        .filter(|drawing| drawing.ai() && !drawing.locked() && drawing.tool().is_some())
+        .map(|drawing| DrawingCommand::Remove(drawing.id()))
+        .collect()
 }
 
 /// Checks `ids` can all be removed: each exists and none is locked. All or none.
@@ -732,12 +884,164 @@ mod tests {
                 time_ms: b.0,
                 price: b.1,
             }),
+            more: Vec::new(),
             patch: StylePatch::default(),
         }
     }
 
     fn value(price: f64) -> PriceSpec {
         PriceSpec::Value(price)
+    }
+
+    fn multi(tool: McpDrawingTool, count: usize) -> NewDrawing {
+        let points: Vec<AnchorSpec> = (0..count)
+            .map(|i| AnchorSpec {
+                time_ms: T0 + (i as i64) * DAY,
+                price: value(100.0 + (i % 3) as f64 * 4.0 + i as f64),
+            })
+            .collect();
+        NewDrawing {
+            tool,
+            a: points[0],
+            b: points.get(1).copied(),
+            more: points.iter().skip(2).copied().collect(),
+            patch: StylePatch::default(),
+        }
+    }
+
+    #[test]
+    fn every_multi_point_tool_builds_its_geometry_lists_and_round_trips() {
+        use crate::model::Geometry;
+        let data = bars(10);
+        for tool in McpDrawingTool::ALL
+            .into_iter()
+            .filter(|tool| tool.points() > 2)
+        {
+            let planned = plan_add(&[], &data, 1, &[multi(tool, tool.points())])
+                .unwrap_or_else(|e| panic!("{tool:?}: {e:?}"));
+            let drawing = &planned[0];
+            assert_eq!(drawing.tool(), Some(tool.tool()), "{tool:?}");
+            // A disjoint channel stores its derived fourth corner too.
+            let stored = tool.points() + usize::from(tool == McpDrawingTool::DisjointChannel);
+            assert_eq!(drawing.anchors().len(), stored, "{tool:?}");
+            let geometry = drawing.geometry().unwrap();
+            match tool {
+                McpDrawingTool::FibExtension | McpDrawingTool::FibChannel => {
+                    assert!(matches!(geometry, Geometry::Fib { .. }), "{tool:?}");
+                }
+                McpDrawingTool::ParallelChannel => {
+                    assert!(matches!(geometry, Geometry::ParallelChannel { .. }));
+                }
+                McpDrawingTool::FlatChannel => {
+                    assert!(matches!(geometry, Geometry::FlatChannel { .. }));
+                }
+                McpDrawingTool::Triangle => {
+                    assert!(matches!(geometry, Geometry::Triangle { .. }));
+                }
+                McpDrawingTool::Curve => {
+                    assert!(matches!(geometry, Geometry::Curve { .. }));
+                }
+                McpDrawingTool::DisjointChannel => {
+                    assert!(matches!(geometry, Geometry::DisjointChannel { .. }));
+                }
+                McpDrawingTool::Pitchfork
+                | McpDrawingTool::SchiffPitchfork
+                | McpDrawingTool::ModifiedSchiffPitchfork
+                | McpDrawingTool::InsidePitchfork => {
+                    assert!(matches!(geometry, Geometry::Pitchfork { .. }), "{tool:?}");
+                }
+                _ => assert!(matches!(geometry, Geometry::Wave { .. }), "{tool:?}"),
+            }
+            let info = drawing_info(drawing).unwrap();
+            assert_eq!(info.tool, tool_name(tool.tool()));
+            assert_eq!(info.anchor_count, stored, "{tool:?}");
+            assert!(info.editable, "{tool:?}");
+            // The listed points are the planned ones, in order.
+            for (index, anchor) in info.anchors.iter().enumerate() {
+                // A flat channel puts its third point's time midway between the first two.
+                if tool == McpDrawingTool::FlatChannel && index == 2 {
+                    continue;
+                }
+                assert_eq!(anchor.time, iso(T0 + index as i64 * DAY), "{tool:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_wrong_point_count_is_refused_when_planning() {
+        let data = bars(10);
+        let mut short = multi(McpDrawingTool::ElliottImpulse, 6);
+        short.more.pop();
+        let error = plan_add(&[], &data, 1, &[short]).unwrap_err();
+        assert!(matches!(error, McpError::InvalidArgument(_)), "{error:?}");
+        let mut flat = multi(McpDrawingTool::Pitchfork, 3);
+        flat.more.clear();
+        assert!(plan_add(&[], &data, 1, &[flat]).is_err());
+    }
+
+    #[test]
+    fn colours_and_the_wave_degree_reach_the_style() {
+        let data = bars(10);
+        let mut label = spec((T0, value(100.0)), (T0, value(100.0)), McpDrawingTool::Text);
+        label.b = None;
+        label.patch.text = Some("Wave (1)".into());
+        label.patch.color = Some([0, 200, 0, 255]);
+        let mut tinted = label.clone();
+        tinted.patch.text_color = Some([255, 0, 0, 255]);
+        let mut wave = multi(McpDrawingTool::ElliottImpulse, 6);
+        wave.patch.color = Some([255, 152, 0, 255]);
+        wave.patch.degree = Some(crate::model::pattern::elliott::Degree::Minor);
+        let mut coded = multi(McpDrawingTool::ElliottCorrection, 4);
+        coded.patch.color = Some([255, 152, 0, 255]);
+        coded.patch.text_color = Some([0, 0, 255, 255]);
+        let mut channel = multi(McpDrawingTool::ParallelChannel, 3);
+        channel.patch.color = Some([10, 20, 30, 255]);
+        let planned = plan_add(&[], &data, 1, &[label, tinted, wave, coded, channel]).unwrap();
+        // A text drawing's colour is its text's.
+        assert_eq!(planned[0].style().unwrap().text.color, [0, 200, 0, 255]);
+        assert_eq!(planned[0].style().unwrap().stroke.color, [0, 200, 0, 255]);
+        assert_eq!(planned[0].text(), "Wave (1)");
+        assert_eq!(
+            drawing_info(&planned[0]).unwrap().style.unwrap().text_color,
+            "#00C800FF"
+        );
+        // text_color wins over color.
+        assert_eq!(planned[1].style().unwrap().text.color, [255, 0, 0, 255]);
+        // A wave's labels follow its line, in the asked degree.
+        let style = planned[2].style().unwrap();
+        assert_eq!(style.stroke.color, [255, 152, 0, 255]);
+        assert_eq!(style.text.color, [255, 152, 0, 255]);
+        assert_eq!(
+            style.pattern.degree,
+            crate::model::pattern::elliott::Degree::Minor
+        );
+        let style = planned[3].style().unwrap();
+        assert_eq!(style.stroke.color, [255, 152, 0, 255]);
+        assert_eq!(style.text.color, [0, 0, 255, 255]);
+        assert_eq!(planned[4].style().unwrap().stroke.color, [10, 20, 30, 255]);
+        // Editing: the style changes; the points of a multi-point drawing move only through
+        // `points`, never `a` alone.
+        let existing = vec![planned[2].clone()];
+        let mut restyle = edit(planned[2].id());
+        restyle.patch.degree = Some(crate::model::pattern::elliott::Degree::Primary);
+        let Some(DrawingCommand::Replace { drawing, .. }) =
+            plan_edit(&existing, &data, &restyle).unwrap()
+        else {
+            panic!("a replacement");
+        };
+        assert_eq!(
+            drawing.style().unwrap().pattern.degree,
+            crate::model::pattern::elliott::Degree::Primary
+        );
+        let mut moved = edit(planned[2].id());
+        moved.a = Some(AnchorSpec {
+            time_ms: T0,
+            price: value(90.0),
+        });
+        assert!(matches!(
+            plan_edit(&existing, &data, &moved),
+            Err(McpError::InvalidArgument(_))
+        ));
     }
 
     #[test]
@@ -787,6 +1091,21 @@ mod tests {
         }
         let error = resolve_anchor(&at(T0, PriceField::High), &[], "a").unwrap_err();
         assert!(matches!(&error, McpError::InvalidArgument(m) if m.contains("no candles")));
+    }
+
+    #[test]
+    fn a_volume_profiles_dash_styles_its_point_of_control_and_value_area_lines() {
+        let data = bars(10);
+        let mut profile = spec(
+            (T0 + DAY, value(100.0)),
+            (T0 + 6 * DAY, value(100.0)),
+            McpDrawingTool::FixedRangeVolumeProfile,
+        );
+        profile.patch.dash = Some(LineDash::Dotted);
+        let planned = plan_add(&[], &data, 1, &[profile]).unwrap();
+        let options = planned[0].style().unwrap().profile;
+        assert_eq!(options.poc_dash, LineDash::Dotted);
+        assert_eq!(options.value_area_dash, LineDash::Dotted);
     }
 
     #[test]
@@ -1012,6 +1331,7 @@ mod tests {
             drawing_id: id,
             a: None,
             b: None,
+            points: None,
             patch: StylePatch::default(),
             hidden: None,
         }
@@ -1059,9 +1379,9 @@ mod tests {
     #[test]
     fn editing_respects_locks_unknown_ids_and_unsupported_tools() {
         let data = bars(10);
-        // An ellipse is a tool this server lists but does not edit.
+        // An arc is a tool this server lists but does not edit.
         let fib = Drawing::build(
-            Tool::Ellipse,
+            Tool::Arc,
             4,
             &[
                 Anchor {
@@ -1071,6 +1391,10 @@ mod tests {
                 Anchor {
                     time_ms: T0 + DAY,
                     price: 110.0,
+                },
+                Anchor {
+                    time_ms: T0 + 2 * DAY,
+                    price: 105.0,
                 },
             ],
             DrawingStyle::default(),
@@ -1182,7 +1506,7 @@ mod tests {
             brush,
             Drawing::Unreadable(serde_json::json!({"Shape": {}})),
         ];
-        let listed = drawings_result(1, 2, &drawings);
+        let listed = drawings_result(1, 2, &drawings, false);
         assert_eq!(
             (listed.total, listed.unreadable, listed.truncated),
             (2, 1, false)
@@ -1225,7 +1549,12 @@ mod tests {
                 .unwrap_or_else(|| panic!("{tool:?}"));
             let info = drawing_info(&drawing).unwrap_or_else(|| panic!("{tool:?} is listed"));
             assert_eq!(info.tool, name);
-            assert!(!info.editable, "{name} cannot be edited over MCP");
+            // Only the Elliott waves among them can be drawn over MCP.
+            assert_eq!(
+                info.editable,
+                McpDrawingTool::of_tool(tool).is_some(),
+                "{name} editable over MCP"
+            );
             assert_eq!(info.anchors.len(), count.min(MAX_ANCHORS_SHOWN), "{name}");
         }
     }
@@ -1244,9 +1573,6 @@ mod tests {
             (Tool::BarsPattern, "bars_pattern"),
             (Tool::GhostFeed, "ghost_feed"),
             (Tool::Sector, "sector"),
-            (Tool::AnchoredVwap, "anchored_vwap"),
-            (Tool::FixedRangeVolumeProfile, "fixed_range_volume_profile"),
-            (Tool::AnchoredVolumeProfile, "anchored_volume_profile"),
             (Tool::PriceRange, "price_range"),
             (Tool::DateRange, "date_range"),
             (Tool::DateAndPriceRange, "date_and_price_range"),
@@ -1306,10 +1632,13 @@ mod tests {
             let info = drawing_info(&drawing).unwrap_or_else(|| panic!("{tool:?} is listed"));
             assert_eq!(info.tool, name);
             assert_eq!(info.anchor_count, usize::from(count));
-            // Only the retracement among the Fibonacci and Gann tools can be drawn over MCP.
+            // Only the retracement, extension and channel among them can be drawn over MCP.
             assert_eq!(
                 info.editable,
-                tool == Tool::FibRetracement,
+                matches!(
+                    tool,
+                    Tool::FibRetracement | Tool::FibExtension | Tool::FibChannel
+                ),
                 "{name} editable over MCP"
             );
         }

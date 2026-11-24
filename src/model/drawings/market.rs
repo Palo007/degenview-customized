@@ -198,8 +198,30 @@ mod tests {
             "visibility": serde_json::to_value(line(1)).unwrap()["Shape"]["visibility"].clone(),
         }});
         let back: MarketDrawings = serde_json::from_value(json!([old.clone()])).unwrap();
-        assert!(matches!(back.get("BINANCE:BTCUSDT")[0], Drawing::Shape { .. }));
+        assert!(matches!(
+            back.get("BINANCE:BTCUSDT")[0],
+            Drawing::Shape { .. }
+        ));
         assert_eq!(stored(&back), [old]);
+    }
+
+    #[test]
+    fn an_ai_drawing_round_trips_and_stays_readable_to_older_builds() {
+        let mut marked = line(1);
+        marked.set_ai(true);
+        let mut drawings = MarketDrawings::default();
+        drawings.put("BINANCE:BTCUSDT", vec![marked.clone(), line(2)]);
+        let values = stored(&drawings);
+        let body = values[0].as_object().unwrap().values().next().unwrap();
+        assert_eq!(body["label"], json!({"ai": true}));
+        assert_eq!(
+            body["since"], MARKET_FORMAT,
+            "no newer format: older builds still read it"
+        );
+        let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
+        let read = back.get("BINANCE:BTCUSDT");
+        assert!(read[0].ai() && !read[1].ai());
+        assert_eq!(read[0], marked);
     }
 
     #[test]
@@ -211,13 +233,20 @@ mod tests {
                 id: 3,
                 name: "Plan".into(),
             }),
+            ai: false,
+            changed_at: None,
         });
         let mut drawings = MarketDrawings::default();
         drawings.put("BINANCE:BTCUSDT", vec![named.clone(), line(2)]);
         let values = stored(&drawings);
-        let since = |value: &Value| value.as_object().unwrap().values().next().unwrap()["since"].clone();
+        let since =
+            |value: &Value| value.as_object().unwrap().values().next().unwrap()["since"].clone();
         assert_eq!(since(&values[0]), DRAWING_FORMAT);
-        assert_eq!(since(&values[1]), MARKET_FORMAT, "the plain one stays readable to older builds");
+        assert_eq!(
+            since(&values[1]),
+            MARKET_FORMAT,
+            "the plain one stays readable to older builds"
+        );
         let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
         assert_eq!(back, drawings);
         assert_eq!(back.get("BINANCE:BTCUSDT")[0].label().name, "Entry");

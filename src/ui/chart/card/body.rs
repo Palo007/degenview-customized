@@ -150,6 +150,9 @@ impl ChartCard {
         {
             self.maximized_pane = None;
         }
+        if self.pane_ids.is_empty() {
+            self.maximized_main = false;
+        }
     }
 
     /// The drawing layer's pointer, then the chart's own navigation, on the layout this frame
@@ -203,6 +206,9 @@ impl ChartCard {
         }
         drawing.escape_consumed |=
             self.handle_zoom(ui, response, view.as_ref(), &regions, bars.len(), zooming);
+        let explaining = self.explain_is_live(layout.main_visible, replay.selecting);
+        drawing.escape_consumed |=
+            self.handle_explain(ui, response, view.as_ref(), &regions, bars, explaining);
         // A range being picked (replay start, Pine Logs) has the drag to itself: no stroke over the
         // bars it selects, and one begun before the pick started is let go.
         let marks_allowed = layout.main_visible && !held && !replay.selecting;
@@ -244,6 +250,7 @@ impl ChartCard {
                 || self.demonstration_claims_drag()
                 || self.values_hold_claims_drag()
                 || self.zoom_claims_drag()
+                || self.explain_claims_drag()
                 || self.snapshot_select
                 || (replay.selecting && self.pick_kind == overlay::PickKind::LogsRange),
             panes: layout
@@ -262,6 +269,11 @@ impl ChartCard {
         };
         drawing.escape_consumed |= self.handle_input(ui, &navigation);
         self.handle_axis_double_click(response, &navigation);
+        let free = drawing.tool == crate::model::Tool::Cursor
+            && !self.layer.is_over_drawing()
+            && !navigation.drawing_claims
+            && !replay.selecting;
+        self.handle_pane_double_click(response, &navigation, free);
         regions
     }
 
@@ -530,6 +542,7 @@ impl ChartCard {
             scale_mode: None,
             overlay_action: None,
             on_overlay_card: false,
+            indicator_hit: None,
         };
         self.paint_frame(
             &painter,
@@ -559,8 +572,18 @@ impl ChartCard {
             scale_mode,
             overlay_action,
             on_overlay_card,
+            indicator_hit,
             ..
         } = overlays;
+        let indicator_action = self.handle_indicator_input(
+            ui,
+            &response,
+            drawing,
+            indicator_hit,
+            on_overlay_card,
+            &data.indicators.drawn(),
+        );
+        let overlay_action = overlay_action.or(indicator_action);
         pointer.overlay_action = overlay_action;
         pointer.on_overlay_card = on_overlay_card;
         self.layer = layer;

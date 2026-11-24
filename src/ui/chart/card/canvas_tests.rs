@@ -98,6 +98,16 @@ pub(super) struct Harness {
     pub(super) button: Option<bool>,
     /// The window's size; `SIZE` unless a test wants a narrower chart.
     pub(super) size: Vec2,
+    /// More events for the next frame (keys, a second press).
+    pub(super) events: Vec<egui::Event>,
+    /// What the drawing layer asked the selection to become at the last frame.
+    pub(super) last_select: Option<Vec<u64>>,
+    /// Drawings selected as the next frame starts.
+    pub(super) selected_drawings: Vec<u64>,
+    /// A text field on the page has the keyboard.
+    pub(super) field_focus: bool,
+    /// The tool the next frames run with.
+    pub(super) tool: crate::model::Tool,
 }
 
 impl Harness {
@@ -121,6 +131,11 @@ impl Harness {
             sent: None,
             button: None,
             size: SIZE,
+            events: Vec::new(),
+            last_select: None,
+            selected_drawings: Vec::new(),
+            field_focus: false,
+            tool: crate::model::Tool::Cursor,
         }
     }
 
@@ -141,6 +156,7 @@ impl Harness {
                         modifiers: egui::Modifiers::NONE,
                     }
                 }))
+                .chain(std::mem::take(&mut self.events))
                 .collect(),
             ..Default::default()
         };
@@ -156,9 +172,20 @@ impl Harness {
             self.scale_mode,
         );
         let (indicators, drawings) = (&self.indicators, &self.drawings);
+        let (tool, selected, field_focus) = (self.tool, &self.selected_drawings, self.field_focus);
+        let mut last_select = None;
         let mut output = self.ctx.run_ui(input, |ui| {
-            let mut drawing = DrawingFrame::new(drawings, crate::model::Tool::Cursor, None, 1)
-                .with_view(Timeframe::HOUR_1, false);
+            let mut drawing = DrawingFrame::new(drawings, tool, None, 1)
+                .with_view(Timeframe::HOUR_1, false)
+                .with_selection(selected.clone());
+            if field_focus {
+                let mut text = String::new();
+                let field = ui.put(
+                    Rect::from_min_size(Pos2::ZERO, vec2(8.0, 8.0)),
+                    egui::TextEdit::singleline(&mut text).id(egui::Id::new("probe-field")),
+                );
+                field.request_focus();
+            }
             let mut replay = ReplayChartFrame {
                 selecting: false,
                 active: replay_active,
@@ -179,7 +206,9 @@ impl Harness {
                 &mut drawing,
                 &mut replay,
             );
+            last_select = drawing.select.take();
         });
+        self.last_select = last_select;
         output.textures_delta.clear();
         (std::mem::take(&mut output.shapes), pointer)
     }

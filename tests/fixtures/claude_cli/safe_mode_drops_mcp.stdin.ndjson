@@ -1,0 +1,4 @@
+{"type": "control_request", "request_id": "init1", "request": {"subtype": "initialize", "hooks": {}}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "Write five sentences about candlestick charts."}]}, "parent_tool_use_id": null, "session_id": ""}
+{"type": "control_request", "request_id": "usage1", "request": {"subtype": "get_usage"}}
+{"type": "control_request", "request_id": "int1", "request": {"subtype": "interrupt"}}

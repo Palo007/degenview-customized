@@ -9,9 +9,11 @@ use menu::Action;
 
 mod card_tests;
 mod erase_tests;
+mod ghost_tests;
 mod image_tests;
 mod inert_tests;
 mod marquee_tests;
+mod news_tests;
 mod note_tests;
 mod quick_tests;
 mod table_tests;
@@ -2319,4 +2321,53 @@ fn gallery_of_the_selection_and_the_editor() {
         rig.selected = vec![rig.last().id()];
         shoot(&mut rig, name, Vec::new());
     }
+}
+
+/// A text drawing the co-pilot adds with a colour is painted in that colour, not in the Text
+/// tool's blue: the whole way from the MCP spec to the pixels.
+#[test]
+fn a_text_label_added_over_mcp_is_painted_in_its_colour() {
+    use crate::ui::render_tests::Screen;
+    // The arguments the co-pilot sent, as the tool receives them.
+    let spec = |price: f64, color: &str| {
+        serde_json::from_value::<crate::mcp::chart::drawings::NewDrawingArg>(serde_json::json!({
+            "tool": "text",
+            "a": {"time": 200_000, "price": price},
+            "color": color,
+            "text": "KO A/bounce: close < 55,001 (A fails)",
+        }))
+        .expect("arguments")
+        .check()
+        .expect("accepted")
+    };
+    let mut rig = Rig::new();
+    let specs = [spec(110.0, "#ef4444"), spec(90.0, "#22c55e")];
+    rig.drawings = crate::mcp::chart::data::plan_add(&[], &rig.data, 1, &specs).unwrap();
+    let mut screen = Screen::new(vec2(1000.0, 400.0));
+    let mut last = None;
+    for _ in 0..4 {
+        last = Some(screen.run(Vec::new(), |ui| {
+            let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
+            let proj = projection(&rig.data, &rig.scale);
+            let mut frame = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 99)
+                .with_view(Timeframe::DAY_1, false);
+            rig.layer.update(ui, &response, &proj, &mut frame);
+            rig.layer.paint(&ui.painter().clone(), &proj, &frame);
+        }));
+    }
+    let output = last.expect("a frame");
+    let image = screen.image(output);
+    let count = |near: [u8; 3]| {
+        image
+            .pixels
+            .iter()
+            .filter(|p| {
+                let d = |a: u8, b: u8| i32::from(a).abs_diff(i32::from(b));
+                d(p.r(), near[0]) < 30 && d(p.g(), near[1]) < 30 && d(p.b(), near[2]) < 30
+            })
+            .count()
+    };
+    assert!(count([239, 68, 68]) > 30, "no red text was painted");
+    assert!(count([34, 197, 94]) > 30, "no green text was painted");
+    assert_eq!(count([41, 98, 255]), 0, "the Text tool's blue was painted");
 }

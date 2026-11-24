@@ -19,6 +19,7 @@ pub mod paper;
 pub mod pine;
 pub mod portfolio;
 pub mod replay;
+pub mod session;
 pub mod session_stats;
 pub mod snapshot;
 pub mod state;

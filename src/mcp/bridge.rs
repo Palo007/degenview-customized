@@ -121,6 +121,8 @@ pub enum McpReply {
     PineInstanceChanged(Box<PineInstanceChangeResult>),
     Candles(Box<CandlesResult>),
     Drawings(Box<DrawingsResult>),
+    Analysis(Box<crate::mcp::chart::analysis::AnalysisData>),
+    AnalysisTarget(Box<crate::mcp::chart::analysis::AnalysisTarget>),
     DrawingsChanged(Box<DrawingsChangeResult>),
     PineEdit(Box<crate::mcp::types::PineEditResult>),
     IndicatorValues(Box<crate::mcp::indicator::IndicatorValuesResult>),
@@ -314,12 +316,86 @@ pub struct BridgeClient {
     shared: Arc<McpShared>,
 }
 
+/// How many questions one call of a session credential waits for before it gives up (a target that
+/// keeps changing under the user's answer would otherwise ask forever).
+const MAX_QUESTIONS_PER_CALL: usize = 4;
+/// Longer than a question lives, so the sweep that expires it is seen first.
+const ANSWER_GRACE: Duration = Duration::from_secs(3);
+
+/// What a waiting call answers when the user did not.
+fn unanswered(operation: &str) -> McpError {
+    McpError::AppUnavailable(format!(
+        "The user did not answer in time, so nothing was changed: {operation}. \
+         Do not repeat it unless the user asks you to."
+    ))
+}
+
 impl BridgeClient {
+    /// Runs `command` in the app and returns its reply.
+    ///
+    /// A call of a session credential (the app's own co-pilot) that needs the user's approval does
+    /// not return `CONFIRMATION_REQUIRED` for the model to repeat: it waits here, while the user
+    /// answers in the pane or the dialog, and runs once when the answer is yes. A no is the usual
+    /// `CONFIRMATION_DENIED`, and no answer in time is an error that says so. Nothing waits on a
+    /// thread: the call is a future, woken by [`McpShared::notify_settled`], and the app is asked
+    /// again only when something was settled.
     pub async fn call(
         &self,
         client: &ClientIdentity,
         permission: Permission,
         command: impl Into<McpCommand>,
+        timeout: Duration,
+    ) -> Reply {
+        let command = command.into();
+        if !self.shared.is_session_client(&client.id) {
+            return self.call_once(client, permission, command, timeout).await;
+        }
+        let mut settled = self.shared.settlement_watch();
+        let mut waiting: Option<(u64, tokio::time::Instant)> = None;
+        let mut asked = 0;
+        loop {
+            let info = match self
+                .call_once(client, permission, command.clone(), timeout)
+                .await
+            {
+                Err(McpError::ConfirmationRequired(info)) => info,
+                other => return other,
+            };
+            let deadline = match waiting {
+                Some((id, deadline)) if id == info.id => deadline,
+                _ => {
+                    asked += 1;
+                    if asked > MAX_QUESTIONS_PER_CALL {
+                        return Err(McpError::Conflict(
+                            "What this would change kept changing while the user was asked, so nothing was changed".into(),
+                        ));
+                    }
+                    tokio::time::Instant::now()
+                        + Duration::from_secs(info.expires_in_secs)
+                        + ANSWER_GRACE
+                }
+            };
+            waiting = Some((info.id, deadline));
+            match tokio::time::timeout_at(deadline, settled.changed()).await {
+                Ok(Ok(())) if self.shared.was_expired(info.id) => {
+                    return Err(unanswered(&info.operation));
+                }
+                Ok(Ok(())) => {}
+                Ok(Err(_)) => {
+                    return Err(McpError::AppUnavailable(
+                        "DegenView is shutting down".into(),
+                    ));
+                }
+                Err(_) => return Err(unanswered(&info.operation)),
+            }
+        }
+    }
+
+    async fn call_once(
+        &self,
+        client: &ClientIdentity,
+        permission: Permission,
+        command: McpCommand,
         timeout: Duration,
     ) -> Reply {
         let (reply, answer) = oneshot::channel();
@@ -329,7 +405,7 @@ impl BridgeClient {
             client_id: client.id.clone(),
             origin: client.origin(),
             permission,
-            command: command.into(),
+            command,
             deadline: Instant::now() + timeout,
             generation: self.shared.generation(),
             state: state.clone(),

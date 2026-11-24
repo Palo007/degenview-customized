@@ -3,6 +3,7 @@ use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::lock::lock;
 use crate::model::alert::PriceAlert;
 use crate::model::chart::sync::SyncHub;
+use crate::model::drawings::ghost::Ghost;
 use crate::model::tab::link::LinkColor;
 use crate::model::tab::title::{MAX_CUSTOM_TITLE_CHARS, TabChart};
 use crate::model::watchlist::{WatchlistInstrument, now_ms};
@@ -43,6 +44,7 @@ use watchlist::WatchlistPane;
 
 mod alerts;
 mod chart;
+mod copilot;
 mod drawing;
 mod empty_page;
 mod grid;
@@ -64,6 +66,7 @@ pub use chart::collection::{ChartSummary, ChartTypeError};
 pub use chart::snapshot::CaptureError;
 pub use pine::{
     IndicatorError, IndicatorOutcome, PineChartTarget, PineInstanceView, RemoveOutcome,
+    ScriptPlots,
 };
 // Named only by the MCP host's tests; it is the type of `PineInstanceView::run`.
 #[cfg(test)]
@@ -106,6 +109,8 @@ pub enum WorkspaceAction {
         baseline: Option<f64>,
     },
     OpenWatchlistInNewTab(WatchlistInstrument),
+    /// Open Settings on the AI page (the co-pilot's "Open AI settings").
+    OpenAiSettings,
 }
 
 /// What a saved workspace holds for one chart (defined in `model`; re-exported so the store and
@@ -140,6 +145,10 @@ pub struct PersistedWorkspace {
         deserialize_with = "LinkColor::lenient"
     )]
     pub link: Option<LinkColor>,
+    /// Whether the co-pilot pane is open and how wide. Rows from before it, and tabs that never
+    /// opened it, have none.
+    #[serde(default, skip_serializing_if = "copilot::PersistedCopilot::is_default")]
+    pub copilot: copilot::PersistedCopilot,
 }
 
 impl crate::store::Document for PersistedWorkspace {
@@ -190,6 +199,11 @@ pub struct ChartWorkspace {
     watchlist_pane: WatchlistPane,
     /// The liquidations panel: shown or not, and its filter. A tab starts without it.
     liquidations: liquidations::LiquidationsPane,
+    /// The co-pilot pane: its conversation, its box and the request in flight.
+    copilot: copilot::CopilotPane,
+    /// Drawings the co-pilot or an MCP client asks leave to draw, painted faint on their charts
+    /// until the question is answered. Set by the app every frame, never saved.
+    ghosts: Vec<Ghost>,
     /// The order sheet and the orders panel, and the venue they trade on.
     trade: TradeSide,
     /// The chart menu's state: the open menu, its messages, and the panels it toggles.
@@ -321,6 +335,8 @@ impl ChartWorkspace {
             quote_coordinator,
             watchlist_pane: WatchlistPane::default(),
             liquidations: liquidations::LiquidationsPane::default(),
+            copilot: copilot::CopilotPane::default(),
+            ghosts: Vec::new(),
             trade: TradeSide::default(),
             context: ContextState::default(),
             snapshot: SnapshotState::default(),
@@ -386,6 +402,7 @@ impl ChartWorkspace {
             active_view,
             custom_title,
             link,
+            copilot,
         } = saved;
 
         // The layout may have been deleted (here or on another Mac) since the tab was saved.
@@ -411,6 +428,7 @@ impl ChartWorkspace {
         workspace.focused = focused;
         workspace.custom_title = custom_title.filter(|title| !title.trim().is_empty());
         workspace.link = link;
+        workspace.copilot = copilot::CopilotPane::restored(copilot);
         if let Some(view) = active_view {
             workspace.layout.set_active_view(view.id, view.name);
         }
@@ -435,6 +453,14 @@ impl ChartWorkspace {
         }
         workspace.set_baseline();
         workspace
+    }
+
+    /// The proposed drawings for this workspace's charts (those of `ghosts` that name it).
+    pub fn set_ghosts(&mut self, ghosts: &[Ghost]) {
+        let mine = ghosts.iter().filter(|ghost| ghost.workspace_id == self.id);
+        if !mine.clone().eq(self.ghosts.iter()) {
+            self.ghosts = mine.cloned().collect();
+        }
     }
 
     pub fn id(&self) -> u64 {
@@ -669,6 +695,7 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_logs_panel(ui));
         }
+        actions.extend(self.show_copilot_panel(ui, &ctx));
         if self.context.table_chart.is_some() {
             egui::Panel::bottom(egui::Id::new(("chart_table", self.id)))
                 .resizable(true)
@@ -899,6 +926,7 @@ mod tests {
             active_view: Some(42),
             custom_title: Some("Earnings".into()),
             link: Some(LinkColor::Orange),
+            copilot: Default::default(),
         };
         let encoded = serde_json::to_string(&saved).expect("serialize workspace");
         let decoded: PersistedWorkspace =

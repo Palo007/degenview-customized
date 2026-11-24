@@ -364,6 +364,7 @@ mod tests {
             tool: McpDrawingTool::TrendLine,
             a: anchor(2, PriceSpec::Field(PriceField::Low)),
             b: Some(anchor(15, PriceSpec::Field(PriceField::High))),
+            more: Vec::new(),
             patch: Default::default(),
         };
         line.patch.dash = Some(LineDash::Dotted);
@@ -373,6 +374,7 @@ mod tests {
             tool: McpDrawingTool::Rectangle,
             a: anchor(4, PriceSpec::Value(103.0)),
             b: Some(anchor(9, PriceSpec::Value(108.0))),
+            more: Vec::new(),
             patch: Default::default(),
         };
         let planned =
@@ -396,7 +398,11 @@ mod tests {
         let market = workspace.charts[0].drawing_market();
         let restored = reread.charts[0].drawings.get(&market).to_vec();
         assert_eq!(restored.len(), 3);
-        assert_eq!(restored[1], planned[0]);
+        // Applying it stamps the time it was drawn; the rest is as planned.
+        let stamped = restored[1].changed_at().expect("an added drawing has a time");
+        let mut expected = planned[0].clone();
+        expected.stamp(stamped);
+        assert_eq!(restored[1], expected);
         assert_eq!(restored[1].style().unwrap().stroke.dash, LineDash::Dotted);
         assert!(restored[1].style().unwrap().extend_right);
 
@@ -409,6 +415,67 @@ mod tests {
         // A chart that is not there changes nothing.
         workspace.apply_planned_drawings(404, vec![DrawingCommand::Remove(1)], 50);
         assert_eq!(drawing_ids(&workspace, chart_id), [1, 2, 3]);
+    }
+
+    #[test]
+    fn ai_drawings_are_one_undo_step_to_add_and_one_to_clear_and_keep_their_mark_on_save() {
+        use crate::mcp::chart::drawings::{AnchorSpec, McpDrawingTool, NewDrawing, PriceSpec};
+        let mut workspace = empty_workspace(9);
+        let chart_id = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        let minute = 60_000;
+        let point = |index: i64| AnchorSpec {
+            time_ms: 1_000_000 + index * minute,
+            price: PriceSpec::Value(100.0 + (index % 3) as f64 * 4.0 + index as f64),
+        };
+        let spec = |tool: McpDrawingTool, count: i64| {
+            let points: Vec<AnchorSpec> = (0..count).map(point).collect();
+            NewDrawing {
+                tool,
+                a: points[0],
+                b: points.get(1).copied(),
+                more: points.iter().skip(2).copied().collect(),
+                patch: Default::default(),
+            }
+        };
+        let specs = [
+            spec(McpDrawingTool::Ellipse, 2),
+            spec(McpDrawingTool::Triangle, 3),
+            spec(McpDrawingTool::Polyline, 4),
+            spec(McpDrawingTool::AnchoredVwap, 1),
+        ];
+        let data = workspace.chart_data(chart_id).unwrap();
+        let first_id = crate::mcp::chart::data::next_free_id(data.drawings, data.next_drawing_id);
+        let planned =
+            crate::mcp::chart::data::plan_add(data.drawings, data.candles, first_id, &specs)
+                .unwrap();
+        let commands = planned.iter().cloned().map(DrawingCommand::Add).collect();
+        workspace.apply_planned_drawings(chart_id, commands, first_id + 4);
+        assert_eq!(drawing_ids(&workspace, chart_id), [1, 2, 3, 4, 5]);
+
+        // The mark survives a save and a reload; the user's own drawing has none.
+        let saved = workspace.persisted();
+        let reread: PersistedWorkspace =
+            serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        let market = workspace.charts[0].drawing_market();
+        let restored = reread.charts[0].drawings.get(&market).to_vec();
+        assert_eq!(
+            restored.iter().map(Drawing::ai).collect::<Vec<_>>(),
+            [false, true, true, true, true]
+        );
+
+        // Clearing is one step that takes the four and leaves the user's drawing; undo brings
+        // them back with their mark.
+        let data = workspace.chart_data(chart_id).unwrap();
+        let clear = crate::mcp::chart::data::plan_clear_ai(data.drawings);
+        assert_eq!(clear.len(), 4);
+        workspace.apply_planned_drawings(chart_id, clear, 0);
+        assert_eq!(drawing_ids(&workspace, chart_id), [1]);
+        workspace.undo(&eframe::egui::Context::default());
+        assert_eq!(drawing_ids(&workspace, chart_id), [1, 2, 3, 4, 5]);
+        assert!(workspace.chart_data(chart_id).unwrap().drawings[1].ai());
+        // And one more undo takes the four added ones away together.
+        workspace.undo(&eframe::egui::Context::default());
+        assert_eq!(drawing_ids(&workspace, chart_id), [1]);
     }
 
     #[test]

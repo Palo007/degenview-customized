@@ -348,6 +348,10 @@ mod tests {
             "net.proxy",
             // Their prompts about their own scripts, and the model's replies.
             "ai.history",
+            // The chart co-pilot's conversations, which quote the user's own charts and plans.
+            "copilot.history",
+            // The tools the user told the co-pilot to stop asking about, on this Mac only.
+            "copilot.allowRules",
             "scriptPreview.market",
             "scripts.demosSeeded",
             "addTicker.recentMarkets",

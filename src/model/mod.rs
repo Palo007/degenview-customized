@@ -1,7 +1,9 @@
 pub mod alert;
+pub mod analysis;
 pub mod annotation;
 pub mod broker;
 pub mod chart;
+pub mod copilot;
 pub mod cursor;
 pub mod drawings;
 pub mod editor_theme;

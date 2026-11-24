@@ -1,5 +1,7 @@
 pub mod alert;
 pub mod broker;
+pub mod claude_code;
+pub mod copilot;
 pub mod editor_theme;
 pub mod liquidation;
 pub mod mcp;

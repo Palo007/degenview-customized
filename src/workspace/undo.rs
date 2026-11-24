@@ -287,7 +287,11 @@ impl ChartWorkspace {
                 .collect()
         };
         // One batch is one undo step, and a batch that changes nothing (or only a ruler) none.
-        if crate::model::drawings::apply_commands(&mut chart.drawings, commands) {
+        if crate::model::drawings::apply_commands_at(
+            &mut chart.drawings,
+            commands,
+            Some(crate::model::drawings::unix_now()),
+        ) {
             self.layout.drawings_edited();
             // A restyle that follows another of the same drawing moments ago is part of it.
             self.history.record_drawing_edit(
@@ -812,6 +816,121 @@ mod tests {
         assert_eq!(market(&workspace), (DataSource::Coinbase, "ETH-USD".into()));
         workspace.undo(&ctx);
         assert_eq!(market(&workspace), (DataSource::Binance, "BTCUSDT".into()));
+    }
+
+    #[test]
+    fn a_foldered_set_from_an_mcp_call_is_one_undo_step() {
+        use crate::mcp::chart::drawings::{AnchorSpec, McpDrawingTool, NewDrawing, PriceSpec};
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(14);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        let at = |i: i64| AnchorSpec {
+            time_ms: 1_760_918_400_000 + i * 86_400_000,
+            price: PriceSpec::Value(100.0 + i as f64),
+        };
+        let line = |i: i64| NewDrawing {
+            tool: McpDrawingTool::TrendLine,
+            a: at(i),
+            b: Some(at(i + 1)),
+            more: Vec::new(),
+            patch: Default::default(),
+        };
+        let set = [line(0), line(2), line(4)];
+        let before = workspace.history.undo.len();
+        crate::host::mcp::chart::add_drawings(&mut workspace, chart, &set, Some("Elliott"))
+            .unwrap();
+        assert_eq!(workspace.history.undo.len(), before + 1);
+        assert_eq!(drawing_ids(&workspace, chart).len(), 4);
+        workspace.undo(&ctx);
+        assert_eq!(drawing_ids(&workspace, chart), vec![1]);
+    }
+
+    #[test]
+    fn closing_a_polyline_and_styling_a_profile_over_mcp_are_each_one_undo_step() {
+        use crate::mcp::chart::drawings::{
+            AnchorSpec, DrawingEdit, McpDrawingTool, NewDrawing, PriceSpec, StylePatch,
+        };
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(15);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        let at = |i: i64| AnchorSpec {
+            time_ms: 1_760_918_400_000 + i * 86_400_000,
+            price: PriceSpec::Value(100.0 + i as f64),
+        };
+        let new = |tool, more: Vec<AnchorSpec>, patch| NewDrawing {
+            tool,
+            a: at(0),
+            b: Some(at(1)),
+            more,
+            patch,
+        };
+        let set = [
+            new(
+                McpDrawingTool::Polyline,
+                vec![at(2)],
+                StylePatch {
+                    closed: Some(true),
+                    ..Default::default()
+                },
+            ),
+            NewDrawing {
+                b: None,
+                ..new(
+                    McpDrawingTool::AnchoredVolumeProfile,
+                    vec![],
+                    Default::default(),
+                )
+            },
+        ];
+        let added =
+            crate::host::mcp::chart::add_drawings(&mut workspace, chart, &set, None).unwrap();
+        assert_eq!(added.drawings[0].closed, Some(true));
+        let (polyline, profile): (u64, u64) = (
+            added.drawing_ids[0].parse().unwrap(),
+            added.drawing_ids[1].parse().unwrap(),
+        );
+        let edit = |id, patch| DrawingEdit {
+            drawing_id: id,
+            a: None,
+            b: None,
+            points: None,
+            patch,
+            hidden: None,
+        };
+        let before = workspace.history.undo.len();
+        let opened = StylePatch {
+            closed: Some(false),
+            ..Default::default()
+        };
+        crate::host::mcp::chart::edit_drawing(&mut workspace, chart, &edit(polyline, opened))
+            .unwrap();
+        assert_eq!(workspace.history.undo.len(), before + 1);
+        let shown = |workspace: &ChartWorkspace, id| {
+            crate::mcp::chart::data::drawing_info(
+                workspace.charts[0]
+                    .drawings
+                    .iter()
+                    .find(|d| d.id() == id)
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        assert_eq!(shown(&workspace, polyline).closed, Some(false));
+        workspace.undo(&ctx);
+        assert_eq!(shown(&workspace, polyline).closed, Some(true));
+
+        let before = workspace.history.undo.len();
+        let tinted = StylePatch {
+            color: Some([255, 0, 0, 255]),
+            width: Some(30.0),
+            ..Default::default()
+        };
+        crate::host::mcp::chart::edit_drawing(&mut workspace, chart, &edit(profile, tinted))
+            .unwrap();
+        assert_eq!(workspace.history.undo.len(), before + 1);
+        assert_eq!(shown(&workspace, profile).style.unwrap().width, 30.0);
+        workspace.undo(&ctx);
+        assert_ne!(shown(&workspace, profile).style.unwrap().width, 30.0);
     }
 
     #[test]

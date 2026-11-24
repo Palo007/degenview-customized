@@ -49,6 +49,7 @@ plot, by whether a drawing gesture claimed it (`DrawingLayer::claims_drag`, chec
 | Drag the time axis | Stretches the bars (`visible`); the newest bar stays put. Dragging right spreads them. |
 | Double-click the price axis | Autoscale at the natural scale. |
 | Double-click the time axis | Newest bars at the default spacing. |
+| Double-click empty plot or pane space | Maximizes that pane; a second double-click gives the chart back as it was. Not on a drawing (that opens its settings), with a drawing tool armed, on an axis or on a pane's line. See [Chart canvas](chart-canvas.md). |
 | Reset button | Both of the above. |
 | Scroll / zoom buttons | As before; the scroll buttons stop at the newest bar, only a drag goes on into empty space. |
 | Wheel | Zoom the bars about the right edge, as the time-axis drag and the zoom buttons do (`HorizontalViewport::zoom_at` with the anchor at 1, which is `set_visible`). |

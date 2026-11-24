@@ -14,6 +14,8 @@ impl ChartCard {
     /// or panned: the Zoom In tool, with a main plot to zoom and nothing else (the replay start
     /// picker) asking for the pointer, or Select portion, which owns the whole chart.
     pub(super) fn pointer_is_held(&self, main_visible: bool, picking: bool) -> bool {
-        self.snapshot_select || self.zoom_is_live(main_visible, picking)
+        self.snapshot_select
+            || self.zoom_is_live(main_visible, picking)
+            || self.explain_is_live(main_visible, picking)
     }
 }

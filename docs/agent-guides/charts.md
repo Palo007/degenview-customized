@@ -169,6 +169,12 @@ Read [chart overlays](../chart-overlays.md) first. Short rules:
 - `Drawing::sample`, `sample_content` (tests) build any tool; every-tool loops must cover content
   tools, not skip them.
 
+## Picking indicators
+
+Indicator plots can be hovered, selected (click), opened (double click) and removed (Delete) on the
+canvas, with drawings winning under the pointer: see
+[Indicator catalog](../indicator-picker.md#picking-an-indicator-on-the-chart).
+
 ## Context menus
 
 - One menu per right-click: drawing's (`ui::drawing::layer::menu`), else chart's

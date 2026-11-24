@@ -293,6 +293,12 @@ pub(super) fn translate(drawing: &mut Drawing, delta: Vec2, proj: &Projection) {
         *place = place.clamped();
         return;
     }
+    // A news note's pill, once dragged, moves with it.
+    if let Some(Geometry::News { note, .. }) = drawing.geometry_mut()
+        && let Some(label) = &mut note.label
+    {
+        *label = proj.anchor(proj.point(*label) + delta);
+    }
     for anchor in drawing.anchors_mut() {
         *anchor = proj.anchor(proj.point(*anchor) + delta);
     }
