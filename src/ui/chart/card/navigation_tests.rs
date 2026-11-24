@@ -2736,3 +2736,211 @@ fn gallery_of_explain_range() {
         );
     }
 }
+
+// MARK: Maximizing a pane
+
+const PANE_SCRIPT: &str = "//@version=6\nindicator(\"Pane\")\nplot(close)\n";
+
+impl Rig {
+    /// A chart with one script pane, run.
+    fn with_pane() -> Self {
+        let mut rig = Self::new();
+        rig.card.add_pine_instance(None, "Pane", PANE_SCRIPT);
+        for _ in 0..200 {
+            rig.frames(&[]);
+            if rig.card.pane_count() == 1 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(rig.card.pane_count(), 1, "the script ran");
+        rig.frames(&[]);
+        rig
+    }
+
+    fn double_click(&mut self, at: Pos2) {
+        // Long enough after the last one that this is not its third click.
+        self.time += 2.0;
+        self.frame(vec![egui::Event::PointerMoved(at)]);
+        self.frame(Vec::new());
+        for _ in 0..2 {
+            self.frame(vec![self.button(at, true)]);
+            self.frame(vec![self.button(at, false)]);
+        }
+        self.frames(&[]);
+    }
+
+    fn in_pane(&self) -> Pos2 {
+        Pos2::new(self.rect.left() + 300.0, self.rect.bottom() - 40.0)
+    }
+
+    fn plot_height(&self) -> f32 {
+        self.probe().plot.height()
+    }
+}
+
+#[test]
+fn double_clicking_the_price_plot_maximizes_it_and_again_restores_the_heights() {
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    rig.card.set_pane_height(id, Some(0.2));
+    rig.frames(&[]);
+    let before = rig.plot_height();
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(rig.card.maximized_main, "the price chart is maximized");
+    assert!(rig.plot_height() > before, "it takes the panes' room");
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(
+        !rig.card.maximized_main,
+        "the second double click gives it back"
+    );
+    assert_eq!(rig.plot_height(), before, "the same split as before");
+    assert_eq!(
+        rig.card.pane_height(id),
+        Some(0.2),
+        "the pane's own height stays"
+    );
+    assert!(
+        !rig.card
+            .instances
+            .iter()
+            .any(|instance| instance.pane_collapsed),
+        "no pane was left folded"
+    );
+}
+
+#[test]
+fn double_clicking_a_script_pane_maximizes_it_and_again_restores_the_chart() {
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    let before = rig.plot_height();
+    let at = rig.in_pane();
+    rig.double_click(at);
+    assert_eq!(rig.card.maximized_pane, Some(id));
+    assert!(!rig.card.maximized_main);
+    let at = rig.in_pane();
+    rig.double_click(at);
+    assert_eq!(rig.card.maximized_pane, None);
+    assert_eq!(rig.plot_height(), before);
+}
+
+#[test]
+fn a_double_click_on_a_drawing_or_with_a_tool_armed_does_not_maximize() {
+    let mut rig = Rig::with_pane();
+    rig.drawings = vec![trend_line()];
+    rig.frames(&[]);
+    let on_line = line_start(&rig);
+    rig.double_click(on_line);
+    assert!(
+        !rig.card.maximized_main,
+        "the drawing keeps its double click"
+    );
+    rig.drawings.clear();
+    rig.tool = Tool::TrendLine;
+    rig.frames(&[]);
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(!rig.card.maximized_main, "an armed tool keeps its clicks");
+}
+
+#[test]
+fn a_chart_without_panes_has_nothing_to_maximize() {
+    let mut rig = Rig::new();
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(!rig.card.maximized_main);
+}
+
+#[test]
+fn removing_the_maximized_pane_restores_the_others() {
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    let before = rig.plot_height();
+    let at = rig.in_pane();
+    rig.double_click(at);
+    assert_eq!(rig.card.maximized_pane, Some(id));
+    rig.card.apply_pane_action(id, PaneAction::Remove);
+    rig.frames(&[]);
+    assert_eq!(rig.card.maximized_pane, None);
+    assert!(rig.plot_height() > before, "the chart has the room again");
+    // The price chart maximized, then its last pane removed: nothing stays folded.
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    let at = rig.in_plot();
+    rig.double_click(at);
+    assert!(rig.card.maximized_main);
+    rig.card.apply_pane_action(id, PaneAction::Remove);
+    rig.frames(&[]);
+    assert!(!rig.card.maximized_main);
+}
+
+/// A maximized indicator pane and a maximized price chart, as pictures. Run by hand with
+/// `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_maximized_panes -- --ignored`.
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_maximized_panes() {
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    use crate::ui::theme::{self, AppTheme};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let candles = series(400);
+    let mut screen = Screen::new(SIZE);
+    theme::apply(&screen.ctx, AppTheme::Dark);
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::HOUR_1);
+    card.add_pine_instance(None, "Pane", PANE_SCRIPT);
+    let frame = |screen: &mut Screen, card: &mut ChartCard| {
+        theme::sync(&screen.ctx);
+        screen.run(Vec::new(), |ui| {
+            let drawings: Vec<Drawing> = Vec::new();
+            let mut frame = DrawingFrame::new(&drawings, Tool::Cursor, None, 100);
+            let mut replay = ReplayChartFrame {
+                selecting: false,
+                active: false,
+                picked_ms: None,
+                picked_range: None,
+            };
+            card.body(
+                ui,
+                "BTCUSDT",
+                &candles,
+                false,
+                None,
+                PriceScaleMode::Regular,
+                DataSource::Binance,
+                &IndicatorConfig::default(),
+                None,
+                1,
+                &mut frame,
+                &mut replay,
+            );
+        })
+    };
+    for _ in 0..200 {
+        frame(&mut screen, &mut card);
+        if card.pane_count() == 1 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    for _ in 0..3 {
+        frame(&mut screen, &mut card);
+    }
+    let id = card.pane_ids[0];
+    card.apply_pane_action(id, PaneAction::ToggleMaximize);
+    let mut last = frame(&mut screen, &mut card);
+    for _ in 0..3 {
+        last = frame(&mut screen, &mut card);
+    }
+    screen.save("maximized-indicator-pane", last);
+    card.apply_pane_action(id, PaneAction::ToggleMaximize);
+    card.maximized_main = true;
+    let mut last = frame(&mut screen, &mut card);
+    for _ in 0..3 {
+        last = frame(&mut screen, &mut card);
+    }
+    screen.save("maximized-price-pane", last);
+}

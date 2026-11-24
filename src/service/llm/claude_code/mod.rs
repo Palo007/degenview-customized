@@ -31,8 +31,8 @@ mod translate;
 pub mod usage;
 pub mod web;
 
-use super::LlmError;
 use super::backend::{AgentBackend, AgentTurn, McpLink, Replies};
+use super::{ChatMessage, LlmError};
 use crate::model::copilot::{AgentEvent, Effort, Reply};
 use process::Process;
 use protocol::Inbound;
@@ -66,6 +66,9 @@ pub struct ClaudeCodeBackend {
     web_tools: bool,
     /// Whether the Haiku helper agents are offered (see [helpers]).
     helpers: bool,
+    /// Whether the agents of the slash commands (researcher, summariser, advocate, critic) are
+    /// defined too: only for a turn that runs such a command.
+    workflows: bool,
     /// Where this run's log is written (see [runlog]); none keeps no log.
     run_log: Option<PathBuf>,
     /// Where the user's answers to the model's questions arrive; without it the model cannot
@@ -81,6 +84,7 @@ impl ClaudeCodeBackend {
             effort: None,
             web_tools: false,
             helpers: false,
+            workflows: false,
             run_log: None,
             replies: None,
         }
@@ -96,6 +100,12 @@ impl ClaudeCodeBackend {
     /// Lets the model hand data reading and news search to Haiku helper agents; off unless asked.
     pub fn with_helpers(mut self, on: bool) -> Self {
         self.helpers = on;
+        self
+    }
+
+    /// Defines the agents of the slash commands for the turn; they only exist with the helpers on.
+    pub fn with_workflows(mut self, on: bool) -> Self {
+        self.workflows = on;
         self
     }
 
@@ -118,13 +128,47 @@ impl ClaudeCodeBackend {
         self
     }
 
+    /// The turn, continuing the chat's CLI conversation when it has one to continue. A
+    /// continuation the CLI refuses before anything came of it (the session is gone, or it
+    /// fails at once) is tried again, once, as a fresh conversation that replays the chat: the
+    /// person sees one turn.
     fn drive(
         &self,
         turn: &AgentTurn,
         cancel: &AtomicBool,
         emit: &mut dyn FnMut(AgentEvent),
     ) -> Result<(), LlmError> {
-        let blocks = history::user_blocks(&turn.messages)
+        let Some(id) = turn.resume.as_deref() else {
+            return self.attempt(turn, None, cancel, emit);
+        };
+        let mut shown = false;
+        let outcome = self.attempt(turn, Some(id), cancel, &mut |event| {
+            shown |= !matches!(
+                event,
+                AgentEvent::RunStarted
+                    | AgentEvent::Model(_)
+                    | AgentEvent::Session(_)
+                    | AgentEvent::Usage(_)
+            );
+            emit(event);
+        });
+        match outcome {
+            Err(error) if retries_fresh(&error, shown, cancel.load(Ordering::Relaxed)) => {
+                self.attempt(turn, None, cancel, emit)
+            }
+            other => other,
+        }
+    }
+
+    /// One start of the CLI for `turn`: with `resume` it sends only the last message.
+    fn attempt(
+        &self,
+        turn: &AgentTurn,
+        resume: Option<&str>,
+        cancel: &AtomicBool,
+        emit: &mut dyn FnMut(AgentEvent),
+    ) -> Result<(), LlmError> {
+        let blocks = history::user_blocks(sent(&turn.messages, resume.is_some()))
             .ok_or_else(|| LlmError::Protocol("There is nothing to send.".to_owned()))?;
         let plan = self.helper_plan(turn.mcp.as_ref());
         let log = self.run_log.as_ref().and_then(|path| {
@@ -134,17 +178,16 @@ impl ClaudeCodeBackend {
         });
         if let Some(log) = &log {
             log.note(&format!("helpers: {:?}", plan.names()));
+            log.note(&match (resume, &turn.resume) {
+                (Some(_), _) => "session: resumed".to_owned(),
+                (None, Some(_)) => "session: fresh, after the resume failed".to_owned(),
+                (None, None) => "session: fresh".to_owned(),
+            });
         }
+        let args = self.args(turn, resume);
         let mut process = Process::spawn(
             &self.exe,
-            &command_all(
-                &turn.model,
-                self.effort,
-                turn.mcp.as_ref(),
-                self.web_tools,
-                self.helpers,
-                self.replies.is_some(),
-            ),
+            &args,
             &link_env(turn.mcp.as_ref()),
             &scratch_dir()?,
             log,
@@ -158,10 +201,27 @@ impl ClaudeCodeBackend {
         outcome
     }
 
+    /// The command line of an attempt: the turn's, and `--resume` when it continues a session.
+    fn args(&self, turn: &AgentTurn, resume: Option<&str>) -> Vec<String> {
+        let mut args = command_all(
+            &turn.model,
+            self.effort,
+            turn.mcp.as_ref(),
+            self.web_tools,
+            self.helpers,
+            self.replies.is_some(),
+            self.workflows,
+        );
+        if let Some(id) = resume {
+            args.push(resume_arg(id));
+        }
+        args
+    }
+
     /// The helpers a turn has: the read-only chart tools for the chart reader, the web tools for
     /// the news scout. None when helpers are off.
     fn helper_plan(&self, mcp: Option<&McpLink>) -> helpers::Plan {
-        helpers::Plan::for_turn(self.helpers, mcp, self.web_tools)
+        helpers::Plan::for_turn(self.helpers, mcp, self.web_tools).with_workflows(self.workflows)
     }
 
     /// The conversation with the started CLI: initialize, the user's message, then the events.
@@ -314,6 +374,26 @@ fn offered_tools(mcp: Option<&McpLink>) -> Vec<String> {
     .unwrap_or_default()
 }
 
+/// What a failed continuation is tried again for: the CLI refused it (an error of its own, as
+/// a session that is gone is) before anything of the answer showed, and the person did not stop it.
+fn retries_fresh(error: &LlmError, shown: bool, cancelled: bool) -> bool {
+    matches!(error, LlmError::Protocol(_)) && !shown && !cancelled
+}
+
+/// The messages an attempt sends: a continued session knows the chat, so only the last one.
+fn sent(messages: &[ChatMessage], resume: bool) -> &[ChatMessage] {
+    if resume {
+        &messages[messages.len().saturating_sub(1)..]
+    } else {
+        messages
+    }
+}
+
+/// The flag that continues the CLI conversation `id`.
+fn resume_arg(id: &str) -> String {
+    format!("--resume={id}")
+}
+
 /// The command line of a turn without web tools.
 fn argv(model: &str, effort: Option<Effort>, mcp: Option<&McpLink>) -> Vec<String> {
     command(model, effort, mcp, false)
@@ -342,7 +422,7 @@ fn command_with(
     web_tools: bool,
     helpers: bool,
 ) -> Vec<String> {
-    command_all(model, effort, mcp, web_tools, helpers, false)
+    command_all(model, effort, mcp, web_tools, helpers, false, false)
 }
 
 /// [command_with], and with `ask` the CLI's AskUserQuestion in its tools: it is left out of
@@ -354,8 +434,9 @@ fn command_all(
     web_tools: bool,
     helpers: bool,
     ask: bool,
+    workflows: bool,
 ) -> Vec<String> {
-    let plan = helpers::Plan::for_turn(helpers, mcp, web_tools);
+    let plan = helpers::Plan::for_turn(helpers, mcp, web_tools).with_workflows(workflows);
     let tools = [
         web_tools.then_some(web::TOOLS_ARG),
         (!plan.is_empty()).then_some(helpers::AGENT),

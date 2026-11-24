@@ -6,6 +6,7 @@ use super::{ChartWorkspace, WorkspaceAction};
 use crate::host::copilot::compact::Compaction;
 use crate::host::copilot::history::{self, Listing};
 use crate::host::copilot::range as explain_text;
+use crate::host::copilot::resume;
 use crate::host::copilot::rules;
 use crate::host::copilot::title;
 use crate::host::copilot::{
@@ -15,8 +16,9 @@ use crate::lock::lock;
 use crate::mcp::state::McpShared;
 use crate::model::analysis::FeatureBar;
 use crate::model::analysis::range::{RangeSource, summarize_range};
+use crate::model::copilot::commands;
 use crate::model::copilot::{
-    Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding, Role, SessionSummary, Step,
+    CliSession, Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding, Role, SessionSummary, Step,
     Transcript, parse_command,
 };
 use crate::model::watchlist::now_ms;
@@ -39,11 +41,19 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// What a saved tab remembers of the pane. Its conversations are kept apart (`host::copilot::history`).
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct PersistedCopilot {
     pub open: bool,
     pub width: f32,
+    /// The chat the tab had open, to reopen after a restart. A chat that is gone (deleted, or
+    /// capped away) reopens as a draft. Device-local: the `tab` table never syncs. Old rows have none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Messages that were queued and not yet sent. Offered again after a restart as "Not sent",
+    /// never sent by themselves. Old rows have none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<String>,
 }
 
 impl Default for PersistedCopilot {
@@ -51,6 +61,8 @@ impl Default for PersistedCopilot {
         Self {
             open: false,
             width: DEFAULT_WIDTH,
+            session: None,
+            queue: Vec::new(),
         }
     }
 }
@@ -79,8 +91,11 @@ pub struct CopilotPane {
     run: Option<Run>,
     /// A summary being written for a compaction. Never together with `run`.
     compaction: Option<Compaction>,
-    /// Messages sent while a request or a compaction ran, oldest first. Memory only.
+    /// Messages sent while a request or a compaction ran, oldest first. Saved with the tab, but
+    /// after a restart they wait for Send: nothing is sent by itself.
     queue: Vec<String>,
+    /// The chat to reopen, from the saved tab, until the first frame with the store reads it.
+    restore: Option<String>,
     /// The work that was running ended well: the next queued message may go.
     pump_due: bool,
     /// Tests only: the backend every request uses, instead of the installed CLI.
@@ -114,6 +129,10 @@ pub struct CopilotPane {
     /// The name and range of an "Explain range" chat: set when it starts, or read back with the
     /// saved chat. A draft that carries it is saved under that name with the range bound.
     explain: Option<(String, RangeBinding)>,
+    /// The CLI conversation of this chat, to continue with `--resume` (see `host::copilot::resume`).
+    cli: Option<CliSession>,
+    /// The model the running turn was asked with, for the conversation it leaves.
+    sent_model: String,
 }
 
 /// The first message of an "Explain range" chat, ready to send.
@@ -141,7 +160,8 @@ impl CopilotPane {
             draft: String::new(),
             run: None,
             compaction: None,
-            queue: Vec::new(),
+            queue: saved.queue,
+            restore: saved.session,
             #[cfg(test)]
             test_backend: None,
             pump_due: false,
@@ -157,6 +177,8 @@ impl CopilotPane {
             default_model: None,
             last_log: None,
             explain: None,
+            cli: None,
+            sent_model: String::new(),
         }
     }
 
@@ -164,6 +186,8 @@ impl CopilotPane {
         PersistedCopilot {
             open: self.open,
             width: self.width,
+            session: self.session.clone().or_else(|| self.restore.clone()),
+            queue: self.queue.clone(),
         }
     }
 
@@ -178,6 +202,7 @@ impl CopilotPane {
     /// Takes what the worker has sent and saves the conversation as it settles. Keeps the frames
     /// coming while it runs, for the timer.
     fn poll(&mut self, ctx: &egui::Context, store: &SharedStore) {
+        self.reopen(store);
         if self.open && history::epoch() != self.seen_epoch {
             self.refresh(store);
         }
@@ -188,6 +213,7 @@ impl CopilotPane {
         let ended = run.poll(&mut self.transcript, now_ms());
         let checkpoint = run.take_checkpoint();
         let finished = matches!(ended, Some(Ended::Finished));
+        let over = ended.is_some();
         match ended {
             Some(Ended::Failed(report)) => {
                 self.notice = Some(Notice::Failed(report));
@@ -200,6 +226,9 @@ impl CopilotPane {
             Some(Ended::Finished | Ended::Stopped) => self.run = None,
             None => ctx.request_repaint_after(Duration::from_millis(33)),
         }
+        if over {
+            self.settle_cli(store, finished);
+        }
         if checkpoint || self.run.is_none() {
             self.persist(store);
         }
@@ -207,6 +236,29 @@ impl CopilotPane {
             self.pump_due = true;
             self.name_chat(ctx, store);
         }
+    }
+
+    /// Keeps the CLI conversation a turn that ended well reported, to continue it next time; any
+    /// other end forgets it, as it holds a turn the chat may not.
+    fn settle_cli(&mut self, store: &SharedStore, finished: bool) {
+        let reported = self.transcript.take_cli_session();
+        self.cli = reported.filter(|_| finished).map(|id| {
+            resume::remember(id, &self.sent_model, self.transcript.messages(), now_ms())
+        });
+        if let Some(id) = &self.session {
+            history::set_cli(store, id, self.cli.as_ref());
+        }
+    }
+
+    /// Reopens the chat the saved tab had open, once. A chat that is gone leaves a draft. The
+    /// queue that came with the tab stays, and is not sent: only Send goes on with it.
+    fn reopen(&mut self, store: &SharedStore) {
+        let Some(id) = self.restore.take() else {
+            return;
+        };
+        let queue = std::mem::take(&mut self.queue);
+        self.open_session(&id, store);
+        self.queue = queue;
     }
 
     /// Takes the outcome of a summary job: the marker goes in, or an error is shown and nothing
@@ -247,6 +299,7 @@ impl CopilotPane {
         if self.session.is_some() && self.current.is_none() {
             self.session = None;
             self.explain = None;
+            self.cli = None;
             self.run = None;
             self.compaction = None;
             self.queue.clear();
@@ -312,6 +365,7 @@ impl CopilotPane {
         store: &SharedStore,
         effort: Option<Effort>,
         web: bool,
+        workflows: bool,
         run_log: Option<PathBuf>,
         replies: Option<Replies>,
     ) -> Result<(Box<dyn AgentBackend>, String), LlmError> {
@@ -328,6 +382,7 @@ impl CopilotPane {
                     .with_effort(effort)
                     .with_web_tools(web && prefs.copilot_web_tools)
                     .with_helpers(web && prefs.copilot_helpers)
+                    .with_workflows(workflows)
                     .with_run_log(run_log.filter(|_| prefs.copilot_run_logs))
                     .with_replies(replies),
             ),
@@ -402,10 +457,15 @@ impl CopilotPane {
         context: &ChartContext,
     ) {
         let text = text.trim().to_owned();
+        // A task command with wrong arguments, or without what it needs, keeps the draft.
+        if let Some(Err(error)) = commands::build(&text, self.command_env(store)) {
+            self.notice = Some(Notice::Info(error.message()));
+            return;
+        }
         match parse_command(&text) {
-            Some(Command::Unknown(_)) => {
+            Some(Command::Unknown(_)) if commands::find(&text).is_none() => {
                 self.notice = Some(Notice::Info(
-                    "Unknown command. Available: /compact, /new".to_owned(),
+                    "Unknown command. Type / to see the commands.".to_owned(),
                 ));
                 return;
             }
@@ -448,8 +508,29 @@ impl CopilotPane {
             self.compact(ctx, store);
             return;
         }
-        if self.send(ctx, front, store, context) {
+        // A task command: its visible line is the message, its task rides along hidden.
+        let sent = match commands::build(&front, self.command_env(store)) {
+            Some(Ok(built)) => {
+                self.send_with(ctx, built.visible, Some(built.hidden), store, context)
+            }
+            Some(Err(error)) => {
+                self.queue.remove(0);
+                self.notice = Some(Notice::Info(error.message()));
+                return;
+            }
+            None => self.send(ctx, front, store, context),
+        };
+        if sent {
             self.queue.remove(0);
+        }
+    }
+
+    /// What the settings give a task command: the web tools and the helper agents.
+    fn command_env(&self, store: &SharedStore) -> commands::Env {
+        let prefs = AiPrefs::load(&lock(store));
+        commands::Env {
+            web: prefs.copilot_web_tools,
+            helpers: prefs.copilot_helpers && self.tools.is_some(),
         }
     }
 
@@ -460,7 +541,7 @@ impl CopilotPane {
             self.notice = Some(Notice::Info("Nothing to compact yet.".to_owned()));
             return false;
         };
-        let (backend, model) = match self.backend(store, None, false, None, None) {
+        let (backend, model) = match self.backend(store, None, false, false, None, None) {
             Ok(found) => found,
             Err(error) => {
                 self.notice = Some(Notice::from_error(&error));
@@ -514,14 +595,20 @@ impl CopilotPane {
         let planned = self.session.clone().unwrap_or_else(history::new_id);
         let log_path = runlog::root().map(|root| runlog::next_path(&root, &planned, now_ms()));
         let replies = Replies::default();
-        let (backend, model) =
-            match self.backend(store, effort, true, log_path.clone(), Some(replies.clone())) {
-                Ok(found) => found,
-                Err(error) => {
-                    self.notice = Some(Notice::from_error(&error));
-                    return false;
-                }
-            };
+        let (backend, model) = match self.backend(
+            store,
+            effort,
+            true,
+            hidden.as_deref().is_some_and(commands::is_task),
+            log_path.clone(),
+            Some(replies.clone()),
+        ) {
+            Ok(found) => found,
+            Err(error) => {
+                self.notice = Some(Notice::from_error(&error));
+                return false;
+            }
+        };
         self.notice = None;
         self.transcript.push_user_with(&text, hidden, now_ms());
         let started = self.session.is_none();
@@ -543,7 +630,10 @@ impl CopilotPane {
             self.persist(store);
         }
         let tools = self.tools.clone();
+        let resumed = resume::plan(self.cli.as_ref(), self.transcript.messages(), &model);
+        self.sent_model = model.clone();
         let mut turn = copilot::turn(&self.transcript, model, tools.as_ref().map(|_| context));
+        turn.resume = resumed.ok();
         let prefs = AiPrefs::load(&lock(store));
         if prefs.copilot_web_tools {
             turn.system = copilot::with_web(turn.system);
@@ -589,6 +679,7 @@ impl CopilotPane {
                 shared.deny_owner(self.owner);
             }
             run.stop(&mut self.transcript, now_ms());
+            self.settle_cli(store, false);
             self.persist(store);
         }
     }
@@ -611,6 +702,7 @@ impl CopilotPane {
         self.current = None;
         self.pick = Pick::default();
         self.explain = None;
+        self.cli = None;
         self.transcript.clear();
         self.notice = None;
     }
@@ -700,6 +792,7 @@ impl CopilotPane {
             self.transcript =
                 Transcript::restore(session.messages, now_ms()).with_usage(session.usage);
             self.explain = session.range.map(|range| (session.title, range));
+            self.cli = session.cli;
             self.session = Some(id.to_owned());
         }
         self.refresh(store);
@@ -1093,6 +1186,7 @@ mod tests {
             let pane = CopilotPane::restored(PersistedCopilot {
                 open: true,
                 width: saved,
+                ..PersistedCopilot::default()
             });
             assert_eq!(pane.persisted().width, expected);
             assert!(pane.is_open());
@@ -1113,6 +1207,7 @@ mod tests {
         workspace.copilot = CopilotPane::restored(PersistedCopilot {
             open: true,
             width: 480.0,
+            ..PersistedCopilot::default()
         });
         let saved = workspace.persisted();
         let json = serde_json::to_string(&saved).unwrap();
@@ -1121,6 +1216,56 @@ mod tests {
         assert!(back.copilot.open);
         let closed = empty_workspace(4).persisted();
         assert!(!serde_json::to_string(&closed).unwrap().contains("copilot"));
+    }
+
+    #[test]
+    fn an_older_save_without_the_chat_and_queue_loads_a_draft() {
+        let saved: PersistedCopilot = serde_json::from_str(r#"{"open":true,"width":400}"#).unwrap();
+        assert!(saved.session.is_none() && saved.queue.is_empty());
+        let json = serde_json::to_string(&saved).unwrap();
+        assert!(!json.contains("session") && !json.contains("queue"));
+        let pane = CopilotPane::restored(saved);
+        assert!(pane.restore.is_none() && pane.queue.is_empty());
+    }
+
+    #[test]
+    fn a_restart_reopens_the_last_chat_and_keeps_the_queue_unsent() {
+        let workspace = empty_workspace(60);
+        let (store, context) = (&workspace.store, workspace.copilot_context());
+        let mut before = saved_pane(store, "s-back", "what is RSI");
+        before.queue = vec!["later".into(), "/compact".into()];
+        let json = serde_json::to_string(&before.persisted()).unwrap();
+        let mut after = CopilotPane::restored(serde_json::from_str(&json).unwrap());
+        // Nothing is read until a frame has the store; the tab still saves what it holds.
+        assert_eq!(after.persisted().session.as_deref(), Some("s-back"));
+        let ctx = egui::Context::default();
+        after.poll(&ctx, store);
+        assert_eq!(after.session.as_deref(), Some("s-back"));
+        assert_eq!(after.transcript.messages().len(), 1);
+        assert_eq!(after.queue, ["later", "/compact"]);
+        // Frames go by and nothing is sent.
+        after.poll(&ctx, store);
+        assert!(!after.pump_due && !after.busy() && after.run.is_none());
+        assert_eq!(after.queue.len(), 2);
+        assert_eq!(after.persisted().queue, ["later", "/compact"]);
+        let _ = context;
+    }
+
+    #[test]
+    fn a_chat_that_is_gone_reopens_as_a_draft_and_keeps_the_queue() {
+        let workspace = empty_workspace(61);
+        let store = &workspace.store;
+        let mut pane = CopilotPane::restored(PersistedCopilot {
+            open: true,
+            session: Some("s-gone".into()),
+            queue: vec!["kept".into()],
+            ..PersistedCopilot::default()
+        });
+        pane.poll(&egui::Context::default(), store);
+        assert!(pane.session.is_none() && pane.transcript.is_empty());
+        assert_eq!(pane.queue, ["kept"]);
+        let saved = pane.persisted();
+        assert!(saved.session.is_none(), "the dead link is not kept");
     }
 
     #[test]
@@ -1470,11 +1615,26 @@ mod tests {
         assert_eq!(
             pane.notice,
             Some(Notice::Info(
-                "Unknown command. Available: /compact, /new".into()
+                "Unknown command. Type / to see the commands.".into()
             ))
         );
         assert_eq!(pane.draft, "/help");
         assert!(pane.transcript.is_empty() && pane.queue.is_empty() && !pane.busy());
+    }
+
+    #[test]
+    fn a_task_command_that_cannot_run_keeps_the_draft_and_says_why() {
+        let workspace = empty_workspace(43);
+        let (store, context) = (&workspace.store, workspace.copilot_context());
+        let ctx = egui::Context::default();
+        let mut pane = with_backend(|| Box::new(Echo));
+        for text in ["/best-of-n 0 why", "/thesis-killer", "/best-of-n 2 why"] {
+            pane.draft = text.into();
+            pane.submit(&ctx, text.into(), store, &context);
+            assert!(matches!(pane.notice, Some(Notice::Info(_))), "{text}");
+            assert_eq!(pane.draft, text);
+            assert!(pane.transcript.is_empty() && pane.queue.is_empty() && !pane.busy());
+        }
     }
 
     #[test]

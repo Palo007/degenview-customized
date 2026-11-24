@@ -33,7 +33,12 @@ fn play(stdout: &str, interrupted: bool) -> (Vec<AgentEvent>, Option<Result<(), 
     let mut outcome = None;
     for line in stdout.lines().filter(|line| !line.trim().is_empty()) {
         let message: Inbound = serde_json::from_str(line).expect("a known shape");
-        if let Some(done) = translator.handle(message, &mut |event| events.push(event)) {
+        let keep = &mut |event| {
+            if !matches!(event, AgentEvent::Session(_)) {
+                events.push(event)
+            }
+        };
+        if let Some(done) = translator.handle(message, keep) {
             outcome = Some(done);
         }
     }
@@ -864,6 +869,7 @@ fn a_missing_executable_is_not_installed() {
         system: String::new(),
         messages: vec![ChatMessage::user("hi")],
         mcp: None,
+        resume: None,
     };
     let mut events = Vec::new();
     let result = backend.run_turn(turn, &AtomicBool::new(false), &mut |event| {
@@ -884,6 +890,7 @@ fn claude_code_live_turn() {
         system: "Answer exactly as asked.".into(),
         messages: vec![ChatMessage::user("Reply with the single word: pong")],
         mcp: None,
+        resume: None,
     };
     let mut events = Vec::new();
     backend
@@ -894,6 +901,179 @@ fn claude_code_live_turn() {
     assert_eq!(events.first(), Some(&AgentEvent::RunStarted));
     assert_eq!(events.last(), Some(&AgentEvent::RunFinished));
     assert!(text_of(&events).to_lowercase().contains("pong"));
+}
+
+fn resume_turn(resume: Option<&str>) -> AgentTurn {
+    AgentTurn {
+        model: "haiku".into(),
+        system: String::new(),
+        messages: vec![
+            ChatMessage::user("Remember the code word zebra."),
+            ChatMessage::assistant("Noted."),
+            ChatMessage::user("What was the code word?"),
+        ],
+        mcp: None,
+        resume: resume.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_continued_turn_adds_the_resume_flag_last() {
+    let backend = ClaudeCodeBackend::new(PathBuf::from("claude"));
+    let id = "00000000-0000-4000-8000-000000000000";
+    let fixture: Vec<String> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/claude_cli/resume_missing_session.argv.json"
+    ))
+    .unwrap();
+    let resumed = backend.args(&resume_turn(Some(id)), Some(id));
+    assert_eq!(resumed.last(), fixture.last());
+    let fresh = backend.args(&resume_turn(None), None);
+    assert!(!fresh.iter().any(|arg| arg.starts_with("--resume")));
+    assert_eq!(resumed[..resumed.len() - 1], fresh[..]);
+}
+
+#[test]
+fn a_continued_turn_sends_only_the_last_message() {
+    let turn = resume_turn(Some("abc"));
+    let resumed = history::user_blocks(sent(&turn.messages, true)).unwrap();
+    assert_eq!(resumed, ["What was the code word?"]);
+    let replayed = history::user_blocks(sent(&turn.messages, false)).unwrap();
+    assert_eq!(replayed.len(), 2);
+    assert!(replayed[0].contains("Remember the code word zebra."));
+}
+
+#[test]
+fn only_a_refusal_before_any_answer_is_tried_again_fresh() {
+    let refused = LlmError::Protocol("No conversation found with session ID: x".into());
+    assert!(retries_fresh(&refused, false, false));
+    assert!(
+        !retries_fresh(&refused, true, false),
+        "part of an answer showed"
+    );
+    assert!(
+        !retries_fresh(&refused, false, true),
+        "the person stopped it"
+    );
+    assert!(!retries_fresh(&LlmError::Cancelled, false, false));
+    assert!(!retries_fresh(&LlmError::NotInstalled, false, false));
+    assert!(!retries_fresh(
+        &LlmError::rate_limited("slow down"),
+        false,
+        false
+    ));
+}
+
+#[test]
+fn the_missing_session_of_the_fixture_is_a_refusal_before_any_answer() {
+    let (events, outcome) = play(MISSING, false);
+    let shown = events.iter().any(|event| {
+        !matches!(
+            event,
+            AgentEvent::RunStarted
+                | AgentEvent::Model(_)
+                | AgentEvent::Session(_)
+                | AgentEvent::Usage(_)
+        )
+    });
+    let Some(Err(error)) = outcome else {
+        panic!("the fixture fails")
+    };
+    assert!(retries_fresh(&error, shown, false));
+}
+
+#[test]
+fn the_init_message_reports_the_session() {
+    let init = json!({
+        "type": "system", "subtype": "init", "model": "claude-haiku-4-5", "session_id": "abc-123"
+    });
+    let mut events = Vec::new();
+    let message: Inbound = serde_json::from_value(init).unwrap();
+    Translator::default().handle(message, &mut |event| events.push(event));
+    assert_eq!(
+        events,
+        [
+            AgentEvent::Model("claude-haiku-4-5".into()),
+            AgentEvent::Session("abc-123".into()),
+        ]
+    );
+    let mut transcript = crate::model::copilot::Transcript::default();
+    transcript.push_user("go", 0);
+    transcript.apply(AgentEvent::RunStarted, 0);
+    for event in events {
+        transcript.apply(event, 1);
+    }
+    assert_eq!(transcript.take_cli_session().as_deref(), Some("abc-123"));
+    assert_eq!(transcript.take_cli_session(), None);
+}
+
+/// Two real turns, the second continuing the first, then one that cannot: `cargo test
+/// claude_code_live_resume -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs the claude CLI signed in to a subscription"]
+fn claude_code_live_resume() {
+    let exe = locate::locate(None).expect("claude is installed");
+    let backend = ClaudeCodeBackend::new(exe);
+    let go = |turn: AgentTurn| {
+        let mut events = Vec::new();
+        backend
+            .run_turn(turn, &AtomicBool::new(false), &mut |event| {
+                events.push(event)
+            })
+            .expect("the turn succeeds");
+        events
+    };
+    let turn = |messages: Vec<ChatMessage>, resume: Option<String>| AgentTurn {
+        model: "haiku".into(),
+        system: "Answer exactly as asked.".into(),
+        messages,
+        mcp: None,
+        resume,
+    };
+    let first = go(turn(
+        vec![ChatMessage::user(
+            "Remember this code word: zebra-7431. Reply with the single word: ok",
+        )],
+        None,
+    ));
+    let id = first
+        .iter()
+        .find_map(|event| match event {
+            AgentEvent::Session(id) => Some(id.clone()),
+            _ => None,
+        })
+        .expect("the CLI reports its session");
+    // Only the question is sent: what answers it comes from the session.
+    let second = go(turn(
+        vec![ChatMessage::user(
+            "What was the code word? Reply with only the code word.",
+        )],
+        Some(id.clone()),
+    ));
+    println!("second: {:?}", text_of(&second));
+    for event in first.iter().chain(&second) {
+        if let AgentEvent::Usage(usage) = event {
+            println!("usage: {usage:?}");
+        }
+    }
+    assert!(text_of(&second).to_lowercase().contains("zebra-7431"));
+    assert!(
+        second
+            .iter()
+            .any(|event| matches!(event, AgentEvent::Session(_)))
+    );
+    // A session the CLI does not have falls back to the replay, in the same turn.
+    let third = go(turn(
+        vec![
+            ChatMessage::user(
+                "Remember this code word: zebra-7431. Reply with the single word: ok",
+            ),
+            ChatMessage::assistant("ok"),
+            ChatMessage::user("What was the code word? Reply with only the code word."),
+        ],
+        Some("00000000-0000-4000-8000-000000000000".into()),
+    ));
+    assert!(text_of(&third).to_lowercase().contains("zebra-7431"));
+    assert_eq!(third.last(), Some(&AgentEvent::RunFinished));
 }
 
 /// A real turn with web tools: `cargo test claude_code_live_web_search -- --ignored --nocapture`.
@@ -909,6 +1089,7 @@ fn claude_code_live_web_search() {
             "search the web for today's bitcoin price news, answer in one line",
         )],
         mcp: None,
+        resume: None,
     };
     let mut events = Vec::new();
     backend

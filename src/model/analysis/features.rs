@@ -621,28 +621,11 @@ pub struct ElliottCheckOutput {
 /// from 0 (the start of wave 1).
 pub fn elliott_check(input: ElliottCheckInput) -> Result<ElliottCheckOutput, ElliottCheckError> {
     let (bars, _) = drop_non_finite(&input.bars);
-    let (Some(first), Some(last)) = (bars.first(), bars.last()) else {
+    if bars.is_empty() {
         return Err(ElliottCheckError::NoBars);
-    };
-    let time = TimeFormat::for_resolution(&input.resolution);
-    let step = bar_step_ms(&bars);
-    let mut mapped = Vec::with_capacity(input.points.len());
-    for (point, p) in input.points.iter().enumerate() {
-        let index = bar_at(&bars, p.time_ms, step).ok_or_else(|| {
-            ElliottCheckError::PointOutsideBars(Box::new(PointOutside {
-                point,
-                time: time.format(p.time_ms),
-                symbol: input.symbol.clone(),
-                resolution: input.resolution.clone(),
-                first: time.format(first.time_ms),
-                last: time.format(last.time_ms),
-            }))
-        })?;
-        mapped.push(CountPoint {
-            index,
-            price: p.price,
-        });
     }
+    let time = TimeFormat::for_resolution(&input.resolution);
+    let mapped = map_count_points(&bars, &input, time)?;
     let atr_last = last_atr(&atr(&bars, 14));
     let mut result = validate_elliott(&bars, atr_last.unwrap_or(0.0), input.pattern, &mapped);
     round_result(&mut result);
@@ -665,6 +648,36 @@ pub fn elliott_check(input: ElliottCheckInput) -> Result<ElliottCheckOutput, Ell
             .collect(),
         result,
     })
+}
+
+/// Maps each point of a count to the bar at or before its time.
+pub(super) fn map_count_points(
+    bars: &[FeatureBar],
+    input: &ElliottCheckInput,
+    time: TimeFormat,
+) -> Result<Vec<CountPoint>, ElliottCheckError> {
+    let (Some(first), Some(last)) = (bars.first(), bars.last()) else {
+        return Err(ElliottCheckError::NoBars);
+    };
+    let step = bar_step_ms(bars);
+    let mut mapped = Vec::with_capacity(input.points.len());
+    for (point, p) in input.points.iter().enumerate() {
+        let index = bar_at(bars, p.time_ms, step).ok_or_else(|| {
+            ElliottCheckError::PointOutsideBars(Box::new(PointOutside {
+                point,
+                time: time.format(p.time_ms),
+                symbol: input.symbol.clone(),
+                resolution: input.resolution.clone(),
+                first: time.format(first.time_ms),
+                last: time.format(last.time_ms),
+            }))
+        })?;
+        mapped.push(CountPoint {
+            index,
+            price: p.price,
+        });
+    }
+    Ok(mapped)
 }
 
 fn round_result(result: &mut ElliottResult) {

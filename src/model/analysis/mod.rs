@@ -27,11 +27,13 @@ pub mod drawing_checks;
 pub mod elliott;
 pub mod features;
 pub mod fib;
+pub mod label_layout;
 pub mod levels;
 pub mod pivots;
 pub mod range;
 mod report;
 pub mod structure;
+pub mod timeframes;
 
 #[cfg(test)]
 mod candle_tests;

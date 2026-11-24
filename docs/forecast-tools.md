@@ -166,6 +166,9 @@ of drawing a line it made up. A bar that is not a number is skipped.
 `model/forecast/volume_profile.rs`, and one engine for both tools: they differ only in which bars they cover (two
 anchors, or an anchor to the latest bar).
 
+- Over MCP (`degenview_add_drawings` and `degenview_update_drawing`) a profile takes `color` (the up and
+  down bars) and `width` (the longest bar's percent of the range, 5 to 60); rows, volume type, value area and the
+  other options stay in the app. It has no dash.
 - The rows span the lowest low to the highest high of the bars, as a number of rows (default 24, at
   most 500) or rows of so many steps of the chart's last printed price place (TradingView's "Ticks Per Row").
 - **Each bar's volume is spread evenly over its low to its high**, each row taking the share its prices

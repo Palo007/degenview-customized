@@ -4,7 +4,7 @@
 
 use crate::lock::lock;
 use crate::model::copilot::{
-    HISTORY_KEY, Library, Message, Pick, RangeBinding, Session, SessionSummary, UsageTotals,
+    CliSession, HISTORY_KEY, Library, Message, Pick, RangeBinding, Session, SessionSummary, UsageTotals,
 };
 use crate::store::{SharedStore, Store};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -156,6 +156,14 @@ pub fn save_transcript(
     update(store, |library| {
         let saved = library.save_transcript(id, messages, usage, now_ms);
         (saved.then(|| Listing::of(library, Some(id))), saved)
+    })
+}
+
+/// Remembers the CLI conversation of `id`, or forgets it. Whether the chat is still saved.
+pub fn set_cli(store: &SharedStore, id: &str, cli: Option<&CliSession>) -> bool {
+    update(store, |library| {
+        let saved = library.set_cli(id, cli.cloned());
+        (saved, saved)
     })
 }
 

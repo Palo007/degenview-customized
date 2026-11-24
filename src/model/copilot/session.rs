@@ -42,6 +42,26 @@ pub struct Session {
     /// The chart range this conversation explains, for a chat started by "Explain range". Old
     /// saves and ordinary chats have none.
     pub range: Option<RangeBinding>,
+    /// The CLI conversation that holds the messages up to `cli.covers`, to continue with
+    /// `--resume`. Old saves and chats never run have none.
+    pub cli: Option<CliSession>,
+}
+
+/// A CLI conversation of a chat (see `host::copilot::resume`): what it covers, to tell whether
+/// it can still be continued.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct CliSession {
+    /// The CLI's session id.
+    pub id: String,
+    /// The model the turn was asked with; another model starts a fresh session.
+    pub model: String,
+    /// How many messages of the chat the session holds, replies included.
+    pub covers: usize,
+    /// A hash of what the model is told of those messages.
+    pub fingerprint: u64,
+    /// When the turn that made it ended (ms): a compaction after it is not in the session.
+    pub at_ms: i64,
 }
 
 /// The chart range an "Explain range" conversation is bound to: the chart it was drawn on and the
@@ -155,6 +175,7 @@ impl Library {
             model: None,
             effort: None,
             range: None,
+            cli: None,
         });
         self.trim();
     }
@@ -210,6 +231,15 @@ impl Library {
         session.updated_ms = now_ms;
         self.trim();
         self.contains(id)
+    }
+
+    /// Remembers the CLI conversation of a chat (none forgets it). False when it is no longer saved.
+    pub fn set_cli(&mut self, id: &str, cli: Option<CliSession>) -> bool {
+        let Some(session) = self.sessions.iter_mut().find(|s| s.id == id) else {
+            return false;
+        };
+        session.cli = cli;
+        true
     }
 
     /// A name the person chose. Always wins over a generated one.

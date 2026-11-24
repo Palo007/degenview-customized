@@ -1155,3 +1155,201 @@ fn gallery_of_the_question_card() {
         }
     }
 }
+
+/// A strategy turn: a compile that fails, the fix, the save and apply questions, the report.
+fn pine_conversation(report_available: bool) -> Transcript {
+    let compile_failed = json!({
+        "success": false, "version": "draft", "source_hash": "h", "error_count": 2,
+        "warning_count": 1, "diagnostics_truncated": false,
+        "diagnostics": [
+            {"severity": "error", "code": "PINE3050", "category": "semantic",
+             "message": "Undeclared variable 'fastt'", "line": 7, "column": 12,
+             "end_line": 7, "end_column": 17},
+            {"severity": "error", "code": "PINE0002", "category": "syntax",
+             "message": "Expected ')' after the arguments of strategy.entry", "line": 11,
+             "column": 40, "end_line": 11, "end_column": 41},
+            {"severity": "warning", "code": "PINE1001", "category": "syntax",
+             "message": "The input 'slow' is never used", "line": 3, "column": 1,
+             "end_line": 3, "end_column": 5},
+        ],
+    });
+    let compile_ok = json!({
+        "success": true, "version": "draft", "source_hash": "h", "error_count": 0,
+        "warning_count": 0, "diagnostics_truncated": false, "diagnostics": [],
+    });
+    let report = if report_available {
+        json!({
+            "available": true, "reason": null,
+            "context": {"script_name": "SMA cross", "instrument": "BTCUSDT", "timeframe": "1d",
+                        "inputs": {"fast": 10, "slow": 30}},
+            "metrics": {"net_profit": 1234.5, "closed_trades": 17, "win_rate": 0.41,
+                        "profit_factor": 1.8, "max_drawdown": 310.0},
+        })
+    } else {
+        json!({"available": false, "reason": "No report yet"})
+    };
+    let calls = [
+        (
+            "a",
+            "degenview_update_pine_script",
+            json!({"script_id": "scr-12"}),
+            json!({"script_id": "scr-12", "compile": compile_failed}).to_string(),
+        ),
+        (
+            "b",
+            "degenview_compile_pine_script",
+            json!({"script_id": "scr-12"}),
+            compile_ok.to_string(),
+        ),
+        (
+            "c",
+            "degenview_add_pine_script_to_chart",
+            json!({"script_id": "scr-12"}),
+            "{}".to_owned(),
+        ),
+        (
+            "d",
+            "degenview_get_pine_report",
+            json!({"instance_id": "1"}),
+            report.to_string(),
+        ),
+    ];
+    let mut transcript = Transcript::default();
+    transcript.push_user("Write an SMA cross strategy and test it.", 1000);
+    let mut events = vec![AgentEvent::RunStarted];
+    for (call_id, name, input, text) in calls {
+        events.push(AgentEvent::ToolStart {
+            call_id: call_id.into(),
+            name: name.into(),
+            input,
+        });
+        events.push(AgentEvent::ToolResult {
+            call_id: call_id.into(),
+            preview: text,
+            error: None,
+        });
+    }
+    events.extend([
+        AgentEvent::TextStart,
+        AgentEvent::TextDelta(
+            "It ran on BTCUSDT, 1d, with fast 10 and slow 30: 17 trades and a net profit of \
+             1,234.50. A backtest is not a forecast, and 17 trades is few."
+                .into(),
+        ),
+        AgentEvent::TextEnd,
+        AgentEvent::RunFinished,
+    ]);
+    for (index, event) in events.into_iter().enumerate() {
+        transcript.apply(event, 1000 + index as i64 * 1000);
+    }
+    transcript
+}
+
+#[test]
+fn the_pine_tools_read_as_words_and_chip_what_they_were_about() {
+    use super::transcript::{chip_of, tool_label};
+    assert_eq!(
+        tool_label("degenview_compile_pine_script"),
+        "Compile script"
+    );
+    assert_eq!(tool_label("degenview_get_pine_report"), "Strategy report");
+    assert_eq!(
+        tool_label("degenview_add_pine_script_to_chart"),
+        "Apply script to chart"
+    );
+    assert_eq!(
+        tool_label("degenview_remove_pine_instance"),
+        "Remove script from chart"
+    );
+    assert_eq!(
+        chip_of(
+            "degenview_save_pine_script",
+            &json!({"script_id": "scr-12", "expected_revision": "abc"})
+        )
+        .as_deref(),
+        Some("scr-12")
+    );
+    assert_eq!(
+        chip_of(
+            "degenview_get_pine_report",
+            &json!({"workspace_id": "1", "chart_id": "2", "instance_id": "7"})
+        )
+        .as_deref(),
+        Some("7")
+    );
+}
+
+#[test]
+fn a_strategy_turn_draws_its_cards_without_panicking() {
+    for available in [true, false] {
+        let transcript = pine_conversation(available);
+        let mut screen = Screen::new(egui::vec2(WIDTH, HEIGHT));
+        let mut draft = String::new();
+        let view = empty_view(&transcript, false);
+        for _ in 0..4 {
+            run_frame(&mut screen, &mut draft, &view, Vec::new());
+        }
+    }
+}
+
+#[test]
+fn the_approval_for_removing_a_script_offers_no_standing_allowance() {
+    let transcript = pine_conversation(true);
+    let removal = Approval {
+        id: 9,
+        action: "Remove a script from a chart".into(),
+        target: "SMA cross on BTCUSDT".into(),
+        note: None,
+        seconds_left: 90,
+        reusable: false,
+    };
+    let mut screen = Screen::new(egui::vec2(WIDTH, HEIGHT));
+    let mut draft = String::new();
+    let mut view = empty_view(&transcript, true);
+    view.approval = Some(&removal);
+    for _ in 0..3 {
+        run_frame(&mut screen, &mut draft, &view, Vec::new());
+    }
+}
+
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_pine_work() {
+    let Some(dir) = gallery_dir() else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).expect("the gallery folder");
+    let save = Approval {
+        id: 3,
+        action: "Save a script".into(),
+        target: "SMA cross".into(),
+        note: Some("The saved source is replaced by the draft.".into()),
+        seconds_left: 100,
+        reusable: false,
+    };
+    for (theme_name, app_theme) in [("light", AppTheme::Light), ("dark", AppTheme::Dark)] {
+        for (name, available, approval) in [
+            ("pine_report", true, None),
+            ("pine_no_report", false, None),
+            ("pine_save_question", true, Some(&save)),
+        ] {
+            let transcript = pine_conversation(available);
+            let mut screen = Screen::new(egui::vec2(WIDTH, 900.0));
+            theme::apply(&screen.ctx, app_theme);
+            for message in transcript.messages() {
+                let trace = egui::Id::new(("copilot-message", message.id))
+                    .with(("trace-open", message.is_running()));
+                screen.ctx.data_mut(|data| data.insert_temp(trace, true));
+            }
+            let mut draft = String::new();
+            let mut view = empty_view(&transcript, approval.is_some());
+            view.approval = approval;
+            let mut last = None;
+            for _ in 0..4 {
+                theme::sync(&screen.ctx);
+                last = Some(run_frame(&mut screen, &mut draft, &view, Vec::new()).1);
+            }
+            screen.save(&format!("{name}_{theme_name}"), last.expect("a frame"));
+        }
+    }
+}

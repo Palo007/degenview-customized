@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 
 use super::FeatureBar;
 
+pub mod forecast;
+pub mod plan;
+pub mod projections;
+
 const EXTREME_TOLERANCE: f64 = 1e-5;
 const ANCHOR_ATR: f64 = 0.25;
 

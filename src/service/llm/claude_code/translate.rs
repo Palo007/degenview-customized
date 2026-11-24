@@ -143,10 +143,14 @@ impl Translator {
                 tool_use_id,
                 summary,
                 usage,
+                session_id,
             } => match subtype.as_str() {
                 "init" => {
                     if let Some(model) = model.as_str().filter(|model| !model.is_empty()) {
                         emit(AgentEvent::Model(model.to_owned()));
+                    }
+                    if let Some(id) = session_id.filter(|id| !id.is_empty()) {
+                        emit(AgentEvent::Session(id));
                     }
                 }
                 "task_progress" | "task_notification" => {

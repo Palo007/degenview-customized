@@ -8,17 +8,61 @@ pub struct SlashCommand {
     pub name: &'static str,
     /// One line, shown gray beside the name.
     pub description: &'static str,
+    /// Takes arguments, so Enter on its bare name completes it instead of running it.
+    pub takes_arguments: bool,
 }
 
 /// Every command, in the order the pop-up lists them.
-pub const SLASH_COMMANDS: [SlashCommand; 2] = [
+pub const SLASH_COMMANDS: [SlashCommand; 10] = [
     SlashCommand {
         name: "/compact",
         description: "Summarise older messages to save context",
+        takes_arguments: false,
     },
     SlashCommand {
         name: "/new",
         description: "Start a new chat",
+        takes_arguments: false,
+    },
+    SlashCommand {
+        name: "/dispatch",
+        description: "Cheap helpers gather facts in parallel, then the model answers",
+        takes_arguments: true,
+    },
+    SlashCommand {
+        name: "/best-of-n",
+        description: "n independent researchers answer, one summariser merges",
+        takes_arguments: true,
+    },
+    SlashCommand {
+        name: "/multi-turn-debate",
+        description: "Two agents argue for and against, a fresh judge summarises",
+        takes_arguments: true,
+    },
+    SlashCommand {
+        name: "/multi-angle-research",
+        description: "Macro, sector and company research in parallel, then a synthesis",
+        takes_arguments: true,
+    },
+    SlashCommand {
+        name: "/thesis-killer",
+        description: "Attack up to five critical assumptions of a thesis",
+        takes_arguments: true,
+    },
+    SlashCommand {
+        name: "/hypothesis-race",
+        description: "Compare competing explanations and check the deciding question",
+        takes_arguments: true,
+    },
+    SlashCommand {
+        name: "/find-laggers",
+        description: "Find beneficiaries of a catalyst that have not moved yet",
+        takes_arguments: true,
+    },
+    SlashCommand {
+        name: "/elliott",
+        description: "Expert Elliott wave analysis on three timeframes, drawn as scenarios",
+        takes_arguments: true,
     },
 ];
 
@@ -39,7 +83,7 @@ pub fn slash_matches(text: &str) -> Vec<SlashCommand> {
 pub fn is_exact_command(text: &str) -> bool {
     SLASH_COMMANDS
         .iter()
-        .any(|command| command.name.eq_ignore_ascii_case(text))
+        .any(|command| !command.takes_arguments && command.name.eq_ignore_ascii_case(text))
 }
 
 /// The box's text after a command is completed: its name and a space.
@@ -153,7 +197,9 @@ mod tests {
 
     #[test]
     fn a_lone_slash_lists_every_command_and_a_prefix_narrows_them() {
-        assert_eq!(names("/"), ["/compact", "/new"]);
+        assert_eq!(names("/").len(), 10);
+        assert_eq!(names("/e"), ["/elliott"]);
+        assert_eq!(names("/b"), ["/best-of-n"]);
         assert_eq!(names("/c"), ["/compact"]);
         assert_eq!(names("/N"), ["/new"]);
         assert_eq!(names("/compact"), ["/compact"]);
@@ -176,6 +222,7 @@ mod tests {
         assert!(is_exact_command("/COMPACT"));
         assert!(!is_exact_command("/ne"));
         assert!(!is_exact_command("/"));
+        assert!(!is_exact_command("/best-of-n"));
         assert_eq!(completion(&SLASH_COMMANDS[1]), "/new ");
     }
 

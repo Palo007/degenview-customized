@@ -112,6 +112,15 @@ below, Submillennium, Millennium, Supermillennium above) whose notation could no
 **not offered**. Labels use only ASCII letters, digits and parentheses: no circled digits or other
 glyphs that a font may lack.
 
+**Elliott runs (code side of `/elliott`).** `model::analysis::elliott_plan::plan_elliott` plans a run:
+the folder "Elliott · SYMBOL TF · date" and at most 14 drawings. The primary count is solid (the
+Elliott tool at its degree when complete, else a polyline); each alternate is only a fainter dashed
+projected path, an end label and a short invalidation line labelled like "B invalid < 58,200 or after
+12 Dec"; one palette colour per scenario (never blue); label boxes are estimated from text length and
+passed through `resolve_label_overlaps`. Over budget the alternates' labels go first, then the faintest
+alternates. The MCP drawing-add call has no folder argument yet, so filing the set in the folder is
+left to the command that uses the plan.
+
 A wave's labels sit beside the pivots they name, above a high and below a low, and stay with their
 pivot as it is dragged. The label of the first pivot (where the first wave starts) is empty.
 

@@ -821,6 +821,8 @@ pub struct DrawingInfo {
     /// The first 20 points, in placement order.
     pub anchors: Vec<DrawingAnchorInfo>,
     pub anchor_count: usize,
+    /// Polylines only: whether the last point joins back to the first. Null for other drawings.
+    pub closed: Option<bool>,
     /// Null for drawings that carry no style (the ruler).
     pub style: Option<DrawingStyleInfo>,
     pub text: Option<String>,

@@ -19,6 +19,9 @@ pub mod compact;
 pub mod history;
 mod prompt;
 pub mod range;
+pub mod resume;
+#[cfg(test)]
+mod resume_tests;
 pub mod rules;
 #[cfg(test)]
 mod tests;
@@ -233,6 +236,7 @@ pub fn turn(transcript: &Transcript, model: String, context: Option<&ChartContex
         system: prompt::system_prompt(context.is_some()),
         messages,
         mcp: None,
+        resume: None,
     }
 }
 

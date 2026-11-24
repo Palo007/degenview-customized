@@ -30,6 +30,9 @@ pub enum Inbound {
         summary: Value,
         #[serde(default)]
         usage: Value,
+        /// The CLI's id for this conversation (an `init` message): what `--resume` takes.
+        #[serde(default)]
+        session_id: Option<String>,
     },
     StreamEvent {
         #[serde(default)]

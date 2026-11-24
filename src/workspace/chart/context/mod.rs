@@ -18,7 +18,7 @@ use crate::model::chart::context::{
 use crate::model::chart::object_tree::{IndicatorKey, Key as TreeKey};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
-use crate::model::drawings::folders;
+use crate::model::drawings::{arrange, folders};
 use crate::model::overlay::OverlayCommand;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::session_stats;
@@ -1081,6 +1081,27 @@ impl ChartWorkspace {
                 self.focus_chart(chart_id);
             }
             TreeAction::Select(_) => self.focus_chart(chart_id),
+            TreeAction::SelectMany(ids) => {
+                if ids.is_empty() {
+                    self.tools.clear_selection();
+                } else {
+                    self.tools.select(chart_id, ids);
+                }
+                self.focus_chart(chart_id);
+            }
+            TreeAction::Move(moving, place) => {
+                let commands = arrange::commands(&self.charts[index].drawings, &moving, &place);
+                self.apply_drawing_commands(chart_id, commands);
+            }
+            TreeAction::Group(ids) => {
+                // One new folder, ready to be named, with every listed drawing in it.
+                if let Some((folder, commands)) = folders::group(&self.charts[index].drawings, &ids)
+                {
+                    self.apply_drawing_commands(chart_id, commands);
+                    self.context.tree.renaming =
+                        Some(Rename::new(TreeKey::Folder(folder.id), &folder.name));
+                }
+            }
             TreeAction::Settings(TreeKey::Drawing(id)) => {
                 self.open_drawing_properties(chart_id, id);
             }
@@ -1100,15 +1121,24 @@ impl ChartWorkspace {
             }
             TreeAction::Settings(_) => {}
             TreeAction::ToggleShown(TreeKey::Drawing(id)) => {
-                if let Some(mut changed) = drawing(self, id) {
-                    changed.set_hidden(!changed.hidden());
-                    self.apply_drawing_commands(
-                        chart_id,
-                        vec![DrawingCommand::Replace {
-                            id,
-                            drawing: changed,
-                        }],
-                    );
+                // A row in the selection acts for every selected drawing: all go to the state
+                // this one is not in.
+                if let Some(hide) = drawing(self, id).map(|d| !d.hidden()) {
+                    let targets = self.tree_targets(chart_id, id);
+                    let commands = self.charts[index]
+                        .drawings
+                        .iter()
+                        .filter(|d| targets.contains(&d.stored_id()) && d.hidden() != hide)
+                        .map(|d| {
+                            let mut changed = d.clone();
+                            changed.set_hidden(hide);
+                            DrawingCommand::Replace {
+                                id: d.id(),
+                                drawing: changed,
+                            }
+                        })
+                        .collect();
+                    self.apply_drawing_commands(chart_id, commands);
                 }
             }
             TreeAction::ToggleShown(TreeKey::Indicator(IndicatorKey::BuiltIn(indicator))) => {
@@ -1176,20 +1206,36 @@ impl ChartWorkspace {
                 self.apply_drawing_commands(chart_id, commands);
             }
             TreeAction::ToggleLocked(id) => {
-                if let Some(mut changed) = drawing(self, id) {
-                    changed.set_locked(!changed.locked());
-                    self.apply_drawing_commands(
-                        chart_id,
-                        vec![DrawingCommand::Replace {
-                            id,
-                            drawing: changed,
-                        }],
-                    );
+                if let Some(lock) = drawing(self, id).map(|d| !d.locked()) {
+                    let targets = self.tree_targets(chart_id, id);
+                    let commands = self.charts[index]
+                        .drawings
+                        .iter()
+                        .filter(|d| targets.contains(&d.stored_id()) && d.locked() != lock)
+                        .map(|d| {
+                            let mut changed = d.clone();
+                            changed.set_locked(lock);
+                            DrawingCommand::Replace {
+                                id: d.id(),
+                                drawing: changed,
+                            }
+                        })
+                        .collect();
+                    self.apply_drawing_commands(chart_id, commands);
                 }
             }
             TreeAction::Delete(TreeKey::Drawing(id)) => {
-                if drawing(self, id).is_some_and(|d| !d.locked()) {
-                    self.apply_drawing_commands(chart_id, vec![DrawingCommand::Remove(id)]);
+                // Every selected drawing goes in one step; a locked one stays.
+                let targets = self.tree_targets(chart_id, id);
+                let gone: Vec<u64> = self.charts[index]
+                    .drawings
+                    .iter()
+                    .filter(|d| targets.contains(&d.stored_id()) && !d.locked())
+                    .map(Drawing::stored_id)
+                    .collect();
+                let commands = gone.iter().map(|id| DrawingCommand::Remove(*id)).collect();
+                self.apply_drawing_commands(chart_id, commands);
+                for id in gone {
                     self.tools.deselect(id);
                 }
             }
@@ -1222,6 +1268,17 @@ impl ChartWorkspace {
             TreeAction::Reorder(id, step) => {
                 self.apply_drawing_commands(chart_id, vec![DrawingCommand::Reorder { id, step }]);
             }
+        }
+    }
+
+    /// The drawings a row's button or menu acts on: the whole selection when the row is part of
+    /// it, else the row alone.
+    fn tree_targets(&self, chart_id: u64, id: u64) -> Vec<u64> {
+        let selected = self.tools.selected_on(chart_id);
+        if selected.contains(&id) {
+            selected
+        } else {
+            vec![id]
         }
     }
 

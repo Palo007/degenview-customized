@@ -328,6 +328,9 @@ pub struct ChartCard {
     timeframe: Option<Timeframe>,
     /// The script pane that fills the chart, if one does. View state, not saved.
     maximized_pane: Option<u64>,
+    /// The price chart fills the chart and the script panes fold to their strips (a double click
+    /// on its plot). View state, not saved.
+    maximized_main: bool,
     /// The indicator picked on the plot (click), for the legend row and the plot to show it and
     /// for Delete to remove. View state, not saved.
     selected_indicator: Option<indicator_strip::Kind>,
@@ -449,6 +452,7 @@ impl Default for ChartCard {
             drawn_type: ChartType::Candles,
             timeframe: None,
             maximized_pane: None,
+            maximized_main: false,
             selected_indicator: None,
             hovered_indicator: None,
             pane_ids: Vec::new(),
@@ -845,6 +849,8 @@ mod canvas_tests;
 mod indicator_pick_tests;
 #[cfg(test)]
 mod overlay_tests;
+#[cfg(test)]
+mod elliott_gallery_tests;
 #[cfg(test)]
 mod news_tests;
 #[cfg(test)]

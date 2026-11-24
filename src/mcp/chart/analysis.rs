@@ -6,12 +6,15 @@
 
 use crate::mcp::bridge::{McpError, McpReply, REQUEST_TIMEOUT};
 use crate::mcp::chart::ChartCommand;
+use crate::mcp::chart::control::parse_timeframe;
 use crate::mcp::chart::drawings::{TimeArg, parse_time};
+use crate::mcp::chart::elliott_plan::{PlanElliottParams, plan_result};
 use crate::mcp::tools::{
     Caller, DegenViewMcp, failure, invalid, parse_chart_id, parse_workspace_id, unexpected,
 };
 use crate::model::analysis::drawing_checks::DrawingInput;
 use crate::model::analysis::elliott::Pattern;
+use crate::model::analysis::elliott::forecast::elliott_projections;
 use crate::model::analysis::pivots::PivotMode;
 use crate::model::analysis::{
     ElliottCheckInput, FeatureBar, FeaturesInput, FeaturesMeta, FeaturesOptions, IndicatorInput,
@@ -27,6 +30,7 @@ use serde_json::Value;
 
 pub const CHART_FEATURES: &str = "degenview_chart_features";
 pub const ELLIOTT_CHECK: &str = "degenview_elliott_check";
+pub const ELLIOTT_PROJECTIONS: &str = "degenview_elliott_projections";
 
 /// Bars one analysis reads at most, and the default when no window is given.
 pub const MAX_ANALYSIS_BARS: usize = 2000;
@@ -54,6 +58,78 @@ pub struct AnalysisData {
     pub meta: FeaturesMeta,
     /// Things worth telling the model (replay on, indicators unavailable, ...).
     pub notes: Vec<String>,
+}
+
+/// What the app thread tells the tool about a chart when the analysis reads another timeframe of
+/// its market: nothing of the chart's series, only where to fetch and where replay cuts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnalysisTarget {
+    pub instrument: crate::model::InstrumentId,
+    /// The workspace's timeframe, named in the notes.
+    pub chart_timeframe: crate::model::Timeframe,
+    /// The replay position, when replay hides the bars after it.
+    pub replay_ms: Option<i64>,
+}
+
+/// How long a read-only candle fetch may take before the call gives up.
+const FETCH_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The bars of `candles` (ascending) a window selects, cut at the replay position, as the
+/// analysis input of another timeframe of the chart's market. No indicators and no drawings:
+/// those belong to the chart's own bars.
+pub fn fetched_data(
+    target: &AnalysisTarget,
+    timeframe: crate::model::Timeframe,
+    candles: &[crate::model::Kline],
+    window: &AnalysisWindow,
+    ids: (u64, u64),
+) -> Result<AnalysisData, McpError> {
+    let label = timeframe.label();
+    let symbol = target.instrument.symbol.clone();
+    let kept: Vec<&crate::model::Kline> = candles
+        .iter()
+        .filter(|bar| {
+            target
+                .replay_ms
+                .is_none_or(|replay| bar.open_time <= replay)
+        })
+        .collect();
+    let times: Vec<i64> = kept.iter().map(|bar| bar.open_time).collect();
+    let Some((start, end)) = window_range(&times, window) else {
+        return Err(McpError::InvalidArgument(format!(
+            "No {label} bars of {symbol} in the requested window. Widen the window or try another timeframe."
+        )));
+    };
+    let mut notes = vec![format!(
+        "Read from the provider at {label}; the chart ({}) was not changed. Indicators and saved \
+         drawings belong to the chart's own bars and are left out.",
+        target.chart_timeframe.label()
+    )];
+    if let Some(replay) = target.replay_ms {
+        notes.push(format!(
+            "Replay is on: bars after {} are hidden, as on the chart.",
+            crate::mcp::chart::data::iso(replay)
+        ));
+    }
+    Ok(AnalysisData {
+        bars: kept[start..end]
+            .iter()
+            .map(|bar| {
+                FeatureBar::new(bar.open_time, bar.high, bar.low, bar.close).with_open(bar.open)
+            })
+            .collect(),
+        indicators: Vec::new(),
+        drawings: Vec::new(),
+        meta: FeaturesMeta {
+            workspace_id: ids.0.to_string(),
+            chart_id: ids.1.to_string(),
+            provider: target.instrument.source.watchlist_slug().to_owned(),
+            symbol,
+            resolution: label,
+            has_more_before: start > 0,
+        },
+        notes,
+    })
 }
 
 /// The index range of the loaded bars (sorted by open time) a window selects, or `None` when it
@@ -164,6 +240,11 @@ pub struct ChartFeaturesParams {
     /// Which extras to compute: `levels`, `fib` and `patterns`. Default `levels` and `fib`.
     #[schemars(length(max = 3))]
     pub include: Option<Vec<IncludeKind>>,
+    /// Read this timeframe of the chart's market instead of the chart's own bars (a count and a
+    /// unit: 15m, 4h, 1D, 1W, 1M), fetched read-only: the chart keeps its timeframe and bars.
+    /// Indicators and drawings are then left out. Default: the chart's own bars.
+    #[schemars(length(max = 8))]
+    pub timeframe: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -308,6 +389,77 @@ fn text_result(mut value: Value, notes: &[String]) -> CallToolResult {
 }
 
 impl DegenViewMcp {
+    /// Another timeframe of the chart's market: the app thread names the market (it never fetches),
+    /// the provider answers through the chart's own work lane, and the chart is left alone.
+    async fn fetched_analysis_data(
+        &self,
+        client: &crate::mcp::state::ClientIdentity,
+        workspace_id: u64,
+        chart_id: u64,
+        window: AnalysisWindow,
+        timeframe: crate::model::Timeframe,
+    ) -> Result<AnalysisData, CallToolResult> {
+        let reply = self
+            .bridge
+            .call(
+                client,
+                Permission::ChartsCandlesRead,
+                ChartCommand::AnalysisTarget {
+                    workspace_id,
+                    chart_id,
+                },
+                REQUEST_TIMEOUT,
+            )
+            .await;
+        let target = match reply {
+            Ok(McpReply::AnalysisTarget(target)) => *target,
+            Ok(_) => return Err(unexpected()),
+            Err(error) => return Err(failure(&error)),
+        };
+        let limit = if window.from.is_some() || window.to.is_some() {
+            MAX_ANALYSIS_BARS
+        } else {
+            window.count_back
+        };
+        let Some(permit) = self.shared.try_candle_job() else {
+            return Err(failure(&McpError::ResourceLimit(
+                "Too many candle requests are running; try again shortly".into(),
+            )));
+        };
+        let fetch = self.shared.candle_fetch();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        {
+            let source = target.instrument.source;
+            let symbol = target.instrument.symbol.clone();
+            crate::service::work_queue::submit_for(source, move || {
+                let _permit = permit;
+                let _ = sender.send(fetch(source, &symbol, timeframe, limit as u32));
+            });
+        }
+        let candles = match tokio::time::timeout(FETCH_DEADLINE, receiver).await {
+            Ok(Ok(Ok(candles))) => candles,
+            Ok(Ok(Err(error))) => {
+                return Err(failure(&McpError::AppUnavailable(
+                    error.to_string().chars().take(300).collect::<String>(),
+                )));
+            }
+            Ok(Err(_)) => {
+                return Err(failure(&McpError::AppUnavailable(
+                    "The request was interrupted".into(),
+                )));
+            }
+            Err(_) => return Err(failure(&McpError::Timeout)),
+        };
+        fetched_data(
+            &target,
+            timeframe,
+            &candles,
+            &window,
+            (workspace_id, chart_id),
+        )
+        .map_err(|error| failure(&error))
+    }
+
     /// Asks the app thread for the bars (and, when the caller may read them, the drawings and
     /// script outputs) of a window.
     async fn analysis_data(
@@ -356,7 +508,7 @@ impl DegenViewMcp {
 impl DegenViewMcp {
     #[tool(
         name = "degenview_chart_features",
-        description = "Evaluate a chart numerically, the preferred way to read it: code reads the bars and you read a compact JSON result with no raw bars. It reads the market's own candles of a chart (never Renko or Heikin Ashi bricks), cut at the replay position, from what the chart has loaded: the newest count_back bars (1-2000, default 300), or the bars from (inclusive) to to (exclusive), as ISO-8601 UTC or epoch ms. Returns: meta (provider, symbol, resolution, barCount, first/last bar time, hasMoreBefore, priceStep, atrLast, and detector: the rules version and the effective parameters (pivot, alignWindow, maxPivots, structureToleranceAtr) that made this output); a table of the last max_pivots (5-100, default 40) confirmed zigzag pivots with bar index i (0-based in the returned window), time, kind H/L, price, structure label (HH/LH/EH/HL/LL/EL), the bar where it was confirmed and the value of every indicator output at the pivot (align_window 0-10 bars, default 2, picks the output's extreme near the pivot); the provisional unconfirmed extreme; market structure (trend, invalidation price, last labels); regular and hidden divergences of every own-pane indicator output (oscillators) between consecutive pivots, plus a per-pair summary so absence is informative (overlay outputs such as moving averages appear in the pivot table but are skipped for divergence); per indicator its pane, last values or error (one failing script does not fail the call); and checks of the chart's saved drawings against the data (anchor bar, nearest pivot, whether the anchor sits on the bar's extreme; for trend lines and rays touches and closes beyond the line, for horizontal lines touches and closes above/below; other types report anchors only). Indicators are the Pine scripts applied to the chart, as \"<script>.<plot>\"; they need the charts.read permission, and drawings (of the market the chart shows: each market keeps its own set) need drawings.read, else they are left out. pivot sets the swing size: {mode:\"atr\", multiple (default 3), period (default 14)} or {mode:\"percent\", percent}. Prices are rounded to 6 significant digits (priceStep is null: no price step is known) and indicator values to 4. Times are UTC ISO strings (date only for 1D, 1W, 1M). include_drawings: false skips drawings; include_indicators: false skips indicators. include (an array of \"levels\", \"fib\" and \"patterns\", default levels and fib) turns on the support/resistance zones (levels: clustered confirmed pivot prices as a table of low, high, mid, support/resistance role against the last close, pivot count, bar touches after the first pivot, first/last pivot bar, distance from the last close in ATR and score; at most 8) and the Fibonacci confluence (fib: places where retracement/extension levels 0.236-0.786 and 1.272/1.618 of the last 3 legs meet each other or a zone, as price, low, high, number of distinct legs, zone hit and sources \"ratio@legEndBar\" or \"zone\"; at most 8) and, only when asked for, patterns: candlestick candidates on the newest 20 bars (bullish/bearish engulfing, hammer, shooting star, doji, morning/evening star, inside/outside bar) as a table of bar index i, time, name, side bullish/bearish/neutral and note \"candidate\"; at most 20 rows, fixed documented thresholds, a shape that is present and not a signal that price will turn. Pivots are confirmed only some bars after the extreme, so the newest leg is provisional. These are descriptions of the past, not forecasts. Pair it with degenview_get_chart_snapshot for a visual check of what the numbers say.",
+        description = "Evaluate a chart numerically, the preferred way to read it: code reads the bars and you read a compact JSON result with no raw bars. It reads the market's own candles of a chart (never Renko or Heikin Ashi bricks), cut at the replay position, from what the chart has loaded: the newest count_back bars (1-2000, default 300), or the bars from (inclusive) to to (exclusive), as ISO-8601 UTC or epoch ms. Returns: meta (provider, symbol, resolution, barCount, first/last bar time, hasMoreBefore, priceStep, atrLast, and detector: the rules version and the effective parameters (pivot, alignWindow, maxPivots, structureToleranceAtr) that made this output); a table of the last max_pivots (5-100, default 40) confirmed zigzag pivots with bar index i (0-based in the returned window), time, kind H/L, price, structure label (HH/LH/EH/HL/LL/EL), the bar where it was confirmed and the value of every indicator output at the pivot (align_window 0-10 bars, default 2, picks the output's extreme near the pivot); the provisional unconfirmed extreme; market structure (trend, invalidation price, last labels); regular and hidden divergences of every own-pane indicator output (oscillators) between consecutive pivots, plus a per-pair summary so absence is informative (overlay outputs such as moving averages appear in the pivot table but are skipped for divergence); per indicator its pane, last values or error (one failing script does not fail the call); and checks of the chart's saved drawings against the data (anchor bar, nearest pivot, whether the anchor sits on the bar's extreme; for trend lines and rays touches and closes beyond the line, for horizontal lines touches and closes above/below; other types report anchors only). Indicators are the Pine scripts applied to the chart, as \"<script>.<plot>\"; they need the charts.read permission, and drawings (of the market the chart shows: each market keeps its own set) need drawings.read, else they are left out. pivot sets the swing size: {mode:\"atr\", multiple (default 3), period (default 14)} or {mode:\"percent\", percent}. Prices are rounded to 6 significant digits (priceStep is null: no price step is known) and indicator values to 4. Times are UTC ISO strings (date only for 1D, 1W, 1M). include_drawings: false skips drawings; include_indicators: false skips indicators. include (an array of \"levels\", \"fib\" and \"patterns\", default levels and fib) turns on the support/resistance zones (levels: clustered confirmed pivot prices as a table of low, high, mid, support/resistance role against the last close, pivot count, bar touches after the first pivot, first/last pivot bar, distance from the last close in ATR and score; at most 8) and the Fibonacci confluence (fib: places where retracement/extension levels 0.236-0.786 and 1.272/1.618 of the last 3 legs meet each other or a zone, as price, low, high, number of distinct legs, zone hit and sources \"ratio@legEndBar\" or \"zone\"; at most 8) and, only when asked for, patterns: candlestick candidates on the newest 20 bars (bullish/bearish engulfing, hammer, shooting star, doji, morning/evening star, inside/outside bar) as a table of bar index i, time, name, side bullish/bearish/neutral and note \"candidate\"; at most 20 rows, fixed documented thresholds, a shape that is present and not a signal that price will turn. Pivots are confirmed only some bars after the extreme, so the newest leg is provisional. These are descriptions of the past, not forecasts. timeframe (e.g. 1W, 1D, 4h) reads that timeframe of the chart's market from its provider instead, read-only: the chart keeps its timeframe and bars, and the result has no indicators or drawings (for a top-down look read a higher and a lower timeframe in turn). Pair it with degenview_get_chart_snapshot for a visual check of what the numbers say.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -373,16 +525,24 @@ impl DegenViewMcp {
         let chart_id = parse_chart_id(&params.chart_id)?;
         let window = window(params.from.as_ref(), params.to.as_ref(), params.count_back)?;
         let options = features_options(&params)?;
-        let data = self
-            .analysis_data(
-                &client,
-                workspace_id,
-                chart_id,
-                window,
-                params.include_drawings.unwrap_or(true),
-                params.include_indicators.unwrap_or(true),
-            )
-            .await?;
+        let data = match params.timeframe.as_deref() {
+            Some(text) => {
+                let timeframe = parse_timeframe(text)?;
+                self.fetched_analysis_data(&client, workspace_id, chart_id, window, timeframe)
+                    .await?
+            }
+            None => {
+                self.analysis_data(
+                    &client,
+                    workspace_id,
+                    chart_id,
+                    window,
+                    params.include_drawings.unwrap_or(true),
+                    params.include_indicators.unwrap_or(true),
+                )
+                .await?
+            }
+        };
         let meta = data.meta;
         let output = chart_features(FeaturesInput {
             bars: data.bars,
@@ -449,5 +609,74 @@ impl DegenViewMcp {
             ))
         })?;
         Ok(text_result(value, &data.notes))
+    }
+
+    #[tool(
+        name = "degenview_elliott_projections",
+        description = "What an Elliott count that is still IN PROGRESS implies, computed by code (never compute these numbers yourself). Same arguments as degenview_elliott_check, but pass only the points so far: the start of wave 1 (or A) and the end of each finished wave, 2 to 5 points for an impulse or diagonal, 2 or 3 for a zigzag or flat; a complete count is refused. The prefix is first checked against the hard rules its finished waves already decide (alternation, wave 2 within wave 1, wave 3 past wave 1, wave 4 outside wave 1 except in a diagonal, B within A) and its guidelines scored. ONLY if valid does the result hold projection: {direction, currentWave, targets [{label, low, high}] (Fibonacci zones for the wave in progress), timeMarks [{label, ratio, i, t}] (Fibonacci time windows), priceInvalidation {price, rule} (the price that kills the count), timeInvalidation {i, t, rule} (the date after which it is unlikely)}. An invalid prefix returns valid false, the failed hardRules and no projection: drop that count. Levels a valid count implies, not forecasts; say so.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn elliott_projections(
+        &self,
+        Caller(client): Caller,
+        Parameters(params): Parameters<ElliottCheckParams>,
+    ) -> Result<CallToolResult, CallToolResult> {
+        let workspace_id = parse_workspace_id(&params.workspace_id)?;
+        let chart_id = parse_chart_id(&params.chart_id)?;
+        let window = window(params.from.as_ref(), params.to.as_ref(), params.count_back)?;
+        if params.points.is_empty() || params.points.len() > MAX_COUNT_POINTS {
+            return Err(invalid(format!(
+                "points holds 1 to {MAX_COUNT_POINTS} entries"
+            )));
+        }
+        let mut points = Vec::with_capacity(params.points.len());
+        for (index, point) in params.points.iter().enumerate() {
+            if !point.price.is_finite() {
+                return Err(invalid(format!("Point {index} needs a finite price")));
+            }
+            points.push(TimedPoint {
+                time_ms: parse_time(&point.time).map_err(|error| failure(&error))?,
+                price: point.price,
+            });
+        }
+        let data = self
+            .analysis_data(&client, workspace_id, chart_id, window, false, false)
+            .await?;
+        let output = elliott_projections(ElliottCheckInput {
+            bars: data.bars,
+            symbol: data.meta.symbol,
+            resolution: data.meta.resolution,
+            pattern: params.pattern.pattern(),
+            points,
+        })
+        .map_err(|error| invalid(error.to_string()))?;
+        let value = serde_json::to_value(&output).map_err(|_| {
+            failure(&McpError::AppUnavailable(
+                "The projection could not be written".into(),
+            ))
+        })?;
+        Ok(text_result(value, &data.notes))
+    }
+
+    #[tool(
+        name = "degenview_plan_elliott_drawings",
+        description = "Plans the drawings of an Elliott run so you compute no number or colour. Read-only: it draws nothing. Give 1 to 4 scenarios (the primary and up to 3 alternates; exactly one primary, default the first) each with: count (the start and the end of each finished wave), path (the projected path after the count, with times and prices copied from degenview_elliott_projections targets and time marks), end_label, invalidation {wave, price, after} (from priceInvalidation and timeInvalidation) and, only for a COMPLETE count, tool (elliott_impulse, elliott_correction, ...; else the count is drawn as a polyline). Also symbol, timeframe, date (YYYY-MM-DD) and bar_seconds. Returns {folder: \"Elliott · SYMBOL TF · date\", drawings: [...], dropped, budget}: at most 14 drawings, the primary count solid, each alternate a fainter dashed projected path with an end label, one short invalidation line per scenario labelled like \"B invalid < 58,200 or after 12 Dec\", one colour per scenario, label overlaps resolved. Over the budget the alternates' labels go first, then the faintest alternates, and `dropped` says what. Send `drawings` unchanged in ONE degenview_add_drawings call so the user approves the set once.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn plan_elliott_drawings(
+        &self,
+        Parameters(params): Parameters<PlanElliottParams>,
+    ) -> Result<CallToolResult, CallToolResult> {
+        Ok(text_result(plan_result(&params)?, &[]))
     }
 }

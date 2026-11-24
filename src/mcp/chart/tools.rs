@@ -121,6 +121,10 @@ pub struct AddDrawingsParams {
     /// The drawings to add, up to 25. All are added as one undo step, or none are.
     #[schemars(length(min = 1, max = 25))]
     pub drawings: Vec<NewDrawingArg>,
+    /// A folder (by name, at most 60 characters) to file the whole set in; made when the chart has
+    /// none of that name, reused when it has. Same undo step.
+    #[schemars(length(max = 200))]
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -164,6 +168,8 @@ pub struct UpdateDrawingParams {
     pub dash: Option<McpDash>,
     pub extend_left: Option<bool>,
     pub extend_right: Option<bool>,
+    /// Polylines only: join the last point back to the first (needs three or more points).
+    pub closed: Option<bool>,
     /// Rectangles, ellipses, circles and the filled 3-point tools: the fill as `#RRGGBB`
     /// (translucent) or `#RRGGBBAA`.
     #[schemars(length(max = 9))]
@@ -470,7 +476,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_add_drawings",
-        description = "Draw on a chart. Tools by point count. ONE point (`a`, no `b`): horizontal_line, horizontal_ray, vertical_line, crossline, text (needs `text`), anchored_vwap (a VWAP from that bar on), anchored_volume_profile (a volume profile from that bar to the newest). TWO points (`a`, `b`): trend_line, rectangle, ray, extended_line, arrow, fib_retracement (start then end of the move), ellipse (opposite corners of its box), circle (centre, then a point on the edge), fixed_range_volume_profile (the two times bound the profile; prices are ignored). 2 TO 32 points (`points`): polyline, path (in order). THREE points: triangle, curve (its two ends, then the point it bends towards), fib_extension (start and end of the first move, then the retracement point), fib_channel, parallel_channel, flat_channel, disjoint_channel (the first two set the sloped edge, the third the opposite edge), pitchfork, schiff_pitchfork, modified_schiff_pitchfork, inside_pitchfork (pivot, then the next swing high and low). Elliott waves, which write their own wave labels (no loose text needed; `degree` picks the notation, default intermediate): elliott_impulse (6 points: the start 0, then the ends of waves 1 to 5), elliott_triangle (6: 0, A to E), elliott_triple_combo (6: 0, W, X, Y, X, Z), elliott_correction (4: 0, A, B, C), elliott_double_combo (4: 0, W, X, Y). Tools with three or more points take `points`, an array of exactly that many points in order; `points` also works for one- and two-point tools (give `points` or `a`/`b`, not both); a wrong count is refused. Check a wave count with degenview_elliott_check before drawing it. Each point is a time and a price: copy the time from degenview_get_candles (it snaps to that bar), and give a price or `price_from` (open/high/low/close of the bar at that time, so a line can touch the wicks exactly). A time past the newest bar is allowed, so a line can run into the future; `extend_left` / `extend_right` prolong a trend line or rectangle to the chart edge (the others have their own reach). `fill_color` is for rectangles, ellipses and circles; `text` labels a rectangle, ellipse or circle, or is the text of a `text` drawing; volume profiles take no colour, width or dash; a style a tool does not have is refused. `color` sets the line (and a text drawing's text, a rectangle's label, a wave's labels); `text_color` sets the text separately, so labels can be colour-coded. Move the points of a drawing with three or more points afterwards with degenview_update_drawing and `points` (the same count). Other tools (brushes, other Fibonacci and Gann tools, …) are listed but not drawn. Every drawing you add is marked as AI-made (`ai: true` in the list, and an AI tag in the object tree) so the user can find it; degenview_clear_ai_drawings removes them all. Up to 25 drawings per call, added as one undo step in the app, or none if any is invalid. Drawings are market-anchored: they stay put across timeframes. Returns the new ids and the drawings.",
+        description = "Draw on a chart. Tools by point count. ONE point (`a`, no `b`): horizontal_line, horizontal_ray, vertical_line, crossline, text (needs `text`), anchored_vwap (a VWAP from that bar on), anchored_volume_profile (a volume profile from that bar to the newest). TWO points (`a`, `b`): trend_line, rectangle, ray, extended_line, arrow, fib_retracement (start then end of the move), ellipse (opposite corners of its box), circle (centre, then a point on the edge), fixed_range_volume_profile (the two times bound the profile; prices are ignored). 2 TO 32 points (`points`): polyline, path (in order). THREE points: triangle, curve (its two ends, then the point it bends towards), fib_extension (start and end of the first move, then the retracement point), fib_channel, parallel_channel, flat_channel, disjoint_channel (the first two set the sloped edge, the third the opposite edge), pitchfork, schiff_pitchfork, modified_schiff_pitchfork, inside_pitchfork (pivot, then the next swing high and low). Elliott waves, which write their own wave labels (no loose text needed; `degree` picks the notation, default intermediate): elliott_impulse (6 points: the start 0, then the ends of waves 1 to 5), elliott_triangle (6: 0, A to E), elliott_triple_combo (6: 0, W, X, Y, X, Z), elliott_correction (4: 0, A, B, C), elliott_double_combo (4: 0, W, X, Y). Tools with three or more points take `points`, an array of exactly that many points in order; `points` also works for one- and two-point tools (give `points` or `a`/`b`, not both); a wrong count is refused. Check a wave count with degenview_elliott_check before drawing it. Each point is a time and a price: copy the time from degenview_get_candles (it snaps to that bar), and give a price or `price_from` (open/high/low/close of the bar at that time, so a line can touch the wicks exactly). A time past the newest bar is allowed, so a line can run into the future; `extend_left` / `extend_right` prolong a trend line or rectangle to the chart edge (the others have their own reach). `fill_color` is for rectangles, ellipses and circles; `text` labels a rectangle, ellipse or circle, or is the text of a `text` drawing; volume profiles take `color` (their bars) and `width` (percent of the range, 5 to 60) but no dash; `closed` joins a polyline's last point to its first (3 or more points); a style a tool does not have is refused. `color` sets the line (and a text drawing's text, a rectangle's label, a wave's labels); `text_color` sets the text separately, so labels can be colour-coded. Move the points of a drawing with three or more points afterwards with degenview_update_drawing and `points` (the same count). Other tools (brushes, other Fibonacci and Gann tools, …) are listed but not drawn. Every drawing you add is marked as AI-made (`ai: true` in the list, and an AI tag in the object tree) so the user can find it; degenview_clear_ai_drawings removes them all. Up to 25 drawings per call, added as one undo step in the app, or none if any is invalid. `folder` (a name) files the whole set in that folder, made if the chart has none of that name. Drawings are market-anchored: they stay put across timeframes. Returns the new ids and the drawings.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -513,6 +519,7 @@ impl DegenViewMcp {
                     workspace_id,
                     chart_id,
                     drawings,
+                    folder: params.folder,
                 },
                 REQUEST_TIMEOUT,
             )
@@ -607,6 +614,10 @@ impl DegenViewMcp {
             params.text.as_deref(),
         )
         .and_then(|patch| patch.with_extras(params.text_color.as_deref(), params.degree.as_deref()))
+        .map(|mut patch| {
+            patch.closed = params.closed;
+            patch
+        })
         .map_err(|error| failure(&error))?;
         if params.points.is_some() && (params.a.is_some() || params.b.is_some()) {
             return Err(invalid("give `points` or `a`/`b`, not both"));

@@ -11,7 +11,11 @@ use serde_json::Value;
 mod compaction;
 #[cfg(test)]
 mod compaction_tests;
+pub mod commands;
 mod composer;
+pub mod pine;
+#[cfg(test)]
+mod pine_tests;
 pub mod question;
 #[cfg(test)]
 mod question_tests;
@@ -35,10 +39,12 @@ pub use composer::{
     Effort, ModelOption, Pick, SlashCommand, completion, is_exact_command, main_models,
     model_label, slash_matches,
 };
+#[cfg(test)]
+pub use composer::SLASH_COMMANDS;
 pub use question::{Draft, Question, Reply};
 pub use rules::AllowRules;
 pub use session::{
-    DEFAULT_TITLE, KEY as HISTORY_KEY, Library, RangeBinding, Session, SessionSummary,
+    CliSession, DEFAULT_TITLE, KEY as HISTORY_KEY, Library, RangeBinding, Session, SessionSummary,
 };
 pub use title::{TITLE_SYSTEM, normalize_title, title_request};
 pub use usage::{LimitNotice, ModelUsage, TurnUsage, UsageTotals, model_title};
@@ -310,6 +316,8 @@ pub enum AgentEvent {
     },
     /// The model the run's main conversation is answered by (from the CLI's init message).
     Model(String),
+    /// The CLI's id of the run's conversation, kept to continue it with `--resume`.
+    Session(String),
     /// A tool call a helper agent made inside its task `parent` (the helper's call id).
     SubToolStart {
         parent: String,
@@ -368,6 +376,8 @@ pub struct Transcript {
     limit: Option<LimitNotice>,
     /// The current run raised `limit` itself.
     limit_fresh: bool,
+    /// The CLI's id of the conversation the current (or last) run reported.
+    cli_session: Option<String>,
 }
 
 impl Transcript {
@@ -377,6 +387,11 @@ impl Transcript {
 
     pub fn is_empty(&self) -> bool {
         self.messages.is_empty()
+    }
+
+    /// The CLI's id of the conversation the run that just ended reported, once.
+    pub fn take_cli_session(&mut self) -> Option<String> {
+        self.cli_session.take()
     }
 
     /// What the conversation has used so far.
@@ -435,6 +450,7 @@ impl Transcript {
             usage: UsageTotals::default(),
             limit: None,
             limit_fresh: false,
+            cli_session: None,
         }
     }
 
@@ -452,6 +468,7 @@ impl Transcript {
         self.usage = UsageTotals::default();
         self.limit = None;
         self.limit_fresh = false;
+        self.cli_session = None;
     }
 
     fn mint(&mut self) -> u64 {
@@ -546,6 +563,7 @@ impl Transcript {
         if event == AgentEvent::RunStarted {
             let id = self.mint();
             self.open = None;
+            self.cli_session = None;
             self.limit_fresh = false;
             self.messages.push(Message {
                 id,
@@ -603,6 +621,7 @@ impl Transcript {
                 });
             }
             AgentEvent::Model(model) => self.current().model = Some(model),
+            AgentEvent::Session(id) => self.cli_session = Some(id),
             AgentEvent::HelperStart {
                 call_id,
                 agent,
@@ -839,10 +858,17 @@ impl Transcript {
     }
 
     fn settle(&mut self, call_id: &str, preview: String, error: Option<String>) {
+        let tool = self.current().parts.iter().find_map(|part| match part {
+            Part::Tool { call_id: id, name, .. } if id == call_id => Some(name.clone()),
+            _ => None,
+        });
+        // A Pine tool's answer is kept as the short card the pane draws from it, cut out of the
+        // whole text (the transcript would keep only its start).
+        let card = tool.and_then(|tool| pine::digest(&tool, &preview));
         self.settle_with(call_id, |_| match error {
             Some(error) => ToolState::Failed { error },
             None => ToolState::Completed {
-                preview: preview.chars().take(PREVIEW_LIMIT).collect(),
+                preview: card.unwrap_or_else(|| preview.chars().take(PREVIEW_LIMIT).collect()),
             },
         });
     }

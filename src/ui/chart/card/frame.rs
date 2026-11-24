@@ -222,10 +222,12 @@ impl ChartCard {
             .iter()
             .map(|(id, _)| PaneSpec {
                 id: *id,
-                collapsed: self
-                    .instances
-                    .iter()
-                    .any(|instance| instance.id == *id && instance.pane_collapsed),
+                // The price chart maximized folds every pane to its strip, whatever it was set to.
+                collapsed: self.maximized_main
+                    || self
+                        .instances
+                        .iter()
+                        .any(|instance| instance.id == *id && instance.pane_collapsed),
             })
             .collect();
         let maximized = self

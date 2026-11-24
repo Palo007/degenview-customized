@@ -15,6 +15,8 @@ const ALL: &[Permission] = &[
 const READ_ONLY: &[Permission] = &[Permission::ChartsRead];
 const FEATURES: &str = "degenview_chart_features";
 const ELLIOTT: &str = "degenview_elliott_check";
+const PROJECT: &str = "degenview_elliott_projections";
+const PLAN: &str = "degenview_plan_elliott_drawings";
 
 fn chart() -> Value {
     json!({"workspace_id": "1", "chart_id": "2"})
@@ -364,4 +366,168 @@ fn a_default_read_of_a_long_chart_stays_small() {
     let size = serde_json::to_string(&output).unwrap().len();
     println!("chart_features output for 2000 bars: {size} bytes");
     assert!(size < 20_000, "{size}");
+}
+
+fn weekly_bar(week: i64) -> crate::model::Kline {
+    let open_time = 1_760_918_400_000 + week * 7 * 86_400_000;
+    let base = 100.0 + (week % 5) as f64 * 3.0;
+    crate::model::Kline {
+        open_time,
+        close_time: open_time + 7 * 86_400_000 - 1,
+        open: base,
+        high: base + 4.0,
+        low: base - 4.0,
+        close: base + 1.0,
+        volume: 10.0,
+    }
+}
+
+#[test]
+fn a_timeframe_reads_the_market_from_the_provider_and_leaves_the_chart_alone() {
+    let harness = Harness::start(&[("a", "tok", ALL)]);
+    let url = harness.url();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    {
+        let seen = seen.clone();
+        harness.shared.set_candle_fetch(std::sync::Arc::new(
+            move |source, symbol, timeframe, limit| {
+                seen.lock()
+                    .unwrap()
+                    .push(format!("{source:?} {symbol} {timeframe} {limit}"));
+                Ok((0..40).map(weekly_bar).collect())
+            },
+        ));
+    }
+    let out = text(&call(
+        &url,
+        "tok",
+        FEATURES,
+        with(json!({"timeframe": "1W"})),
+    ));
+    assert_eq!(*seen.lock().unwrap(), ["Binance BTCUSDT 1W 300"]);
+    assert_eq!(out["meta"]["resolution"], "1W");
+    assert_eq!(out["meta"]["symbol"], "BTCUSDT");
+    assert_eq!(out["meta"]["barCount"], 40);
+    assert!(
+        out["indicators"]
+            .as_array()
+            .is_none_or(|list| list.is_empty()),
+        "{out}"
+    );
+    assert!(
+        out["notes"]
+            .to_string()
+            .contains("chart (1D) was not changed"),
+        "{out}"
+    );
+    // Without the argument the chart's own thirty daily bars are read, and nothing was fetched.
+    let own = text(&call(&url, "tok", FEATURES, chart()));
+    assert_eq!(own["meta"]["resolution"], "1D");
+    assert_eq!(own["meta"]["barCount"], 30);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_bad_timeframe_is_refused_naming_what_is_accepted() {
+    let harness = Harness::start(&[("a", "tok", ALL)]);
+    let result = call(
+        &harness.url(),
+        "tok",
+        FEATURES,
+        with(json!({"timeframe": "weekly"})),
+    );
+    assert_eq!(error_code(&result), "INVALID_ARGUMENT");
+    let message = result.to_string();
+    assert!(
+        message.contains("a count and a unit") && message.contains("1W"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_fetched_window_is_cut_like_the_chart_and_reports_replay() {
+    use crate::mcp::chart::analysis::{AnalysisTarget, AnalysisWindow, fetched_data};
+    use crate::model::{DataSource, InstrumentId, Timeframe};
+    let candles: Vec<_> = (0..10).map(weekly_bar).collect();
+    let mut target = AnalysisTarget {
+        instrument: InstrumentId::new(DataSource::Binance, "BTCUSDT"),
+        chart_timeframe: Timeframe::DAY_1,
+        replay_ms: Some(candles[6].open_time),
+    };
+    let window = AnalysisWindow {
+        from: None,
+        to: None,
+        count_back: 3,
+    };
+    let data = fetched_data(&target, Timeframe::WEEK_1, &candles, &window, (1, 2)).unwrap();
+    assert_eq!(data.bars.len(), 3);
+    assert_eq!(data.bars[2].time_ms, candles[6].open_time);
+    assert!(data.meta.has_more_before);
+    assert!(data.notes.iter().any(|note| note.contains("Replay is on")));
+    target.replay_ms = None;
+    let empty = AnalysisWindow {
+        from: None,
+        to: Some(1),
+        count_back: 3,
+    };
+    assert!(fetched_data(&target, Timeframe::WEEK_1, &candles, &empty, (1, 2)).is_err());
+}
+
+#[test]
+fn a_valid_count_in_progress_is_projected_and_an_invalid_one_is_not() {
+    let harness = Harness::start(&[("c", "tok", CANDLES), ("r", "r-tok", READ_ONLY)]);
+    let url = harness.url();
+    let up = json!([
+        {"time": "2025-10-20T00:00:00Z", "price": 100.0},
+        {"time": "2025-10-25T00:00:00Z", "price": 110.0},
+        {"time": "2025-10-28T00:00:00Z", "price": 105.0},
+        {"time": "2025-11-04T00:00:00Z", "price": 125.0}
+    ]);
+    let out = text(&call(&url, "tok", PROJECT, count("impulse", up)));
+    assert_eq!(out["valid"], json!(true), "{out}");
+    let projection = &out["projection"];
+    assert_eq!(projection["direction"], "up");
+    assert_eq!(projection["currentWave"], "4");
+    assert!(!projection["targets"].as_array().unwrap().is_empty());
+    assert!(projection["priceInvalidation"]["price"].is_number());
+    assert!(projection["timeInvalidation"]["t"].is_string());
+    assert!(out["guidelineScore"].is_number());
+    // Wave 2 beyond the start of wave 1 breaks a hard rule: no projection.
+    let bad = json!([
+        {"time": "2025-10-20T00:00:00Z", "price": 100.0},
+        {"time": "2025-10-25T00:00:00Z", "price": 110.0},
+        {"time": "2025-10-28T00:00:00Z", "price": 95.0}
+    ]);
+    let out = text(&call(&url, "tok", PROJECT, count("impulse", bad)));
+    assert_eq!(out["valid"], json!(false), "{out}");
+    assert!(out.get("projection").is_none());
+    assert!(out["verdict"].as_str().unwrap().contains("wave2WithinWave1"));
+    // One point, or a finished count, is refused in words.
+    let one = json!([{"time": "2025-10-20T00:00:00Z", "price": 100.0}]);
+    assert!(rejected(&url, "tok", PROJECT, count("impulse", one)));
+    let denied = call(&url, "r-tok", PROJECT, count("impulse", json!([])));
+    assert_eq!(error_code(&denied), "PERMISSION_DENIED");
+}
+
+#[test]
+fn the_plan_tool_returns_the_add_calls_and_needs_no_chart() {
+    let harness = Harness::start(&[("c", "tok", CANDLES), ("r", "r-tok", READ_ONLY)]);
+    let url = harness.url();
+    let scenario = |end: &str| {
+        json!({
+            "count": [{"time": 1764000000000_i64, "price": 100.0}, {"time": 1764086400000_i64, "price": 110.0}],
+            "path": [{"time": 1764259200000_i64, "price": 120.0}],
+            "end_label": end,
+            "invalidation": {"wave": "2", "price": 95.0, "after": 1764864000000_i64}
+        })
+    };
+    let args = json!({
+        "scenarios": [scenario("3 120"), scenario("alt 118")],
+        "symbol": "BTCUSDT", "timeframe": "1D", "date": "2026-11-24", "bar_seconds": 86400
+    });
+    let out = text(&call(&url, "tok", PLAN, args.clone()));
+    assert_eq!(out["folder"], "Elliott \u{b7} BTCUSDT 1D \u{b7} 2026-11-24");
+    assert_eq!(out["drawings"].as_array().unwrap().len(), 9);
+    assert!(out["drawings"][0]["tool"] == "polyline");
+    assert_eq!(error_code(&call(&url, "r-tok", PLAN, args)), "PERMISSION_DENIED");
 }

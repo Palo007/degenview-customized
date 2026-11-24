@@ -26,6 +26,7 @@
 
 use crate::mcp::bridge::McpCommand;
 use crate::mcp::state::McpShared;
+use crate::mcp::tools::UPDATE_PINE_SCRIPT;
 use crate::model::drawings::ghost::Ghost;
 use std::time::{Duration, Instant};
 
@@ -100,9 +101,13 @@ pub fn needs_approval(
         // work, and the page the model read may have asked for it.
         // "Allow for this chat" ends the question for the rest of the chat, for these only: the
         // commands that ask of everyone (`Gate::Ask`) delete or spend, and always ask.
+        // A script draft is the exception: the co-pilot writes it freely, and saving, applying
+        // and removing are where it asks.
         Gate::AskRemote(tool) => {
             remote
-                || (shared.is_session_client(client_id) && !shared.session_allows(client_id, tool))
+                || (shared.is_session_client(client_id)
+                    && tool != UPDATE_PINE_SCRIPT
+                    && !shared.session_allows(client_id, tool))
         }
     }
 }
@@ -1006,6 +1011,113 @@ mod tests {
         }
     }
 
+    fn pine_script_work() -> Vec<(McpCommand, bool, bool)> {
+        let script = || {
+            Box::new(crate::mcp::pine::ScriptToApply {
+                script_id: "s".into(),
+                name: "Strat".into(),
+                source: String::new(),
+                inputs: Default::default(),
+            })
+        };
+        // The command, whether the co-pilot is asked, and whether "Allow for this chat" is offered.
+        vec![
+            (
+                McpCommand::Pine(PineCommand::EditScript {
+                    script_id: "s".into(),
+                    expected_revision: "r".into(),
+                    source: Some("x".into()),
+                }),
+                false,
+                true,
+            ),
+            (
+                McpCommand::Pine(PineCommand::EditScript {
+                    script_id: "s".into(),
+                    expected_revision: "r".into(),
+                    source: None,
+                }),
+                true,
+                false,
+            ),
+            (
+                McpCommand::Pine(PineCommand::AddInstance {
+                    workspace_id: 1,
+                    chart_id: 1,
+                    script: script(),
+                    visible: true,
+                }),
+                true,
+                true,
+            ),
+            (
+                McpCommand::Pine(PineCommand::UpdateInstance {
+                    workspace_id: 1,
+                    chart_id: 1,
+                    instance_id: 1,
+                    inputs: None,
+                    visible: Some(false),
+                }),
+                true,
+                true,
+            ),
+            (
+                McpCommand::Pine(PineCommand::RemoveInstance {
+                    workspace_id: 1,
+                    chart_id: 1,
+                    instance_id: 1,
+                }),
+                true,
+                false,
+            ),
+            (
+                McpCommand::Pine(PineCommand::GetReport {
+                    workspace_id: 1,
+                    chart_id: 1,
+                    instance_id: 1,
+                    offset: 0,
+                    limit: 10,
+                    include_equity: false,
+                }),
+                false,
+                false,
+            ),
+        ]
+    }
+
+    #[test]
+    fn the_co_pilot_writes_drafts_freely_and_asks_before_saving_applying_or_removing() {
+        let shared = shared_with(false, false);
+        let mut grant = shared
+            .grant_session("Chart co-pilot", crate::mcp::session::copilot_permissions())
+            .unwrap();
+        let _ = grant.take_token();
+        let id = grant.id().to_owned();
+        for (command, asks, reusable) in pine_script_work() {
+            assert_eq!(
+                needs_approval(&shared, &id, false, &command),
+                asks,
+                "{command:?}"
+            );
+            if asks {
+                assert_eq!(allowed_for_chat(&command), reusable, "{command:?}");
+            }
+        }
+        // "Allow for this chat" ends the question about applying a script, never about removing one.
+        for (command, asks, reusable) in pine_script_work() {
+            if let Some(tool) = tool_of(&command).filter(|_| asks && reusable) {
+                shared.session_allow(&id, tool);
+            }
+        }
+        for (command, asks, reusable) in pine_script_work() {
+            assert_eq!(
+                needs_approval(&shared, &id, false, &command),
+                asks && !reusable,
+                "{command:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_co_pilot_session_always_asks_about_high_impact_changes_and_never_about_the_rest() {
         let destructive = McpCommand::Alert(AlertCommand::Delete { alert_id: 1 });
@@ -1028,7 +1140,13 @@ mod tests {
             // an indicator), every one of them, and a read never is.
             assert!(needs_approval(&shared, &id, false, &change));
             for command in remote_asks() {
-                assert!(needs_approval(&shared, &id, false, &command), "{command:?}");
+                // A script draft is the one change the co-pilot makes without a question.
+                let draft = tool_of(&command) == Some(UPDATE_PINE_SCRIPT);
+                assert_eq!(
+                    needs_approval(&shared, &id, false, &command),
+                    !draft,
+                    "{command:?}"
+                );
                 assert!(
                     !needs_approval(&shared, "c", false, &command),
                     "{command:?}"

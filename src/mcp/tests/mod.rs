@@ -927,6 +927,19 @@ fn stub_app(
                 },
             )))
         }
+        McpCommand::Chart(ChartCommand::AnalysisTarget {
+            workspace_id,
+            chart_id,
+        }) => {
+            stub_chart_known(workspace_id, chart_id)?;
+            Ok(McpReply::AnalysisTarget(Box::new(
+                crate::mcp::chart::analysis::AnalysisTarget {
+                    instrument: InstrumentId::new(crate::model::DataSource::Binance, "BTCUSDT"),
+                    chart_timeframe: crate::model::Timeframe::DAY_1,
+                    replay_ms: None,
+                },
+            )))
+        }
         McpCommand::Chart(ChartCommand::ListDrawings {
             workspace_id,
             chart_id,
@@ -972,16 +985,18 @@ fn stub_app(
             workspace_id,
             chart_id,
             drawings,
+            folder,
         }) => {
             stub.draw_calls.lock().unwrap().push("add".into());
             stub_chart_known(workspace_id, chart_id)?;
             let ids = {
                 let mut chart = stub.chart.lock().unwrap();
-                let planned = crate::mcp::chart::data::plan_add(
+                let planned = crate::mcp::chart::data::plan_add_in(
                     &chart.drawings,
                     &chart.candles,
                     chart.next_id,
                     &drawings,
+                    folder.as_deref(),
                 )?;
                 chart.next_id += planned.len() as u64;
                 let ids: Vec<u64> = planned.iter().map(crate::model::Drawing::id).collect();
@@ -1696,7 +1711,7 @@ fn every_routed_tool_has_a_permission_and_an_unmapped_name_is_not_run() {
 #[test]
 fn the_tool_list_and_its_permissions_are_pinned() {
     use crate::mcp::tools::{DegenViewMcp, required_permission};
-    const TOOLS: [(&str, &str); 62] = [
+    const TOOLS: [(&str, &str); 64] = [
         ("degenview_add_chart", "charts.create"),
         ("degenview_add_drawings", "drawings.write"),
         ("degenview_add_indicator", "charts.indicators.write"),
@@ -1717,6 +1732,7 @@ fn the_tool_list_and_its_permissions_are_pinned() {
         ("degenview_delete_price_alert", "alerts.delete"),
         ("degenview_delete_watchlist", "watchlists.delete"),
         ("degenview_elliott_check", "charts.candles.read"),
+        ("degenview_elliott_projections", "charts.candles.read"),
         ("degenview_get_candles", "charts.candles.read"),
         ("degenview_get_chart_snapshot", "charts.snapshot.read"),
         ("degenview_get_indicator_values", "charts.candles.read"),
@@ -1749,6 +1765,7 @@ fn the_tool_list_and_its_permissions_are_pinned() {
         ("degenview_modify_paper_order", "paper.orders.place"),
         ("degenview_pause_price_alert", "alerts.pause"),
         ("degenview_place_paper_order", "paper.orders.place"),
+        ("degenview_plan_elliott_drawings", "charts.candles.read"),
         ("degenview_remove_chart", "charts.delete"),
         ("degenview_remove_indicator", "charts.indicators.write"),
         (
@@ -3588,9 +3605,11 @@ fn candles_and_drawings_have_their_own_permissions() {
         [
             "degenview_chart_features",
             "degenview_elliott_check",
+            "degenview_elliott_projections",
             "degenview_get_candles",
             "degenview_get_indicator_values",
-            "degenview_get_session_stats"
+            "degenview_get_session_stats",
+            "degenview_plan_elliott_drawings"
         ]
     );
     assert_eq!(tool_names(&url, "read-tok"), ["degenview_list_drawings"]);

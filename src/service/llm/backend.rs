@@ -57,6 +57,10 @@ pub struct AgentTurn {
     pub messages: Vec<ChatMessage>,
     /// The app's chart tools for this turn; without it the model has none.
     pub mcp: Option<McpLink>,
+    /// The CLI session of this chat to continue (`--resume`): the backend then sends only the
+    /// last message, and the CLI replays its own transcript. If it cannot, the backend starts
+    /// again from the whole of `messages`, in the same turn. None starts a fresh session.
+    pub resume: Option<String>,
 }
 
 pub trait AgentBackend: Send {

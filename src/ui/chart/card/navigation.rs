@@ -626,6 +626,46 @@ impl ChartCard {
         self.gesture = None;
     }
 
+    /// A double click on empty space in a pane fills the chart with it, and another gives the
+    /// chart back as it was: the price chart's own space maximizes the price chart (the script
+    /// panes fold to their strips). `free` is false over a drawing, with a tool armed or while a
+    /// pick runs: those keep the click.
+    pub(super) fn handle_pane_double_click(
+        &mut self,
+        response: &Response,
+        nav: &Navigation<'_>,
+        free: bool,
+    ) {
+        if !free || !response.double_clicked_by(egui::PointerButton::Primary) {
+            return;
+        }
+        let Some(point) = response.interact_pointer_pos() else {
+            return;
+        };
+        if nav.divider_at(point).is_some() {
+            return;
+        }
+        match nav.regions.of(point) {
+            Region::Plot if !nav.panes.is_empty() => {
+                self.maximized_main = !self.maximized_main;
+                self.maximized_pane = None;
+            }
+            Region::Pane => {
+                let Some((id, rect, false)) = nav.pane_at(point) else {
+                    return;
+                };
+                let index = nav.panes.iter().position(|(pane, _)| *pane == id);
+                let folded = index.is_some_and(|index| nav.collapsed.get(index) == Some(&true));
+                if folded || rect.height() <= crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT {
+                    return;
+                }
+                self.apply_pane_action(id, super::PaneAction::ToggleMaximize);
+            }
+            _ => return,
+        }
+        self.gesture = None;
+    }
+
     /// Applies a navigation button to the one viewport the wheel and the drag also drive.
     pub(super) fn apply_navigation(&mut self, action: NavAction, total_candles: usize) {
         let visible = self.viewport.horizontal.visible;
@@ -659,14 +699,14 @@ impl ChartCard {
     }
 
     /// The share of the chart's height script `id`'s pane was given by dragging its line.
-    fn pane_height(&self, id: u64) -> Option<f32> {
+    pub(super) fn pane_height(&self, id: u64) -> Option<f32> {
         self.instances
             .iter()
             .find(|instance| instance.id == id)
             .and_then(|instance| instance.pane_height)
     }
 
-    fn set_pane_height(&mut self, id: u64, share: Option<f32>) {
+    pub(super) fn set_pane_height(&mut self, id: u64, share: Option<f32>) {
         if let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) {
             instance.pane_height = share.filter(|share| share.is_finite() && *share > 0.0);
         }

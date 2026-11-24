@@ -54,6 +54,7 @@ pub fn generate(
         system: TITLE_SYSTEM.to_owned(),
         messages: vec![ChatMessage::user(title_request(user, reply))],
         mcp: None,
+        resume: None,
     };
     let cancel = Arc::new(AtomicBool::new(false));
     let done = Arc::new(AtomicBool::new(false));

@@ -129,6 +129,7 @@ pub fn summarise(
             MAX_INPUT_CHARS,
         )))],
         mcp: None,
+        resume: None,
     };
     let done = AtomicBool::new(false);
     let timed_out = AtomicBool::new(false);

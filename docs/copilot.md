@@ -152,7 +152,7 @@ Phase 1 of the plan in [docs/plans/openchart-ai-port](plans/openchart-ai-port/op
   role Assistant, saved with the session; old saves load unchanged). `host::copilot::replay` (behind
   `chat_messages`) replaces everything before the **latest** marker with one user message,
   "Summary of the earlier conversation (from degenview):" + the summary; later messages replay as before. The
-  CLI backend (`claude_code/history.rs`) is untouched: it still replays whatever messages it is given. In the
+  CLI backend (`claude_code/history.rs`) replays whatever messages it is given when a turn does not continue a session (below). In the
   pane the marker is a quiet gray divider "Earlier messages summarised" that opens to the summary.
 - **Where the marker goes** (`Transcript::compaction_point`): after the previous marker, if more than 4
   messages follow, the latest 2 user turns (and their replies) stay out of the summary and the marker sits
@@ -171,16 +171,43 @@ Phase 1 of the plan in [docs/plans/openchart-ai-port](plans/openchart-ai-port/op
   the summary is written, then goes. `/new` (exactly that) starts a new chat like the header's New chat, and is refused with a notice, the text
   staying in the box, while a request runs. Another "/word" shows "Unknown command. Available: /compact, /new"
   and stays in the box; text like `/usr/bin` or `/1/2` is an ordinary message (`parse_command`).
-- **The send queue** (`CopilotPane::queue`, memory only). Send is always allowed: while a reply or a summary
+- **Reopening the last chat.** `PersistedCopilot::session` (same table, same rule) holds the tab's chat id. The pane
+  reads it on its first frame with the store (`reopen`); a chat that was deleted or capped away leaves a draft (the
+  queue stays). Old rows have neither field. No new setting key, so `sync/record/policy.rs` is untouched.
+- **The send queue** (`CopilotPane::queue`). Send is always allowed: while a reply or a summary
   runs, the message joins a FIFO shown as small gray "Queued" bubbles with a cross that removes one
   (`Action::Unqueue`). When a run **finishes normally**, or a summary comes in, the next queued message goes
   (`pump_due`, then `pump`). After Stop or an error the queue stays and is not sent by itself: Send (even with
   an empty box) goes on with it, oldest first; the new message joins behind. A queued `/compact` runs when its
   turn comes. Switching chats is blocked while busy and clears the queue.
+  **Across a restart** the queue is saved with the tab (`PersistedCopilot::queue`, in the device-local `tab` table, so
+  it never syncs) and shows again as "Not sent" bubbles; `pump_due` is false on a fresh pane, so only Send goes on.
 - Tests: `model/copilot/compaction_tests.rs` (command parsing, the point, threshold, saving), `host/copilot/compact.rs`
   (the job, trimming, timeout, cancel), `host/copilot/tests.rs` (replay after a marker) and `workspace/copilot.rs`
   (queue order, Stop, error, cross, `/compact`, automatic trigger, failed summary), with stand-in backends
   (`CopilotPane::test_backend`, tests only).
+
+## Chat continuation with `--resume`
+
+- A turn that ends well leaves the CLI's session id (`system/init`, `AgentEvent::Session`, `Transcript::take_cli_session`).
+  The pane saves it with the chat as `Session.cli` (`CliSession`: id, model, how many messages it covers, a hash of
+  what the model is told of them, when it ended). A turn that fails or is stopped forgets it.
+- The next turn asks `host::copilot::resume::plan`. It continues the session (`AgentTurn.resume`, argv
+  `--resume=<id>` last) only when the model is the same, no compaction marker is newer than the session, the covered
+  messages still hash the same, and exactly one new user message follows. The backend then sends only that message
+  (with its hidden view block, range part or slash-command part); the CLI replays its own transcript. Anything else
+  starts a fresh session and replays the chat as text (`Fallback`: no session, model changed, compacted, edited, not next).
+  Retry and a retracted turn are "edited", so they replay. A `/compact` or an automatic compaction adds a marker, so the
+  next turn replays the summary and makes a new session.
+- If the CLI refuses a continuation before any answer showed (the session file is gone: "No conversation found with
+  session ID", fixture `resume_missing_session`), the backend retries once as a fresh replay in the same run; the pane
+  shows one turn. A rate limit, a cancel and a failure after output are not retried.
+- Usage is unchanged: the `result` of a continued run counts that turn only, and the context figure is what the model
+  read for its last message. Sessions live in the CLI's own store (the app's `copilot-run` folder), so they go when the
+  CLI prunes them, and fall back as above. The tool set and permissions are decided per run, not by the session.
+- Tests: `host/copilot/resume_tests.rs` (each fallback), `claude_code/tests.rs` (argv, only the last message sent, retry
+  rule, the fixture, init session), and the ignored live test `claude_code_live_resume` (two turns on haiku, the second
+  continues and remembers a fact, then a missing id falls back).
 
 ## The Claude Code card (Settings ▸ AI)
 
@@ -240,6 +267,19 @@ only draws what `host/claude_code` found and returns `ClaudeCodeAction`s (`Check
   (`/new`, pick per chat, disabled while busy, `effort_for`), `claude_code/tests.rs` (argv). Gallery:
   `DEGENVIEW_GALLERY_DIR=<dir> cargo test gallery_of_the_composer -- --ignored` (slash, both menus, picked, running).
 
+## Slash commands that run a task
+
+Eight workflows live in `model/copilot/commands.rs` (`WORKFLOWS`): `/dispatch`, `/best-of-n`, `/multi-turn-debate`, `/multi-angle-research`, `/thesis-killer`, `/hypothesis-race`, `/find-laggers` and `/elliott`. Each has a name, a one-line description for the pop-up, a usage hint, a template and the helper agents it needs.
+
+- The user sees the typed line. The model gets a hidden part that starts with `[Slash command task]` (`commands::MARKER`) and holds the task prompt built by `commands::build`. `commands::is_task` tells the host a turn runs a command, so that turn defines the helper agents.
+- `/best-of-n` and `/multi-turn-debate` take a positive count or rounds first. Limits: 6 researchers, 5 rounds, 4 fact questions for `/dispatch`.
+- A bad command is not sent. `CopilotPane::submit` keeps the draft and says why in the transcript. Without a count, a missing argument or a count over the limit, it shows the usage hint. A command that needs the web while web tools are off, or helpers while helper agents are off, says so (`NeedsWeb`, `NeedsHelpers`). An unknown command answers "Unknown command. Type / to see the commands."
+- Helper agents for a command (`service/llm/claude_code/helpers.rs`, `Plan::with_workflows`): researcher (haiku), summariser, advocate and critic (sonnet). Their tools are the read tools plus WebSearch and WebFetch, nothing else.
+- Commands that take arguments are listed in `SLASH_COMMANDS` with `takes_arguments`, so Enter completes them instead of running them bare.
+- `/elliott [focus]` (`Workflow::optional_arguments`, no web needed, helper: chart-reader) is the one command that draws. Its hidden part (about 6 KB, a test caps it at 7) gives the steps: three timeframes from `analysis_timeframes` (the examples in the text are generated from it), `chart_features(timeframe)`, counts proposed from the pivot table, `elliott_check` / `elliott_projections` for every number, counts that must nest across degrees, 2 to 4 ranked scenarios, then `plan_elliott_drawings` and ONE `add_drawings` call with the plan's `folder` (one approval, one folder, one undo, ghost preview). The answer is taught in the order Big picture, Middle, Now, Scenarios table, Why these rules, glossary, and ends with the caveat. The rule sheet in it mirrors `model/analysis/elliott.rs` and `docs/pattern-tools.md`: change them together. No count that passes on a timeframe is said plainly, never forced. Picture: `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_an_elliott_analysis -- --ignored`. Live check: `cargo test --lib co_pilot_live_elliott -- --ignored --nocapture`.
+- To add a command: one more entry in `WORKFLOWS` and in `SLASH_COMMANDS`. For an optional argument set `optional_arguments` and a `$ARGUMENTS` template.
+- Live check: `cargo test --lib co_pilot_live_best_of_n -- --ignored --nocapture` (runs haiku; run it by name, never with `--include-ignored`).
+
 ## Files
 
 | File | Holds |
@@ -293,6 +333,15 @@ only numbers the tools returned. Details: [MCP implementation](mcp-implementatio
 - **Run logs** (`service/llm/claude_code/runlog.rs`): each run writes `<data dir>/copilot-logs/<YYYY-MM-DD>/<chat id>-<run>.ndjson` (the run counts the chat's logs of that day). One JSON object per line: `{"t", "dir": "argv" | "out" | "in" | "exit" | "note", "msg"}` with the raw message as received or sent, the argv (the MCP config names `${DEGENVIEW_MCP_TOKEN}`; the environment is never logged) and the exit (outcome, code, stderr tail). Any string equal to the run's credential is replaced with `[redacted]`. A file stops at 5 MB with a marker; at the start of a run the newest 50 files of the last 14 days are kept and the rest deleted. `AiPrefs.copilot_run_logs` (default on) is "Keep co-pilot run logs" in Settings, with a gray "Open log folder" link; the chat menu has "Copy run log path" for the open chat's latest run. Logs are local files, not settings: they never sync.
 - **Live check**: `cargo test co_pilot_live_helper_turn -- --ignored --nocapture` (a sonnet turn that has the chart reader fetch candles: the helper runs on Haiku, calls only read tools, both models are in the usage, the log has no credential). Gallery: `copilot_helpers_running` and `copilot_helpers_open` in `gallery_of_the_copilot`.
 
+## Strategy work (Pine)
+
+- The co-pilot can write, compile, save, apply and test Pine scripts in the pane. `COPILOT_PERMISSIONS` has eight Pine rights: list, read, draft write, save, compile (diagnostics), inputs, reports and applying scripts to charts. It has no right for alerts, styles or webhooks, and it never trades.
+- Questions: reading, compiling and writing a draft (`degenview_update_pine_script`) need no question. Saving (`degenview_save_pine_script`) and removing an instance (`degenview_remove_pine_instance`) always ask and never offer "Allow for this chat" or "Always allow" (`Gate::Ask`). Applying a script and changing its inputs ask, and may be allowed for the chat (`Gate::AskRemote`). `needs_approval` skips the question for the draft tool only for a session credential.
+- Helpers (`HELPER_PERMISSIONS`) get Pine read only: list, read, inputs and reports. They cannot write, compile, save or apply.
+- Prompt (`host/copilot/prompt.rs`, `PINE`): compile before you apply, quote only numbers that `degenview_get_pine_report` returns, show the settings and inputs the run used, warn about overfitting, too few trades and lookahead or repainting, and say a backtest is not a forecast.
+- Pane: the Pine tools have plain labels ("Compile script", "Strategy report") and a chip with the script or instance id. When a call ends, `model::copilot::pine::digest` cuts a compact card out of the whole answer (the transcript keeps only 500 characters of an answer) and keeps it as the call's preview. `ui/copilot/pine_cards.rs` draws it under the row: a compile card (headline and each error with its line and column, errors first) or a report card (net profit, profit factor, max drawdown, trades, win rate, and the script, market and timeframe). A draft write and a save show the compile of the text they wrote. Gallery: `gallery_of_the_pine_work`.
+- Live check: `cargo test co_pilot_live_strategy_loop -- --ignored --nocapture` (haiku writes an SMA-cross strategy into an empty script, compiles it, saves and applies it after two approvals, and reads the report; the test app has no backtest, so the report says there is none).
+
 ## News notes
 
 The co-pilot marks news with `degenview_add_news_notes` (see [Annotation tools](annotation-tools.md#news-notes)): one note per event, sources it found by web search, a sentiment, zero notes when it found no catalyst. The prompt paragraph is in `src/host/copilot/prompt.rs`; the approval question is the same as for any drawing.
@@ -334,12 +383,16 @@ than two bars, or the card going unseen puts the mode down without starting anyt
   something). After a failed run it shows "Failed · Retry" (gray, underlined), which sends the same turn again. The band goes away when the run ends. State lives in the pane (`CopilotPane::band`, built
   every frame) and on the card; nothing here is saved, and no worker touches a workspace.
 
+## Ideas, not built
+
+Two ideas for `/elliott` that need the owner's yes before anyone builds them. First, save the scenarios with the run and show a status badge on each in the pane (alive, confirmed or invalidated), updated when price crosses its invalidation level or its date passes. Second, a `/elliott-review` command that opens an old run's folder and its saved scenarios, checks them against what price did since and says which count held, with the numbers from the tools.
+
 ## Not done
 
 - The view block carries facts about the chart, not data: the model reads candles, features and
   drawings through tools. No snapshot images and no feature tables in the prompt.
   The `AgentEvent` enum grows when a backend needs more (tool progress, steps).
-- Compaction: the summary is not streamed into the pane (a spinner row shows meanwhile); no "compacted" usage figure until the next turn finishes; the queue is lost on restart; no way yet to un-compact or edit a summary.
+- Compaction: the summary is not streamed into the pane (a spinner row shows meanwhile); no "compacted" usage figure until the next turn finishes; no way yet to un-compact or edit a summary.
 - Usage: no per-step refresh while a run is active (the row updates when a turn ends), and the banner is not saved or shown after a restart.
 - Saved conversations (4a) do not remember which one a tab had open across a restart, and have no archive UI (`archived` is stored, never set), no search and no per-session model. No sessions per market.
 - Markdown of a streaming answer is re-parsed each frame; cache it if long answers get slow.

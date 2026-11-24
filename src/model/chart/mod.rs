@@ -19,5 +19,6 @@ pub mod sync;
 pub mod synthetic;
 pub mod table;
 pub mod template;
+pub mod tree_select;
 pub mod type_ahead;
 pub mod viewport;

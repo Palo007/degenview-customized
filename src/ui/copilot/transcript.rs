@@ -1,7 +1,9 @@
 //! The conversation: what the user sent, the working trace of each turn (reasoning and tool
 //! cards, one collapsible block) and the final answer under it.
 
+use super::pine_cards;
 use super::{Action, Approval, Choice, Notice, View, ask};
+use crate::model::copilot::pine;
 use crate::model::copilot::usage::format_tokens;
 use crate::model::copilot::{Message, Part, Role, Status, ToolState, model_title};
 use crate::ui::icons::{self, Icon};
@@ -63,7 +65,7 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<Action>) {
                 thinking_row(ui, "Summarising the earlier messages");
             }
             for (index, text) in view.queue.iter().enumerate() {
-                queued(ui, index, text, actions);
+                queued(ui, index, text, !view.running, actions);
             }
             if let Some(notice) = view.notice {
                 notice_card(ui, notice, actions);
@@ -241,7 +243,8 @@ fn compaction_marker(ui: &mut Ui, message_id: u64, summary: &str) {
 }
 
 /// A message waiting for the current work to end, with a cross that takes it out of the queue.
-fn queued(ui: &mut Ui, index: usize, text: &str, actions: &mut Vec<Action>) {
+/// With nothing running (after Stop, an error or a restart) it is held, not waiting: Send goes on.
+fn queued(ui: &mut Ui, index: usize, text: &str, held: bool, actions: &mut Vec<Action>) {
     ui.with_layout(Layout::top_down(Align::Max), |ui| {
         egui::Frame::new()
             .fill(theme::with_alpha(theme::text_tertiary(), 0.08))
@@ -253,7 +256,7 @@ fn queued(ui: &mut Ui, index: usize, text: &str, actions: &mut Vec<Action>) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui.label(kit::text(
-                        "Queued",
+                        if held { "Not sent" } else { "Queued" },
                         kit::size::CAPTION + 0.5,
                         kit::REGULAR,
                         theme::text_tertiary(),
@@ -794,6 +797,19 @@ fn tool_card(ui: &mut Ui, id: Id, name: &str, input: &Value, state: &ToolState) 
     {
         ui.data_mut(|data| data.insert_temp(open_id, !open));
     }
+    // A compile or a backtest report reads as a card under its row, open or not.
+    if let ToolState::Completed { preview } = state
+        && let Some(card) = pine::card(preview)
+    {
+        egui::Frame::new()
+            .inner_margin(Margin {
+                left: 20,
+                top: 2,
+                bottom: 4,
+                ..Margin::ZERO
+            })
+            .show(ui, |ui| pine_cards::show(ui, &card));
+    }
     if !open {
         return;
     }
@@ -836,6 +852,20 @@ pub fn tool_label(name: &str) -> String {
         "search_symbols" => Some("Search symbols"),
         "get_chart_snapshot" => Some("Chart snapshot"),
         "elliott_check" => Some("Elliott check"),
+        "elliott_projections" => Some("Elliott projections"),
+        "plan_elliott_drawings" => Some("Plan Elliott drawings"),
+        "list_pine_scripts" => Some("Pine scripts"),
+        "get_pine_script" => Some("Read script"),
+        "update_pine_script" => Some("Write script draft"),
+        "compile_pine_script" => Some("Compile script"),
+        "save_pine_script" => Some("Save script"),
+        "add_pine_script_to_chart" => Some("Apply script to chart"),
+        "get_pine_inputs" => Some("Script inputs"),
+        "list_chart_pine_instances" => Some("Scripts on chart"),
+        "get_pine_instance" => Some("Script on chart"),
+        "update_pine_instance" => Some("Change script settings"),
+        "get_pine_report" => Some("Strategy report"),
+        "remove_pine_instance" => Some("Remove script from chart"),
         _ => None,
     };
     if let Some(friendly) = friendly {
@@ -852,9 +882,20 @@ pub fn tool_label(name: &str) -> String {
 /// `WebFetch`, the symbol of a chart tool; else the first text among the arguments.
 pub(super) fn chip_of(name: &str, input: &Value) -> Option<String> {
     let object = input.as_object()?;
-    let keys: &[&str] = match name {
+    let keys: &[&str] = match name.strip_prefix("degenview_").unwrap_or(name) {
         "WebSearch" => &["query"],
         "WebFetch" => &["url"],
+        // The ids are all a Pine call has to say what it is about.
+        "get_pine_script"
+        | "update_pine_script"
+        | "compile_pine_script"
+        | "save_pine_script"
+        | "add_pine_script_to_chart"
+        | "get_pine_inputs" => &["script_id"],
+        "get_pine_instance"
+        | "update_pine_instance"
+        | "get_pine_report"
+        | "remove_pine_instance" => &["instance_id"],
         _ => &["query", "url", "symbol", "market", "title", "name"],
     };
     let preferred = keys.iter().find_map(|key| {

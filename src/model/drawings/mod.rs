@@ -6,6 +6,7 @@
 //! text and per-timeframe visibility live beside the geometry, so moving, restyling and hiding a
 //! drawing never touch each other.
 
+pub mod arrange;
 pub mod favorites;
 pub mod folders;
 pub mod ghost;

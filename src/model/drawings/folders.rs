@@ -50,7 +50,7 @@ pub fn default_folder_name(drawings: &[Drawing]) -> String {
         .unwrap_or_default()
 }
 
-fn replaced(drawing: &Drawing, label: Label) -> DrawingCommand {
+pub(super) fn replaced(drawing: &Drawing, label: Label) -> DrawingCommand {
     let mut changed = drawing.clone();
     changed.set_label(label);
     DrawingCommand::Replace {
@@ -116,16 +116,31 @@ pub fn move_to_folder(drawings: &[Drawing], id: u64, to: Option<u64>) -> Vec<Dra
 
 /// Starts a folder with this drawing in it.
 pub fn new_folder(drawings: &[Drawing], id: u64) -> Option<(Folder, Vec<DrawingCommand>)> {
-    let drawing = find(drawings, id)?;
+    group(drawings, &[id])
+}
+
+/// Starts a folder with these drawings in it, whatever folders they were in. Ids that are no
+/// drawing this version reads are left out; with none left there is no folder.
+pub fn group(drawings: &[Drawing], ids: &[u64]) -> Option<(Folder, Vec<DrawingCommand>)> {
+    let members: Vec<&Drawing> = ids.iter().filter_map(|id| find(drawings, *id)).collect();
+    if members.is_empty() {
+        return None;
+    }
     let folder = Folder {
         id: next_folder_id(drawings),
         name: default_folder_name(drawings),
     };
-    let label = Label {
-        folder: Some(folder.clone()),
-        ..drawing.label().clone()
-    };
-    Some((folder, vec![replaced(drawing, label)]))
+    let commands = members
+        .into_iter()
+        .map(|drawing| {
+            let label = Label {
+                folder: Some(folder.clone()),
+                ..drawing.label().clone()
+            };
+            replaced(drawing, label)
+        })
+        .collect();
+    Some((folder, commands))
 }
 
 /// Dissolves a folder: its drawings stay, outside any folder.
@@ -235,6 +250,18 @@ mod tests {
         let out = filed(move_to_folder(&drawings, 3, None), drawings);
         assert_eq!(folder_of(&out, 3), None);
         assert_eq!(folder_of(&out, 2), Some(folder.id));
+    }
+
+    #[test]
+    fn grouping_files_every_listed_drawing_in_one_new_folder() {
+        let drawings = vec![line(1), line(2), line(3)];
+        let (folder, commands) = group(&drawings, &[1, 3, 99]).expect("a folder");
+        let drawings = filed(commands, drawings);
+        assert_eq!(folder_of(&drawings, 1), Some(folder.id));
+        assert_eq!(folder_of(&drawings, 2), None);
+        assert_eq!(folder_of(&drawings, 3), Some(folder.id));
+        assert!(group(&drawings, &[99]).is_none());
+        assert!(group(&drawings, &[]).is_none());
     }
 
     #[test]

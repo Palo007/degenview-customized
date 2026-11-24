@@ -14,6 +14,7 @@ use eframe::egui::{self, Align, Layout, Sense, Ui, vec2};
 
 mod ask;
 mod composer;
+mod pine_cards;
 #[cfg(test)]
 mod tests;
 mod transcript;

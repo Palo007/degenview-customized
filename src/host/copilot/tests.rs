@@ -12,6 +12,7 @@ fn sample_turn() -> AgentTurn {
         system: String::new(),
         messages: vec![ChatMessage::user("hi")],
         mcp: None,
+        resume: None,
     }
 }
 
@@ -487,6 +488,8 @@ fn the_prompt_names_the_tools_and_the_confirmation_step() {
     for wanted in [
         "degenview_chart_features",
         "degenview_elliott_check",
+        "degenview_elliott_projections",
+        "degenview_plan_elliott_drawings",
         "degenview_get_chart_snapshot",
         "degenview_list_charts",
         "visible range",
@@ -504,6 +507,35 @@ fn the_prompt_names_the_tools_and_the_confirmation_step() {
     let none = prompt::system_prompt(false);
     assert!(none.contains("no tools"));
     assert!(!none.contains("degenview_get_candles"));
+}
+
+#[test]
+fn the_system_prompt_names_the_elliott_projection_and_plan_tools() {
+    let prompt = prompt::system_prompt(true);
+    assert!(prompt.contains("degenview_elliott_projections"));
+    assert!(prompt.contains("degenview_plan_elliott_drawings"));
+    assert!(prompt.contains("sent unchanged in one degenview_add_drawings call"));
+}
+
+#[test]
+fn the_system_prompt_teaches_the_strategy_loop_and_its_limits() {
+    let prompt = prompt::system_prompt(true);
+    for needed in [
+        "degenview_compile_pine_script",
+        "Compile before you apply",
+        "degenview_get_pine_report",
+        "Quote only the numbers",
+        "settings and inputs the run used",
+        "overfitting",
+        "too few trades",
+        "lookahead_off",
+        "barstate",
+        "not a forecast",
+        "Remove only what you added",
+    ] {
+        assert!(prompt.contains(needed), "{needed}");
+    }
+    assert!(!prompt::system_prompt(false).contains("degenview_get_pine_report"));
 }
 
 #[test]

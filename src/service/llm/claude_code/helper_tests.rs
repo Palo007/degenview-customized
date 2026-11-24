@@ -168,7 +168,11 @@ fn play(stdout: &str) -> Vec<AgentEvent> {
     let mut events = Vec::new();
     for line in stdout.lines().filter(|line| !line.trim().is_empty()) {
         let message: Inbound = serde_json::from_str(line).expect("a known shape");
-        translator.handle(message, &mut |event| events.push(event));
+        translator.handle(message, &mut |event| {
+            if !matches!(event, AgentEvent::Session(_)) {
+                events.push(event)
+            }
+        });
     }
     events
 }
@@ -303,4 +307,112 @@ fn the_frame_around_a_report_is_removed() {
     let framed = "  <tools-used-before-summary>WebSearch</tools-used-before-summary>\n  \n[Subagent hand-back] The text below is the final report. The report follows:\n  line one\n  line two\nagentId: abc\n<usage>subagent_tokens: 5</usage>";
     assert_eq!(helper_report(framed), "line one\nline two");
     assert_eq!(helper_report("plain text"), "plain text");
+}
+
+fn workflow_plan(read: &[&str], web: bool) -> helpers::Plan {
+    helpers::Plan {
+        read_tools: read.iter().map(|tool| (*tool).to_owned()).collect(),
+        web,
+        workflows: false,
+    }
+}
+
+#[test]
+fn the_command_agents_exist_only_for_a_turn_that_runs_a_command() {
+    let plan = workflow_plan(&["mcp__degenview__degenview_get_candles"], true);
+    assert_eq!(plan.names(), ["chart-reader", "news-scout"]);
+    let on = plan.clone().with_workflows(true);
+    assert_eq!(
+        on.names(),
+        [
+            "chart-reader",
+            "news-scout",
+            "researcher",
+            "summariser",
+            "advocate",
+            "critic"
+        ]
+    );
+    let agents = on.agents().unwrap();
+    for name in ["researcher", "summariser", "advocate", "critic"] {
+        let agent = &agents[name];
+        let tools: Vec<&str> = agent["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            tools,
+            [
+                "mcp__degenview__degenview_get_candles",
+                "WebSearch",
+                "WebFetch"
+            ],
+            "{name}"
+        );
+        assert!(
+            !tools.contains(&"Agent") && !tools.contains(&"Bash"),
+            "{name}"
+        );
+    }
+    assert_eq!(agents["researcher"]["model"], "haiku");
+    assert_eq!(agents["summariser"]["model"], "sonnet");
+    assert!(on.allowed().contains(&"Agent(researcher)".to_owned()));
+    assert!(!plan.allowed().contains(&"Agent(researcher)".to_owned()));
+    // Nothing to read and no web: no command agent either, so none could inherit every tool.
+    assert!(workflow_plan(&[], false).with_workflows(true).is_empty());
+    // The built-in agents stay denied with them.
+    let args = command_all("haiku", None, None, true, true, false, true);
+    assert!(agents_of(&args).contains_key("researcher"));
+    assert!(after(&args, "--disallowedTools").contains("Agent(general-purpose)"));
+    let plain = command_all("haiku", None, None, true, true, false, false);
+    assert!(!agents_of(&plain).contains_key("researcher"));
+}
+
+/// A real turn that runs "/best-of-n 2 ...": two researchers on Haiku and one summariser, and
+/// nothing else started: `cargo test co_pilot_live_best_of_n -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs the claude CLI signed in to a subscription"]
+fn co_pilot_live_best_of_n() {
+    use crate::model::copilot::{AgentEvent, Transcript, commands};
+    use crate::service::llm::backend::AgentBackend;
+    use std::sync::atomic::AtomicBool;
+
+    let built = commands::build(
+        "/best-of-n 2 What is the boiling point of water at sea level in Celsius?",
+        commands::Env {
+            web: true,
+            helpers: true,
+        },
+    )
+    .expect("a command")
+    .expect("builds");
+    let backend = ClaudeCodeBackend::new(locate::locate(None).expect("claude is installed"))
+        .with_web_tools(true)
+        .with_helpers(true)
+        .with_workflows(true);
+    let mut transcript = Transcript::default();
+    transcript.push_user_with(&built.visible, Some(built.hidden), 0);
+    let mut turn = crate::host::copilot::turn(&transcript, "haiku".into(), None);
+    turn.system = crate::host::copilot::with_web(turn.system);
+    let mut events = Vec::new();
+    backend
+        .run_turn(turn, &AtomicBool::new(false), &mut |event| {
+            events.push(event)
+        })
+        .expect("the turn succeeds");
+    let started: Vec<String> = events
+        .iter()
+        .filter_map(|event| match event {
+            AgentEvent::HelperStart { agent, .. } => Some(agent.clone()),
+            _ => None,
+        })
+        .collect();
+    println!("helpers started: {started:?}");
+    let count = |name: &str| started.iter().filter(|agent| *agent == name).count();
+    assert_eq!(count("researcher"), 2, "{started:?}");
+    assert_eq!(count("summariser"), 1, "{started:?}");
+    assert_eq!(started.len(), 3, "{started:?}");
+    assert_eq!(events.last(), Some(&AgentEvent::RunFinished));
 }

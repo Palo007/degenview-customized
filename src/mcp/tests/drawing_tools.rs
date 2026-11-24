@@ -208,7 +208,7 @@ fn a_tool_gets_only_the_points_and_styles_it_takes() {
         json!({"tool": "ellipse", "a": a, "b": a}),
         json!({"tool": "polyline", "points": [a]}),
         json!({"tool": "fixed_range_volume_profile", "a": a, "b": a}),
-        json!({"tool": "anchored_volume_profile", "a": a, "color": "#FF0000"}),
+        json!({"tool": "anchored_volume_profile", "a": a, "dash": "dashed"}),
         json!({"tool": "fib_extension", "a": a, "b": b}),
     ] {
         assert!(
@@ -406,4 +406,65 @@ fn channels_pitchforks_and_elliott_waves_are_drawn_listed_and_coloured() {
         assert_eq!(reply["isError"], json!(true), "{reply}");
     }
     assert_eq!(listed(&url).len(), 6);
+}
+
+#[test]
+fn a_polyline_can_be_closed_and_a_profile_takes_colour_and_width() {
+    let harness = Harness::start(&[("c", "tok", DRAW)]);
+    let url = harness.url();
+    let p = |day: u32, price: f64| json!({"time": format!("2025-10-{day:02}T00:00:00Z"), "price": price});
+    let edit = |id: &str, extra: Value| {
+        call(
+            &url,
+            "tok",
+            "degenview_update_drawing",
+            with(with(chart(), json!({"drawing_id": id})), extra),
+        )
+    };
+    let added = add(
+        &url,
+        json!([
+            {"tool": "polyline", "points": [p(22, 100.0), p(24, 110.0), p(26, 104.0)], "closed": true},
+            {"tool": "polyline", "points": [p(22, 100.0), p(24, 110.0)]},
+            {"tool": "anchored_volume_profile", "a": p(25, 100.0), "color": "#00FF00", "width": 40.0},
+        ]),
+    );
+    assert_eq!(added["isError"], json!(false), "{added}");
+    let shown = listed(&url);
+    assert_eq!(shown[0]["closed"], json!(true));
+    assert_eq!(shown[1]["closed"], json!(false));
+    assert_eq!(shown[2]["closed"], Value::Null);
+    assert_eq!(shown[2]["style"]["color"], json!("#00FF00FF"));
+    assert_eq!(shown[2]["style"]["width"], json!(40.0));
+
+    let opened = edit("1", json!({"closed": false}));
+    assert_eq!(opened["isError"], json!(false), "{opened}");
+    assert_eq!(listed(&url)[0]["closed"], json!(false));
+    let closed = edit("2", json!({"closed": true}));
+    assert_eq!(closed["isError"], json!(true), "two points cannot close");
+    let recoloured = edit("3", json!({"color": "#FF0000", "width": 55.0}));
+    assert_eq!(recoloured["isError"], json!(false), "{recoloured}");
+    assert_eq!(listed(&url)[2]["style"]["width"], json!(55.0));
+    for bad in [
+        json!({"dash": "dashed"}),
+        json!({"width": 2.0}),
+        json!({"closed": true}),
+    ] {
+        assert!(
+            rejected(
+                &url,
+                "degenview_update_drawing",
+                with(with(chart(), json!({"drawing_id": "3"})), bad.clone())
+            ),
+            "{bad}"
+        );
+    }
+    assert!(rejected(
+        &url,
+        "degenview_add_drawings",
+        with(
+            chart(),
+            json!({"drawings": [{"tool": "trend_line", "a": p(22, 1.0), "b": p(24, 2.0), "closed": true}]})
+        )
+    ));
 }

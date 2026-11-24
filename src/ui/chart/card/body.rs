@@ -150,6 +150,9 @@ impl ChartCard {
         {
             self.maximized_pane = None;
         }
+        if self.pane_ids.is_empty() {
+            self.maximized_main = false;
+        }
     }
 
     /// The drawing layer's pointer, then the chart's own navigation, on the layout this frame
@@ -266,6 +269,11 @@ impl ChartCard {
         };
         drawing.escape_consumed |= self.handle_input(ui, &navigation);
         self.handle_axis_double_click(response, &navigation);
+        let free = drawing.tool == crate::model::Tool::Cursor
+            && !self.layer.is_over_drawing()
+            && !navigation.drawing_claims
+            && !replay.selecting;
+        self.handle_pane_double_click(response, &navigation, free);
         regions
     }
 

@@ -1,6 +1,6 @@
 use crate::host::mcp::{McpTabs, confirmation};
 use crate::mcp::bridge::{McpError, McpReply};
-use crate::mcp::chart::analysis::{AnalysisData, AnalysisWindow, window_range};
+use crate::mcp::chart::analysis::{AnalysisData, AnalysisTarget, AnalysisWindow, window_range};
 use crate::mcp::chart::control::{ChartChangeResult, TimeframeResult};
 use crate::mcp::chart::drawings::{DrawingEdit, NewDrawing};
 use crate::mcp::chart::{ChartCommand, data};
@@ -113,12 +113,26 @@ pub fn run(
             )
             .map(|data| McpReply::Analysis(Box::new(data)))
         }),
+        C::AnalysisTarget {
+            workspace_id,
+            chart_id,
+        } => tabs.with_workspace(workspace_id, |workspace| {
+            let data = workspace
+                .chart_data(chart_id)
+                .ok_or_else(|| no_chart(workspace, chart_id))?;
+            Ok(McpReply::AnalysisTarget(Box::new(AnalysisTarget {
+                instrument: data.instrument.clone(),
+                chart_timeframe: workspace.timeframe(),
+                replay_ms: data.replay_ms,
+            })))
+        }),
         C::AddDrawings {
             workspace_id,
             chart_id,
             drawings,
+            folder,
         } => tabs.with_workspace(workspace_id, |workspace| {
-            add_drawings(workspace, chart_id, &drawings)
+            add_drawings(workspace, chart_id, &drawings, folder.as_deref())
                 .map(|result| McpReply::DrawingsChanged(Box::new(result)))
         }),
         C::AddNewsNotes {
@@ -203,8 +217,9 @@ pub fn describe(command: &ChartCommand, tabs: &impl McpTabs) -> Result<Summary, 
             workspace_id,
             chart_id,
             drawings,
+            folder,
         } => tabs.with_workspace(*workspace_id, |workspace| {
-            confirmation::add_drawings(workspace, *chart_id, drawings)
+            confirmation::add_drawings(workspace, *chart_id, drawings, folder.as_deref())
         }),
         ChartCommand::EditDrawing {
             workspace_id,
@@ -597,12 +612,13 @@ pub fn add_drawings(
     workspace: &mut ChartWorkspace,
     chart_id: u64,
     specs: &[NewDrawing],
+    folder: Option<&str>,
 ) -> Result<DrawingsChangeResult, McpError> {
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
     let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
-    let drawings = data::plan_add(data.drawings, data.candles, first_id, specs)?;
+    let drawings = data::plan_add_in(data.drawings, data.candles, first_id, specs, folder)?;
     let ids: Vec<u64> = drawings.iter().map(Drawing::id).collect();
     // `plan_add` already refused a range that does not fit.
     let next_free = first_id.saturating_add(ids.len() as u64);

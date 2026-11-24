@@ -351,14 +351,16 @@ impl McpDrawingTool {
 
     /// The patch is refused when it names something this tool does not take.
     pub fn check_patch(self, patch: &StylePatch) -> Result<(), McpError> {
-        if patch.color.is_some() && self.is_profile() {
-            return Err(invalid(format!("color does not apply to {}", self.name())));
+        // A volume profile has no line: `color` sets its up and down bars, `width` the share of
+        // the range its longest bar spans (percent), and it has no dash.
+        if patch.width.is_some() && !self.takes_stroke() && !self.is_profile() {
+            return Err(invalid(format!("width does not apply to {}", self.name())));
         }
-        if (patch.width.is_some() || patch.dash.is_some()) && !self.takes_stroke() {
-            return Err(invalid(format!(
-                "width and dash do not apply to {}",
-                self.name()
-            )));
+        if patch.dash.is_some() && !self.takes_stroke() {
+            return Err(invalid(format!("dash does not apply to {}", self.name())));
+        }
+        if patch.closed.is_some() && self != Self::Polyline {
+            return Err(invalid(format!("closed does not apply to {}", self.name())));
         }
         if patch.fill_color.is_some() && !self.takes_fill() {
             return Err(invalid(format!(
@@ -472,6 +474,8 @@ pub struct StylePatch {
     pub text_color: Option<Rgba>,
     /// The degree an Elliott wave writes its labels in.
     pub degree: Option<Degree>,
+    /// A polyline: join the last point back to the first.
+    pub closed: Option<bool>,
 }
 
 impl StylePatch {
@@ -536,10 +540,13 @@ pub struct NewDrawingArg {
     /// elliott_double_combo. Give this or `a`/`b`, not both.
     #[schemars(length(max = 32))]
     pub points: Option<Vec<AnchorArg>>,
-    /// Line colour as `#RRGGBB` or `#RRGGBBAA`. Default: the app's own for that tool.
+    /// Line colour as `#RRGGBB` or `#RRGGBBAA`. Default: the app's own for that tool. A volume
+    /// profile: the colour of its up and down bars (an alpha is kept from the defaults unless
+    /// given).
     #[schemars(length(max = 9))]
     pub color: Option<String>,
-    /// Line width in pixels, 0.5 to 60. Not for `text`, which has no line.
+    /// Line width in pixels, 0.5 to 60. Not for `text`, which has no line. A volume profile: how
+    /// wide its longest bar is, in percent of the range (5 to 60).
     #[schemars(range(min = 0.5, max = 60.0))]
     pub width: Option<f64>,
     /// Line dash. Not for `text`.
@@ -548,6 +555,8 @@ pub struct NewDrawingArg {
     pub extend_left: Option<bool>,
     /// Prolong to the right edge of the chart.
     pub extend_right: Option<bool>,
+    /// Polylines only: join the last point back to the first (needs three or more points).
+    pub closed: Option<bool>,
     /// Rectangles, ellipses, circles and the filled 3-point tools: the fill as `#RRGGBB`
     /// (translucent) or `#RRGGBBAA`.
     #[schemars(length(max = 9))]
@@ -746,6 +755,7 @@ impl StylePatch {
             text,
             text_color: None,
             degree: None,
+            closed: None,
         })
     }
 }
@@ -773,7 +783,7 @@ impl StylePatch {
 
 impl NewDrawingArg {
     pub fn check(&self) -> Result<NewDrawing, McpError> {
-        let patch = StylePatch::check(
+        let mut patch = StylePatch::check(
             self.color.as_deref(),
             self.width,
             self.dash,
@@ -782,6 +792,7 @@ impl NewDrawingArg {
             self.text.as_deref(),
         )?
         .with_extras(self.text_color.as_deref(), self.degree.as_deref())?;
+        patch.closed = self.closed;
         self.tool.check_patch(&patch)?;
         if self.tool == McpDrawingTool::Text
             && patch
@@ -1023,6 +1034,7 @@ mod tests {
             dash: None,
             extend_left: None,
             extend_right: Some(true),
+            closed: None,
             fill_color: fill.map(str::to_owned),
             text: label.map(str::to_owned),
             text_color: None,
@@ -1161,7 +1173,7 @@ mod tests {
                         width: Some(2.0),
                         ..StylePatch::default()
                     }),
-                    tool.takes_stroke(),
+                    tool.takes_stroke() || tool.is_profile(),
                 ),
                 (
                     "dash",
@@ -1209,7 +1221,15 @@ mod tests {
                         color: Some([1, 2, 3, 255]),
                         ..StylePatch::default()
                     }),
-                    !tool.is_profile(),
+                    true,
+                ),
+                (
+                    "closed",
+                    one(StylePatch {
+                        closed: Some(true),
+                        ..StylePatch::default()
+                    }),
+                    tool == McpDrawingTool::Polyline,
                 ),
             ];
             for (field, patch, applies) in fields {

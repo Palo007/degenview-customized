@@ -88,6 +88,135 @@ fn a_session_is_asked_about_a_delete_even_when_the_setting_is_off() {
 }
 
 #[test]
+fn a_session_writes_a_script_draft_unasked_but_is_asked_before_saving_applying_or_removing() {
+    let harness = Harness::start(&[]);
+    harness.require_confirmation(false);
+    let url = harness.url();
+    let script_id = super::seed_script(
+        &harness,
+        "SMA cross",
+        "//@version=6\nindicator(\"x\")\nplot(close)\n",
+    );
+    let (token, _grant) = session(&harness);
+    let read = call(
+        &url,
+        &token,
+        "degenview_get_pine_script",
+        json!({"script_id": script_id, "version": "saved"}),
+    );
+    assert_eq!(read["isError"], json!(false), "{read}");
+    let revision = read["structuredContent"]["source_hash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // The draft goes in with no question and compiles.
+    let draft = call(
+        &url,
+        &token,
+        "degenview_update_pine_script",
+        json!({
+            "script_id": script_id,
+            "expected_revision": revision,
+            "source": "//@version=6\nindicator(\"x\")\nplot(close * 2)\n",
+        }),
+    );
+    assert_eq!(draft["isError"], json!(false), "{draft}");
+    assert!(
+        harness
+            .confirmations()
+            .pending(std::time::Instant::now())
+            .is_empty()
+    );
+    let revision = draft["structuredContent"]["revision"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let compiled = call(
+        &url,
+        &token,
+        "degenview_compile_pine_script",
+        json!({"script_id": script_id, "version": "draft"}),
+    );
+    assert_eq!(compiled["isError"], json!(false), "{compiled}");
+    // Saving, applying and removing each wait for the user, and nothing ran when they decline.
+    let chart = json!({"workspace_id": "1", "chart_id": "2"});
+    let mut apply = chart.clone();
+    apply["script_id"] = json!(script_id);
+    let mut remove = chart;
+    remove["instance_id"] = json!("1");
+    for (tool, arguments) in [
+        (
+            "degenview_save_pine_script",
+            json!({"script_id": script_id, "expected_revision": revision}),
+        ),
+        ("degenview_add_pine_script_to_chart", apply),
+        ("degenview_remove_pine_instance", remove),
+    ] {
+        let (result, view) = asked_and_declined(&harness, &token, tool, arguments);
+        assert_eq!(error_code(&result), "CONFIRMATION_DENIED", "{tool}");
+        assert!(!view.summary.action.is_empty(), "{tool}");
+    }
+    assert_eq!(*harness.stub.pine_calls.lock().unwrap(), ["edit"]);
+    assert!(harness.stub.applied.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_session_saves_and_applies_a_script_after_the_user_approves() {
+    let harness = Harness::start(&[]);
+    let url = harness.url();
+    let script_id = super::seed_script(
+        &harness,
+        "SMA cross",
+        "//@version=6\nindicator(\"x\")\nplot(close)\n",
+    );
+    let (token, _grant) = session(&harness);
+    let draft = call(
+        &url,
+        &token,
+        "degenview_update_pine_script",
+        json!({
+            "script_id": script_id,
+            "expected_revision": call(&url, &token, "degenview_get_pine_script",
+                json!({"script_id": script_id, "version": "saved"}))["structuredContent"]["source_hash"],
+            "source": "//@version=6\nindicator(\"x\")\nplot(close * 2)\n",
+        }),
+    );
+    assert_eq!(draft["isError"], json!(false), "{draft}");
+    let revision = draft["structuredContent"]["revision"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let chart = json!({"workspace_id": "1", "chart_id": "2", "script_id": script_id});
+    for (tool, arguments) in [
+        (
+            "degenview_save_pine_script",
+            json!({"script_id": script_id, "expected_revision": revision}),
+        ),
+        ("degenview_add_pine_script_to_chart", chart),
+    ] {
+        let (url2, token2) = (url.clone(), token.clone());
+        let call = std::thread::spawn(move || call(&url2, &token2, tool, arguments));
+        let give_up = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while !call.is_finished() {
+            assert!(
+                std::time::Instant::now() < give_up,
+                "{tool} hung: pine {:?}",
+                harness.stub.pine_calls.lock().unwrap()
+            );
+            let open = harness.confirmations().pending(std::time::Instant::now());
+            for view in open {
+                harness
+                    .confirmations()
+                    .approve(std::time::Instant::now(), view.id);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let result = call.join().unwrap();
+        assert_eq!(result["isError"], json!(false), "{tool}: {result}");
+    }
+}
+
+#[test]
 fn the_private_session_listener_refuses_a_persisted_clients_token() {
     let harness = Harness::start(&[("local", "l-tok", &[Permission::ChartsRead])]);
     let url = harness.url();
@@ -164,6 +293,7 @@ fn co_pilot_live_tool_turn() {
             allowed_tools: tools_allowed_by(&copilot_permissions()),
             read_tools: tools_allowed_by(&crate::mcp::session::helper_permissions()),
         }),
+        resume: None,
     };
     let mut events = Vec::new();
     backend
@@ -521,4 +651,208 @@ fn co_pilot_live_news_note_after_one_approval() {
         held.drawings[0]
     );
     assert_eq!(events.last(), Some(&AgentEvent::RunFinished));
+}
+
+/// A real turn on the signed-in CLI that writes a small SMA-cross strategy into an existing
+/// script, compiles it, saves it and applies it to the chart (each after the user's answer, given
+/// the way the pane would) and reads the report. The stub app has no backtest, so the report says
+/// so: the model must say that too and quote no number:
+/// `cargo test co_pilot_live_strategy -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs the claude CLI signed in to a subscription"]
+fn co_pilot_live_strategy_loop() {
+    use crate::host::copilot::{ChartContext, FocusedChart};
+    use crate::model::copilot::{AgentEvent, Transcript};
+    use crate::model::pine::script::ScriptType;
+    use crate::service::llm::backend::{AgentBackend, McpLink};
+    use crate::service::llm::claude_code::{ClaudeCodeBackend, locate};
+    use std::sync::atomic::AtomicBool;
+    use std::time::{Duration, Instant};
+
+    let harness = Harness::start(&[]);
+    let script_id = {
+        let mut store = super::script_store_at(&harness.scripts_root);
+        store
+            .create(
+                "SMA cross",
+                ScriptType::Strategy,
+                Some("//@version=6\nstrategy(\"SMA cross\")\n"),
+                true,
+            )
+            .unwrap()
+            .id
+    };
+    let (token, _grant) = session(&harness);
+    let backend = ClaudeCodeBackend::new(locate::locate(None).expect("claude is installed"));
+    let mut transcript = Transcript::default();
+    transcript.push_user(
+        &format!(
+            "Script {script_id} is an empty strategy called SMA cross. Write a tiny Pine v6 \
+             strategy in it: go long when the 10 bar SMA of the close crosses over the 30 bar \
+             SMA, close the position when it crosses under. Compile it, fix any error, save it, \
+             apply it to this chart, then read its report and tell me what the report says."
+        ),
+        0,
+    );
+    let context = ChartContext {
+        workspace_id: "1".into(),
+        chart: Some(FocusedChart {
+            chart_id: "2".into(),
+            market: "BTCUSDT on Binance".into(),
+            timeframe: "1d".into(),
+            ..Default::default()
+        }),
+    };
+    let mut turn = crate::host::copilot::turn(&transcript, "haiku".into(), Some(&context));
+    turn.mcp = Some(McpLink {
+        url: harness.url(),
+        token,
+        allowed_tools: tools_allowed_by(&copilot_permissions()),
+        read_tools: tools_allowed_by(&crate::mcp::session::helper_permissions()),
+    });
+    let mut events = Vec::new();
+    let mut asked = Vec::new();
+    let cancel = AtomicBool::new(false);
+    let outcome = std::thread::scope(|scope| {
+        let turn_thread =
+            scope.spawn(|| backend.run_turn(turn, &cancel, &mut |event| events.push(event)));
+        let give_up = Instant::now() + Duration::from_secs(420);
+        while !turn_thread.is_finished() {
+            assert!(Instant::now() < give_up, "the turn did not end");
+            // Bound first: a guard in the `for` head would live through the loop and deadlock approve.
+            let open = harness.confirmations().pending(Instant::now());
+            for view in open {
+                asked.push(view.summary.action.clone());
+                harness.confirmations().approve(Instant::now(), view.id);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        turn_thread.join().unwrap()
+    });
+    outcome.expect("the turn succeeds");
+    let names: Vec<String> = events
+        .iter()
+        .filter_map(|event| match event {
+            AgentEvent::ToolStart { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    let called = |tool: &str| names.iter().any(|name| name.ends_with(tool));
+    assert!(called("update_pine_script"), "{names:?}");
+    assert!(called("compile_pine_script"), "{names:?}");
+    assert!(called("get_pine_report"), "{names:?}");
+    // Saving and applying each asked once; the draft and the report did not.
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(
+        harness.stub.applied.lock().unwrap().len(),
+        1,
+        "the script was applied once: {names:?}"
+    );
+    assert_eq!(events.last(), Some(&AgentEvent::RunFinished));
+    println!("tools: {names:?}\nasked: {asked:?}");
+}
+
+/// A real turn on the signed-in CLI that does a small Elliott analysis of the fixture chart: it
+/// validates a count with the checker or the projections tool, plans the drawings with
+/// `degenview_plan_elliott_drawings` and sends the plan in ONE add call, with its folder, after
+/// one approval: `cargo test co_pilot_live_elliott -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs the claude CLI signed in to a subscription"]
+fn co_pilot_live_elliott() {
+    use crate::host::copilot::{ChartContext, FocusedChart};
+    use crate::model::copilot::{AgentEvent, Transcript};
+    use crate::service::llm::backend::{AgentBackend, McpLink};
+    use crate::service::llm::claude_code::{ClaudeCodeBackend, locate};
+    use std::sync::atomic::AtomicBool;
+    use std::time::{Duration, Instant};
+
+    let harness = Harness::start(&[]);
+    let (token, _grant) = session(&harness);
+    let backend = ClaudeCodeBackend::new(locate::locate(None).expect("claude is installed"));
+    let mut transcript = Transcript::default();
+    transcript.push_user(
+        "Do a short Elliott wave analysis of this chart on its own timeframe only (do not read \
+         other timeframes). Read the pivots with degenview_chart_features, propose a count, \
+         validate it with degenview_elliott_check (a count in progress: \
+         degenview_elliott_projections), then plan ONE primary scenario and ONE alternate with \
+         degenview_plan_elliott_drawings and send the folder and drawings it returns unchanged \
+         in a single degenview_add_drawings call. Then say in three lines what you drew.",
+        0,
+    );
+    let context = ChartContext {
+        workspace_id: "1".into(),
+        chart: Some(FocusedChart {
+            chart_id: "2".into(),
+            market: "BTCUSDT on Binance".into(),
+            timeframe: "1d".into(),
+            ..Default::default()
+        }),
+    };
+    let mut turn = crate::host::copilot::turn(&transcript, "haiku".into(), Some(&context));
+    turn.mcp = Some(McpLink {
+        url: harness.url(),
+        token,
+        allowed_tools: tools_allowed_by(&copilot_permissions()),
+        read_tools: tools_allowed_by(&crate::mcp::session::helper_permissions()),
+    });
+    let mut events = Vec::new();
+    let mut asked = Vec::new();
+    let cancel = AtomicBool::new(false);
+    let outcome = std::thread::scope(|scope| {
+        let turn_thread =
+            scope.spawn(|| backend.run_turn(turn, &cancel, &mut |event| events.push(event)));
+        let give_up = Instant::now() + Duration::from_secs(420);
+        while !turn_thread.is_finished() {
+            assert!(Instant::now() < give_up, "the turn did not end");
+            // Bound first: a guard in the `for` head would live through the loop and deadlock approve.
+            let open = harness.confirmations().pending(Instant::now());
+            for view in open {
+                asked.push(view.summary.action.clone());
+                harness.confirmations().approve(Instant::now(), view.id);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        turn_thread.join().unwrap()
+    });
+    outcome.expect("the turn succeeds");
+    let names: Vec<String> = events
+        .iter()
+        .filter_map(|event| match event {
+            AgentEvent::ToolStart { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    let called = |tool: &str| names.iter().any(|name| name.ends_with(tool));
+    assert!(
+        called("elliott_check") || called("elliott_projections"),
+        "{names:?}"
+    );
+    assert!(called("plan_elliott_drawings"), "{names:?}");
+    let added = harness
+        .draw_calls()
+        .iter()
+        .filter(|c| c.as_str() == "add")
+        .count();
+    assert_eq!(
+        added,
+        1,
+        "one add call: {:?} {names:?}",
+        harness.draw_calls()
+    );
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    {
+        let chart = harness.stub.chart.lock().unwrap();
+        assert!(!chart.drawings.is_empty(), "{names:?}");
+        let folders = crate::model::drawings::folders::folders(&chart.drawings);
+        assert_eq!(folders.len(), 1, "{folders:?}");
+        assert!(folders[0].name.starts_with("Elliott"), "{folders:?}");
+        assert!(
+            chart
+                .drawings
+                .iter()
+                .all(|d| d.ai() && d.label().folder.is_some())
+        );
+    }
+    assert_eq!(events.last(), Some(&AgentEvent::RunFinished));
+    println!("tools: {names:?}\nasked: {asked:?}");
 }

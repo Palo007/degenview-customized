@@ -93,6 +93,15 @@ pub const GROUPS: &[Group] = &[
             chord("Paste", shortcut::PASTE),
             key("Remove the selected drawing", "Delete"),
             key("Remove the selected indicator", "Delete"),
+            chord(
+                "Group the selected drawings in the Object tree",
+                shortcut::GROUP_DRAWINGS,
+            ),
+            chord(
+                "Select every drawing in the Object tree",
+                shortcut::SELECT_ALL,
+            ),
+            key("Clear the Object tree selection or a drag", "Esc"),
         ],
     },
     Group {
@@ -126,7 +135,10 @@ pub const GROUPS: &[Group] = &[
         rows: &[
             chord("New script", shortcut::NEW_SCRIPT),
             chord("Open script", shortcut::OPEN_SCRIPT_PICKER),
-            chord("Show or hide the preview chart", shortcut::TOGGLE_PREVIEW_CHART),
+            chord(
+                "Show or hide the preview chart",
+                shortcut::TOGGLE_PREVIEW_CHART,
+            ),
             chord("Find", shortcut::FIND),
             chord("Find next", shortcut::FIND_NEXT),
             chord("Find previous", shortcut::FIND_PREVIOUS),

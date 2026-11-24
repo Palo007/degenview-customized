@@ -19,6 +19,14 @@ pub const AGENT_OLD: &str = "Task";
 
 pub const CHART_READER: &str = "chart-reader";
 pub const NEWS_SCOUT: &str = "news-scout";
+/// The agents of the slash commands (see `model::copilot::commands`); defined only for a turn
+/// that runs one. They read the chart and the web, never anything that changes.
+pub const RESEARCHER: &str = "researcher";
+pub const SUMMARISER: &str = "summariser";
+pub const ADVOCATE: &str = "advocate";
+pub const CRITIC: &str = "critic";
+/// The alias the heavier command agents (summary, debate) run on.
+pub const MODEL_STRONG: &str = "sonnet";
 /// The alias the helpers run on.
 pub const MODEL: &str = "haiku";
 
@@ -44,6 +52,32 @@ what happened, and the source URL a search or fetch actually returned. Never inv
 URL or a date; skip an item whose date you could not confirm, and say when you found nothing. \
 At most 10 items.";
 
+const RESEARCHER_PROMPT: &str = "You research one question for the DegenView co-pilot with the \
+web tools and the read-only chart tools you have. Do exactly the task you are given and nothing \
+else. Look for evidence for and against, name what is uncertain, and prefer primary sources. Cite \
+only a URL and a date a search or fetch actually returned; never invent a source, a figure or a \
+date, and say when evidence is missing or stale. You only read: you cannot draw or change \
+anything. Reply in at most 300 words.";
+
+const SUMMARISER_PROMPT: &str = "You are a fresh, neutral analyst for the DegenView co-pilot. You \
+get a task and the reports of other agents (some may have failed). Write what the task asks from \
+those reports, using the read-only tools you have only to check a material gap or conflict. \
+Separate verified facts from interpretation and from unverified claims; repeated claims are not \
+independent proof; keep dates and source URLs; never invent any; say what is missing or failed \
+and do not force a conclusion. You only read.";
+
+const ADVOCATE_PROMPT: &str = "You argue the affirmative side of a debate for the DegenView \
+co-pilot, in the round you are told. State your reading of the topic, support it with reasoning \
+and evidence, answer the other side fairly, separate facts from assumptions and value judgements, \
+and never invent facts or sources. Reply with only your public statement, in at most 250 words. \
+You only read.";
+
+const CRITIC_PROMPT: &str = "You argue the negative side of a debate for the DegenView co-pilot, \
+in the round you are told, on the same reading of the topic as the affirmative side. Challenge \
+its reasoning and evidence, give counterarguments, separate facts from assumptions and value \
+judgements, and never invent facts or sources. Reply with only your public statement, in at most \
+250 words. You only read.";
+
 /// `Agent(name)`, the permission rule that names one helper.
 pub fn rule(name: &str) -> String {
     format!("{AGENT}({name})")
@@ -56,9 +90,26 @@ pub struct Plan {
     pub read_tools: Vec<String>,
     /// The CLI's web tools are on for the turn.
     pub web: bool,
+    /// The turn runs a slash command: its agents are defined too.
+    pub workflows: bool,
 }
 
 impl Plan {
+    /// This plan with the command agents on or off.
+    pub fn with_workflows(mut self, on: bool) -> Self {
+        self.workflows = on;
+        self
+    }
+
+    /// What the command agents may use: the read tools and the web tools, nothing else.
+    fn workflow_tools(&self) -> Vec<String> {
+        let mut tools = self.read_tools.clone();
+        if self.web {
+            tools.extend([web::WEB_SEARCH.to_owned(), web::WEB_FETCH.to_owned()]);
+        }
+        tools
+    }
+
     /// The plan of a turn: empty when helpers are off. The read tools are those of `mcp` that the turn offers.
     pub fn for_turn(on: bool, mcp: Option<&McpLink>, web: bool) -> Self {
         if !on {
@@ -69,6 +120,7 @@ impl Plan {
                 .map(|link| read_tool_names(&link.read_tools, &link.allowed_tools))
                 .unwrap_or_default(),
             web,
+            workflows: false,
         }
     }
 
@@ -80,6 +132,9 @@ impl Plan {
         }
         if self.web {
             names.push(NEWS_SCOUT);
+        }
+        if self.workflows && !self.workflow_tools().is_empty() {
+            names.extend([RESEARCHER, SUMMARISER, ADVOCATE, CRITIC]);
         }
         names
     }
@@ -114,6 +169,45 @@ snapshots) and returns a compact summary of the numbers. Read-only. Use it for b
                     "model": MODEL,
                 }),
             );
+        }
+        if self.workflows && !self.workflow_tools().is_empty() {
+            let tools = self.workflow_tools();
+            for (name, description, prompt, model) in [
+                (
+                    RESEARCHER,
+                    "Researches one question with the web and chart tools and returns a short, sourced brief. Read-only.",
+                    RESEARCHER_PROMPT,
+                    MODEL,
+                ),
+                (
+                    SUMMARISER,
+                    "A fresh neutral analyst that merges the reports of other agents into one answer. Read-only.",
+                    SUMMARISER_PROMPT,
+                    MODEL_STRONG,
+                ),
+                (
+                    ADVOCATE,
+                    "Argues the affirmative side of a debate round. Read-only.",
+                    ADVOCATE_PROMPT,
+                    MODEL_STRONG,
+                ),
+                (
+                    CRITIC,
+                    "Argues the negative side of a debate round. Read-only.",
+                    CRITIC_PROMPT,
+                    MODEL_STRONG,
+                ),
+            ] {
+                agents.insert(
+                    name.to_owned(),
+                    json!({
+                        "description": description,
+                        "prompt": prompt,
+                        "tools": tools,
+                        "model": model,
+                    }),
+                );
+            }
         }
         (!agents.is_empty()).then_some(Value::Object(agents))
     }

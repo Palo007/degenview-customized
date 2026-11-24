@@ -122,6 +122,8 @@ The co-pilot can ask you a question with buttons (Claude Code's AskUserQuestion)
 
 The co-pilot's system prompt is the same on every turn. The chart in front of the user comes with each message instead: a short block at the end of the latest user message, labelled as context data, not instructions. It holds the ids, market, timeframe, chart type, the visible time range, the last price, the loaded bars, the indicator names, the selected drawing ids and the replay state. It holds no bars and no pictures. The model reads those with the tools, and every claim it makes about a divergence, a level or a wave must come from a tool result of that turn. The block is not saved in the chat and not shown in the bubble. Details: [Chart co-pilot](copilot.md#tool-rows--window-and-web-tools-w).
 
+Each turn continues the chat's Claude Code session with `--resume` when it still matches the chat, and replays the chat as text otherwise (`docs/copilot.md`, "Chat continuation").
+
 ## Web tools of the co-pilot
 
 The Claude Code backend can let a turn use the CLI's own `WebSearch` (allowed) and `WebFetch` (asked through the permission handler, which applies the URL guard in `service/llm/claude_code/web.rs`: http and https only, never this computer or a private network). The switch is `AiPrefs.copilot_web_tools` in Settings ▸ AI ▸ Chart co-pilot, on by default; the title and compact jobs never get web tools. Known limit: the guard reads the name and does not resolve it, so a DNS name that points at a private address is not caught. Rows, chips and the rest: [Chart co-pilot](copilot.md#tool-rows--window-and-web-tools-w).

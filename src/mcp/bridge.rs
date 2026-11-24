@@ -122,6 +122,7 @@ pub enum McpReply {
     Candles(Box<CandlesResult>),
     Drawings(Box<DrawingsResult>),
     Analysis(Box<crate::mcp::chart::analysis::AnalysisData>),
+    AnalysisTarget(Box<crate::mcp::chart::analysis::AnalysisTarget>),
     DrawingsChanged(Box<DrawingsChangeResult>),
     PineEdit(Box<crate::mcp::types::PineEditResult>),
     IndicatorValues(Box<crate::mcp::indicator::IndicatorValuesResult>),

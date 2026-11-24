@@ -164,12 +164,12 @@ fn the_question_has_its_own_card_so_the_tool_call_and_its_result_are_not_shown()
 
 #[test]
 fn the_tool_is_enabled_only_for_a_turn_that_can_ask_and_never_allowed_outright() {
-    let on = command_all("haiku", None, None, false, false, true);
+    let on = command_all("haiku", None, None, false, false, true, false);
     assert_eq!(after(&on, "--tools").as_deref(), Some("AskUserQuestion"));
     assert_eq!(after(&on, "--allowedTools"), None);
-    let off = command_all("haiku", None, None, false, false, false);
+    let off = command_all("haiku", None, None, false, false, false, false);
     assert_eq!(after(&off, "--tools").as_deref(), Some(""));
-    let with_web = command_all("haiku", None, None, true, true, true);
+    let with_web = command_all("haiku", None, None, true, true, true, false);
     assert_eq!(
         after(&with_web, "--tools").as_deref(),
         Some("WebSearch,WebFetch,Agent,AskUserQuestion")
@@ -197,6 +197,7 @@ fn claude_code_live_ask_question() {
              Daily and Weekly. Then say what I chose in one short sentence.",
         )],
         mcp: None,
+        resume: None,
     };
     let mut events = Vec::new();
     backend

@@ -111,8 +111,40 @@ fn the_co_pilot_may_do_exactly_this() {
             "drawings.delete",
             "charts.indicators.write",
             "markets.read",
+            "pine.scripts.list",
+            "pine.scripts.read",
+            "pine.scripts.write",
+            "pine.scripts.save",
+            "pine.diagnostics.read",
+            "pine.inputs.read",
+            "pine.reports.read",
+            "charts.pine_instances.write",
         ]
     );
+}
+
+#[test]
+fn the_co_pilot_has_the_pine_loop_and_nothing_that_trades_or_alerts() {
+    let tools = tools_allowed_by(&copilot_permissions());
+    for wanted in [
+        "degenview_list_pine_scripts",
+        "degenview_get_pine_script",
+        "degenview_update_pine_script",
+        "degenview_compile_pine_script",
+        "degenview_save_pine_script",
+        "degenview_add_pine_script_to_chart",
+        "degenview_get_pine_inputs",
+        "degenview_list_chart_pine_instances",
+        "degenview_get_pine_instance",
+        "degenview_update_pine_instance",
+        "degenview_get_pine_report",
+        "degenview_remove_pine_instance",
+    ] {
+        assert!(tools.iter().any(|t| t == wanted), "{wanted}");
+    }
+    for refused in ["degenview_list_pine_alerts", "degenview_get_pine_styles"] {
+        assert!(!tools.iter().any(|t| t == refused), "{refused}");
+    }
 }
 
 #[test]
@@ -126,10 +158,17 @@ fn the_helpers_may_only_read() {
             "charts.snapshot.read",
             "drawings.read",
             "markets.read",
+            "pine.scripts.list",
+            "pine.scripts.read",
+            "pine.inputs.read",
+            "pine.reports.read",
         ]
     );
     let tools = tools_allowed_by(&helper_permissions());
-    assert!(tools.contains(&"degenview_get_candles".to_owned()), "{tools:?}");
+    assert!(
+        tools.contains(&"degenview_get_candles".to_owned()),
+        "{tools:?}"
+    );
     let all = tools_allowed_by(&copilot_permissions());
     for name in &tools {
         assert!(all.contains(name), "{name}");
@@ -141,6 +180,16 @@ fn the_helpers_may_only_read() {
         }
     }
     assert!(!tools.iter().any(|name| name == "degenview_add_drawings"));
+    for read in ["degenview_get_pine_report", "degenview_get_pine_script"] {
+        assert!(tools.iter().any(|name| name == read), "{read}");
+    }
+    for write in [
+        "degenview_update_pine_script",
+        "degenview_save_pine_script",
+        "degenview_add_pine_script_to_chart",
+    ] {
+        assert!(!tools.iter().any(|name| name == write), "{write}");
+    }
 }
 
 #[test]
@@ -158,6 +207,8 @@ fn the_tools_a_session_may_call_come_from_the_permission_map() {
         "degenview_list_drawings",
         "degenview_chart_features",
         "degenview_elliott_check",
+        "degenview_elliott_projections",
+        "degenview_plan_elliott_drawings",
         "degenview_add_drawings",
         "degenview_delete_drawings",
         "degenview_search_symbols",
@@ -167,7 +218,6 @@ fn the_tools_a_session_may_call_come_from_the_permission_map() {
     for refused in [
         "degenview_place_paper_order",
         "degenview_create_price_alert",
-        "degenview_save_pine_script",
         "degenview_add_chart",
         "degenview_remove_chart",
         "degenview_set_timeframe",

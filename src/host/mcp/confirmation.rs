@@ -447,13 +447,14 @@ pub fn add_drawings(
     workspace: &ChartWorkspace,
     chart_id: u64,
     specs: &[NewDrawing],
+    folder: Option<&str>,
 ) -> Result<Summary, McpError> {
     let label = chart_label(workspace, chart_id)?;
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| super::chart::no_chart(workspace, chart_id))?;
     let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
-    let planned = data::plan_add(data.drawings, data.candles, first_id, specs)?;
+    let planned = data::plan_add_in(data.drawings, data.candles, first_id, specs, folder)?;
     Ok(Summary::new(
         "Draw on a chart",
         format!("{} on {label}", drawing_names(&planned)),

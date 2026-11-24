@@ -20,9 +20,11 @@ use std::sync::{Arc, Mutex};
 pub const COPILOT_CLIENT_NAME: &str = "Chart co-pilot";
 
 /// What the chart co-pilot may do: read the user's charts, candles, drawings and markets, draw,
-/// delete drawings (a question first) and add an indicator. Nothing that trades, alerts, saves a
-/// script, creates or removes a chart, or touches watchlists, portfolios or the view.
-pub const COPILOT_PERMISSIONS: [Permission; 8] = [
+/// delete drawings (a question first), add an indicator, and work on Pine scripts: read, compile
+/// and write drafts freely, save a script, apply it to a chart, change its inputs and remove it
+/// with a question first (`confirm::needs_approval`). Nothing that trades, alerts, creates or
+/// removes a chart, or touches watchlists, portfolios or the view.
+pub const COPILOT_PERMISSIONS: [Permission; 16] = [
     Permission::ChartsRead,
     Permission::ChartsCandlesRead,
     Permission::ChartsSnapshotRead,
@@ -31,6 +33,14 @@ pub const COPILOT_PERMISSIONS: [Permission; 8] = [
     Permission::DrawingsDelete,
     Permission::ChartsIndicatorsWrite,
     Permission::MarketsRead,
+    Permission::PineScriptsList,
+    Permission::PineScriptsRead,
+    Permission::PineScriptsWrite,
+    Permission::PineScriptsSave,
+    Permission::PineDiagnosticsRead,
+    Permission::PineInputsRead,
+    Permission::PineReportsRead,
+    Permission::ChartsPineInstancesWrite,
 ];
 
 /// The co-pilot's rights as a set.
@@ -38,14 +48,19 @@ pub fn copilot_permissions() -> PermissionSet {
     PermissionSet::of(COPILOT_PERMISSIONS)
 }
 
-/// What the co-pilot's helper agents may do: read, nothing else. Their tool list is derived from
-/// this set, so a tool that draws, deletes or adds an indicator never reaches a helper.
-pub const HELPER_PERMISSIONS: [Permission; 5] = [
+/// What the co-pilot's helper agents may do: read, nothing else (Pine scripts, inputs and reports
+/// included). Their tool list is derived from this set, so a tool that draws, deletes, adds an
+/// indicator or writes a script never reaches a helper.
+pub const HELPER_PERMISSIONS: [Permission; 9] = [
     Permission::ChartsRead,
     Permission::ChartsCandlesRead,
     Permission::ChartsSnapshotRead,
     Permission::DrawingsRead,
     Permission::MarketsRead,
+    Permission::PineScriptsList,
+    Permission::PineScriptsRead,
+    Permission::PineInputsRead,
+    Permission::PineReportsRead,
 ];
 
 /// The helpers' rights as a set.

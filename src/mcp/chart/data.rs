@@ -218,6 +218,10 @@ pub fn drawing_info(drawing: &Drawing) -> Option<DrawingInfo> {
         drawing_id: drawing.id().to_string(),
         tool: snake(&format!("{tool:?}")),
         anchor_count: anchors.len(),
+        closed: match drawing.geometry() {
+            Some(crate::model::Geometry::Polyline { closed, .. }) => Some(*closed),
+            _ => None,
+        },
         anchors: anchors
             .iter()
             .take(MAX_ANCHORS_SHOWN)
@@ -341,6 +345,19 @@ fn apply_patch(
 ) -> Result<(), McpError> {
     tool.check_patch(patch)?;
     if let Some(color) = patch.color {
+        if tool.is_profile() {
+            // The bars: a colour given without an alpha keeps each side's own.
+            let tint = |old: [u8; 4]| {
+                [
+                    color[0],
+                    color[1],
+                    color[2],
+                    if color[3] == 255 { old[3] } else { color[3] },
+                ]
+            };
+            style.profile.up = tint(style.profile.up);
+            style.profile.down = tint(style.profile.down);
+        }
         // A label's colour is its text's; the stroke is kept in step so a listing shows it too.
         style.stroke.color = color;
         if tool.takes_text_color() {
@@ -363,6 +380,15 @@ fn apply_patch(
     }
     if let Some(width) = patch.width {
         style.stroke.width = width;
+        if tool.is_profile() {
+            // A profile has no line: the width is its longest bar's share of the range, percent.
+            if !(5.0..=100.0).contains(&width) {
+                return Err(invalid(
+                    "width for a volume profile is a percent of the range, 5 to 60",
+                ));
+            }
+            style.profile.width = width;
+        }
     }
     if let Some(dash) = patch.dash {
         style.stroke.dash = dash;
@@ -376,6 +402,21 @@ fn apply_patch(
     if let Some(fill) = patch.fill_color {
         style.fill.enabled = true;
         style.fill.color = fill;
+    }
+    Ok(())
+}
+
+/// Opens or closes a polyline. A closed one needs three points to make a shape.
+fn apply_closed(drawing: &mut Drawing, closed: Option<bool>) -> Result<(), McpError> {
+    let Some(closed) = closed else {
+        return Ok(());
+    };
+    let count = drawing.anchors().len();
+    if closed && count < 3 {
+        return Err(invalid("A closed polyline needs three or more points"));
+    }
+    if let Some(crate::model::Geometry::Polyline { closed: flag, .. }) = drawing.geometry_mut() {
+        *flag = closed;
     }
     Ok(())
 }
@@ -408,12 +449,37 @@ pub fn next_free_id(drawings: &[Drawing], counter: u64) -> u64 {
 }
 
 /// The drawings for `specs`, with ids from `first_id`. All or none: one bad spec refuses the call.
+#[cfg(test)]
 pub fn plan_add(
     existing: &[Drawing],
     candles: &[Kline],
     first_id: u64,
     specs: &[NewDrawing],
 ) -> Result<Vec<Drawing>, McpError> {
+    plan_add_in(existing, candles, first_id, specs, None)
+}
+
+/// [`plan_add`], filing every drawing in the folder called `folder`: the chart's folder of that
+/// name when it has one, else a new folder (one id for the whole set).
+pub fn plan_add_in(
+    existing: &[Drawing],
+    candles: &[Kline],
+    first_id: u64,
+    specs: &[NewDrawing],
+    folder: Option<&str>,
+) -> Result<Vec<Drawing>, McpError> {
+    let folder = folder
+        .map(crate::model::drawings::label::clean)
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            crate::model::drawings::folders::folders(existing)
+                .into_iter()
+                .find(|known| known.name == name)
+                .unwrap_or_else(|| crate::model::drawings::label::Folder {
+                    id: crate::model::drawings::folders::next_folder_id(existing),
+                    name,
+                })
+        });
     // The ids `first_id..first_id + specs.len()`, and the counter after them, must exist. A
     // stored drawing with the highest possible id (a corrupt or newer-version layout) leaves none:
     // refuse instead of wrapping to zero or to an id already in use.
@@ -460,7 +526,13 @@ pub fn plan_add(
             if let Some(text) = &spec.patch.text {
                 drawing.set_text(text);
             }
+            apply_closed(&mut drawing, spec.patch.closed).map_err(label)?;
             drawing.set_ai(true);
+            if let Some(folder) = &folder {
+                let mut label = drawing.label().clone();
+                label.folder = Some(folder.clone());
+                drawing.set_label(label);
+            }
             Ok(drawing)
         })
         .collect()
@@ -559,6 +631,7 @@ pub fn plan_edit(
             "This drawing has no style to change".to_owned(),
         ));
     }
+    apply_closed(&mut next, edit.patch.closed)?;
     if let Some(text) = &edit.patch.text {
         if tool == McpDrawingTool::Text && text.trim().is_empty() {
             return Err(invalid("A text drawing needs text: delete it instead"));

@@ -82,7 +82,7 @@ fn every_new_kind_is_added_marked_listed_moved_and_cleared() {
     let (mut workspace, chart_id) = workspace_with_chart();
     let own = users_line(&mut workspace, chart_id);
     let kinds = new_kinds();
-    let added = add_drawings(&mut workspace, chart_id, &kinds).unwrap();
+    let added = add_drawings(&mut workspace, chart_id, &kinds, None).unwrap();
     assert_eq!(added.status, DrawingsStatus::Added);
     assert_eq!(added.drawing_ids.len(), kinds.len());
     let tools: Vec<&str> = added.drawings.iter().map(|d| d.tool.as_str()).collect();
@@ -156,11 +156,56 @@ fn every_new_kind_is_added_marked_listed_moved_and_cleared() {
     assert_eq!(again.status, DrawingsStatus::Unchanged);
 }
 
+fn folders_of(workspace: &ChartWorkspace, chart_id: u64) -> Vec<(u64, String)> {
+    let data = workspace.chart_data(chart_id).unwrap();
+    crate::model::drawings::folders::folders(data.drawings)
+        .into_iter()
+        .map(|folder| (folder.id, folder.name))
+        .collect()
+}
+
+#[test]
+fn a_named_folder_is_made_and_holds_the_whole_set_tagged_as_ai() {
+    let (mut workspace, chart_id) = workspace_with_chart();
+    let kinds = new_kinds();
+    add_drawings(
+        &mut workspace,
+        chart_id,
+        &kinds,
+        Some("Elliott \u{b7} BTCUSDT 1D"),
+    )
+    .unwrap();
+    let folders = folders_of(&workspace, chart_id);
+    assert_eq!(folders.len(), 1);
+    assert_eq!(folders[0].1, "Elliott \u{b7} BTCUSDT 1D");
+    let data = workspace.chart_data(chart_id).unwrap();
+    let members = crate::model::drawings::folders::members(data.drawings, folders[0].0);
+    assert_eq!(members.len(), kinds.len());
+    assert!(data.drawings.iter().all(|drawing| drawing.ai()));
+}
+
+#[test]
+fn an_existing_folder_of_that_name_is_reused_and_a_blank_name_files_nothing() {
+    let (mut workspace, chart_id) = workspace_with_chart();
+    let kinds = new_kinds();
+    add_drawings(&mut workspace, chart_id, &kinds[..2], Some("Run")).unwrap();
+    add_drawings(&mut workspace, chart_id, &kinds[2..4], Some("Run")).unwrap();
+    let folders = folders_of(&workspace, chart_id);
+    assert_eq!(folders.len(), 1, "{folders:?}");
+    let data = workspace.chart_data(chart_id).unwrap();
+    assert_eq!(
+        crate::model::drawings::folders::members(data.drawings, folders[0].0).len(),
+        4
+    );
+    add_drawings(&mut workspace, chart_id, &kinds[4..5], Some("  ")).unwrap();
+    assert_eq!(folders_of(&workspace, chart_id).len(), 1);
+}
+
 #[test]
 fn a_question_to_draw_carries_what_it_would_draw_as_plain_data() {
     let (mut workspace, chart_id) = workspace_with_chart();
     let kinds = new_kinds();
-    let summary = confirmation::add_drawings(&workspace, chart_id, &kinds).unwrap();
+    let summary = confirmation::add_drawings(&workspace, chart_id, &kinds, None).unwrap();
     assert_eq!(summary.action, "Draw on a chart");
     assert!(
         summary
@@ -190,10 +235,10 @@ fn a_question_to_draw_carries_what_it_would_draw_as_plain_data() {
     // A drawing that cannot be placed is refused before anyone is asked.
     let mut bad = spec(McpDrawingTool::Ellipse, 2);
     bad.b = Some(bad.a);
-    assert!(confirmation::add_drawings(&workspace, chart_id, &[bad]).is_err());
+    assert!(confirmation::add_drawings(&workspace, chart_id, &[bad], None).is_err());
 
     // A change shows the drawing as it would be, under an id no chart hands out.
-    let added = add_drawings(&mut workspace, chart_id, &kinds[..1]).unwrap();
+    let added = add_drawings(&mut workspace, chart_id, &kinds[..1], None).unwrap();
     let id: u64 = added.drawing_ids[0].parse().unwrap();
     let edit = DrawingEdit {
         drawing_id: id,
@@ -221,6 +266,7 @@ fn a_ghost_is_there_while_the_question_is_open_and_gone_when_it_is_answered_or_e
         workspace_id: 3,
         chart_id,
         drawings: specs.clone(),
+        folder: None,
     });
     let ask = |now: Instant| {
         gate_command(
@@ -230,7 +276,7 @@ fn a_ghost_is_there_while_the_question_is_open_and_gone_when_it_is_answered_or_e
             "Claude",
             true,
             &command,
-            || confirmation::add_drawings(&workspace, chart_id, &specs),
+            || confirmation::add_drawings(&workspace, chart_id, &specs, None),
         )
     };
     let now = Instant::now();

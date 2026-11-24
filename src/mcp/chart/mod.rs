@@ -6,6 +6,7 @@ pub mod analysis;
 pub mod control;
 pub mod data;
 pub mod drawings;
+pub mod elliott_plan;
 pub mod news;
 pub mod tools;
 
@@ -78,10 +79,18 @@ pub enum ChartCommand {
         include_drawings: bool,
         include_indicators: bool,
     },
+    /// The market and replay position of a chart, for an analysis of another timeframe that the
+    /// tool thread fetches itself.
+    AnalysisTarget {
+        workspace_id: u64,
+        chart_id: u64,
+    },
     AddDrawings {
         workspace_id: u64,
         chart_id: u64,
         drawings: Vec<NewDrawing>,
+        /// The folder the whole set is filed in (made when the chart has none of that name).
+        folder: Option<String>,
     },
     /// News notes, one undo step like the other drawings.
     AddNewsNotes {
@@ -143,6 +152,7 @@ impl Confirm for ChartCommand {
             | Self::GetSessionStats { .. }
             | Self::GetCandles { .. }
             | Self::AnalysisData { .. }
+            | Self::AnalysisTarget { .. }
             | Self::ListDrawings { .. } => Gate::Free,
         }
     }

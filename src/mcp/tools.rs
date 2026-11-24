@@ -9,7 +9,8 @@
 
 use crate::mcp::audit::{AuditGuard, outcome_of};
 use crate::mcp::bridge::{BridgeClient, McpError};
-use crate::mcp::chart::analysis::{CHART_FEATURES, ELLIOTT_CHECK};
+use crate::mcp::chart::analysis::{CHART_FEATURES, ELLIOTT_CHECK, ELLIOTT_PROJECTIONS};
+use crate::mcp::chart::elliott_plan::PLAN_ELLIOTT_DRAWINGS;
 use crate::mcp::chart::control::{REMOVE_CHART, SET_CHART_TYPE, SET_TIMEFRAME};
 use crate::mcp::indicator::tools::{GET_INDICATOR_VALUES, REMOVE_INDICATOR};
 use crate::mcp::market::tools::{
@@ -89,9 +90,13 @@ pub fn required_permission(tool: &str) -> Option<Permission> {
         CONTROL_REPLAY => Some(Permission::ChartsReplayWrite),
         SET_TIMEFRAME | SET_CHART_TYPE => Some(Permission::ChartsViewWrite),
         REMOVE_CHART => Some(Permission::ChartsDelete),
-        GET_CANDLES | GET_INDICATOR_VALUES | GET_SESSION_STATS | CHART_FEATURES | ELLIOTT_CHECK => {
-            Some(Permission::ChartsCandlesRead)
-        }
+        GET_CANDLES
+        | GET_INDICATOR_VALUES
+        | GET_SESSION_STATS
+        | CHART_FEATURES
+        | ELLIOTT_CHECK
+        | ELLIOTT_PROJECTIONS
+        | PLAN_ELLIOTT_DRAWINGS => Some(Permission::ChartsCandlesRead),
         LIST_DRAWINGS => Some(Permission::DrawingsRead),
         ADD_DRAWINGS | ADD_NEWS_NOTES | UPDATE_DRAWING => Some(Permission::DrawingsWrite),
         DELETE_DRAWINGS | CLEAR_AI_DRAWINGS => Some(Permission::DrawingsDelete),

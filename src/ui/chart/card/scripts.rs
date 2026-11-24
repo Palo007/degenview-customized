@@ -223,6 +223,11 @@ impl ChartCard {
                 }
             }
             PaneAction::ToggleCollapse => {
+                // The strips of a maximized price chart: their button gives the chart back.
+                if self.maximized_main {
+                    self.maximized_main = false;
+                    return;
+                }
                 if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
                     instance.pane_collapsed = !instance.pane_collapsed;
                 }
@@ -231,6 +236,7 @@ impl ChartCard {
                 }
             }
             PaneAction::ToggleMaximize => {
+                self.maximized_main = false;
                 if self.maximized_pane == Some(id) {
                     self.maximized_pane = None;
                 } else {

@@ -125,6 +125,22 @@ own state, not saved. Every change is one `apply_drawing_commands` step. A drawi
 a newer build) is a row too, "From a newer version", with only Delete: it is not drawn or selectable,
 and nothing else changes it.
 
+Selecting and moving (`ui::chart::object_tree::drag`, `model::chart::tree_select`,
+`model::drawings::arrange`): Ctrl (Cmd) click toggles a drawing in the selection, Shift click selects
+the range from the last plain click, a plain click selects one. Hide, lock and delete in a row act on
+the whole selection when the row is part of it, as one undo step. Ctrl+A (Cmd+A) selects every
+drawing, Ctrl+G (Cmd+G) files the selected ones in a new folder, Esc ends a drag or else clears the
+selection; the keys answer only while the pointer is over the tree and no name is being typed. A
+drawing or folder row is dragged to reorder or to file it: a line shows where it lands, a folder (or
+the Drawings heading, which takes it out of any folder) is lit when it would go in, and the empty
+space under the list sends it to the back. A folder is dragged with its members and never onto
+itself or another folder. The list scrolls when the pointer is near its top or bottom edge. A drag
+starts only after the pointer has moved a few points. Renaming: press and hold a name for 0.8 s
+without moving, or click the name of an already selected drawing a second time, slowly (between 0.5 and
+2 s after the first click); both turn the name into a text field, like Rename… Only drawings and
+folders can be renamed: indicators and scripts have no names. Pictures: the ignored gallery tests in
+`ui/chart/object_tree/tests.rs` (`gallery_a_drag_in_progress`, `gallery_a_press_and_hold_rename`).
+
 ## Pine logs
 
 A docked panel on the right (beside the Object tree, `workspace/pine/logs/mod.rs`, `ui/pine/logs_view`),

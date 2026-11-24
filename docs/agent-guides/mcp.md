@@ -65,7 +65,8 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   of the run) or the process. With nothing written there is nothing for a SQLite writer to forge,
   so the seal does not apply. It is checked by the same `authenticate_from`, accepted from a local
   peer only (never `remote`), holds the fixed `COPILOT_PERMISSIONS` whatever the global cap, and
-  `needs_approval` always asks it about `Gate::Ask` and `Gate::AskRemote` commands. Never add a way to make one
+  `needs_approval` always asks it about `Gate::Ask` and `Gate::AskRemote` commands, except a Pine
+  script draft write (`degenview_update_pine_script`), which runs unasked. Never add a way to make one
   persistent, listable or remote.
 - Sealing is off in tests, every debug build (new code identity per rebuild = Keychain prompt every
   launch), and `--release --features dev-unsealed-mcp` builds started with `DEGENVIEW_NO_KEYCHAIN`;
@@ -144,8 +145,8 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   (2 to `MAX_OPEN_POINTS` = 32 points, `McpDrawingTool::accepts`), anchored VWAP, fixed range volume profile
   and anchored volume profile. Points come as
   `a`/`b` (old form) or as `points` (exact count, refused otherwise); the app's own constructors
-  (`Drawing::build`) make the geometry, so no new drawing kind exists. Profiles take no colour, width or dash
-  (`McpDrawingTool::is_profile`). `degree` sets an Elliott wave's
+  (`Drawing::build`) make the geometry, so no new drawing kind exists. A profile has no line: `color` sets its up and down bars (`style.profile.up/down`, alpha kept unless given), `width` its longest bar's share of the range in percent (5 to 60, `style.profile.width`), and a dash is refused
+  (`McpDrawingTool::is_profile`). `closed` (polyline only, 3 or more points, add and update) joins the last point to the first; a path has no closed flag; listings carry `closed` (null for other tools). `degree` sets an Elliott wave's
   labels (`style.pattern.degree`); `color` sets the stroke and, for text, a box's label and a wave, the text
   colour too; `text_color` overrides the text colour. `degenview_update_drawing` moves points with `a`/`b` (one or two
   points) or `points` (any drawing; exactly the count it has, checked against the rebuilt geometry,
@@ -162,12 +163,30 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   questions; `app::mcp::show_ghosts` hands them to each workspace every frame (`ChartWorkspace::set_ghosts`) and
   `DrawingFrame::with_ghost` paints them at 40% opacity over the chart's own, out of reach of the pointer. They go
   when the question is answered or runs out, because nothing else holds them.
+- `degenview_elliott_projections` (same params as `elliott_check`, `model::analysis::elliott_forecast`): takes
+  a count IN PROGRESS (2 to `n-1` points; a finished count is refused), checks the prefix against the
+  hard rules its finished waves decide, and only if valid adds `projection` (targets, time marks, price
+  and time invalidation from `elliott_projections::project_elliott`). `degenview_plan_elliott_drawings`
+  (`mcp::chart::elliott_plan`, `model::analysis::elliott_plan`) takes 1 to 4 scenarios and returns the
+  `folder` name plus the `drawings` for ONE `add_drawings` call (read-only, nothing drawn, at most 14);
+  its `add_drawings_arguments` is `{folder, drawings}`, ready to send unchanged. `degenview_add_drawings` takes
+  an optional `folder` (a name, cleaned to 60 characters): the whole set is filed in the chart's folder of
+  that name, or in a new one when there is none (`data::plan_add_in`), AI-tagged, in the same one undo step
+  and one approval (`ChartCommand::AddDrawings.folder`, also in the ghost preview).
+  Both need `charts.candles.read`, so they sit in the co-pilot's and the helpers' read sets already.
 - `degenview_chart_features` and `degenview_elliott_check` (`mcp::chart::analysis`, pure maths in
   `model::analysis`) read the market's own candles like `get_candles`: the app thread only plans
   plain values (`ChartCommand::AnalysisData`, `host::mcp::chart::analysis_data`), the analysis runs on the
   tool thread. Both need `charts.candles.read`; drawings are added only with `drawings.read` and script
   outputs only with `charts.read` (re-checked after the call), so nothing behind a missing grant
   is returned. Script plots are never read from a constructed chart's bars (reported per indicator).
+  `chart_features` takes an optional `timeframe` (`1W`, `1D`, `4h`, any Timeframe text; a bad one is
+  refused naming the grammar): the app thread answers `ChartCommand::AnalysisTarget` (market, chart
+  timeframe, replay position; it never fetches) and the tool thread fetches that timeframe through
+  `shared.candle_fetch()` on the provider's work lane, like `get_market_candles`. The chart's series
+  and timeframe are untouched; indicators and drawings are left out (`fetched_data`). The newest
+  `count_back` bars (or up to 2000 with `from`/`to`) are read, cut at replay. `model::analysis::timeframes::analysis_timeframes`
+  picks the higher, middle and lower timeframes of a chart's (1h: 1D, 4h, 1h; 1D: 1W, 1D, 4h).
   `chart_features` puts `meta.detector` in every answer: the rules version (`"1"`, bumped whenever a rule or
   default changes what an input reports) and the effective parameters, so the same input gives the same
   JSON. `include: ["patterns"]` adds candlestick candidates (`model::analysis::candles`): a capped table
