@@ -1,4 +1,5 @@
-//! Credentials the app gives its own chart co-pilot for the length of one run.
+//! Credentials the app gives its own AI runs (the chart co-pilot, the Pine Studio assistant) for the
+//! length of one run.
 //!
 //! A session is not a client of the user's: it is never in [`McpShared::clients`], never
 //! persisted, never sealed (nothing is written, so there is nothing to forge) and never shown in
@@ -11,6 +12,7 @@
 
 use crate::lock::lock;
 use crate::mcp::state::{ClientIdentity, McpShared};
+use crate::mcp::tools::DegenViewMcp;
 use crate::mcp::transport::auth::{generate_token, verifier_hex, verifiers_match};
 use crate::model::mcp::{Peer, Permission, PermissionSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,6 +20,15 @@ use std::sync::{Arc, Mutex};
 
 /// The name the co-pilot's calls carry in the activity log and in a question to the user.
 pub const COPILOT_CLIENT_NAME: &str = "Chart co-pilot";
+
+/// The name the Pine Studio assistant's calls carry in the activity log.
+pub const PINE_ASSISTANT_CLIENT_NAME: &str = "Pine Studio assistant";
+
+/// What the Pine Studio assistant may do with the user's own things: nothing. It sees only the
+/// tools its run brings (`RunTools`), which work on a private draft of one script.
+pub fn pine_assistant_permissions() -> PermissionSet {
+    PermissionSet::none()
+}
 
 /// What the chart co-pilot may do: read the user's charts, candles, drawings and markets, draw,
 /// delete drawings (a question first), add an indicator, and work on Pine scripts: read, compile
@@ -69,13 +80,34 @@ pub fn helper_permissions() -> PermissionSet {
 }
 
 /// What a run's credential is told about the chat it belongs to.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct SessionOptions {
     /// The pane the run belongs to (zero for none): its questions are answered there.
     pub owner: u64,
     /// The tools the user said to stop asking about for the rest of the chat (see
     /// [`McpShared::session_allows`]).
     pub allowed: Vec<String>,
+    /// Tools only this run has, besides the ones its permissions allow.
+    pub run_tools: Option<Arc<dyn RunTools>>,
+}
+
+impl std::fmt::Debug for SessionOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionOptions")
+            .field("owner", &self.owner)
+            .field("allowed", &self.allowed)
+            .field(
+                "run_tools",
+                &self.run_tools.as_ref().map(|tools| {
+                    tools
+                        .specs()
+                        .into_iter()
+                        .map(|spec| spec.name)
+                        .collect::<Vec<_>>()
+                }),
+            )
+            .finish()
+    }
 }
 
 /// Runs at once that can hold a credential. A run holds one for its whole length.
@@ -88,6 +120,7 @@ struct SessionEntry {
     permissions: PermissionSet,
     owner: u64,
     allowed: Vec<String>,
+    run_tools: Option<Arc<dyn RunTools>>,
 }
 
 /// The live sessions.
@@ -107,7 +140,7 @@ impl Sessions {
     ) -> Result<String, String> {
         let mut entries = lock(&self.entries);
         if entries.len() >= MAX_SESSIONS {
-            return Err("Too many chart co-pilot runs are open at once.".to_owned());
+            return Err("Too many AI runs are open at once.".to_owned());
         }
         let id = format!("session:{}", self.next.fetch_add(1, Ordering::Relaxed));
         entries.push(SessionEntry {
@@ -117,6 +150,7 @@ impl Sessions {
             permissions,
             owner: options.owner,
             allowed: options.allowed,
+            run_tools: options.run_tools,
         });
         Ok(id)
     }
@@ -169,6 +203,13 @@ impl Sessions {
             .iter()
             .find(|entry| entry.id == id)
             .map(|entry| entry.owner)
+    }
+
+    pub(super) fn run_tools(&self, id: &str) -> Option<Arc<dyn RunTools>> {
+        lock(&self.entries)
+            .iter()
+            .find(|entry| entry.id == id)
+            .and_then(|entry| entry.run_tools.clone())
     }
 
     fn allows(&self, id: &str, tool: &str) -> bool {
@@ -257,6 +298,19 @@ impl McpShared {
         permissions: PermissionSet,
         options: SessionOptions,
     ) -> Result<SessionGrant, String> {
+        if let Some(tools) = &options.run_tools {
+            let routed = DegenViewMcp::routed_tool_names();
+            if let Some(clash) = tools
+                .specs()
+                .into_iter()
+                .find(|spec| routed.contains(&spec.name))
+            {
+                return Err(format!(
+                    "A run's own tool cannot be named {}: the server already has one by that name.",
+                    clash.name
+                ));
+            }
+        }
         let token = generate_token()?;
         let id = self
             .sessions
@@ -271,6 +325,11 @@ impl McpShared {
     /// Whether `client_id` is a session credential rather than one of the user's clients.
     pub fn is_session_client(&self, client_id: &str) -> bool {
         self.sessions.contains(client_id)
+    }
+
+    /// The tools only this session has, if it brought any.
+    pub fn run_tools(&self, client_id: &str) -> Option<Arc<dyn RunTools>> {
+        self.sessions.run_tools(client_id)
     }
 
     /// The pane a session belongs to.
@@ -317,7 +376,9 @@ impl McpShared {
 }
 
 mod approvals;
+mod run_tools;
 pub(super) use approvals::Approvals;
 pub use approvals::{Answer, Choice, SessionQuestion};
+pub use run_tools::{RunToolAnswer, RunTools};
 #[cfg(test)]
 mod tests;

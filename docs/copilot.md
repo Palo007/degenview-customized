@@ -23,7 +23,9 @@ Phase 1 of the plan in [docs/plans/openchart-ai-port](plans/openchart-ai-port/op
   failed turn runs `claude auth status --json`; only a clear logged-out answer becomes `SignedOut`)
   end the run as `Ended::SetUp` and show a `Notice::SetUp`: the error card plus **Open AI settings**,
   which lands on the Claude Code card; `Config` (a bad configured path) shows **Open AI settings** too. The API-key
-  `ChatBackend` is gone; Pine Studio keeps its own key path. Live check:
+  `ChatBackend` is gone; the Pine Studio assistant keeps its own API-key path and can also run through
+  the CLI, with run-scoped draft tools and an empty permission set
+  ([Claude Code in Pine Studio](ai-assistant.md#claude-code-in-pine-studio)). Live check:
   `cargo test claude_code_live_turn -- --ignored`.
 - **Chart tools (slice 2b).** `host::copilot::Run::start` takes the app's `Arc<McpShared>`. On its
   worker it mints a session credential (`McpShared::grant_session`, see

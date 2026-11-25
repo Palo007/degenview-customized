@@ -1,7 +1,7 @@
 # AI assistant
 
 Lets a user prompt an LLM from the Pine Studio to change the open Pine script, using **their
-own API key**. This page records what exists, why it is shaped this way, and what is not verified.
+own API key** or **their Claude subscription** (through the Claude Code CLI). This page records what exists, why it is shaped this way, and what is not verified.
 
 ## Status
 
@@ -17,6 +17,7 @@ own API key**. This page records what exists, why it is shaped this way, and wha
 | Plan mode (`submit_plan`, plan card with Approve / Revise / Discard) | Done (agent PR 4) |
 | Manual and Auto: apply a clean change without a review click | Done (agent PR 5) |
 | Compile-and-repair loop, runtime-error context, selection edits | Superseded by the agent loop |
+| Pine Studio assistant on a Claude subscription through the Claude Code CLI: the model menu's "Claude Code" section, the same tools on the request's draft over the app's MCP server | Done (Pine Studio on Claude Code, phase 1). Live check by the owner |
 | Chart co-pilot on a Claude subscription through the Claude Code CLI | In progress: chat through the CLI works, with the chart tools over the app's own MCP server (per-run in-memory credential, deletes ask in the app); protocol captured (`tests/fixtures/claude_cli/`) |
 
 ## Why a user-supplied key, and the Claude Code CLI
@@ -44,6 +45,35 @@ Settings ▸ AI opens with **Chart co-pilot ▸ Claude Code**: whether the CLI i
 an **Auth code** field and Cancel), the model pull-down (`claude_code_model`) and the 5-hour and weekly
 usage meters, then **Conversations** (clear the co-pilot's saved chats, with a confirm step). The API-key provider sections below it are headed **Pine Studio assistant**: only Pine
 Studio uses them. Details: [Chart co-pilot](copilot.md#the-claude-code-card-settings--ai). The co-pilot pane's own usage row and limit banner: [Usage and the limit banner](copilot.md#usage-and-the-limit-banner-4b). Long chats: [/compact, automatic compaction and the send queue](copilot.md#compaction-and-the-send-queue-4c). The composer's slash pop-up, model and effort buttons (per chat; the Settings model is only the default): [Composer](copilot.md#composer-slash-pop-up-model-and-effort).
+
+## Claude Code in Pine Studio
+
+The assistant's model menu starts with a **Claude Code · your subscription** section (Opus, Sonnet,
+Haiku and the other models a check of the CLI listed, as in the co-pilot's composer). Choosing one
+sets `AiPrefs.pine_backend` (`PineBackend::ClaudeCode`, default `Api`, so an old `ai.prefs` loads
+unchanged) and `pine_claude_code_model` (default `sonnet`; the co-pilot's `claude_code_model` is a
+separate setting); choosing an API provider sets `Api` again. The chip reads "Claude Code · Sonnet",
+the line under the composer "Sent to Claude Code (your subscription)", and no API-key card shows. The CLI is
+`claude_code_path`/`locate` as for the co-pilot; if it is missing or signed out, the error card offers
+**Open AI settings** (`Notice::needs_setup`). `ProviderKind` does not gain a variant: the Settings
+page and `HttpProvider` iterate it, and Claude Code is not an HTTP provider.
+
+Ask, Plan and Edit, Manual and Auto, the proposal, the review sheet and Apply work as with a key,
+because only the runner differs (`Assistant::start_cli` beside `start_agent`, both on `Assistant::begin`).
+The CLI is the agent loop, with no replies, helpers, web tools or workflows, and none of its own built-in
+tools. The model's tools are the same `read_script`, `compile`, `profile`, `edit_script`,
+`write_script` and `submit_plan` (by the request's mode), served by the app's own MCP server as
+**run-scoped tools** (`mcp::session::RunTools`, implemented by `ai::cli::PineRunTools` over the request's
+`ToolBox`): they work on the request's private draft, so the draft is read when the request ends or is
+stopped exactly as before. `ai::cli::run_cli` turns the CLI's events into the `Progress` and `Ended`
+the panel already reads; a submitted plan is the reply text (`Plan::markdown`), so Approve keeps it in the
+conversation. Each request replays the last turns as today; `--resume` is not used.
+
+What leaves the computer: the script, the compiler's diagnostics, the earlier turns of this
+conversation and the request, through the CLI to Anthropic under the user's subscription. The model reaches the
+app only over its MCP server on loopback, with a credential minted for this request
+(`PINE_ASSISTANT_CLIENT_NAME`) that holds an **empty permission set**: it sees none of the user's charts,
+scripts, alerts or trading, only its own draft tools. The credential is revoked when the request ends.
 
 ## Providers
 

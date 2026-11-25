@@ -3,6 +3,7 @@
 //! about replies live in `ai`; the words sent to the model in `ai::prompt`.
 
 use super::agent::AgentSetup;
+use super::cli::{self, CliJob};
 use super::history::History;
 use super::models::ModelList;
 use super::panel::{PanelAction, Setup};
@@ -11,14 +12,20 @@ use super::review::Review;
 use super::review_view::{self, ReviewAction};
 use super::tools::ToolBox;
 use super::{Notice, auto_apply_check};
+use crate::model::copilot::{ModelOption, main_models, model_label};
+use crate::model::pine::script::now_ms;
 use crate::pine::compiler;
 use crate::pine::syntax::token::{Diagnostic, Limits};
 use crate::pine_studio::drawer;
 use crate::pine_studio::library::registry::LibraryRegistry;
 use crate::pine_studio::{PineStudio, PineStudioAction, editor};
 use crate::service::keychain::ai_keys::{self, AiKeyStore};
-use crate::service::llm::prefs::AiPrefs;
-use crate::service::llm::{ChatRequest, HttpProvider, ProviderKind};
+use crate::service::llm::backend::AgentTurn;
+use crate::service::llm::claude_code::{
+    ClaudeCodeBackend, locate, models as claude_models, runlog,
+};
+use crate::service::llm::prefs::{AiPrefs, PineBackend};
+use crate::service::llm::{ChatMessage, ChatRequest, HttpProvider, LlmError, ProviderKind};
 use crate::ui::theme;
 use eframe::egui;
 use std::sync::Arc;
@@ -32,6 +39,26 @@ const PREFS_REFRESH: Duration = Duration::from_millis(1500);
 
 pub(in crate::pine_studio) fn diagnostics_of(script: &str) -> Vec<Diagnostic> {
     compiler::compile(script, Limits::default(), &LibraryRegistry).diagnostics
+}
+
+/// The models the menu offers for Claude Code: Opus, Sonnet and Haiku, named as the CLI names them
+/// once a check has listed them, then the other models of that list, as in the co-pilot's composer.
+fn claude_options() -> Vec<ModelOption> {
+    let known: Vec<ModelOption> = claude_models::loaded()
+        .into_iter()
+        .map(|choice| ModelOption::new(&choice.value, &choice.name))
+        .collect();
+    let main = main_models();
+    let mut options: Vec<ModelOption> = main
+        .iter()
+        .map(|model| ModelOption::new(&model.value, &model_label(&model.value, &known)))
+        .collect();
+    options.extend(
+        known
+            .into_iter()
+            .filter(|model| !main.iter().any(|main| main.value == model.value)),
+    );
+    options
 }
 
 fn key_available(kind: ProviderKind) -> bool {
@@ -78,8 +105,17 @@ impl PineStudio {
     pub(in crate::pine_studio) fn ai_setup(&self) -> Setup {
         let prefs = &self.ai.prefs;
         let kind = prefs.provider;
-        let model = prefs.model(kind);
-        let problem = if kind.needs_key() && !key_available(kind) {
+        let using_claude = prefs.pine_backend == PineBackend::ClaudeCode;
+        let claude_options = claude_options();
+        // Claude Code needs no key, and the CLI's own absence is reported when a request is sent.
+        let model = if using_claude {
+            model_label(&prefs.pine_claude_code_model, &claude_options)
+        } else {
+            prefs.model(kind)
+        };
+        let problem = if using_claude {
+            None
+        } else if kind.needs_key() && !key_available(kind) {
             Some(format!("Add your {} API key to start", kind.title()))
         } else if kind == ProviderKind::Compatible && prefs.base_url(kind).is_empty() {
             Some("Enter your server's address to start".to_owned())
@@ -103,8 +139,15 @@ impl PineStudio {
             })
             .unwrap_or_default();
         Setup {
-            provider: kind.title().to_owned(),
+            provider: if using_claude {
+                "Claude Code".to_owned()
+            } else {
+                kind.title().to_owned()
+            },
             model,
+            backend: prefs.pine_backend,
+            claude_models: claude_options,
+            claude_model: prefs.pine_claude_code_model.clone(),
             problem,
             context,
             providers: ProviderKind::ALL
@@ -158,7 +201,14 @@ impl PineStudio {
                 self.ai.prefs.set_model(kind, &model);
                 self.ai_save_prefs();
             }
+            PanelAction::SetClaudeModel(model) => {
+                self.ai.prefs.pine_backend = PineBackend::ClaudeCode;
+                self.ai.prefs.pine_claude_code_model = model;
+                self.ai.model_filter.clear();
+                self.ai_save_prefs();
+            }
             PanelAction::SetProvider(kind) => {
+                self.ai.prefs.pine_backend = PineBackend::Api;
                 self.ai.prefs.provider = kind;
                 self.ai.model_filter.clear();
                 self.ai_save_prefs();
@@ -210,6 +260,9 @@ impl PineStudio {
     /// Asks the current provider which models its key can use. Reading the key is where the
     /// Keychain may ask; the user just opened the menu.
     fn ai_load_models(&mut self, ctx: &egui::Context) {
+        if self.ai.prefs.pine_backend == PineBackend::ClaudeCode {
+            return;
+        }
         let kind = self.ai.prefs.provider;
         if matches!(
             self.ai.models.get(&kind),
@@ -291,16 +344,6 @@ impl PineStudio {
             return;
         }
         self.ai_reload_prefs();
-        let kind = self.ai.prefs.provider;
-        // Reading the key is where the Keychain may ask; the user just pressed Send.
-        let provider =
-            match HttpProvider::new(kind, self.ai.prefs.base_url(kind), ai_keys::key(kind)) {
-                Ok(provider) => provider,
-                Err(error) => {
-                    self.ai.notice = Some(Notice::failure(error.report()));
-                    return;
-                }
-            };
         // Compiled now, not read from the editor, which may still be waiting out its typing pause.
         let diagnostics = diagnostics_of(&source);
         let mode = self.ai.mode;
@@ -310,29 +353,78 @@ impl PineStudio {
             .preview
             .debug_feed(crate::model::pine::script::now_ms(), theme::is_light());
         let tools = ToolBox::new(mode, &source, diagnostics_of).with_bars(feed);
-        let request = ChatRequest {
-            model: self.ai.prefs.model(kind),
-            system: prompt::agent_system_prompt(mode),
-            messages: prompt::build_messages(&self.ai.turns, &source, &typed, &diagnostics),
-            max_tokens: MAX_REPLY_TOKENS,
-            tools: tools.specs(),
-        };
-        let setup = AgentSetup {
-            tools,
-            // A server that refuses tools is asked again with the whole-script prompt.
-            fallback_system: prompt::system_prompt(mode),
-        };
+        let messages = prompt::build_messages(&self.ai.turns, &source, &typed, &diagnostics);
         let repaint = ctx.clone();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint.request_repaint());
-        self.ai.start_agent(
-            Box::new(provider),
-            request,
-            Some(setup),
-            typed,
-            source,
-            mode,
-            wake,
-        );
+        match self.ai.prefs.pine_backend {
+            PineBackend::Api => {
+                let kind = self.ai.prefs.provider;
+                // Reading the key is where the Keychain may ask; the user just pressed Send.
+                let provider =
+                    match HttpProvider::new(kind, self.ai.prefs.base_url(kind), ai_keys::key(kind))
+                    {
+                        Ok(provider) => provider,
+                        Err(error) => {
+                            self.ai.notice = Some(Notice::failure(error.report()));
+                            return;
+                        }
+                    };
+                let request = ChatRequest {
+                    model: self.ai.prefs.model(kind),
+                    system: prompt::agent_system_prompt(mode),
+                    messages,
+                    max_tokens: MAX_REPLY_TOKENS,
+                    tools: tools.specs(),
+                };
+                let setup = AgentSetup {
+                    tools,
+                    // A server that refuses tools is asked again with the whole-script prompt.
+                    fallback_system: prompt::system_prompt(mode),
+                };
+                self.ai.start_agent(
+                    Box::new(provider),
+                    request,
+                    Some(setup),
+                    typed,
+                    source,
+                    mode,
+                    wake,
+                );
+            }
+            PineBackend::ClaudeCode => match self.ai_cli_job(mode, messages, tools) {
+                Ok(job) => self.ai.start_cli(job, typed, source, mode, wake),
+                Err(error) => self.ai.notice = Some(Notice::from_error(&error)),
+            },
+        }
+    }
+
+    /// What a request through Claude Code needs: the CLI to run, and the app's server for its tools.
+    /// Looking for the CLI is where the disk is searched; the user just pressed Send.
+    fn ai_cli_job(
+        &self,
+        mode: Mode,
+        messages: Vec<ChatMessage>,
+        tools: ToolBox,
+    ) -> Result<CliJob, LlmError> {
+        let prefs = &self.ai.prefs;
+        let server = self.ai.server().cloned().ok_or_else(|| {
+            LlmError::Config("The assistant's tools are not ready yet. Try again.".to_owned())
+        })?;
+        let exe = locate::locate(prefs.claude_code_path.as_deref())?;
+        let run_log = prefs
+            .copilot_run_logs
+            .then(runlog::root)
+            .flatten()
+            .map(|root| runlog::next_path(&root, "pine-studio", now_ms()));
+        let backend = ClaudeCodeBackend::new(exe).with_run_log(run_log);
+        let turn = AgentTurn {
+            model: prefs.pine_claude_code_model.clone(),
+            system: cli::system_prompt(mode),
+            messages,
+            mcp: None,
+            resume: None,
+        };
+        Ok(CliJob::new(Box::new(backend), turn, tools, server))
     }
 
     /// Opens the review sheet over the waiting proposal. The editor and the composer let go of the

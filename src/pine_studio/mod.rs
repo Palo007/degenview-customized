@@ -232,6 +232,12 @@ impl PineStudio {
         }
     }
 
+    /// Gives the assistant the app's MCP state, once, so a request through Claude Code has a server
+    /// to reach its tools on.
+    pub fn set_chart_tools(&mut self, shared: &std::sync::Arc<crate::mcp::state::McpShared>) {
+        self.ai.set_server(shared);
+    }
+
     /// Saves the open script on the next frame: the File menu's ⌘S reaches the app, not the
     /// editor, so the app forwards it here.
     pub fn request_save(&mut self) {

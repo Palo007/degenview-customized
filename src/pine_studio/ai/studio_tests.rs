@@ -16,7 +16,7 @@ use super::tools::ToolBox;
 use crate::pine_studio::debug::studio_tests::Rig;
 use crate::pine_studio::*;
 use crate::service::llm::mock::{MockProvider, Scripted};
-use crate::service::llm::prefs::AiPrefs;
+use crate::service::llm::prefs::{AiPrefs, PineBackend};
 use crate::service::llm::{ChatMessage, ChatRequest, LlmError, ProviderKind};
 use eframe::egui;
 
@@ -273,6 +273,92 @@ fn sending_without_a_key_explains_instead_of_sending() {
     let notice = rig.manager.ai.notice.clone().unwrap();
     assert!(
         notice.error && notice.text.contains("API key"),
+        "{}",
+        notice.text
+    );
+    assert_eq!(rig.manager.ai.input, "make it red", "the message is kept");
+}
+
+#[test]
+fn choosing_claude_code_is_saved_asks_for_no_key_and_choosing_a_provider_undoes_it() {
+    let mut rig = Rig::new("ai-claude-code");
+    open_panel(&mut rig);
+    assert_eq!(rig.manager.ai_setup().backend, PineBackend::Api);
+    assert!(rig.manager.ai_setup().problem.is_some(), "no key yet");
+
+    rig.manager
+        .cmds
+        .push(Cmd::Ai(PanelAction::SetClaudeModel("opus".into())));
+    rig.frame();
+    let saved = AiPrefs::load(&rig.shared.lock().unwrap());
+    assert_eq!(saved.pine_backend, PineBackend::ClaudeCode);
+    assert_eq!(saved.pine_claude_code_model, "opus");
+    // The co-pilot's own model and the API provider's are left alone.
+    assert_eq!(
+        saved.claude_code_model,
+        AiPrefs::default().claude_code_model
+    );
+    assert_eq!(saved.provider, AiPrefs::default().provider);
+    let setup = rig.manager.ai_setup();
+    assert_eq!(setup.problem, None);
+    assert_eq!(
+        (setup.provider.as_str(), setup.model.as_str()),
+        ("Claude Code", "Opus")
+    );
+    assert_eq!(setup.claude_model, "opus");
+    let offered: Vec<&str> = setup
+        .claude_models
+        .iter()
+        .map(|model| model.value.as_str())
+        .collect();
+    assert_eq!(&offered[..3], ["opus", "sonnet", "haiku"]);
+
+    // Its models are not an API provider's: opening the menu fetches nothing.
+    rig.manager.cmds.push(Cmd::Ai(PanelAction::LoadModels));
+    rig.frame();
+    assert!(rig.manager.ai.models.is_empty());
+
+    rig.manager
+        .cmds
+        .push(Cmd::Ai(PanelAction::SetProvider(ProviderKind::Anthropic)));
+    rig.frame();
+    let saved = AiPrefs::load(&rig.shared.lock().unwrap());
+    assert_eq!(saved.pine_backend, PineBackend::Api);
+    assert_eq!(saved.pine_claude_code_model, "opus", "the pick is kept");
+    assert_eq!(rig.manager.ai_setup().provider, "Anthropic");
+}
+
+#[test]
+fn a_claude_code_request_that_cannot_start_says_why_and_keeps_the_message() {
+    let mut rig = Rig::new("ai-claude-code-start");
+    open_panel(&mut rig);
+    rig.manager
+        .cmds
+        .push(Cmd::Ai(PanelAction::SetClaudeModel("sonnet".into())));
+    rig.frame();
+    rig.manager.ai.input = "make it red".to_owned();
+
+    // The app has not handed over its tools yet.
+    rig.manager.cmds.push(Cmd::Ai(PanelAction::Send));
+    rig.frame();
+    assert!(!rig.manager.ai.is_running());
+    assert!(rig.manager.ai.notice.clone().unwrap().error);
+
+    // The CLI is not where the settings say.
+    rig.manager
+        .set_chart_tools(&crate::mcp::state::McpShared::new());
+    {
+        let store = rig.shared.lock().unwrap();
+        let mut prefs = AiPrefs::load(&store);
+        prefs.claude_code_path = Some("/no/such/claude".to_owned());
+        prefs.save(&store).unwrap();
+    }
+    rig.manager.cmds.push(Cmd::Ai(PanelAction::Send));
+    rig.frame();
+    assert!(!rig.manager.ai.is_running());
+    let notice = rig.manager.ai.notice.clone().unwrap();
+    assert!(
+        notice.error && notice.text.contains("Claude Code path"),
         "{}",
         notice.text
     );

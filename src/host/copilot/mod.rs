@@ -26,7 +26,7 @@ pub mod rules;
 #[cfg(test)]
 mod tests;
 pub mod title;
-mod tools;
+pub mod tools;
 mod view;
 
 pub use prompt::{with_helpers, with_web};
@@ -207,6 +207,7 @@ fn run(
             let options = SessionOptions {
                 owner: access.owner,
                 allowed: access.allowed,
+                run_tools: None,
             };
             let connected = tools::connect(&access.shared, options, cancel, &|| {
                 repaint.request_repaint()

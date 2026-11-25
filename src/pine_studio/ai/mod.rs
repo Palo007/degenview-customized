@@ -7,6 +7,7 @@
 //! accepts or discards, and accepting goes through the editor as one undo step.
 
 pub(in crate::pine_studio) mod agent;
+pub(in crate::pine_studio) mod cli;
 #[cfg(test)]
 pub(in crate::pine_studio) mod gallery;
 pub mod history;
@@ -23,12 +24,14 @@ pub(in crate::pine_studio) mod studio_tests;
 pub(in crate::pine_studio) mod tools;
 
 use super::editor::diff::DiffSnapshot;
+use crate::mcp::state::McpShared;
 use crate::model::pine::script::ScriptId;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use crate::service::llm::prefs::AiPrefs;
 use crate::service::llm::report::ErrorReport;
 use crate::service::llm::{ChatRequest, LlmError, LlmProvider, ProviderKind};
 use agent::{AgentSetup, Ended, Progress};
+use cli::CliJob;
 use models::ModelList;
 use plan::Plan;
 use prompt::{Mode, Turn};
@@ -47,6 +50,9 @@ pub struct Notice {
     pub error: bool,
     /// A provider's failure, with its detail and request id.
     pub report: Option<ErrorReport>,
+    /// What is wrong is in the settings (Claude Code is missing or signed out), so the notice
+    /// offers to open them.
+    pub needs_setup: bool,
 }
 
 impl Notice {
@@ -55,6 +61,7 @@ impl Notice {
             text: text.into(),
             error: true,
             report: None,
+            needs_setup: false,
         }
     }
 
@@ -64,6 +71,16 @@ impl Notice {
             text: report.headline.clone(),
             error: true,
             report: Some(report),
+            needs_setup: false,
+        }
+    }
+
+    /// Why a request could not be made or ended, as a provider's failure. Claude Code missing or
+    /// signed out is fixed in the settings, so the notice offers to open them.
+    pub fn from_error(error: &LlmError) -> Self {
+        Self {
+            needs_setup: matches!(error, LlmError::NotInstalled | LlmError::SignedOut),
+            ..Self::failure(error.report())
         }
     }
 
@@ -79,6 +96,7 @@ impl Notice {
             text: text.into(),
             error: false,
             report: None,
+            needs_setup: false,
         }
     }
 }
@@ -195,6 +213,8 @@ pub struct Assistant {
     pub model_filter: String,
     models_rx: Option<(ProviderKind, ModelsReceiver)>,
     run: Option<Run>,
+    /// The app's MCP server, which a request through Claude Code reaches its tools on.
+    server: Option<Arc<McpShared>>,
 }
 
 impl Assistant {
@@ -305,6 +325,18 @@ impl Assistant {
             )
     }
 
+    /// Keeps the app's MCP state the first time it is given; it is the same one for the app's life.
+    pub fn set_server(&mut self, shared: &Arc<McpShared>) {
+        if self.server.is_none() {
+            self.server = Some(Arc::clone(shared));
+        }
+    }
+
+    /// The app's MCP state, once the app has handed it over.
+    pub fn server(&self) -> Option<&Arc<McpShared>> {
+        self.server.as_ref()
+    }
+
     /// Starts a request on its own thread. `wake` repaints the UI when text arrives.
     #[cfg(test)]
     pub fn start(
@@ -331,16 +363,51 @@ impl Assistant {
         mode: Mode,
         wake: Arc<dyn Fn() + Send + Sync>,
     ) {
+        let draft = setup.as_ref().map(|setup| setup.tools.draft().clone());
+        self.begin(draft, typed, base, mode, wake, move |cancel, emit| {
+            agent::run(&*provider, request, setup.as_ref(), cancel, emit)
+        });
+    }
+
+    /// Starts a request that Claude Code answers, calling the tools of `job` over the app's MCP
+    /// server.
+    pub fn start_cli(
+        &mut self,
+        job: CliJob,
+        typed: String,
+        base: String,
+        mode: Mode,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) {
+        let draft = Some(job.draft().clone());
+        let waker = wake.clone();
+        self.begin(draft, typed, base, mode, wake, move |cancel, emit| {
+            cli::run_through_cli(job, cancel, &*waker, emit)
+        });
+    }
+
+    /// Runs `work` on a thread of its own and makes it the request in flight. `wake` repaints the
+    /// UI when something arrives.
+    fn begin(
+        &mut self,
+        draft: Option<Draft>,
+        typed: String,
+        base: String,
+        mode: Mode,
+        wake: Arc<dyn Fn() + Send + Sync>,
+        work: impl FnOnce(&AtomicBool, &mut dyn FnMut(Progress)) -> Result<Ended, LlmError>
+        + Send
+        + 'static,
+    ) {
         let (sender, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
-        let draft = setup.as_ref().map(|setup| setup.tools.draft().clone());
         let spawned = std::thread::Builder::new()
             .name("ai-assistant".to_owned())
             .spawn(move || {
                 let progress = sender.clone();
                 let progress_wake = wake.clone();
-                let result = agent::run(&*provider, request, setup.as_ref(), &flag, &mut |piece| {
+                let result = work(&flag, &mut |piece| {
                     let _ = progress.send(Event::Progress(piece));
                     progress_wake();
                 });
@@ -483,7 +550,7 @@ impl Assistant {
                 if self.input.is_empty() {
                     self.input = typed;
                 }
-                self.notice = Some(Notice::failure(error.report()));
+                self.notice = Some(Notice::from_error(&error));
                 if let Some(script) = drafted {
                     let note = "Incomplete: the request failed before it finished.".to_owned();
                     self.propose(base, script, Some(note), compile);

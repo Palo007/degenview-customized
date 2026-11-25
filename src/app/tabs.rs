@@ -140,6 +140,7 @@ pub(super) fn show_tab(
             }
         }
         TabContent::Pine(pine) => {
+            pine.set_chart_tools(&env.chart_tools);
             let pine_actions = pine.ui(ui, chart_info);
             if let Some(decision) = pine.take_exit_decision() {
                 match decision.reason {

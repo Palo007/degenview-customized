@@ -68,6 +68,14 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   `needs_approval` always asks it about `Gate::Ask` and `Gate::AskRemote` commands, except a Pine
   script draft write (`degenview_update_pine_script`), which runs unasked. Never add a way to make one
   persistent, listable or remote.
+- A session may bring **run-scoped tools** (`SessionOptions.run_tools`, `mcp::session::RunTools`): tools
+  that work on something only that run owns (the Pine Studio assistant's private draft). They are
+  listed and called through the same server with the run's own token and by no other credential, need no
+  permission (their credential may hold none: `pine_assistant_permissions()` is empty, so the run
+  sees nothing of the user's charts, alerts or trading), run on a blocking thread, and get a flag set
+  when the client hangs up or cancels. `grant_session_for` refuses a name that a routed tool has. The
+  audit and rate limits apply as for any call. `host::copilot::tools::connect_as` mints the
+  credential and adds their names to the link's `allowed_tools`.
 - Sealing is off in tests, every debug build (new code identity per rebuild = Keychain prompt every
   launch), and `--release --features dev-unsealed-mcp` builds started with `DEGENVIEW_NO_KEYCHAIN`;
   other release builds ignore that variable, never rely on it there. Test with

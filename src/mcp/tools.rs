@@ -25,15 +25,17 @@ use crate::mcp::portfolio::tools::{
     GET_PORTFOLIO_HOLDINGS, LIST_PORTFOLIO_TRANSACTIONS, LIST_PORTFOLIOS,
 };
 use crate::mcp::replay::{CONTROL_REPLAY, GET_REPLAY};
+use crate::mcp::session::RunTools;
 use crate::mcp::session_stats::tools::GET_SESSION_STATS;
 use crate::mcp::snapshot::GET_CHART_SNAPSHOT;
 use crate::mcp::state::{ClientIdentity, McpShared};
 use crate::model::mcp::{McpAuditOutcome, Permission, PermissionSet};
 use crate::model::{BuiltIn, DataSource};
+use crate::service::llm::ToolSpec;
 use rmcp::handler::server::common::{AsRequestContext, FromContextPart};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::model::{
-    CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, JsonObject,
+    CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, JsonObject,
     ListToolsResult, PaginatedRequestParams, ResultType, Tool,
 };
 use rmcp::service::RequestContext;
@@ -42,6 +44,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const LIST_WORKSPACES: &str = "degenview_list_workspaces";
 pub const LIST_CHARTS: &str = "degenview_list_charts";
@@ -348,6 +351,12 @@ impl DegenViewMcp {
         context: RequestContext<RoleServer>,
         client: Option<&ClientIdentity>,
     ) -> Result<CallToolResponse, Stop> {
+        if let Some(client) = client
+            && let Some(tools) = self.shared.run_tools(&client.id)
+            && tools.specs().iter().any(|spec| spec.name == request.name)
+        {
+            return self.run_own_tool(tools, request, &context, client).await;
+        }
         // Fail closed: a tool with no permission mapping is never run, however its name got
         // routed. (It is also hidden from `tools/list`.) A new tool must be added to
         // `required_permission`; `every_routed_tool_has_exactly_one_permission` enforces it.
@@ -384,6 +393,63 @@ impl DegenViewMcp {
             () = cancelled.cancelled() => Err(Stop::Cancelled),
         }
     }
+}
+
+impl DegenViewMcp {
+    /// Runs a tool the client's own run brought. It needs no permission: the run's credential is
+    /// the only one that lists or reaches it, and the tool touches nothing but what the run owns.
+    /// The tool runs on a blocking thread; hanging up or cancelling sets the flag it was given.
+    async fn run_own_tool(
+        &self,
+        tools: Arc<dyn RunTools>,
+        request: CallToolRequestParams,
+        context: &RequestContext<RoleServer>,
+        client: &ClientIdentity,
+    ) -> Result<CallToolResponse, Stop> {
+        let hung_up = context.ct.clone();
+        let registered = self.shared.calls().register(&client.id, context.id.clone());
+        let cancelled = registered.token();
+        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
+        let flag = Arc::clone(&stop.0);
+        let name = request.name.to_string();
+        let input = Value::Object(request.arguments.unwrap_or_default());
+        let work = tokio::task::spawn_blocking(move || tools.call(&name, input, &flag));
+        tokio::select! {
+            answer = work => {
+                let answer = answer.map_err(|_| {
+                    Stop::Rpc(ErrorData::internal_error("The tool stopped unexpectedly", None))
+                })?;
+                let content = vec![ContentBlock::text(answer.content)];
+                Ok(if answer.is_error {
+                    CallToolResult::error(content)
+                } else {
+                    CallToolResult::success(content)
+                }
+                .into())
+            }
+            () = hung_up.cancelled() => Err(Stop::Cancelled),
+            () = cancelled.cancelled() => Err(Stop::Cancelled),
+        }
+    }
+}
+
+/// Sets the flag a run tool watches when the call that owns it ends, however it ends: a tool still
+/// running then has nobody to answer.
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// A run tool as the server lists it.
+fn listed(spec: ToolSpec) -> Tool {
+    let schema = match spec.schema {
+        Value::Object(map) => map,
+        _ => JsonObject::new(),
+    };
+    with_standard_formats(Tool::new(spec.name, spec.description, Arc::new(schema)))
 }
 
 /// [`api_keys::alpaca_configured`](crate::service::keychain::api_keys::alpaca_configured), asked
@@ -475,7 +541,7 @@ impl ServerHandler for DegenViewMcp {
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         let client = identity(&context);
-        let tools = self
+        let mut tools: Vec<Tool> = self
             .tool_router
             .list_all()
             .into_iter()
@@ -487,6 +553,9 @@ impl ServerHandler for DegenViewMcp {
             })
             .map(with_standard_formats)
             .collect();
+        if let Some(own) = client.and_then(|client| self.shared.run_tools(&client.id)) {
+            tools.extend(own.specs().into_iter().map(listed));
+        }
         Ok(ListToolsResult {
             result_type: Some(ResultType::COMPLETE),
             tools,

@@ -6,8 +6,10 @@ use super::models::{self, ModelList};
 use super::plan::Plan;
 use super::prompt::{self, Mode, Turn};
 use super::{Assistant, Entry, Notice, Proposal, ToolStep};
+use crate::model::copilot::ModelOption;
 use crate::pine_studio::editor::diff_view;
 use crate::service::llm::ProviderKind;
+use crate::service::llm::prefs::PineBackend;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::bar;
 use crate::ui::kit::error_notice::{self, ErrorEvent, ErrorNotice};
@@ -53,8 +55,14 @@ const EDIT_EXAMPLES: [&str; 3] = [
 
 /// What the panel needs to know about the provider, worked out by the host.
 pub struct Setup {
+    /// What answers: the API provider's name, or "Claude Code".
     pub provider: String,
+    /// The model as the chip shows it.
     pub model: String,
+    pub backend: PineBackend,
+    /// The models Claude Code offers, and the one in use (as the CLI names it).
+    pub claude_models: Vec<ModelOption>,
+    pub claude_model: String,
     /// Why a request cannot be made yet ("Add your OpenAI API key"), if it cannot.
     pub problem: Option<String>,
     /// What a request sends, in a line: "Bollinger Squeeze · 42 lines · No problems".
@@ -62,6 +70,16 @@ pub struct Setup {
     /// Each provider, and whether it can be used now (it has a key, or needs none).
     pub providers: Vec<(ProviderKind, bool)>,
     pub current: ProviderKind,
+}
+
+impl Setup {
+    /// Who a request is sent to, as the line under the composer says it.
+    fn destination(&self) -> &str {
+        match self.backend {
+            PineBackend::Api => &self.provider,
+            PineBackend::ClaudeCode => "Claude Code (your subscription)",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -89,6 +107,8 @@ pub enum PanelAction {
     LoadModels,
     SetModel(String),
     SetProvider(ProviderKind),
+    /// Use Claude Code with this model (the CLI's name for it).
+    SetClaudeModel(String),
     /// Ask the last message again.
     Retry,
     /// Put the last message back in the box to change it.
@@ -223,16 +243,27 @@ fn model_chip(ui: &mut Ui, label: &str) -> egui::Response {
     response
 }
 
-/// The menu behind the chip: which provider, and which of its models.
+/// The menu behind the chip: Claude Code's models, then which API provider, and which of its models.
 fn model_menu(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<PanelAction>) {
     kit::menu_scope(ui, MENU_WIDTH);
     // However long a provider's error is, the menu is this wide and no wider.
     ui.set_max_width(MENU_WIDTH);
-    let inner = MENU_WIDTH - 2.0 * MENU_INSET;
+    let using_claude = setup.backend == PineBackend::ClaudeCode;
+    kit::menu_heading(ui, "Claude Code \u{b7} your subscription");
+    for option in &setup.claude_models {
+        let mut row = kit::MenuRow::new(&option.name);
+        row.current = using_claude && option.value == setup.claude_model;
+        row.reserve_icon = false;
+        if kit::menu_row(ui, row).clicked() {
+            actions.push(PanelAction::SetClaudeModel(option.value.clone()));
+            ui.close();
+        }
+    }
+    kit::menu_separator(ui);
     kit::menu_heading(ui, "Provider");
     for (kind, ready) in &setup.providers {
         let mut row = kit::MenuRow::new(kind.title());
-        row.current = *kind == setup.current;
+        row.current = !using_claude && *kind == setup.current;
         row.reserve_icon = false;
         row.shortcut = (!ready).then_some("needs a key");
         if kit::menu_row(ui, row).clicked() {
@@ -244,7 +275,16 @@ fn model_menu(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<
             ui.close();
         }
     }
-    kit::menu_separator(ui);
+    // The CLI picks its own models; only an API provider has a list to filter.
+    if !using_claude {
+        kit::menu_separator(ui);
+        api_models(ui, ai, setup, actions);
+    }
+}
+
+/// The model section of the menu for an API provider: a filter, and the models its key can use.
+fn api_models(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<PanelAction>) {
+    let inner = MENU_WIDTH - 2.0 * MENU_INSET;
     kit::menu_heading(ui, "Model");
     egui::Frame::new()
         .inner_margin(Margin::symmetric(MENU_INSET as i8, 4))
@@ -719,6 +759,9 @@ fn notice_banner(ui: &mut Ui, notice: &Notice, can_retry: bool, actions: &mut Ve
             Some(ErrorEvent::Dismiss) => actions.push(PanelAction::DismissNotice),
             None => {}
         }
+        if notice.needs_setup && kit::push_button(ui, None, "Open AI settings", true).clicked() {
+            actions.push(PanelAction::OpenSettings);
+        }
         return;
     }
     let tint = theme::text_secondary();
@@ -1060,17 +1103,20 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
             match ai.mode {
                 Mode::Ask => format!(
                     "Sent to {}  ·  Ask never edits  ·  {}",
-                    setup.provider, setup.context
+                    setup.destination(),
+                    setup.context
                 ),
                 Mode::Plan => format!(
                     "Sent to {}  ·  Plan never edits  ·  {}",
-                    setup.provider, setup.context
+                    setup.destination(),
+                    setup.context
                 ),
                 Mode::Edit if ai.prefs.auto_apply => format!(
                     "Sent to {}  ·  Auto-applies clean changes  ·  {}",
-                    setup.provider, setup.context
+                    setup.destination(),
+                    setup.context
                 ),
-                Mode::Edit => format!("Sent to {}  ·  {}", setup.provider, setup.context),
+                Mode::Edit => format!("Sent to {}  ·  {}", setup.destination(), setup.context),
             },
             kit::size::CAPTION + 0.5,
             kit::REGULAR,
@@ -1078,4 +1124,32 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
         ))
         .truncate(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup(backend: PineBackend) -> Setup {
+        Setup {
+            provider: "Anthropic".to_owned(),
+            model: "m".to_owned(),
+            backend,
+            claude_models: Vec::new(),
+            claude_model: String::new(),
+            problem: None,
+            context: String::new(),
+            providers: Vec::new(),
+            current: ProviderKind::Anthropic,
+        }
+    }
+
+    #[test]
+    fn the_line_under_the_composer_says_who_gets_the_script() {
+        assert_eq!(setup(PineBackend::Api).destination(), "Anthropic");
+        assert_eq!(
+            setup(PineBackend::ClaudeCode).destination(),
+            "Claude Code (your subscription)"
+        );
+    }
 }
