@@ -1208,11 +1208,9 @@ fn row_menu(
                     }
                 }
             }
-            Key::Folder(id) => {
-                if kit::menu_item(ui, Icon::Layers, "Ungroup", true, false) {
-                    actions.push(TreeAction::Ungroup(id));
-                    ui.close();
-                }
+            Key::Folder(id) if kit::menu_item(ui, Icon::Layers, "Ungroup", true, false) => {
+                actions.push(TreeAction::Ungroup(id));
+                ui.close();
             }
             _ => {}
         }

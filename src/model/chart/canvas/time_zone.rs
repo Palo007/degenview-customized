@@ -43,9 +43,9 @@ impl TimeZone {
         match self {
             Self::System => None,
             Self::Utc | Self::Fixed(0) => Some(0),
-            Self::Fixed(minutes) => Some(
-                i64::from(minutes.clamp(-LIMIT_MINUTES, LIMIT_MINUTES)) * 60,
-            ),
+            Self::Fixed(minutes) => {
+                Some(i64::from(minutes.clamp(-LIMIT_MINUTES, LIMIT_MINUTES)) * 60)
+            }
         }
     }
 

@@ -7,6 +7,7 @@
 
 use super::search::{PREDICTION_PROVIDERS, PROVIDERS, Scope};
 use crate::model::DataSource;
+use crate::model::market::derivative;
 use crate::model::market::venue::{self, VenueQuery};
 
 /// A prefix this long or longer is a phrase with a colon in it, not a venue.
@@ -43,6 +44,9 @@ impl Lookup {
         else {
             return plain;
         };
+        if let Some(contract) = Self::contract(&prefix, &symbol, source) {
+            return contract;
+        }
         match source {
             Some(source) if is_listed(source) => Self {
                 query: symbol,
@@ -60,6 +64,31 @@ impl Lookup {
                 unsupported: Some(prefix),
             },
         }
+    }
+
+    /// `BINANCE:BTCUSDT.P`, `BYBIT:BTCUSDT25Z2026` or `CME:BTC1!`: a crypto perpetual or future. The
+    /// exchange's own provider lists spot markets only, so the contract is asked of TradingView,
+    /// which narrows its search to the venue.
+    fn contract(prefix: &str, symbol: &str, source: Option<DataSource>) -> Option<Self> {
+        let routable = source.is_none_or(|source| {
+            !source.is_stock_source()
+                && !source.is_prediction_market()
+                && source != DataSource::CoinMarketCap
+        });
+        if !routable
+            || !is_symbol(symbol)
+            || !looks_like_venue(prefix)
+            || !DataSource::TradingView.is_enabled()
+        {
+            return None;
+        }
+        let full = format!("{prefix}:{symbol}");
+        derivative::of(DataSource::TradingView, &full)?;
+        Some(Self {
+            query: full,
+            venue: Some(DataSource::TradingView),
+            unsupported: None,
+        })
     }
 
     /// Whether the text has nothing to search for yet.
@@ -85,8 +114,7 @@ impl Lookup {
 /// Whether the picker lists markets of `source`: it is switched on, and CoinMarketCap's indices
 /// are a dashboard.
 fn is_listed(source: DataSource) -> bool {
-    source.is_enabled()
-        && (PROVIDERS.contains(&source) || PREDICTION_PROVIDERS.contains(&source))
+    source.is_enabled() && (PROVIDERS.contains(&source) || PREDICTION_PROVIDERS.contains(&source))
 }
 
 /// A symbol is one word; a phrase after a colon ("Fed: rate cut") is a search for text.
@@ -113,6 +141,37 @@ mod tests {
 
     fn of(text: &str, scope: Scope) -> Lookup {
         Lookup::of(text, scope, None)
+    }
+
+    #[test]
+    fn a_perpetual_or_future_typed_with_its_venue_is_asked_of_tradingview() {
+        for (text, query) in [
+            ("BINANCE:BTCUSDT.P", "BINANCE:BTCUSDT.P"),
+            ("bybit: btcusdt.p", "BYBIT:btcusdt.p"),
+            ("BITGET:SOLUSDT.P", "BITGET:SOLUSDT.P"),
+            ("OKX:BTCUSD27X2026", "OKX:BTCUSD27X2026"),
+            ("CME:BTC1!", "CME:BTC1!"),
+        ] {
+            for scope in [Scope::All, Scope::Crypto] {
+                let lookup = of(text, scope);
+                assert_eq!(lookup.venue, Some(DataSource::TradingView), "{text}");
+                assert_eq!(lookup.query.to_uppercase(), query.to_uppercase(), "{text}");
+                assert_eq!(lookup.unsupported, None, "{text}");
+            }
+        }
+        // Spot stays on the exchange's own provider, a stock on Alpaca.
+        assert_eq!(
+            of("BINANCE:BTCUSDT", Scope::All).venue,
+            Some(DataSource::Binance)
+        );
+        assert_eq!(
+            of("NASDAQ:AAPL", Scope::All).venue,
+            Some(DataSource::Alpaca)
+        );
+        // TradingView's own prefix already reaches it, with the venue left in the text.
+        let own = of("TRADINGVIEW:BINANCE:BTCUSDT.P", Scope::All);
+        assert_eq!(own.venue, Some(DataSource::TradingView));
+        assert_eq!(own.query, "BINANCE:BTCUSDT.P");
     }
 
     #[test]
@@ -245,7 +304,8 @@ mod tests {
             names(&of("coinbase:btc", Scope::All), Scope::All),
             ["Coinbase"]
         );
-        assert_eq!(names(&of("btc", Scope::Stocks), Scope::Stocks),
+        assert_eq!(
+            names(&of("btc", Scope::Stocks), Scope::Stocks),
             ["Alpaca", "TradingView", "Yahoo Finance"]
         );
     }

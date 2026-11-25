@@ -22,7 +22,9 @@ const ROUTE_CHECK: Duration = Duration::from_secs(1);
 pub struct Route(u64);
 
 /// Bound TCP connect and TLS/WebSocket handshakes before entering the read loop. The connection
-/// goes through the proxy in force, unless it skips `host` (see `net::proxy`).
+/// goes through the proxy in force, unless it skips `host` (see `net::proxy`). Only the tests
+/// connect without headers.
+#[cfg(test)]
 pub fn connect(
     url: &str,
     host: &str,
@@ -31,8 +33,8 @@ pub fn connect(
     connect_with_headers(url, host, port, &[])
 }
 
-/// [`connect`], with extra headers on the upgrade request (an `Origin` or `User-Agent` a feed's
-/// server insists on).
+/// Connects like the proxy setting says, with extra headers on the upgrade request (an `Origin` or
+/// `User-Agent` a feed's server insists on).
 pub fn connect_with_headers(
     url: &str,
     host: &str,
@@ -576,6 +578,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::result_large_err,
+        reason = "tungstenite's handshake callback must return its own large ErrorResponse"
+    )]
     fn a_session_sends_its_headers_and_answers_server_messages_that_want_a_reply() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();

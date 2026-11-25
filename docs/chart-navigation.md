@@ -35,6 +35,12 @@ The offset counts from the **newest** bar. Two consequences are deliberate:
 The Canvas right margin stays the default placement of the newest bar; panning into empty space is
 temporary viewport state and never writes the Canvas setting.
 
+The empty slots right of the newest bar keep a time, as on TradingView: the time axis labels them
+and the crosshair's time tag names them (`ChartCard::draw` in `card/frame.rs`, `slot_time`). The
+time is `TimeAxis::time_at`, which goes on at the newest bar's length; nothing is invented for a
+closed market. Only a chart whose slots are time (`takes_part_in_sync`) has them, and only while
+the newest bar is the last one shown.
+
 ## Gestures
 
 Which gesture a press starts is decided by where it lands (`navigation::Regions`) and, over the

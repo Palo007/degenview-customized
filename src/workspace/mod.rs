@@ -65,8 +65,7 @@ mod watchlist;
 pub use chart::collection::{ChartSummary, ChartTypeError};
 pub use chart::snapshot::CaptureError;
 pub use pine::{
-    IndicatorError, IndicatorOutcome, PineChartTarget, PineInstanceView, RemoveOutcome,
-    ScriptPlots,
+    IndicatorError, IndicatorOutcome, PineChartTarget, PineInstanceView, RemoveOutcome, ScriptPlots,
 };
 // Named only by the MCP host's tests; it is the type of `PineInstanceView::run`.
 #[cfg(test)]

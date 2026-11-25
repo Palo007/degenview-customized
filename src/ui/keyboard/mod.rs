@@ -34,7 +34,9 @@ struct State {
 /// draws it. Call once a frame for the focused window, before its tab, so the key reaches it
 /// whatever the tab is doing.
 pub fn show(ctx: &egui::Context, id: Id) {
-    let mut state = ctx.data(|data| data.get_temp::<State>(id)).unwrap_or_default();
+    let mut state = ctx
+        .data(|data| data.get_temp::<State>(id))
+        .unwrap_or_default();
     if ctx.input_mut(|input| shortcut::SHOW_SHORTCUTS.consume(input)) {
         state = State {
             open: !state.open,
@@ -119,7 +121,7 @@ fn list(ui: &mut Ui, query: &str) {
         ui.add_space(48.0);
         ui.vertical_centered(|ui| {
             ui.label(kit::text(
-                &format!("No shortcut matches \u{201c}{}\u{201d}", query.trim()),
+                format!("No shortcut matches \u{201c}{}\u{201d}", query.trim()),
                 size::BODY,
                 REGULAR,
                 theme::text_secondary(),
@@ -129,7 +131,12 @@ fn list(ui: &mut Ui, query: &str) {
 }
 
 fn group_card(ui: &mut Ui, group: &Group, rows: &[&Row]) {
-    ui.label(kit::text(group.title, size::HEADLINE, BOLD, theme::text_primary()));
+    ui.label(kit::text(
+        group.title,
+        size::HEADLINE,
+        BOLD,
+        theme::text_primary(),
+    ));
     ui.add_space(6.0);
     kit::card_frame(false)
         .inner_margin(egui::Margin::symmetric(14, 0))
@@ -159,7 +166,8 @@ fn row_line(ui: &mut Ui, row: &Row) {
         (rect.width() - keys_width - ACTION_GAP).max(0.0),
     );
     let top = rect.center().y - action.size().y / 2.0;
-    ui.painter().galley(pos2(rect.left(), top), action, theme::text_primary());
+    ui.painter()
+        .galley(pos2(rect.left(), top), action, theme::text_primary());
 }
 
 /// Paints `keys` ending at `right`, centred on `center_y`; returns the width taken.
@@ -178,7 +186,8 @@ fn paint_keys(ui: &Ui, right: f32, center_y: f32, keys: Keys) -> f32 {
             );
             let width = text.size().x;
             let top = center_y - text.size().y / 2.0;
-            ui.painter().galley(pos2(right - width, top), text, theme::text_secondary());
+            ui.painter()
+                .galley(pos2(right - width, top), text, theme::text_secondary());
             return width;
         }
     };
@@ -199,7 +208,12 @@ fn paint_keys(ui: &Ui, right: f32, center_y: f32, keys: Keys) -> f32 {
         );
         let painter = ui.painter();
         painter.rect_filled(cap_rect, 5.0, kit::primary(0.05));
-        painter.rect_stroke(cap_rect, 5.0, Stroke::new(1.0, kit::hairline()), StrokeKind::Inside);
+        painter.rect_stroke(
+            cap_rect,
+            5.0,
+            Stroke::new(1.0, kit::hairline()),
+            StrokeKind::Inside,
+        );
         let at = cap_rect.center() - text.size() / 2.0;
         painter.galley(at, text, theme::text_secondary());
         x -= width;

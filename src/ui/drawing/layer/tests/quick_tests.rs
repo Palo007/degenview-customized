@@ -32,14 +32,24 @@ fn shift_click_starts_a_measure_that_follows_then_freezes_then_goes() {
 
     rig.move_to(SECOND);
     let quick = rig.layer.quick.as_ref().unwrap();
-    assert!(rig.px(quick.b).distance(SECOND) < 1.0, "the second point follows");
+    assert!(
+        rig.px(quick.b).distance(SECOND) < 1.0,
+        "the second point follows"
+    );
     assert!(rig.px(quick.a).distance(FIRST) < 1.0);
 
     rig.click(SECOND);
-    assert_eq!(phase(&rig), Some(QuickPhase::Frozen), "the next plain click freezes");
+    assert_eq!(
+        phase(&rig),
+        Some(QuickPhase::Frozen),
+        "the next plain click freezes"
+    );
     rig.move_to(THIRD);
     let quick = rig.layer.quick.as_ref().unwrap();
-    assert!(rig.px(quick.b).distance(SECOND) < 1.0, "frozen does not follow");
+    assert!(
+        rig.px(quick.b).distance(SECOND) < 1.0,
+        "frozen does not follow"
+    );
     nothing_saved(&rig, steps);
 
     rig.click(THIRD);
@@ -133,5 +143,9 @@ fn ctrl_click_builds_a_selection_and_a_plain_click_replaces_it() {
     assert_eq!(rig.selected, vec![ids[0], ids[1]]);
     assert_eq!(phase(&rig), None, "Ctrl-click measures nothing");
     rig.click(b);
-    assert_eq!(rig.selected, vec![ids[1]], "a plain click replaces the selection");
+    assert_eq!(
+        rig.selected,
+        vec![ids[1]],
+        "a plain click replaces the selection"
+    );
 }

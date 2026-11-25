@@ -8,10 +8,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod commands;
 mod compaction;
 #[cfg(test)]
 mod compaction_tests;
-pub mod commands;
 mod composer;
 pub mod pine;
 #[cfg(test)]
@@ -35,12 +35,12 @@ mod usage_tests;
 #[cfg(test)]
 pub use compaction::AUTO_COMPACT_TOKENS;
 pub use compaction::{COMPACT_SYSTEM, Command, SUMMARY_PREFIX, parse_command, summary_request};
+#[cfg(test)]
+pub use composer::SLASH_COMMANDS;
 pub use composer::{
     Effort, ModelOption, Pick, SlashCommand, completion, is_exact_command, main_models,
     model_label, slash_matches,
 };
-#[cfg(test)]
-pub use composer::SLASH_COMMANDS;
 pub use question::{Draft, Question, Reply};
 pub use rules::AllowRules;
 pub use session::{
@@ -859,7 +859,9 @@ impl Transcript {
 
     fn settle(&mut self, call_id: &str, preview: String, error: Option<String>) {
         let tool = self.current().parts.iter().find_map(|part| match part {
-            Part::Tool { call_id: id, name, .. } if id == call_id => Some(name.clone()),
+            Part::Tool {
+                call_id: id, name, ..
+            } if id == call_id => Some(name.clone()),
             _ => None,
         });
         // A Pine tool's answer is kept as the short card the pane draws from it, cut out of the

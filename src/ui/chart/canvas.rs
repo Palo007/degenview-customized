@@ -340,10 +340,56 @@ pub fn stroke_segment(painter: &Painter, from: Pos2, to: Pos2, style: LineStyle)
         None => {
             painter.line_segment([from, to], style.stroke);
         }
+        // A dot is as long as the line is thick: tessellated with feathering, a segment (or a
+        // rect) that short collapses to a point inside its ramp, and the GPU draws nothing of it
+        // (seen on Windows, DX12, at 1x). Along an axis each dot is a plain quad on the pixel
+        // grid instead, which covers its pixels on every renderer.
+        Some((dash, gap))
+            if style.dash == LineDash::Dotted && (from.x == to.x || from.y == to.y) =>
+        {
+            paint_dots(painter, from, to, style.stroke, dash, gap);
+        }
         Some((dash, gap)) => {
             painter.extend(Shape::dashed_line(&[from, to], style.stroke, dash, gap));
         }
     }
+}
+
+/// A dotted line along an axis, `from → to`, as squares of `dash` by the stroke's width every
+/// `dash + gap`, each snapped to the pixel grid along the line, in one mesh with no feathering.
+fn paint_dots(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke, dash: f32, gap: f32) {
+    let ppp = painter.ctx().pixels_per_point().max(0.5);
+    let snap = |value: f32| (value * ppp).round() / ppp;
+    let step = (dash + gap).max(1.0 / ppp);
+    let vertical = from.x == to.x;
+    let (start, end) = if vertical {
+        (from.y.min(to.y), from.y.max(to.y))
+    } else {
+        (from.x.min(to.x), from.x.max(to.x))
+    };
+    let half = stroke.width / 2.0;
+    let mut mesh = Mesh::default();
+    let mut at = start;
+    while at < end {
+        let (low, high) = (
+            snap(at),
+            snap((at + dash).min(end)).max(snap(at) + 1.0 / ppp),
+        );
+        let rect = if vertical {
+            Rect::from_min_max(
+                Pos2::new(from.x - half, low),
+                Pos2::new(from.x + half, high),
+            )
+        } else {
+            Rect::from_min_max(
+                Pos2::new(low, from.y - half),
+                Pos2::new(high, from.y + half),
+            )
+        };
+        mesh.add_colored_rect(rect, stroke.color);
+        at += step;
+    }
+    painter.add(Shape::mesh(mesh));
 }
 
 /// A horizontal line across `x_range` at `y`, pixel-aligned.
@@ -726,6 +772,37 @@ mod tests {
         assert!(pieces.len() > 5, "{} pieces", pieces.len());
         for piece in pieces {
             assert!(piece.iter().all(|point| (0.0..=100.001).contains(&point.x)));
+        }
+    }
+
+    #[test]
+    fn dotted_lines_along_an_axis_are_squares_on_the_pixel_grid() {
+        let style = LineStyle {
+            stroke: Stroke::new(1.0, Color32::WHITE),
+            dash: LineDash::Dotted,
+        };
+        let (_, shapes) = ctx_with(|painter| {
+            vertical(painter, 40.0, (10.0, 50.0), style);
+        });
+        let dots: Vec<Rect> = shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                Shape::Mesh(mesh) => Some(mesh),
+                _ => None,
+            })
+            .flat_map(|mesh| {
+                mesh.vertices
+                    .chunks(4)
+                    .map(|quad| Rect::from_points(&quad.iter().map(|v| v.pos).collect::<Vec<_>>()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(dots.len(), 10, "one dot every 4 points over 40");
+        for dot in dots {
+            assert_eq!(dot.width(), 1.0);
+            assert!(dot.height() >= 1.0);
+            assert_eq!(dot.min.y.fract(), 0.0, "on the pixel grid");
+            assert!((10.0..=50.0).contains(&dot.min.y));
         }
     }
 

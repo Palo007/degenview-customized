@@ -2777,8 +2777,14 @@ mod tests {
         let mut locked = rect(1);
         locked.set_locked(true);
         let batch = vec![
-            DrawingCommand::Replace { id: 1, drawing: locked },
-            DrawingCommand::Replace { id: 2, drawing: rect(2) },
+            DrawingCommand::Replace {
+                id: 1,
+                drawing: locked,
+            },
+            DrawingCommand::Replace {
+                id: 2,
+                drawing: rect(2),
+            },
             DrawingCommand::Add(rect(3)),
         ];
         assert!(apply_commands_at(&mut drawings, batch, Some(500)));
@@ -2793,13 +2799,20 @@ mod tests {
         assert_eq!(drawings[0].id(), 3);
         assert_eq!(drawings[0].changed_at(), Some(500), "moved, not changed");
         // Without a clock nothing is stamped, and the time survives a save and a load.
-        assert!(apply_commands(&mut drawings, vec![DrawingCommand::Add(rect(4))]));
+        assert!(apply_commands(
+            &mut drawings,
+            vec![DrawingCommand::Add(rect(4))]
+        ));
         assert_eq!(drawings[3].changed_at(), None);
         let json = serde_json::to_string(&drawings[0]).unwrap();
         let back: Drawing = serde_json::from_str(&json).unwrap();
         assert_eq!(back.changed_at(), Some(500));
         assert_eq!(back.format(), MARKET_FORMAT, "older builds still read it");
-        assert!(!serde_json::to_string(&drawings[3]).unwrap().contains("changed_at"));
+        assert!(
+            !serde_json::to_string(&drawings[3])
+                .unwrap()
+                .contains("changed_at")
+        );
     }
 
     #[test]
@@ -2954,7 +2967,10 @@ mod tests {
     fn a_news_note_round_trips_and_is_listed_as_its_own_tool() {
         let drawing = news_drawing(5);
         assert_eq!(drawing.tool(), Some(Tool::NewsNote));
-        assert_eq!(drawing.summary().as_deref(), Some("Oct 20: tariff pause, +3.1%"));
+        assert_eq!(
+            drawing.summary().as_deref(),
+            Some("Oct 20: tariff pause, +3.1%")
+        );
         assert_eq!(drawing.anchors().len(), 1);
         let json = serde_json::to_string(&drawing).unwrap();
         assert_eq!(serde_json::from_str::<Drawing>(&json).unwrap(), drawing);
@@ -2989,6 +3005,9 @@ mod tests {
         assert!(matches!(holder.drawings[0], Drawing::Shape { .. }));
         assert_eq!(holder.drawings[1], Drawing::Unreadable(future.clone()));
         assert_eq!(holder.drawings[1].stored_id(), 9);
-        assert_eq!(serde_json::to_value(&holder).unwrap()["drawings"][1], future);
+        assert_eq!(
+            serde_json::to_value(&holder).unwrap()["drawings"][1],
+            future
+        );
     }
 }

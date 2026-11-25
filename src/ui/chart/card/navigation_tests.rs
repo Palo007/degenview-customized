@@ -2831,6 +2831,22 @@ fn double_clicking_a_script_pane_maximizes_it_and_again_restores_the_chart() {
 }
 
 #[test]
+fn the_pointer_over_a_script_pane_names_that_pane_for_the_crosshair() {
+    let mut rig = Rig::with_pane();
+    let id = rig.card.pane_ids[0];
+    let at = rig.in_pane();
+    rig.frames(&[egui::Event::PointerMoved(at)]);
+    assert_eq!(
+        rig.card.pane_hover,
+        Some((id, at.y)),
+        "the pane and the height"
+    );
+    let at = rig.in_plot();
+    rig.frames(&[egui::Event::PointerMoved(at)]);
+    assert_eq!(rig.card.pane_hover, None, "the price chart is no pane");
+}
+
+#[test]
 fn a_double_click_on_a_drawing_or_with_a_tool_armed_does_not_maximize() {
     let mut rig = Rig::with_pane();
     rig.drawings = vec![trend_line()];

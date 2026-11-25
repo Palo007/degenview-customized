@@ -9,6 +9,7 @@ use crate::ui::chart::symbol_picker::list::{
     PAD, RowOutput, RowState, SUBTITLE_SIZE, TITLE_SIZE, chance_label, content_right, marks,
     paint_background, venue_block,
 };
+use crate::ui::chart::symbol_picker::search::market_kind;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::theme;
@@ -85,7 +86,13 @@ pub fn event_header(
         Vec2::splat(HEADER_ART),
     );
     prediction_icon(ui, art, &head.title, head.image_url.as_deref());
-    let venue_left = venue_block(ui, rect, content_right(rect), head.source());
+    let venue_left = venue_block(
+        ui,
+        rect,
+        content_right(rect),
+        head.source(),
+        market_kind(head.source()),
+    );
     let text_left = rect.left() + TEXT_LEFT;
     let text_width = (venue_left - 16.0 - text_left).max(40.0);
     let title = kit::galley(

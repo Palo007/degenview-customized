@@ -724,7 +724,13 @@ mod tests {
         state.query = "btc".into();
         state.start(&egui::Context::default());
         wait(&mut state);
-        assert!(calls.lock().unwrap().iter().all(|(source, _)| *source != DataSource::Binance));
+        assert!(
+            calls
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|(source, _)| *source != DataSource::Binance)
+        );
         DataSource::set_disabled(&DataSource::ALL);
         for tab in PickerTab::ALL {
             state.select_tab(tab);

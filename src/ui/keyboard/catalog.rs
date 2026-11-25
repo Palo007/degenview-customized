@@ -71,6 +71,7 @@ pub const GROUPS: &[Group] = &[
             chord("Search symbol", shortcut::SYMBOL_SEARCH),
             chord("Add an indicator", shortcut::OPEN_INDICATORS),
             chord("Show or hide the Object tree", shortcut::TOGGLE_OBJECT_TREE),
+            chord("Show or hide the Co-pilot", shortcut::TOGGLE_COPILOT),
             typed("Change timeframe", "Type a number or a comma"),
             chord("Reset chart view", shortcut::RESET_CHART_VIEW),
             chord("Percent scale", shortcut::SCALE_PERCENT),

@@ -314,7 +314,9 @@ fn session_menu(
                 }
                 ui.close();
             }
-            if view.has_run_log && kit::menu_item(ui, Icon::CopyDoc, "Copy run log path", true, false) {
+            if view.has_run_log
+                && kit::menu_item(ui, Icon::CopyDoc, "Copy run log path", true, false)
+            {
                 actions.push(Action::CopyRunLogPath);
                 ui.close();
             }

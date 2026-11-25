@@ -17,9 +17,9 @@ pub use crate::service::stream::{Lease, Repaint};
 pub use error::DepthError;
 pub use venue::DepthVenue;
 
-use crate::service::now_ms;
 use crate::lock::lock;
 use crate::model::depth::{BookEvent, DepthMarket, DepthRecord, Event, Price, SyncOutcome};
+use crate::service::now_ms;
 use crate::service::stream::{Stream, Worker};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

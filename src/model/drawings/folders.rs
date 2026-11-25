@@ -26,7 +26,13 @@ pub fn folders(drawings: &[Drawing]) -> Vec<Folder> {
 pub fn members(drawings: &[Drawing], folder: u64) -> Vec<u64> {
     drawings
         .iter()
-        .filter(|drawing| drawing.label().folder.as_ref().is_some_and(|f| f.id == folder))
+        .filter(|drawing| {
+            drawing
+                .label()
+                .folder
+                .as_ref()
+                .is_some_and(|f| f.id == folder)
+        })
         .map(Drawing::id)
         .collect()
 }
@@ -87,14 +93,23 @@ pub fn rename_folder(drawings: &[Drawing], folder: u64, text: &str) -> Vec<Drawi
         replaced(
             drawing,
             Label {
-                folder: Some(Folder { id: folder, name: name.clone() }),
+                folder: Some(Folder {
+                    id: folder,
+                    name: name.clone(),
+                }),
                 ..drawing.label().clone()
             },
         )
     };
     drawings
         .iter()
-        .filter(|drawing| drawing.label().folder.as_ref().is_some_and(|f| f.id == folder))
+        .filter(|drawing| {
+            drawing
+                .label()
+                .folder
+                .as_ref()
+                .is_some_and(|f| f.id == folder)
+        })
         .map(commands)
         .collect()
 }
@@ -111,7 +126,13 @@ pub fn move_to_folder(drawings: &[Drawing], id: u64, to: Option<u64>) -> Vec<Dra
         },
         None => None,
     };
-    vec![replaced(drawing, Label { folder, ..drawing.label().clone() })]
+    vec![replaced(
+        drawing,
+        Label {
+            folder,
+            ..drawing.label().clone()
+        },
+    )]
 }
 
 /// Starts a folder with this drawing in it.
@@ -147,8 +168,22 @@ pub fn group(drawings: &[Drawing], ids: &[u64]) -> Option<(Folder, Vec<DrawingCo
 pub fn ungroup(drawings: &[Drawing], folder: u64) -> Vec<DrawingCommand> {
     drawings
         .iter()
-        .filter(|drawing| drawing.label().folder.as_ref().is_some_and(|f| f.id == folder))
-        .map(|drawing| replaced(drawing, Label { folder: None, ..drawing.label().clone() }))
+        .filter(|drawing| {
+            drawing
+                .label()
+                .folder
+                .as_ref()
+                .is_some_and(|f| f.id == folder)
+        })
+        .map(|drawing| {
+            replaced(
+                drawing,
+                Label {
+                    folder: None,
+                    ..drawing.label().clone()
+                },
+            )
+        })
         .collect()
 }
 
@@ -169,11 +204,20 @@ fn changed_members(
 ) -> Vec<DrawingCommand> {
     drawings
         .iter()
-        .filter(|drawing| drawing.label().folder.as_ref().is_some_and(|f| f.id == folder))
+        .filter(|drawing| {
+            drawing
+                .label()
+                .folder
+                .as_ref()
+                .is_some_and(|f| f.id == folder)
+        })
         .map(|drawing| {
             let mut changed = drawing.clone();
             change(&mut changed);
-            DrawingCommand::Replace { id: drawing.id(), drawing: changed }
+            DrawingCommand::Replace {
+                id: drawing.id(),
+                drawing: changed,
+            }
         })
         .collect()
 }
@@ -183,10 +227,22 @@ fn changed_members(
 pub fn delete(drawings: &[Drawing], folder: u64) -> Vec<DrawingCommand> {
     drawings
         .iter()
-        .filter(|drawing| drawing.label().folder.as_ref().is_some_and(|f| f.id == folder))
+        .filter(|drawing| {
+            drawing
+                .label()
+                .folder
+                .as_ref()
+                .is_some_and(|f| f.id == folder)
+        })
         .map(|drawing| {
             if drawing.locked() {
-                replaced(drawing, Label { folder: None, ..drawing.label().clone() })
+                replaced(
+                    drawing,
+                    Label {
+                        folder: None,
+                        ..drawing.label().clone()
+                    },
+                )
             } else {
                 DrawingCommand::Remove(drawing.id())
             }
@@ -232,7 +288,10 @@ mod tests {
         assert_eq!(named[0].label().name, "Entry");
         let unnamed = filed(rename_drawing(&named, 1, "   "), named);
         assert!(unnamed[0].label().is_empty());
-        assert!(rename_drawing(&unnamed, 9, "x").is_empty(), "no such drawing");
+        assert!(
+            rename_drawing(&unnamed, 9, "x").is_empty(),
+            "no such drawing"
+        );
     }
 
     #[test]
@@ -245,8 +304,14 @@ mod tests {
         assert_eq!(members(&drawings, folder.id), [2, 3]);
         assert_eq!(folders(&drawings), std::slice::from_ref(&folder));
         let (second, _) = new_folder(&drawings, 1).unwrap();
-        assert_eq!((second.id, second.name.as_str()), (folder.id + 1, "Folder 2"));
-        assert!(move_to_folder(&drawings, 1, Some(99)).is_empty(), "no such folder");
+        assert_eq!(
+            (second.id, second.name.as_str()),
+            (folder.id + 1, "Folder 2")
+        );
+        assert!(
+            move_to_folder(&drawings, 1, Some(99)).is_empty(),
+            "no such folder"
+        );
         let out = filed(move_to_folder(&drawings, 3, None), drawings);
         assert_eq!(folder_of(&out, 3), None);
         assert_eq!(folder_of(&out, 2), Some(folder.id));
@@ -271,7 +336,11 @@ mod tests {
         let drawings = filed(move_to_folder(&drawings, 2, Some(folder.id)), drawings);
         assert!(rename_folder(&drawings, folder.id, " ").is_empty());
         let drawings = filed(rename_folder(&drawings, folder.id, "Plan"), drawings);
-        assert!(drawings.iter().all(|d| d.label().folder.as_ref().unwrap().name == "Plan"));
+        assert!(
+            drawings
+                .iter()
+                .all(|d| d.label().folder.as_ref().unwrap().name == "Plan")
+        );
         assert_eq!(folders(&drawings).len(), 1);
     }
 
@@ -308,6 +377,9 @@ mod tests {
         let out = filed(delete(&drawings, folder.id), drawings);
         let ids: Vec<u64> = out.iter().map(Drawing::id).collect();
         assert_eq!(ids, [3]);
-        assert!(folders(&out).is_empty(), "the folder is gone with its members");
+        assert!(
+            folders(&out).is_empty(),
+            "the folder is gone with its members"
+        );
     }
 }

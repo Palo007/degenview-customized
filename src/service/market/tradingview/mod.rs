@@ -13,6 +13,7 @@ mod search;
 mod tests;
 
 use crate::model::market::bucket::next_bucket_start_ms;
+use crate::model::market::derivative::{self, Derivative};
 use crate::model::{DataSource, Kline, SessionMode, TimeUnit, Timeframe};
 use crate::pine::time::trading_session::MarketSessions;
 use crate::service::{MarketSource, ProviderError, SearchResult};
@@ -188,15 +189,36 @@ impl MarketSource for TradingView {
 
 /// A hit as the picker shows it: `AAPL — Apple Inc.` for `NASDAQ:AAPL`.
 fn search_result(listing: &search::Listing) -> SearchResult {
-    let label = if listing.description.is_empty() {
+    let full_symbol = listing.full_symbol();
+    let derivative = derivative::of(SEARCH_SOURCE, &full_symbol);
+    let mut description = listing.description.clone();
+    // A few venues call their swap a "linear futures contract": the row must still say perpetual.
+    if derivative == Some(Derivative::Perpetual)
+        && !description.to_lowercase().contains("perpetual")
+    {
+        let name = description.trim().to_owned();
+        description = if name.is_empty() {
+            "Perpetual".to_owned()
+        } else {
+            format!("{name} · Perpetual")
+        };
+    }
+    let label = if description.is_empty() {
         listing.symbol.clone()
     } else {
         format!(
             "{}{}{}",
             listing.symbol,
             crate::service::NAME_SEPARATOR,
-            listing.description
+            description
         )
     };
-    SearchResult::new(SEARCH_SOURCE, label, listing.full_symbol())
+    let mut result = SearchResult::new(SEARCH_SOURCE, label, full_symbol.clone());
+    // The asset lets "btc" rank a perpetual with the spot markets of bitcoin.
+    if derivative.is_some()
+        && let Some(base) = derivative::base_asset(&full_symbol, listing.currency.as_deref())
+    {
+        result.base = Some(base);
+    }
+    result
 }

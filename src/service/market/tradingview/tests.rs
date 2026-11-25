@@ -568,6 +568,62 @@ fn listings_are_cleaned_expanded_and_deduped() {
 }
 
 #[test]
+fn crypto_perpetuals_and_dated_futures_are_listed_and_named_for_the_picker() {
+    // Shapes taken from the live search: a swap row, its mark-price series, a futures family.
+    let body = json!({ "symbols": [
+        { "symbol": "<em>BTCUSDT.P</em>", "description": "Bitcoin / TetherUS <em>P</em>ERPETUAL CONTRACT",
+          "type": "swap", "typespecs": ["crypto", "perpetual"], "exchange": "Binance",
+          "prefix": "BINANCE", "currency_code": "USDT" },
+        { "symbol": "BTCUSDT.P", "description": "BTCUSDT Perpetual Swap Contract", "type": "swap",
+          "exchange": "OKX", "currency_code": "USDT" },
+        { "symbol": "BTCUSDT.P", "description": "Bitcoin / Tether LINEAR FUTURES CONTRACT",
+          "type": "swap", "exchange": "Bitunix", "prefix": "BITUNIX", "currency_code": "USDT" },
+        { "symbol": "<em>BTCUSDT.P</em>_MPRICE", "description": "Mark Price",
+          "type": "derivative-metrics", "exchange": "Binance", "prefix": "BINANCE" },
+        { "symbol": "BTCUSDT", "description": "Bitcoin / TetherUS", "type": "futures",
+          "exchange": "Binance", "source_id": "BINANCE", "currency_code": "USDT",
+          "contracts": [ { "symbol": "BTCUSDT25Z2026", "description": "Dec 2026", "prefix": "BINANCE" },
+                          { "symbol": "BTCUSDT26H2027", "description": "Mar 2027", "prefix": "BINANCE" } ] }
+    ]})
+    .to_string();
+    let listings = parse_listings(&body).unwrap();
+    let full: Vec<_> = listings.iter().map(Listing::full_symbol).collect();
+    assert_eq!(
+        full,
+        [
+            "BINANCE:BTCUSDT.P",
+            "OKX:BTCUSDT.P",
+            "BITUNIX:BTCUSDT.P",
+            "BINANCE:BTCUSDT25Z2026",
+            "BINANCE:BTCUSDT26H2027"
+        ]
+    );
+    assert_eq!(listings[0].kind, "swap");
+    let hits: Vec<_> = listings.iter().map(super::search_result).collect();
+    // A venue that calls its swap a futures contract still reads as a perpetual.
+    assert!(
+        hits[2].symbol.ends_with("· Perpetual"),
+        "{}",
+        hits[2].symbol
+    );
+    assert_eq!(hits[1].base.as_deref(), Some("BTC"));
+    assert_eq!(hits[3].base.as_deref(), Some("BTC"));
+    assert_eq!(
+        hits[3].symbol,
+        "BTCUSDT25Z2026 — Bitcoin / TetherUS · Dec 2026"
+    );
+    assert_eq!(hits[3].full_symbol, "BINANCE:BTCUSDT25Z2026");
+}
+
+#[test]
+fn a_perpetual_is_asked_for_with_its_own_symbol_and_resolution() {
+    assert!(search_url("BINANCE:BTCUSDT.P").contains("exchange=BINANCE"));
+    assert!(search_url("BINANCE:BTCUSDT.P").contains("text=BTCUSDT.P"));
+    assert!(search_url("btcusdt.p").contains("text=btcusdt.p"));
+    assert_eq!(resolution(Timeframe::HOUR_4), Some("240"));
+}
+
+#[test]
 fn a_malformed_search_body_is_a_data_error() {
     assert!(matches!(parse_listings("{}"), Err(ProviderError::Data(_))));
     assert!(matches!(
@@ -992,6 +1048,18 @@ fn live(symbol: &str) {
 #[ignore = "needs network"]
 fn live_btcusdt_on_binance() {
     live("BINANCE:BTCUSDT");
+}
+
+#[test]
+#[ignore = "needs network"]
+fn live_btcusdt_perpetual_on_binance() {
+    live("BINANCE:BTCUSDT.P");
+}
+
+#[test]
+#[ignore = "needs network"]
+fn live_btcusdt_dated_future_on_binance() {
+    live("BINANCE:BTCUSDT25Z2026");
 }
 
 #[test]

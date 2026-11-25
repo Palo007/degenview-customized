@@ -246,7 +246,7 @@ impl ChartWorkspace {
                     composition: composition::layout(capture.size(), &key.config).size,
                 })
             },
-            |scene| work_queue::SNAPSHOTS.start(Some(ctx), move || raster::rasterize(&scene)),
+            |scene| work_queue::PREVIEWS.start(Some(ctx), move || raster::rasterize(&scene)),
         );
     }
 

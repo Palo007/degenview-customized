@@ -3,13 +3,13 @@
 //! [`DepthSnapshot`] without blocking or recomputing it when nothing changed. The feeds' lifetimes are a
 //! [`LeaseMap`], one entry per market.
 
-use crate::service::now_ms;
 use crate::host::lease_map::{LeaseMap, Running};
 use crate::host::memo::Memo;
 use crate::host::repaint_of;
 use crate::lock::lock;
 use crate::model::depth::{DepthMarket, DepthRecord, DepthSnapshot, View};
 use crate::service::depth::{DepthFeed, new_record};
+use crate::service::now_ms;
 use eframe::egui;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

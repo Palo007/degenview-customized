@@ -399,7 +399,9 @@ mod tests {
         let restored = reread.charts[0].drawings.get(&market).to_vec();
         assert_eq!(restored.len(), 3);
         // Applying it stamps the time it was drawn; the rest is as planned.
-        let stamped = restored[1].changed_at().expect("an added drawing has a time");
+        let stamped = restored[1]
+            .changed_at()
+            .expect("an added drawing has a time");
         let mut expected = planned[0].clone();
         expected.stamp(stamped);
         assert_eq!(restored[1], expected);

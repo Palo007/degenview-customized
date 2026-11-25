@@ -264,10 +264,13 @@ impl SettingsHost {
                     });
                 }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClearCopilotHistory) => {
-                    self.state.ai.status = Some(match crate::host::copilot::history::clear(store) {
-                        Ok(()) => StatusMessage::ok("Saved co-pilot conversations cleared."),
-                        Err(error) => StatusMessage::error(format!("Could not clear them: {error}")),
-                    });
+                    self.state.ai.status =
+                        Some(match crate::host::copilot::history::clear(store) {
+                            Ok(()) => StatusMessage::ok("Saved co-pilot conversations cleared."),
+                            Err(error) => {
+                                StatusMessage::error(format!("Could not clear them: {error}"))
+                            }
+                        });
                 }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::RemoveRule(tool)) => {
                     self.change_rules(store, |store| {

@@ -609,10 +609,13 @@ impl Chart {
     }
 }
 
+/// What an older-candles request answers with: the page of candles and the sessions it came with.
+type OlderPage = Result<(Vec<Kline>, Option<MarketSessions>), ProviderError>;
+
 /// A request for the candles before the oldest one, with what it was asked for: an answer for a
 /// market or timeframe the chart has left is dropped.
 pub(super) struct OlderRequest {
-    receiver: Receiver<Result<(Vec<Kline>, Option<MarketSessions>), ProviderError>>,
+    receiver: Receiver<OlderPage>,
     source: DataSource,
     symbol: String,
     timeframe: Timeframe,

@@ -488,7 +488,7 @@ impl ChartCard {
         &self,
         painter: &egui::Painter,
         rect: Rect,
-        candles: &[Kline],
+        slot_time: &dyn Fn(usize) -> Option<i64>,
         ticks: &[usize],
         x_for: &dyn Fn(usize) -> f32,
         plot_right: f32,
@@ -496,10 +496,10 @@ impl ChartCard {
     ) {
         let y = rect.bottom() - style.time_axis_height() / 2.0;
         for index in ticks {
-            let Some(candle) = candles.get(*index) else {
+            let Some(time) = slot_time(*index) else {
                 continue;
             };
-            let label = style.clock(candle.open_time, self.shows_clock());
+            let label = style.clock(time, self.shows_clock());
             let x = x_for(*index);
             // A label that would hang over the plot's right edge waits for the chart to move, as a
             // price label does at the plot's top and bottom: it would run into the price axis and

@@ -398,9 +398,12 @@ fn rust_files(dir: &Path, out: &mut Vec<(String, String)>) {
         if path.is_dir() {
             rust_files(&path, out);
         } else if path.extension().is_some_and(|e| e == "rs") {
+            // Forward slashes and \n endings, so the checks read the same on a Windows checkout.
             out.push((
-                path.display().to_string(),
-                std::fs::read_to_string(&path).unwrap(),
+                path.display().to_string().replace('\\', "/"),
+                std::fs::read_to_string(&path)
+                    .unwrap()
+                    .replace("\r\n", "\n"),
             ));
         }
     }

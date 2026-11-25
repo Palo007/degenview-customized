@@ -2,7 +2,7 @@
 //! sites the toolbar follows: artwork, the market's own name over what it trades, the exchange
 //! with its kind at the right, and a check for a market already on the tab or a plus to add it.
 
-use super::search::{market_kind, trading_kind};
+use super::search::{result_kind, result_trading_kind};
 use crate::model::DataSource;
 use crate::service::SearchResult;
 use crate::ui::chart::picker_kit::artwork::result_icon;
@@ -164,7 +164,7 @@ pub fn row(
         "{}, {}, {}",
         result.symbol,
         result.source.display_name(),
-        market_kind(result.source)
+        result_kind(result)
     );
     let response = crate::ui::accessibility::label(response, label);
     out.opened_menu = response.secondary_clicked();
@@ -186,7 +186,7 @@ pub fn row(
     result_icon(ui, icon, result);
 
     // The exchange sits at the right edge; a prediction market's chance is left of it.
-    let logo_left = venue_block(ui, rect, content_right, result.source);
+    let logo_left = venue_block(ui, rect, content_right, result.source, result_kind(result));
     let mut text_right = logo_left;
     if result.source.is_prediction_market()
         && let Some(chance) = result.price
@@ -318,7 +318,7 @@ pub fn marks(
 
 /// The exchange at the right of a row: its logo and name over what it lists, right-aligned to
 /// `right`. Returns the block's left edge.
-pub fn venue_block(ui: &Ui, rect: Rect, right: f32, source: DataSource) -> f32 {
+pub fn venue_block(ui: &Ui, rect: Rect, right: f32, source: DataSource, kind: &str) -> f32 {
     let venue = kit::galley(
         ui,
         source.display_name(),
@@ -329,7 +329,7 @@ pub fn venue_block(ui: &Ui, rect: Rect, right: f32, source: DataSource) -> f32 {
     );
     let kind = kit::galley(
         ui,
-        market_kind(source),
+        kind,
         SUBTITLE_SIZE,
         REGULAR,
         theme::text_secondary(),
@@ -493,7 +493,7 @@ pub fn related_row(ui: &mut Ui, result: &SearchResult, width: f32) -> bool {
     source_logo::paint(ui, result.source, logo);
     let kind = kit::galley(
         ui,
-        trading_kind(result.source),
+        result_trading_kind(result),
         SUBTITLE_SIZE + 1.0,
         REGULAR,
         theme::text_secondary(),

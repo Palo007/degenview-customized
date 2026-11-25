@@ -182,7 +182,7 @@ pub(super) fn content(
             state.drag = None;
         }
     }
-    step_from_keyboard(ui, state, input, rows, actions);
+    step_from_keyboard(ui.ctx(), state, input, rows, actions);
     // Only a row that is drawn can be opened or removed from the keyboard, and not on the
     // frame the filter box lets go of focus (its Enter confirms the filter, not a row).
     if !ui.ctx().egui_wants_keyboard_input()
@@ -212,9 +212,9 @@ pub(super) fn content(
 /// Space and Shift+Space, as on TradingView: the next or previous market opens on the focused
 /// chart and its row lights up, whether or not the pointer is over the sidebar. Not while
 /// anything else has the keyboard (a field, a menu, a sheet), nor on the frame the filter box
-/// lets go of it.
-fn step_from_keyboard(
-    ui: &egui::Ui,
+/// lets go of it. The workspace calls it too while the sidebar is hidden.
+pub(super) fn step_from_keyboard(
+    ctx: &egui::Context,
     state: &mut WatchlistSidebarState,
     input: &WatchlistSidebarInput,
     rows: &[Row],
@@ -223,7 +223,7 @@ fn step_from_keyboard(
     if !input.keyboard || state.filter_blurred {
         return;
     }
-    let forward = ui.input_mut(|keys| {
+    let forward = ctx.input_mut(|keys| {
         if shortcut::WATCHLIST_NEXT.consume(keys) {
             Some(true)
         } else if shortcut::WATCHLIST_PREVIOUS.consume(keys) {

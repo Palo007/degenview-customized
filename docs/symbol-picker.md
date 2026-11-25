@@ -61,8 +61,10 @@ rows, search box, header art) live in `src/ui/chart/picker_kit/`.
 - **Tabs** All, Stocks, Crypto, Predictions, Dashboards, Watchlists (Tab cycles the tabs of the mode)
   and a filter pull-down at their right: the exchange ("All venues"), the prediction provider, or on
   Dashboards the portfolio ("All Portfolios"). All is crypto and stocks together; prediction markets
-  and indices never appear in All or Watchlists. Futures, forex, commodities and ETF tabs are not
-  offered because no provider here lists them.
+  and indices never appear in All or Watchlists. Forex, commodities and ETF tabs are not offered
+  because no provider here lists them as such. **Crypto perpetuals and futures** come from
+  TradingView and are listed under Crypto and All (never Stocks): see "Perpetuals and futures"
+  below.
   - **Watchlists** lists the markets of the user's watchlists, one captioned group per list in the
     list's own order (`watchlists.rs`); nothing is searched, the box filters by ticker, asset or
     company, and the venue filter applies. Lists holding only prediction markets, indices or portfolio
@@ -199,4 +201,33 @@ mode in both appearances. Not checked: Linux and Windows windows; real Polymarke
 CoinMarketCap answers in a running window; the "Open 24/7" line is a fact about crypto markets, not a
 feed.
 
-TradingView and Yahoo Finance are searched with the other providers (`search::PROVIDERS`) and listed under All and Stocks (`DataSource::is_stock_source`), never under Crypto. They need no key, so the Alpaca key notice does not apply to them.
+TradingView and Yahoo Finance are searched with the other providers (`search::PROVIDERS`) and listed under All and Stocks (`DataSource::is_stock_source`), never under Crypto, with one exception: TradingView's crypto perpetuals and futures.
+
+### Perpetuals and futures
+
+No native provider charts them (Binance and Bybit know perpetuals only for market flow, which is why
+`docs/market-flow.md` says charts are spot only), so they are routed through TradingView, which lists
+many venues: `BINANCE:BTCUSDT.P`, `BYBIT:BTCUSDT.P`, `OKX:BTCUSDT.P`, dated contracts `BINANCE:BTCUSDT25Z2026`
+(day, month code, year) and continuous ones `CME:BTC1!`. Verified against TradingView's search: a
+perpetual is `type: "swap"` with `typespecs: ["crypto","perpetual"]`; a dated or continuous future is a
+`futures` family whose `contracts` the search expands (`tradingview::search::parse_listings`); mark
+price, premium and index price series (`type: "derivative-metrics"`) are dropped.
+
+- The kind is read from the symbol, not stored: `model::market::derivative::of` says Perpetual
+  (`.P`) or Future (an expiry code or `1!` rank on a crypto venue, or CME's BTC/ETH roots), so
+  watchlists and saved tabs need nothing new. Other futures (`CME:ES1!`) stay plain TradingView hits
+  under Stocks.
+- `Scope::keeps` narrows TradingView's answers: Crypto keeps only perpetuals and futures (TradingView's
+  spot markets are the exchanges' own, listed natively), Stocks drops them, All keeps everything.
+  TradingView is therefore a venue of the Crypto filter too.
+- A row says what it is: the right-hand kind column and "Also trades as" read Perpetual or Future
+  (`search::result_kind`), a perpetual whose venue calls it a "linear futures contract" gets
+  "· Perpetual" appended, and a dated contract's name carries its expiry ("Dec 2026"). The asset is
+  set (`BTC`) so "btc" ranks a perpetual with the dollar markets of bitcoin.
+- Typed `VENUE:SYMBOL.P` (`BINANCE:BTCUSDT.P`, also an expiry code or `CME:BTC1!`) is routed to
+  TradingView by `Lookup::contract` (before it, a native venue prefix searched that exchange's spot
+  list alone and found nothing), which narrows its search to the venue; even a venue no provider here
+  serves (`BITGET:SOLUSDT.P`) works. `TRADINGVIEW:BINANCE:BTCUSDT.P` is the watchlist form.
+  Chart, history and live feed are TradingView's (`EXCHANGE:SYMBOL` is passed through unchanged).
+- Not verified here: the live socket of a dated contract past its expiry, and the quote's
+  "Open 24/7" line, which is stated for crypto markets by source, not by contract. They need no key, so the Alpaca key notice does not apply to them.

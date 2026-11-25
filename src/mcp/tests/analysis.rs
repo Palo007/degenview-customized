@@ -501,7 +501,12 @@ fn a_valid_count_in_progress_is_projected_and_an_invalid_one_is_not() {
     let out = text(&call(&url, "tok", PROJECT, count("impulse", bad)));
     assert_eq!(out["valid"], json!(false), "{out}");
     assert!(out.get("projection").is_none());
-    assert!(out["verdict"].as_str().unwrap().contains("wave2WithinWave1"));
+    assert!(
+        out["verdict"]
+            .as_str()
+            .unwrap()
+            .contains("wave2WithinWave1")
+    );
     // One point, or a finished count, is refused in words.
     let one = json!([{"time": "2025-10-20T00:00:00Z", "price": 100.0}]);
     assert!(rejected(&url, "tok", PROJECT, count("impulse", one)));
@@ -529,5 +534,8 @@ fn the_plan_tool_returns_the_add_calls_and_needs_no_chart() {
     assert_eq!(out["folder"], "Elliott \u{b7} BTCUSDT 1D \u{b7} 2026-11-24");
     assert_eq!(out["drawings"].as_array().unwrap().len(), 9);
     assert!(out["drawings"][0]["tool"] == "polyline");
-    assert_eq!(error_code(&call(&url, "r-tok", PLAN, args)), "PERMISSION_DENIED");
+    assert_eq!(
+        error_code(&call(&url, "r-tok", PLAN, args)),
+        "PERMISSION_DENIED"
+    );
 }

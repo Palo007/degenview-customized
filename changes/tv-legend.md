@@ -1,0 +1,1 @@
+new: The chart header reads like TradingView's: the market, timeframe and exchange with the bar's open, high, low, close, change and volume on one line, and the indicators listed under it, one per line, with their controls on hover.

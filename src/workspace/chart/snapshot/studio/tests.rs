@@ -117,9 +117,14 @@ fn session(rig: &Rig) -> &StudioSession {
     rig.workspace.snapshot.studio.as_ref().expect("a session")
 }
 
+/// How long a wait may take: a whole session takes about 12 s alone in a debug build, and much
+/// longer while the full suite loads every core.
+const PATIENCE: Duration = Duration::from_secs(120);
+
 /// Runs frames until the picture of what is wanted has been made, and drawn.
 fn picture(rig: &mut Rig) {
-    for _ in 0..3_000 {
+    let deadline = std::time::Instant::now() + PATIENCE;
+    while std::time::Instant::now() < deadline {
         rig.frame(Vec::new());
         let previews = &session(rig).previews;
         if previews.shown().is_some() && !previews.is_busy() {
@@ -135,7 +140,8 @@ fn picture(rig: &mut Rig) {
 
 /// Runs frames until the snapshot job ends.
 fn finished(rig: &mut Rig) {
-    for _ in 0..3_000 {
+    let deadline = std::time::Instant::now() + PATIENCE;
+    while std::time::Instant::now() < deadline {
         rig.frame(Vec::new());
         if rig.workspace.snapshot.running.is_none() {
             return;

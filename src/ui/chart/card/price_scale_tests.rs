@@ -337,6 +337,22 @@ fn no_time_label_reaches_over_the_plots_right_edge_into_the_corner_button() {
     assert!(checked > 100, "the labels were looked at: {checked}");
 }
 
+#[test]
+fn the_time_axis_goes_on_past_the_newest_bar() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    // Dragged into the empty space on the right: a third of the plot or more has no bars.
+    harness.card.viewport.horizontal.right_offset = -40.0;
+    let (labels, plot_right) = time_label_extents(&mut harness);
+    let plot = harness.card.probe.expect("a frame was drawn").plot;
+    let empty_from = plot.left() + plot.width() * 0.75;
+    assert!(
+        labels
+            .iter()
+            .any(|(left, _)| *left > empty_from && *left < plot_right),
+        "no time label right of {empty_from}: {labels:?}"
+    );
+}
+
 /// A chart card in a window with a drawing tool armed, driven by pointer and key events through
 /// `body` like the app does, so what the card and its drawing layer do with a key or a click
 /// while the scale menu is open is what the user would get.

@@ -114,6 +114,8 @@ impl ChartWorkspace {
     pub(super) fn show_watchlist_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if !self.watchlist_pane.visible {
             self.suspend_watchlist_demand();
+            let actions = self.run_sidebar(ctx, None);
+            self.apply_watchlist_actions(actions, ctx);
             return;
         }
         let minimum_width = self
@@ -143,37 +145,7 @@ impl ChartWorkspace {
                 self.watchlist_pane.file_result = None;
             }
         }
-        let actions = {
-            let watchlist = Arc::clone(&self.watchlist);
-            let store = lock(&watchlist);
-            let lists = store.lists();
-            let flags = store.flags();
-            let quote = |id: &InstrumentId| self.quote_book.get(id);
-            let trends = trend::month().snapshot();
-            let focused_market = self
-                .resolved_focused_id()
-                .and_then(|id| self.charts.iter().find(|chart| chart.id == id))
-                .map(|chart| InstrumentId::new(chart.source, &chart.symbol));
-            let store_notice = store
-                .last_error()
-                .map(|message| WatchlistNotice::new("Couldn\u{2019}t Save", message));
-            let input = WatchlistSidebarInput {
-                keyboard: self.keyboard_free(ctx),
-                lists,
-                flags,
-                quote: &quote,
-                trends: &trends,
-                focused_market: focused_market.as_ref(),
-                load_failed: store.load_failed(),
-                error: self
-                    .watchlist_pane
-                    .notice
-                    .as_ref()
-                    .or(store_notice.as_ref()),
-                import_report: self.watchlist_pane.import_report.as_ref(),
-            };
-            sidebar::show(ui, &mut self.watchlist_pane.sidebar, &input)
-        };
+        let actions = self.run_sidebar(ctx, Some(ui));
         // Only the rows on screen ask for prices, not every list in the library.
         self.quote_coordinator.set_sidebar_demand(
             self.id,
@@ -186,6 +158,46 @@ impl ChartWorkspace {
             Arc::new(move || repaint.request_repaint()),
         );
         self.apply_watchlist_actions(actions, ctx);
+    }
+
+    /// The sidebar drawn in `ui`, or with none (hidden) only its Space and Shift+Space.
+    fn run_sidebar(
+        &mut self,
+        ctx: &egui::Context,
+        ui: Option<&mut egui::Ui>,
+    ) -> Vec<WatchlistAction> {
+        let watchlist = Arc::clone(&self.watchlist);
+        let store = lock(&watchlist);
+        let lists = store.lists();
+        let flags = store.flags();
+        let quote = |id: &InstrumentId| self.quote_book.get(id);
+        let trends = trend::month().snapshot();
+        let focused_market = self
+            .resolved_focused_id()
+            .and_then(|id| self.charts.iter().find(|chart| chart.id == id))
+            .map(|chart| InstrumentId::new(chart.source, &chart.symbol));
+        let store_notice = store
+            .last_error()
+            .map(|message| WatchlistNotice::new("Couldn\u{2019}t Save", message));
+        let input = WatchlistSidebarInput {
+            keyboard: self.keyboard_free(ctx),
+            lists,
+            flags,
+            quote: &quote,
+            trends: &trends,
+            focused_market: focused_market.as_ref(),
+            load_failed: store.load_failed(),
+            error: self
+                .watchlist_pane
+                .notice
+                .as_ref()
+                .or(store_notice.as_ref()),
+            import_report: self.watchlist_pane.import_report.as_ref(),
+        };
+        match ui {
+            Some(ui) => sidebar::show(ui, &mut self.watchlist_pane.sidebar, &input),
+            None => self.watchlist_pane.sidebar.step_while_hidden(ctx, &input),
+        }
     }
 
     /// Alt+W: the focused chart's market (or card) joins the list the sidebar shows, Favorites

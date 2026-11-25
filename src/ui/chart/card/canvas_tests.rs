@@ -984,6 +984,44 @@ fn the_crosshair_takes_its_style_and_stays_above_the_series() {
     );
 }
 
+#[test]
+fn the_crosshair_is_drawn_where_the_pointer_is_now_not_where_it_was() {
+    let mut canvas = ChartCanvas::default();
+    canvas.crosshair.color = Some([255, 128, 0, 200]);
+    canvas.crosshair.dash = LineDash::Solid;
+    let mut harness = Harness::new(canvas);
+    // The workspace heard of the pointer at the plot's middle, a frame ago; it has moved since.
+    harness.crosshair = Some(CrosshairInfo {
+        frozen: false,
+        owner_id: 1,
+        x_fraction: 0.5,
+        time: None,
+        price: 230.0,
+    });
+    let now = Pos2::new(200.0, 150.0);
+    harness.pointer = Some(now);
+    let (drawn, _) = harness.draw();
+    let colour = Color32::from_rgba_unmultiplied(255, 128, 0, 200);
+    let lines: Vec<_> = drawn
+        .segments
+        .iter()
+        .filter(|(_, stroke)| stroke.color == colour)
+        .map(|(points, _)| *points)
+        .collect();
+    assert!(
+        lines
+            .iter()
+            .any(|p| p[0].x == p[1].x && (p[0].x - now.x).abs() <= 1.0),
+        "a vertical line at the pointer: {lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|p| p[0].y == p[1].y && (p[0].y - now.y).abs() <= 1.0),
+        "a horizontal line at the pointer: {lines:?}"
+    );
+}
+
 /// A chart drawn with another chart's crosshair at `time`: the time its vertical line lies at,
 /// `None` when it draws none.
 fn crosshair_time_on(mut harness: Harness, time: Option<f64>) -> Option<f64> {
@@ -1147,23 +1185,27 @@ fn the_ohlc_readout_hides_without_touching_the_crosshair() {
             .filter(|(_, stroke)| stroke.color == colour)
             .count()
     };
-    let readout = |drawn: &Drawn| {
-        ["O ", "H ", "L ", "C "]
-            .into_iter()
-            .filter(|label| {
-                drawn
-                    .texts
-                    .iter()
-                    .any(|(_, text, _)| text.starts_with(label))
+    // The values go to the header, which reads them from what the body left.
+    let readout = |harness: &Harness| {
+        super::crosshair::readout_for_header(&harness.ctx, 1)
+            .map(|readout| {
+                ["O", "H", "L", "C"]
+                    .into_iter()
+                    .filter(|label| readout.items.iter().any(|(name, _)| name == label))
+                    .count()
             })
-            .count()
+            .unwrap_or(0)
     };
     let (shown, _) = harness.draw();
-    assert_eq!(readout(&shown), 4, "open, high, low and close are drawn");
+    assert_eq!(
+        readout(&harness),
+        4,
+        "open, high, low and close go to the header"
+    );
 
     harness.card.appearance_mut().canvas.ohlc_readout = false;
     let (hidden, _) = harness.draw();
-    assert_eq!(readout(&hidden), 0, "the values box is gone");
+    assert_eq!(readout(&harness), 0, "the header gets no values");
     assert_eq!(
         crosshair_lines(&hidden),
         crosshair_lines(&shown),
@@ -1180,12 +1222,11 @@ fn each_cursor_keeps_only_its_own_parts_of_the_crosshair() {
     use crate::model::CursorMode;
     let line = Color32::from_gray(135).gamma_multiply(0.6);
     let tag = Color32::from_gray(79);
-    let readout = |drawn: &Drawn| {
-        ["O ", "H ", "L ", "C "].into_iter().all(|label| {
-            drawn
-                .texts
-                .iter()
-                .any(|(_, text, _)| text.starts_with(label))
+    let readout = |harness: &Harness| {
+        super::crosshair::readout_for_header(&harness.ctx, 1).is_some_and(|readout| {
+            ["O", "H", "L", "C"]
+                .into_iter()
+                .all(|label| readout.items.iter().any(|(name, _)| name == label))
         })
     };
     for (mode, lines, tags) in [
@@ -1211,7 +1252,7 @@ fn each_cursor_keeps_only_its_own_parts_of_the_crosshair() {
         let drawn_tags = drawn.rects.iter().filter(|(_, fill)| *fill == tag).count();
         assert_eq!(drawn_lines > 0, lines, "{mode:?} lines: {drawn_lines}");
         assert_eq!(drawn_tags, if tags { 2 } else { 0 }, "{mode:?} tags");
-        assert!(readout(&drawn), "{mode:?} still names the bar");
+        assert!(readout(&harness), "{mode:?} still names the bar");
     }
 }
 

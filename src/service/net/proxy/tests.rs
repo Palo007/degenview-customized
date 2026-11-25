@@ -356,7 +356,8 @@ fn no_agent_is_built_without_the_proxy_setting() {
             } else if path.extension().is_some_and(|ext| ext == "rs") {
                 let text = std::fs::read_to_string(&path).unwrap();
                 let code = text.split("#[cfg(test)]").next().unwrap_or_default();
-                let name = path.to_string_lossy();
+                // Forward slashes, so the exemptions match on Windows too.
+                let name = path.to_string_lossy().replace('\\', "/");
                 let exempt = name.contains("service/net/proxy/")
                     || name.ends_with("service/net/agent.rs")
                     || name.contains("/tests/")

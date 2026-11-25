@@ -455,6 +455,70 @@ fn space_does_nothing_while_something_else_has_the_keyboard() {
     assert_eq!(state.selected_entry, Some(btc));
 }
 
+/// Space (or Shift+Space, `back`) with the sidebar hidden: the market it opened.
+fn stepped_hidden(
+    ctx: &egui::Context,
+    state: &mut WatchlistSidebarState,
+    lists: &[Watchlist],
+    back: bool,
+    keyboard: bool,
+) -> Option<EntryId> {
+    let flags = Flags::default();
+    let quote = |_: &InstrumentId| None;
+    let input = WatchlistSidebarInput {
+        keyboard,
+        lists,
+        flags: &flags,
+        quote: &quote,
+        trends: &HashMap::new(),
+        focused_market: None,
+        load_failed: false,
+        error: None,
+        import_report: None,
+    };
+    let modifiers = if back {
+        egui::Modifiers::SHIFT
+    } else {
+        egui::Modifiers::NONE
+    };
+    let mut actions = Vec::new();
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            events: key_with(egui::Key::Space, modifiers),
+            ..Default::default()
+        },
+        |ui| actions = state.step_while_hidden(ui.ctx(), &input),
+    );
+    output.textures_delta.clear();
+    actions.into_iter().find_map(|action| match action {
+        WatchlistAction::Open(item) => Some(item.id),
+        _ => None,
+    })
+}
+
+#[test]
+fn space_steps_through_the_markets_while_the_sidebar_is_hidden() {
+    let (list, [btc, eth, sol], _) = sample_list();
+    let lists = vec![list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, btc);
+    assert_eq!(
+        stepped_hidden(&ctx, &mut state, &lists, false, true),
+        Some(eth)
+    );
+    assert_eq!(
+        stepped_hidden(&ctx, &mut state, &lists, false, true),
+        Some(sol)
+    );
+    assert_eq!(state.selected_entry, Some(sol));
+    assert_eq!(
+        stepped_hidden(&ctx, &mut state, &lists, true, true),
+        Some(eth)
+    );
+    assert_eq!(stepped_hidden(&ctx, &mut state, &lists, false, false), None);
+    assert_eq!(state.selected_entry, Some(eth));
+}
+
 /// BTC and ETH at the root, then a section holding SOL.
 fn sample_list() -> (Watchlist, [EntryId; 3], EntryId) {
     let mut list = Watchlist::new("Majors");

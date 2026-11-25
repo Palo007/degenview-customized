@@ -7,13 +7,13 @@
 //! navigation pill, a replay pick) comes in through [`Overlays`] at the exact points the live
 //! chart draws it, so the live layering is unchanged.
 
+use super::indicator_pick::{self, Target};
 use super::overlays::OverlayFrame;
 use super::*;
+use crate::model::BuiltIn;
 use crate::model::chart::canvas::PaneHeights;
 use crate::ui::chart::indicator_strip::Kind;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
-use super::indicator_pick::{self, Target};
-use crate::model::BuiltIn;
 
 /// A script's output, how it is ordered against the chart, and the instance it belongs to.
 pub(super) type Placed = (Arc<VisualOutput>, VisualOrder, u64);
@@ -400,7 +400,33 @@ impl ChartCard {
             )
             .size()
             .x;
-        let ticks = chart::canvas::time_ticks(view.start, shown.len(), slot_width, label_width);
+        // Time goes on past the newest bar, as on TradingView: the empty slots on the right are
+        // labelled with the times their bars would open, and the crosshair tags them. Only a chart
+        // whose slots are time has them, and only while the newest bar is the last one shown.
+        let future_axis = (view.end == bars.len() && self.takes_part_in_sync(data.source))
+            .then(|| crate::model::chart::sync::TimeAxis::new(bars));
+        let future_slots = match future_axis {
+            Some(_) if slot_width.is_finite() && slot_width > 0.0 => {
+                let free = plot.width() / slot_width - lead - shown.len() as f32;
+                (free.ceil().max(0.0) as usize).min(FUTURE_SLOTS_MAX)
+            }
+            _ => 0,
+        };
+        let slot_time = |index: usize| -> Option<i64> {
+            match shown.get(index) {
+                Some(bar) => Some(bar.open_time),
+                None if index < shown.len() + future_slots => future_axis?
+                    .time_at((view.start + index) as f64)
+                    .map(|time| time.round() as i64),
+                None => None,
+            }
+        };
+        let ticks = chart::canvas::time_ticks(
+            view.start,
+            shown.len() + future_slots,
+            slot_width,
+            label_width,
+        );
         let tick_xs: Vec<f32> = ticks.iter().map(|index| x_for(*index)).collect();
         if data.constructed.is_none() {
             self.paint_extended_tint(&main_painter, plot, shown, &x_for, slot_width, style);
@@ -558,7 +584,15 @@ impl ChartCard {
             style,
             main_tag_y,
         );
-        self.draw_time_axis(painter, rect, shown, &ticks, &x_for, plot.right(), style);
+        self.draw_time_axis(
+            painter,
+            rect,
+            &slot_time,
+            &ticks,
+            &x_for,
+            plot.right(),
+            style,
+        );
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
         layer.paint_tags(&main_painter, rect, plot, &projection, style);
@@ -685,12 +719,81 @@ impl ChartCard {
                 main_visible,
             );
         }
-        if let Some((crosshair, x)) = decor.crosshair.and_then(|crosshair| {
-            let slots = view.geometry(plot, bars.len()).slots();
-            self.crosshair_column(crosshair, decor.chart_id, data.source, plot, slots, bars)
-                .map(|x| (crosshair, x))
-        }) {
-            self.draw_crosshair(
+        // The chart under the pointer draws its crosshair where the pointer is now, not where the
+        // workspace heard it was at the last frame (that report comes after painting): the lines
+        // then never trail the pointer, and the last move of a pointer that stops is drawn. Other
+        // charts, the frozen crosshair of the overlay card and snapshots keep the reported one.
+        let live_pane = pointer.filter(|_| decor.live).and_then(|at| {
+            layout
+                .pane_outputs
+                .iter()
+                .zip(&layout.pane_rects)
+                .zip(&layout.pane_specs)
+                .find(|((_, rect), spec)| !spec.collapsed && rect.contains(at))
+                .filter(|_| plot.x_range().contains(at.x))
+                .map(|(((id, _), _), _)| (*id, at.y))
+        });
+        let frozen_here = decor
+            .crosshair
+            .is_some_and(|crosshair| crosshair.frozen && crosshair.owner_id == decor.chart_id);
+        let live_crosshair = pointer
+            .filter(|at| decor.live && !frozen_here && (plot.contains(*at) || live_pane.is_some()))
+            .map(|at| CrosshairInfo {
+                frozen: false,
+                owner_id: decor.chart_id,
+                x_fraction: f64::from((at.x - plot.left()) / plot.width()),
+                time: decor.crosshair.and_then(|crosshair| crosshair.time),
+                price: scale.price(at.y),
+            });
+        let pane_hover = if decor.live {
+            live_pane
+        } else {
+            self.pane_hover
+        };
+        let legend_height = if decor.live {
+            self.legend_height(painter.ctx(), data.indicators, data.source, decor.chart_id)
+        } else {
+            0.0
+        };
+        let below_header = self.below_header(plot).top();
+        let bars_info = CrosshairBars {
+            chart_type,
+            synthetic: shown_synthetic,
+            previous_close,
+            source_candles: candles,
+            pine: pine_layers
+                .iter()
+                .map(|(pine_layer, _)| pine_layer.pine)
+                .collect(),
+            shown_len: shown.len(),
+            slot_time: &slot_time,
+            tail,
+            overlays: (&overlay_frame, view),
+            legend_bottom: if legend_height > 0.0 {
+                below_header + legend_height
+            } else {
+                below_header - 4.0
+            },
+            indicators: &series,
+            indicator_config: &drawn_indicators,
+            pane_pine: layout
+                .pane_outputs
+                .iter()
+                .map(|(_, output)| &***output)
+                .collect(),
+        };
+        let mut named_bar = None;
+        if let Some((crosshair, x)) =
+            live_crosshair
+                .as_ref()
+                .or(decor.crosshair)
+                .and_then(|crosshair| {
+                    let slots = view.geometry(plot, bars.len()).slots();
+                    self.crosshair_column(crosshair, decor.chart_id, data.source, plot, slots, bars)
+                        .map(|x| (crosshair, x))
+                })
+        {
+            named_bar = self.draw_crosshair(
                 painter,
                 plot,
                 rect,
@@ -705,30 +808,40 @@ impl ChartCard {
                 data.source.provides_volume(),
                 style,
                 main_visible,
-                &CrosshairBars {
-                    chart_type,
-                    synthetic: shown_synthetic,
-                    previous_close,
-                    source_candles: candles,
-                    pine: pine_layers
-                        .iter()
-                        .map(|(pine_layer, _)| pine_layer.pine)
-                        .collect(),
-                    shown_len: shown.len(),
-                    tail,
-                    overlays: (&overlay_frame, view),
-                    indicators: &series,
-                    indicator_config: &drawn_indicators,
-                    pane_pine: layout
-                        .pane_outputs
-                        .iter()
-                        .map(|(_, output)| &***output)
-                        .collect(),
-                },
+                &bars_info,
+            );
+            self.draw_pane_crosshair(
+                painter,
+                layout,
+                decor.chart_id,
+                crosshair,
+                pane_hover,
+                (shown.len(), tail),
             );
         }
 
-        if let Some(crosshair) = decor.crosshair.filter(|_| main_visible) {
+        // The header's first row names the bar under the crosshair, or the newest one in view,
+        // as TradingView's does. A snapshot has no header to tell.
+        if decor.live {
+            let readout = (style.ohlc_readout && self.cursor.caps().readout)
+                .then(|| named_bar.or_else(|| shown.len().checked_sub(1)))
+                .flatten()
+                .and_then(|index| {
+                    self.header_readout(
+                        style,
+                        &bars_info,
+                        shown,
+                        index,
+                        data.source.provides_volume(),
+                    )
+                });
+            crosshair::remember_readout(painter.ctx(), decor.chart_id, readout);
+        }
+        if let Some(crosshair) = live_crosshair
+            .as_ref()
+            .or(decor.crosshair)
+            .filter(|_| main_visible)
+        {
             self.paint_dot(painter, plot, decor.chart_id, crosshair);
         }
 
@@ -846,7 +959,12 @@ impl ChartCard {
             if peak > 0.0 {
                 let mut shapes = PlotShapes::new(plot);
                 let bar_width = (picks.slot_width * 0.6).clamp(1.0, 8.0);
-                for (index, bar) in picks.shown.iter().enumerate().filter(|(_, bar)| bar.volume > 0.0) {
+                for (index, bar) in picks
+                    .shown
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, bar)| bar.volume > 0.0)
+                {
                     let height = (plot.height() * 0.22 * (bar.volume / peak) as f32).max(1.0);
                     let x = x_for(index);
                     shapes.rects.push(Rect::from_min_max(
@@ -887,3 +1005,6 @@ fn push_target(targets: &mut Vec<Target>, kind: Kind, shapes: PlotShapes) {
         targets.push(Target { kind, shapes });
     }
 }
+
+/// The most empty slots past the newest bar that get a time: more than any plot is wide.
+const FUTURE_SLOTS_MAX: usize = 10_000;

@@ -3,12 +3,12 @@
 //! [`Snapshot`] without blocking or recomputing it when nothing changed. The feeds' lifetimes are
 //! a [`LeaseMap`], one entry per asset.
 
-use crate::service::now_ms;
 use crate::host::lease_map::{LeaseMap, Running};
 use crate::host::memo::Memo;
 use crate::host::repaint_of;
 use crate::lock::lock;
 use crate::model::taker_flow::{Flow, Snapshot};
+use crate::service::now_ms;
 use crate::service::taker_flow::TakerFlowFeed;
 use eframe::egui;
 use std::sync::{Arc, Mutex};

@@ -5,7 +5,7 @@
 
 use super::dashboards::{Tile, TilePick};
 use super::list::{related_row, subtitle};
-use super::search::{market_kind, trading_kind};
+use super::search::{result_kind, result_trading_kind};
 use super::{Item, predictions};
 use crate::format;
 use crate::model::DataSource;
@@ -437,8 +437,9 @@ fn status_line(ui: &Ui, at: Pos2, result: &SearchResult, quote: Option<&Watchlis
         },
         // Only a US equity has a session the app knows; any other symbol claims nothing.
         DataSource::TradingView | DataSource::Yahoo => {
-            let current = quote
-                .is_some_and(|quote| matches!(quote.freshness, Freshness::Live | Freshness::MarketClosed));
+            let current = quote.is_some_and(|quote| {
+                matches!(quote.freshness, Freshness::Live | Freshness::MarketClosed)
+            });
             if !current || !trades_in_us_session(result.source, &result.full_symbol) {
                 return 0.0;
             }
@@ -476,8 +477,8 @@ fn status_line(ui: &Ui, at: Pos2, result: &SearchResult, quote: Option<&Watchlis
 
 /// The exchange the market is listed on, with its logo and what it trades there.
 fn venue_line(ui: &Ui, at: Pos2, result: &SearchResult) -> f32 {
-    let kind = match trading_kind(result.source) {
-        "" => market_kind(result.source),
+    let kind = match result_trading_kind(result) {
+        "" => result_kind(result),
         kind => kind,
     };
     let text = format!("{} · {kind}", result.source.display_name());

@@ -114,9 +114,9 @@ selected, are measured each frame.
   layer's hover is checked first), and nothing is picked under an armed drawing tool, the Eraser, a
   range pick, a held press or a dialog.
 - **Click** selects it: the halo stays with small square handles along the line (bars get an outline)
-  and its legend chip is lit. Selecting clears the drawing selection and selecting a drawing clears
+  and its legend row is lit. Selecting clears the drawing selection and selecting a drawing clears
   this. A click elsewhere on the chart, a press outside the card, or Esc lets go.
-- **Double click** opens the same settings the legend's chip opens (`Action::ConfigureScript`,
+- **Double click** opens the same settings the legend's row opens (`Action::ConfigureScript`,
   anchored at the pointer; a built-in opens the chart's indicator settings).
 - **Delete or Backspace** removes the selected indicator through the legend's own actions
   (`Action::RemoveScript` / `Action::Remove`), so it is one undo step. Not while a text field or a

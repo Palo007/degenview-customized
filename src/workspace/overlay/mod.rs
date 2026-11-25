@@ -81,8 +81,14 @@ impl OverlayBackend for ServiceBackend {
         timeframe: Timeframe,
         limit: u32,
     ) -> Result<LiveCandles, ProviderError> {
-        service::fetch_klines_live(source, symbol, timeframe, limit, crate::model::SessionMode::Regular)
-            .map(|(live, _)| live)
+        service::fetch_klines_live(
+            source,
+            symbol,
+            timeframe,
+            limit,
+            crate::model::SessionMode::Regular,
+        )
+        .map(|(live, _)| live)
     }
 
     fn page(

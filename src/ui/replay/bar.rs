@@ -10,7 +10,9 @@ use crate::ui::kit::time_text::{compact_text, date_text, time_text};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::shortcut;
 use crate::ui::theme;
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2};
+use eframe::egui::{
+    self, Align2, Color32, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2,
+};
 
 /// Below this width the timeline drops to a second row.
 const WIDE_ROW_MIN_WIDTH: f32 = 1_040.0;

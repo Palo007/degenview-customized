@@ -1264,9 +1264,16 @@ fn removing_a_layout_symbol_is_one_undoable_step_and_a_parked_one_is_dropped_for
         }),
     );
     let left = rig.workspace.layout_symbols();
-    let parked = left.iter().find(|s| s.market == "coinbase:ETH-USD").unwrap();
+    let parked = left
+        .iter()
+        .find(|s| s.market == "coinbase:ETH-USD")
+        .unwrap();
     assert_eq!(parked.entries.len(), kept.len() - 1);
-    assert_eq!(rig.workspace.history.steps(), steps, "a parked removal is no undo step");
+    assert_eq!(
+        rig.workspace.history.steps(),
+        steps,
+        "a parked removal is no undo step"
+    );
 }
 
 fn names_and_folders(rig: &mut Rig, chart: u64) -> Vec<(String, Option<u64>)> {

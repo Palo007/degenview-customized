@@ -391,11 +391,11 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     } else {
         "Show Market Flow"
     };
-    let copilot_tip = if input.copilot_open {
+    let copilot_tip = shortcut::TOGGLE_COPILOT.hint(if input.copilot_open {
         "Hide Co-pilot"
     } else {
         "Co-pilot"
-    };
+    });
     vec![
         Item::Button(layout),
         Item::Button(

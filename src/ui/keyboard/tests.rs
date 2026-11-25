@@ -19,7 +19,10 @@ fn every_shortcut_of_the_table_is_listed() {
     let listed = listed();
     for (name, shortcut) in ALL {
         let labels = (shortcut.label_for(true), shortcut.label_for(false));
-        assert!(listed.contains(&labels), "{name} ({labels:?}) is not on the sheet");
+        assert!(
+            listed.contains(&labels),
+            "{name} ({labels:?}) is not on the sheet"
+        );
     }
 }
 
@@ -28,7 +31,12 @@ fn no_action_is_listed_twice_in_a_group() {
     for group in GROUPS {
         let mut seen = Vec::new();
         for row in group.rows {
-            assert!(!seen.contains(&row.action), "{} lists {} twice", group.title, row.action);
+            assert!(
+                !seen.contains(&row.action),
+                "{} lists {} twice",
+                group.title,
+                row.action
+            );
             seen.push(row.action);
         }
     }

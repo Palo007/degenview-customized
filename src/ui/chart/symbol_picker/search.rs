@@ -10,6 +10,7 @@
 
 use super::PickMode;
 use crate::model::DataSource;
+use crate::model::market::derivative;
 use crate::service::market::search_rank::{self, is_dollar_quote};
 use crate::service::work_queue::{self, Pending};
 use crate::service::{self, ProviderError, SearchResult};
@@ -88,9 +89,28 @@ impl Scope {
         match self {
             Self::All | Self::Watchlists => PROVIDERS.contains(&source),
             Self::Stocks => source.is_stock_source(),
-            Self::Crypto => PROVIDERS.contains(&source) && !source.is_stock_source(),
+            // TradingView is listed for its crypto perpetuals and futures (see `keeps`).
+            Self::Crypto => {
+                PROVIDERS.contains(&source)
+                    && (!source.is_stock_source() || source == DataSource::TradingView)
+            }
             Self::Predictions => PREDICTION_PROVIDERS.contains(&source),
             Self::Dashboards => source == DataSource::CoinMarketCap,
+        }
+    }
+
+    /// Whether the tab lists `result`. TradingView answers every kind of market: its crypto
+    /// perpetuals and futures belong to Crypto (the spot markets are the exchanges' own) and not to
+    /// Stocks; every other answer stays where its provider is listed.
+    pub fn keeps(self, result: &SearchResult) -> bool {
+        if result.source != DataSource::TradingView {
+            return true;
+        }
+        let derivative = derivative::of(result.source, &result.full_symbol).is_some();
+        match self {
+            Self::Crypto => derivative,
+            Self::Stocks => !derivative,
+            _ => true,
         }
     }
 
@@ -164,6 +184,23 @@ pub fn market_kind(source: DataSource) -> &'static str {
         DataSource::Polymarket | DataSource::Kalshi => "Prediction",
         DataSource::CoinMarketCap => "Index",
         _ => "Crypto",
+    }
+}
+
+/// What kind of market a hit is: its provider's kind, but a crypto perpetual or future on
+/// TradingView says so.
+pub fn result_kind(result: &SearchResult) -> &'static str {
+    match derivative::of(result.source, &result.full_symbol) {
+        Some(kind) => kind.label(),
+        None => market_kind(result.source),
+    }
+}
+
+/// How a hit trades, for the "also trades as" column.
+pub fn result_trading_kind(result: &SearchResult) -> &'static str {
+    match derivative::of(result.source, &result.full_symbol) {
+        Some(kind) => kind.label(),
+        None => trading_kind(result.source),
     }
 }
 
@@ -306,7 +343,9 @@ impl SymbolSearch {
         let results = if scope == Scope::Predictions {
             groups.concat()
         } else {
-            search_rank::merge_ranked(groups, query)
+            let mut ranked = search_rank::merge_ranked(groups, query);
+            ranked.retain(|result| scope.keeps(result));
+            ranked
         };
         Listing {
             results,
@@ -448,6 +487,32 @@ mod tests {
     }
 
     #[test]
+    fn crypto_perpetuals_belong_to_the_crypto_tab_and_not_to_stocks() {
+        let tv = |symbol: &str| SearchResult::new(DataSource::TradingView, symbol, symbol);
+        let perp = tv("BINANCE:BTCUSDT.P");
+        let future = tv("BINANCE:BTCUSDT25Z2026");
+        let share = tv("NASDAQ:AAPL");
+        let spot = tv("BINANCE:BTCUSDT");
+        assert!(Scope::Crypto.includes(DataSource::TradingView));
+        assert!(Scope::Crypto.venues().contains(&DataSource::TradingView));
+        for hit in [&perp, &future] {
+            assert!(Scope::Crypto.keeps(hit) && Scope::All.keeps(hit));
+            assert!(!Scope::Stocks.keeps(hit));
+        }
+        for hit in [&share, &spot] {
+            assert!(!Scope::Crypto.keeps(hit) && Scope::Stocks.keeps(hit));
+        }
+        // Another provider's hits are never narrowed.
+        let binance = SearchResult::new(DataSource::Binance, "BTCUSDT", "BTCUSDT");
+        assert!(Scope::Crypto.keeps(&binance));
+        assert_eq!(result_kind(&perp), "Perpetual");
+        assert_eq!(result_kind(&future), "Future");
+        assert_eq!(result_kind(&share), "Stock");
+        assert_eq!(result_trading_kind(&perp), "Perpetual");
+        assert_eq!(result_kind(&binance), "Crypto");
+    }
+
+    #[test]
     fn a_source_switched_off_leaves_every_list_and_is_never_searched() {
         DataSource::Binance.set_enabled(false);
         DataSource::Polymarket.set_enabled(false);
@@ -455,12 +520,21 @@ mod tests {
         assert!(!Scope::Crypto.venues().contains(&DataSource::Binance));
         assert!(Scope::Crypto.venues().contains(&DataSource::Coinbase));
         assert_eq!(Scope::Predictions.venues(), [DataSource::Kalshi]);
-        assert!(popular().iter().all(|hit| hit.source != DataSource::Binance));
+        assert!(
+            popular()
+                .iter()
+                .all(|hit| hit.source != DataSource::Binance)
+        );
         let ctx = egui::Context::default();
         let mut search = SymbolSearch::default();
         let listing = search.listing(&ctx, "btc", Scope::All, Some(DataSource::Binance));
         assert!(listing.results.is_empty() && !listing.searching);
-        assert!(search.pending.keys().all(|(_, source)| *source != DataSource::Binance));
+        assert!(
+            search
+                .pending
+                .keys()
+                .all(|(_, source)| *source != DataSource::Binance)
+        );
     }
 
     #[test]
@@ -503,7 +577,11 @@ mod tests {
     fn a_scope_offers_only_its_own_venues() {
         assert_eq!(
             Scope::Stocks.venues(),
-            [DataSource::Alpaca, DataSource::TradingView, DataSource::Yahoo]
+            [
+                DataSource::Alpaca,
+                DataSource::TradingView,
+                DataSource::Yahoo
+            ]
         );
         assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));

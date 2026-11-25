@@ -18,8 +18,8 @@ use crate::model::analysis::FeatureBar;
 use crate::model::analysis::range::{RangeSource, summarize_range};
 use crate::model::copilot::commands;
 use crate::model::copilot::{
-    CliSession, Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding, Role, SessionSummary, Step,
-    Transcript, parse_command,
+    CliSession, Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding, Role,
+    SessionSummary, Step, Transcript, parse_command,
 };
 use crate::model::watchlist::now_ms;
 use crate::service::llm::LlmError;
@@ -242,9 +242,9 @@ impl CopilotPane {
     /// other end forgets it, as it holds a turn the chat may not.
     fn settle_cli(&mut self, store: &SharedStore, finished: bool) {
         let reported = self.transcript.take_cli_session();
-        self.cli = reported.filter(|_| finished).map(|id| {
-            resume::remember(id, &self.sent_model, self.transcript.messages(), now_ms())
-        });
+        self.cli = reported
+            .filter(|_| finished)
+            .map(|id| resume::remember(id, &self.sent_model, self.transcript.messages(), now_ms()));
         if let Some(id) = &self.session {
             history::set_cli(store, id, self.cli.as_ref());
         }

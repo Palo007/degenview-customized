@@ -190,6 +190,27 @@ impl ChartCard {
         )
     }
 
+    /// The height the indicator legend under the header takes on this chart; nothing on a
+    /// CoinMarketCap index, which has no indicators. Body and header both read it, so the cards the
+    /// body draws under the legend line up with the legend the header draws.
+    pub(in crate::ui) fn legend_height(
+        &self,
+        ctx: &egui::Context,
+        config: &IndicatorConfig,
+        source: DataSource,
+        chart_id: u64,
+    ) -> f32 {
+        if source == DataSource::CoinMarketCap {
+            return 0.0;
+        }
+        crate::ui::chart::indicator_strip::height(ctx, self, config, chart_id, self.legend_room())
+    }
+
+    /// The most the legend may take: the card under the header, less the time axis and a margin.
+    pub(in crate::ui) fn legend_room(&self) -> f32 {
+        (self.body_rect.height() - self.top_inset - LEGEND_FOOT).max(0.0)
+    }
+
     /// The live chart's own framing: its viewport and the extent its scripts last reached.
     pub(super) fn framing(&self) -> Framing<'_> {
         Framing {
@@ -384,3 +405,6 @@ impl ChartCard {
         self.viewport.vertical.reset();
     }
 }
+
+/// What the legend leaves free at the card's bottom: the time axis and a margin over it.
+const LEGEND_FOOT: f32 = 48.0;

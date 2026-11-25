@@ -216,9 +216,7 @@ pub fn market_item(source: DataSource, symbol: &str) -> Result<WatchlistInstrume
     if symbol.chars().count() > MAX_SYMBOL_LEN
         || symbol
             .chars()
-            .any(|c| {
-                c.is_control() || c == '|' || (c == ':' && source != DataSource::TradingView)
-            })
+            .any(|c| c.is_control() || c == '|' || (c == ':' && source != DataSource::TradingView))
     {
         return Err("Symbol contains unsupported characters".to_owned());
     }

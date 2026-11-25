@@ -321,7 +321,7 @@ pub(super) fn pane_shapes(
 }
 
 /// The area of a script pane its plots are drawn in: the pane less a margin top and bottom.
-fn pane_plot(pane: Rect, price_plot: Rect) -> Rect {
+pub(super) fn pane_plot(pane: Rect, price_plot: Rect) -> Rect {
     Rect::from_min_max(
         Pos2::new(price_plot.left(), pane.top() + 8.0),
         Pos2::new(price_plot.right(), pane.bottom() - 8.0),

@@ -359,6 +359,35 @@ impl WatchlistSidebarState {
                 .map(|item| item.id)
         });
     }
+
+    /// Space and Shift+Space while the sidebar is hidden, as on TradingView: the shown list
+    /// (Favorites by default) steps as its rows would, with the same filter and sort, and the
+    /// market opens on the focused chart.
+    pub fn step_while_hidden(
+        &mut self,
+        ctx: &egui::Context,
+        input: &WatchlistSidebarInput,
+    ) -> Vec<WatchlistAction> {
+        let mut actions = Vec::new();
+        self.filter_blurred = false;
+        if !input.keyboard {
+            return actions;
+        }
+        let Some(list) = self.resolved(input.lists) else {
+            return actions;
+        };
+        self.sync_selection(list, input.focused_market);
+        let rows = watchlist::layout::rows(
+            list,
+            &self.filter,
+            input.flags,
+            list.display.sort,
+            input.quote,
+        );
+        self.reconcile_selection(&rows);
+        content::step_from_keyboard(ctx, self, input, &rows, &mut actions);
+        actions
+    }
 }
 
 pub fn show(

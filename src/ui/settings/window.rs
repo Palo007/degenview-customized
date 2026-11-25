@@ -950,9 +950,28 @@ mod tests {
             for _ in 0..3 {
                 last = Some(screen.run(Vec::new(), |ui| {
                     let mut page = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
-                    page_shell(&mut page, SettingsSection::Ai, crate::ui::settings::ai::SUBTITLE, |ui| {
-                        ai::body(ui, &mut state, &AiSettingsInput { prefs: &prefs, rules: &crate::model::copilot::AllowRules::default(), claude_code: crate::ui::settings::claude_code::ClaudeCodeView { snapshot: None, checking: false, sign_in: None, now_ms: 0 } }, &mut actions)
-                    });
+                    page_shell(
+                        &mut page,
+                        SettingsSection::Ai,
+                        crate::ui::settings::ai::SUBTITLE,
+                        |ui| {
+                            ai::body(
+                                ui,
+                                &mut state,
+                                &AiSettingsInput {
+                                    prefs: &prefs,
+                                    rules: &crate::model::copilot::AllowRules::default(),
+                                    claude_code: crate::ui::settings::claude_code::ClaudeCodeView {
+                                        snapshot: None,
+                                        checking: false,
+                                        sign_in: None,
+                                        now_ms: 0,
+                                    },
+                                },
+                                &mut actions,
+                            )
+                        },
+                    );
                 }));
             }
             assert!(
@@ -988,7 +1007,8 @@ mod tests {
             supports_effort: true,
             effort_levels: Vec::new(),
         };
-        let snapshot = |health: Health, exe: bool| Snapshot {
+        let snapshot = |health: Health, exe: bool| {
+            Snapshot {
             exe: exe.then(|| std::path::PathBuf::from(r"C:\Users\me\AppData\Roaming\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe")),
             health,
             plan: None,
@@ -999,6 +1019,7 @@ mod tests {
             ],
             usage: None,
             probe_problem: None,
+        }
         };
         let now_ms = 1_795_420_000_000;
         let mut signed_in = snapshot(Health::SignedIn, true);
@@ -1006,19 +1027,41 @@ mod tests {
         signed_in.usage = Some(Usage {
             plan: Some("Pro".to_owned()),
             quota: Quota::Meters {
-                five_hour: Some(Meter { percent: 65.0, resets_at_ms: Some(now_ms + 134 * 60_000) }),
-                weekly: Some(Meter { percent: 92.0, resets_at_ms: Some(now_ms + (3 * 1_440 + 5 * 60) * 60_000) }),
+                five_hour: Some(Meter {
+                    percent: 65.0,
+                    resets_at_ms: Some(now_ms + 134 * 60_000),
+                }),
+                weekly: Some(Meter {
+                    percent: 92.0,
+                    resets_at_ms: Some(now_ms + (3 * 1_440 + 5 * 60) * 60_000),
+                }),
             },
         });
         let signed_out = snapshot(Health::SignedOut, true);
         let not_installed = snapshot(Health::NotInstalled, false);
-        let failing = snapshot(Health::Error("Could not check whether Claude Code is signed in.".to_owned()), true);
+        let failing = snapshot(
+            Health::Error("Could not check whether Claude Code is signed in.".to_owned()),
+            true,
+        );
         let output = "Opening browser to sign in...\nIf the browser did not open, visit: https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code&redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode%2Fcallback&scope=user%3Aprofile\nPaste code here if prompted >";
         let scenes: Vec<(&str, &Snapshot, bool, Option<SignInView>)> = vec![
             ("not-installed", &not_installed, false, None),
             ("signed-out", &signed_out, false, None),
-            ("signing-in", &signed_out, false, Some(SignInView { output, end: None })),
-            ("sign-in-failed", &signed_out, false, Some(SignInView { output: "Login failed: the code was not accepted.", end: Some(LoginEnd::Exited(Some(1))) })),
+            (
+                "signing-in",
+                &signed_out,
+                false,
+                Some(SignInView { output, end: None }),
+            ),
+            (
+                "sign-in-failed",
+                &signed_out,
+                false,
+                Some(SignInView {
+                    output: "Login failed: the code was not accepted.",
+                    end: Some(LoginEnd::Exited(Some(1))),
+                }),
+            ),
             ("signed-in", &signed_in, false, None),
             ("checking", &signed_in, true, None),
             ("error", &failing, false, None),
@@ -1036,18 +1079,36 @@ mod tests {
                         let view = ClaudeCodeView {
                             snapshot: Some(snapshot),
                             checking: *checking,
-                            sign_in: sign_in.as_ref().map(|sign_in| SignInView { output: sign_in.output, end: sign_in.end }),
+                            sign_in: sign_in.as_ref().map(|sign_in| SignInView {
+                                output: sign_in.output,
+                                end: sign_in.end,
+                            }),
                             now_ms,
                         };
                         let mut page = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
                         page_shell(&mut page, SettingsSection::Ai, ai::SUBTITLE, |ui| {
-                            ai::body(ui, &mut state, &AiSettingsInput { prefs: &prefs, rules: &crate::model::copilot::AllowRules::default(), claude_code: view }, &mut actions)
+                            ai::body(
+                                ui,
+                                &mut state,
+                                &AiSettingsInput {
+                                    prefs: &prefs,
+                                    rules: &crate::model::copilot::AllowRules::default(),
+                                    claude_code: view,
+                                },
+                                &mut actions,
+                            )
                         });
                     }));
                 }
-                assert!(actions.is_empty(), "{scene} {name}: drawing asked for {actions:?}");
+                assert!(
+                    actions.is_empty(),
+                    "{scene} {name}: drawing asked for {actions:?}"
+                );
                 if gallery_dir().is_some() {
-                    screen.save(&format!("settings-claude-code-{scene}-{name}"), last.expect("a frame"));
+                    screen.save(
+                        &format!("settings-claude-code-{scene}-{name}"),
+                        last.expect("a frame"),
+                    );
                 }
             }
         }

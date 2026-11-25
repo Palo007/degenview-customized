@@ -506,6 +506,13 @@ pub const TOGGLE_OBJECT_TREE: Shortcut = Shortcut::new(
     &[Chord::new(Key::O).alt().shift()],
 );
 
+/// Shows or hides the chart co-pilot pane. TradingView has none; Alt+Shift+C sits beside
+/// Alt+Shift+O (the Object tree) and Alt+Shift+W (the watchlist).
+pub const TOGGLE_COPILOT: Shortcut = Shortcut::new(
+    &[Chord::new(Key::C).alt().shift()],
+    &[Chord::new(Key::C).alt().shift()],
+);
+
 /// Hides or shows every drawing on the chart.
 pub const HIDE_DRAWINGS: Shortcut = Shortcut::new(
     &[Chord::new(Key::H).control().alt()],
@@ -626,7 +633,7 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 66] = [
+    pub(crate) const ALL: [(&str, Shortcut); 67] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),
@@ -679,6 +686,7 @@ pub(crate) mod tests {
         ("symbol search", SYMBOL_SEARCH),
         ("open indicators", OPEN_INDICATORS),
         ("object tree", TOGGLE_OBJECT_TREE),
+        ("co-pilot", TOGGLE_COPILOT),
         ("hide drawings", HIDE_DRAWINGS),
         ("snapshot download", SNAPSHOT_DOWNLOAD),
         ("snapshot copy image", SNAPSHOT_COPY_IMAGE),

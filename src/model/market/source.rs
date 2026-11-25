@@ -362,7 +362,10 @@ mod tests {
         DataSource::Kalshi.set_enabled(false);
         assert!(!DataSource::Okx.is_enabled());
         assert!(DataSource::Binance.is_enabled());
-        assert_eq!(DataSource::disabled(), [DataSource::Okx, DataSource::Kalshi]);
+        assert_eq!(
+            DataSource::disabled(),
+            [DataSource::Okx, DataSource::Kalshi]
+        );
         DataSource::Okx.set_enabled(true);
         assert_eq!(DataSource::disabled(), [DataSource::Kalshi]);
         DataSource::set_disabled(&[DataSource::Yahoo]);
@@ -451,7 +454,10 @@ mod tests {
         assert_eq!(DataSource::TradingView.display_name(), "TradingView");
         assert_eq!(DataSource::Yahoo.display_name(), "Yahoo Finance");
         assert_eq!(DataSource::Yahoo.display_symbol(" ^gspc "), "^GSPC");
-        assert_eq!(DataSource::TradingView.display_symbol("NASDAQ:AAPL"), "NASDAQ:AAPL");
+        assert_eq!(
+            DataSource::TradingView.display_symbol("NASDAQ:AAPL"),
+            "NASDAQ:AAPL"
+        );
     }
 
     #[test]

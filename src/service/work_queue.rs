@@ -232,6 +232,12 @@ pub static UPDATES: WorkQueue = WorkQueue::new(1);
 /// borrow a general worker.
 pub static SNAPSHOTS: WorkQueue = WorkQueue::new(2);
 
+/// The Screenshot Studio's preview pictures are rasterized on a worker of their own: a picture takes
+/// a moment of CPU and must be redrawn as the user drags, so it never waits behind a save panel, a
+/// Keychain prompt or an upload holding both of [`SNAPSHOTS`]. (Tests that gate a snapshot job to
+/// watch it run held both workers and starved the previews of other tests.)
+pub static PREVIEWS: WorkQueue = WorkQueue::new(1);
+
 /// Rate-limited providers get a worker each: a request sleeping until its slot comes (seconds, for
 /// CoinGecko, GeckoTerminal and Kraken) must not hold one of the general workers that fetch other charts'
 /// candles. One worker matches the limiter, which lets one request through at a time anyway.

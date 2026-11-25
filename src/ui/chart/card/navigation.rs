@@ -153,7 +153,6 @@ impl Navigation<'_> {
             })
     }
 
-
     /// The pane under `point`, with whether `point` is on its value axis.
     fn pane_at(&self, point: Pos2) -> Option<(u64, Rect, bool)> {
         if self.regions.of(point) != Region::Pane {

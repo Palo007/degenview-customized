@@ -9,8 +9,14 @@ fn a_digit_starts_a_timeframe_with_everything_typed() {
 
 #[test]
 fn a_comma_opens_the_timeframe_picker_without_itself() {
-    assert_eq!(TypeAhead::of(","), Some(TypeAhead::Timeframe(String::new())));
-    assert_eq!(TypeAhead::of(", 15"), Some(TypeAhead::Timeframe("15".into())));
+    assert_eq!(
+        TypeAhead::of(","),
+        Some(TypeAhead::Timeframe(String::new()))
+    );
+    assert_eq!(
+        TypeAhead::of(", 15"),
+        Some(TypeAhead::Timeframe("15".into()))
+    );
 }
 
 #[test]
@@ -29,5 +35,8 @@ fn spaces_punctuation_and_nothing_open_nothing() {
 
 #[test]
 fn control_characters_are_left_out_of_the_text() {
-    assert_eq!(TypeAhead::of("\u{8}15"), Some(TypeAhead::Timeframe("15".into())));
+    assert_eq!(
+        TypeAhead::of("\u{8}15"),
+        Some(TypeAhead::Timeframe("15".into()))
+    );
 }

@@ -26,9 +26,7 @@ impl ChangeBasis {
             | DataSource::Mexc
             | DataSource::CoinGecko
             | DataSource::DexScreener => Self::Rolling24h,
-            DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => {
-                Self::PreviousClose
-            }
+            DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => Self::PreviousClose,
             DataSource::Polymarket | DataSource::Kalshi | DataSource::CoinMarketCap => Self::Window,
         }
     }
@@ -226,13 +224,11 @@ pub fn evaluate_freshness(source: DataSource, received_at_ms: i64, now_ms: i64) 
 pub fn trades_in_us_session(source: DataSource, symbol: &str) -> bool {
     match source {
         DataSource::Alpaca => true,
-        DataSource::TradingView => symbol
-            .split_once(':')
-            .is_some_and(|(exchange, _)| {
-                ["NASDAQ", "NYSE", "AMEX", "ARCA"]
-                    .iter()
-                    .any(|us| exchange.trim().eq_ignore_ascii_case(us))
-            }),
+        DataSource::TradingView => symbol.split_once(':').is_some_and(|(exchange, _)| {
+            ["NASDAQ", "NYSE", "AMEX", "ARCA"]
+                .iter()
+                .any(|us| exchange.trim().eq_ignore_ascii_case(us))
+        }),
         DataSource::Yahoo => {
             let symbol = symbol.trim();
             !symbol.is_empty() && !symbol.contains(['.', '^', '=', '-'])

@@ -797,4 +797,3 @@ fn a_scale_with_room_for_two_labels_always_gets_at_least_two() {
     // One label's worth of room stays one.
     assert!(price_ticks(14.0, 86.0, false, 1).len() <= 1);
 }
-

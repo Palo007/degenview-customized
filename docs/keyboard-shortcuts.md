@@ -61,6 +61,7 @@ the workspace keeps the text in `typed_timeframe` and the toolbar calls `timefra
 | Symbol search | ⌘K, or type a letter | Ctrl+K, or type a letter |
 | Add an indicator (`OPEN_INDICATORS`; the focused chart must take indicators; not while typing) | / | / |
 | Show or hide the Object tree (`TOGGLE_OBJECT_TREE`; TradingView has no default; the toolbar's Layers button does the same) | ⌥⇧O | Alt+Shift+O |
+| Show or hide the chart co-pilot pane (`TOGGLE_COPILOT`; TradingView has none; the toolbar's Co-pilot button does the same) | ⌥⇧C | Alt+Shift+C |
 | In the Object tree: file the selected drawings in a new folder (`GROUP_DRAWINGS`; the same chord as the Pine editor's Find Next, each answers only where it has the keyboard) | ⌘G | Ctrl+G |
 | In the Object tree: select every drawing (`SELECT_ALL`) / end a drag or clear the selection | ⌘A / Esc | Ctrl+A / Esc |
 | Timeframe | type a digit or `,` | type a digit or `,` |
@@ -85,8 +86,10 @@ key.
 - **Space and Shift+Space** open the next or previous market of the list on screen, in the order its
   rows are drawn (sort, filter and collapsed sections apply; section headings are skipped;
   `watchlist::layout::step`), and light its row, scrolling it into view. With no row lit they start
-  at the first (Space) or last market. They stop at either end. They work only while the sidebar is
-  shown and `keyboard_free` holds (`WatchlistSidebarInput::keyboard`), wherever the pointer is.
+  at the first (Space) or last market. They stop at either end. They work while `keyboard_free` holds
+  (`WatchlistSidebarInput::keyboard`), wherever the pointer is, and also while the sidebar is
+  hidden, as on TradingView: then they step the list the sidebar last showed (Favorites by default),
+  with its filter and sort (`WatchlistSidebarState::step_while_hidden`).
 - **Alt+W** adds the focused chart's market (or portfolio card) to the list the sidebar showed last,
   Favorites before it has shown one, and opens the sidebar. A market already there stays as it is;
   its row lights up because it is the focused chart's. TradingView has no default for showing the

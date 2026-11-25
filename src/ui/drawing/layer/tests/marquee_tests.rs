@@ -19,7 +19,12 @@ fn two_apart() -> (Rig, u64, u64) {
 
 fn around(rig: &Rig, id: u64) -> (Pos2, Pos2) {
     // Around the first anchor only: the other shape's nearest one is 40 points lower.
-    let anchor = rig.drawings.iter().find(|d| d.id() == id).unwrap().anchors()[0];
+    let anchor = rig
+        .drawings
+        .iter()
+        .find(|d| d.id() == id)
+        .unwrap()
+        .anchors()[0];
     let rect = Rect::from_center_size(rig.px(anchor), vec2(16.0, 16.0));
     (rect.min, rect.max)
 }

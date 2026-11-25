@@ -318,23 +318,40 @@ impl ChartCard {
 /// Where the pointer is on the plot, for the workspace's crosshair and the other charts'. `time`
 /// is the chart's time scale, given only when its slots are time (see
 /// [`ChartCard::takes_part_in_sync`]): the other charts find the pointer's column by it.
+///
+/// Over an open script pane (`panes`: each pane's id and rect) the pointer still names a column,
+/// as on TradingView: the crosshair's vertical line and time tag follow it. The price is then off
+/// the price chart (no line or tag there) and there is no anchor (drawings live on the price
+/// chart). Returns the pane under the pointer and the pointer's height, for its own line and tag.
 pub(super) fn report_hover(
     pointer: &mut ChartPointer,
     response: &Response,
     plot: Rect,
+    panes: &[(u64, Rect)],
     view: &View,
     projection: &Projection,
     time: Option<TimeAxis>,
-) {
-    if let Some(position) = response.hover_pos().filter(|point| plot.contains(*point)) {
-        pointer.hover_x_fraction = Some(((position.x - plot.left()) / plot.width()) as f64);
-        pointer.hover_time = time.and_then(|axis| {
-            let slots = view.geometry(plot, axis.len()).slots();
-            axis.time_at(slots.at(position.x))
-        });
-        pointer.hover_price = Some(view.scale.price(position.y));
+) -> Option<(u64, f32)> {
+    let position = response.hover_pos()?;
+    let in_plot = plot.contains(position);
+    let pane = panes
+        .iter()
+        .find(|(_, rect)| rect.contains(position))
+        .map(|(id, _)| (*id, position.y))
+        .filter(|_| !in_plot && plot.x_range().contains(position.x));
+    if !in_plot && pane.is_none() {
+        return None;
+    }
+    pointer.hover_x_fraction = Some(((position.x - plot.left()) / plot.width()) as f64);
+    pointer.hover_time = time.and_then(|axis| {
+        let slots = view.geometry(plot, axis.len()).slots();
+        axis.time_at(slots.at(position.x))
+    });
+    pointer.hover_price = Some(view.scale.price(position.y));
+    if in_plot {
         pointer.hover_anchor = Some(projection.anchor(position));
     }
+    pane
 }
 
 impl ChartCard {
@@ -607,7 +624,23 @@ impl ChartCard {
             bars.len(),
         );
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
-        body::report_hover(&mut pointer, &response, plot, &view, &projection, time);
+        let open_panes: Vec<(u64, Rect)> = layout
+            .pane_outputs
+            .iter()
+            .zip(&layout.pane_rects)
+            .zip(&layout.pane_specs)
+            .filter(|(_, spec)| !spec.collapsed)
+            .map(|(((id, _), rect), _)| (*id, *rect))
+            .collect();
+        self.pane_hover = body::report_hover(
+            &mut pointer,
+            &response,
+            plot,
+            &open_panes,
+            &view,
+            &projection,
+            time,
+        );
 
         pointer.clicked = response.clicked();
         pointer

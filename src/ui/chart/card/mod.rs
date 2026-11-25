@@ -48,9 +48,10 @@ use std::time::Instant;
 
 /// The least the price axis is wide, for a chart whose labels are short.
 const PRICE_AXIS_WIDTH: f32 = 44.0;
-/// The header row's height. The header is drawn over the top of the plot (`set_top_inset`), which
-/// reaches the card's top edge.
-pub const HEADER_HEIGHT: f32 = 45.0;
+/// The header row's height: one line, as on TradingView (the indicator legend hangs under it,
+/// over the plot). The header is drawn over the top of the plot (`set_top_inset`), which reaches
+/// the card's top edge.
+pub const HEADER_HEIGHT: f32 = 30.0;
 /// A plot shorter than this is not drawn: only the time axis stays.
 const MIN_PLOT_HEIGHT: f32 = 16.0;
 /// How many screens from the oldest bar held the view asks for an older page.
@@ -340,6 +341,9 @@ pub struct ChartCard {
     pane_ids: Vec<u64>,
     /// Each script pane's vertical zoom, where the user changed it. View state, not saved.
     pane_scales: HashMap<u64, pane_scale::PaneScale>,
+    /// The script pane under the pointer at the last frame, and the pointer's height on screen:
+    /// the crosshair draws its line and value tag there. View state, not saved.
+    pane_hover: Option<(u64, f32)>,
     /// The line between panes being dragged. View state, not saved.
     pane_drag: Option<pane_divider::PaneDrag>,
     /// The time a vertical cursor line is locked at (context menu). View state, not saved: it is
@@ -459,6 +463,7 @@ impl Default for ChartCard {
             hovered_indicator: None,
             pane_ids: Vec::new(),
             pane_scales: HashMap::new(),
+            pane_hover: None,
             pane_drag: None,
             time_lock: None,
             bar_marker: None,
@@ -821,6 +826,7 @@ mod context;
 mod crosshair;
 mod cursor;
 mod demonstration;
+mod explain_range;
 mod frame;
 mod header;
 mod indicator_pick;
@@ -829,8 +835,8 @@ mod navigation;
 mod overlay_card;
 mod overlays;
 mod paint;
-mod pane_scale;
 mod pane_divider;
+mod pane_scale;
 mod price_scale;
 mod scripts;
 mod session;
@@ -840,7 +846,6 @@ mod sync;
 mod table;
 mod values_tooltip;
 mod view;
-mod explain_range;
 mod zoom_rect;
 pub use bar_marker::Scrolled;
 pub use zoom_rect::{ViewMove, ViewStep};
@@ -850,13 +855,13 @@ mod time_lock;
 #[cfg(test)]
 mod canvas_tests;
 #[cfg(test)]
-mod indicator_pick_tests;
-#[cfg(test)]
-mod overlay_tests;
-#[cfg(test)]
 mod elliott_gallery_tests;
 #[cfg(test)]
+mod indicator_pick_tests;
+#[cfg(test)]
 mod news_tests;
+#[cfg(test)]
+mod overlay_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

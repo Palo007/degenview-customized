@@ -45,7 +45,7 @@ impl ChartCard {
         style: &CanvasStyle,
         main_visible: bool,
         info: &CrosshairBars,
-    ) {
+    ) -> Option<usize> {
         let line = style.crosshair;
         let caps = self.cursor.caps();
 
@@ -90,15 +90,22 @@ impl ChartCard {
         }
 
         let raw_index = ((x - plot.left()) / slot_width - lead).floor() as isize;
-        let Some((index, candle)) = usize::try_from(raw_index)
+        let found = usize::try_from(raw_index)
             .ok()
-            .and_then(|index| candles.get(index).map(|candle| (index, candle)))
-        else {
-            return;
+            .and_then(|index| candles.get(index).map(|candle| (index, candle)));
+        // Past the newest bar there is no candle, only a time: the tag names it, the readouts
+        // have nothing to read.
+        let tag_time = match found {
+            Some((_, candle)) => Some(candle.open_time),
+            None => usize::try_from(raw_index)
+                .ok()
+                .and_then(|index| (info.slot_time)(index)),
         };
-
-        if caps.axis_tags && !crosshair.frozen {
-            let date = style.clock(candle.open_time, self.shows_clock());
+        if let Some(time) = tag_time
+            && caps.axis_tags
+            && !crosshair.frozen
+        {
+            let date = style.clock(time, self.shows_clock());
             let time_tag_width = 116.0 * style.time_size / 9.0;
             let time_tag = Rect::from_center_size(
                 Pos2::new(x, rect.bottom() - style.time_axis_height() / 2.0),
@@ -118,27 +125,13 @@ impl ChartCard {
             );
         }
 
-        // The header covers the plot's top, so the readouts start under it.
+        let (index, candle) = found?;
+
+        // The header covers the plot's top, and the indicator legend hangs under it.
         let below_header = self.below_header(plot);
-        let readout_bottom = if style.ohlc_readout && caps.readout {
-            let previous_close = match index.checked_sub(1) {
-                Some(before) => Some(candles[before].close),
-                None => info.previous_close,
-            };
-            self.draw_readout(
-                painter,
-                below_header,
-                style,
-                info,
-                (index, candle, previous_close),
-                show_volume,
-            )
-        } else {
-            below_header.top() - 4.0
-        };
         let (overlay_frame, overlay_view) = info.overlays;
         self.paint_overlay_rings(painter, below_header, overlay_frame, overlay_view, index, x);
-        overlay_card::remember(painter.ctx(), chart_id, index, readout_bottom);
+        overlay_card::remember(painter.ctx(), chart_id, index, info.legend_bottom);
         if self.shows_values_tooltip() && crosshair.owner_id == chart_id && !crosshair.frozen {
             let previous_close = match index.checked_sub(1) {
                 Some(before) => Some(candles[before].close),
@@ -176,24 +169,91 @@ impl ChartCard {
                 );
             }
         }
+        Some(index)
     }
 
-    /// The box of values for the bar under the crosshair, in the plot's top-left corner.
-    fn draw_readout(
+    /// The crosshair's horizontal line and value tag on the script pane under the pointer, read on
+    /// that pane's own scale, as the price chart's are on its price scale. Only the chart the
+    /// pointer is over draws them.
+    pub(super) fn draw_pane_crosshair(
         &self,
         painter: &egui::Painter,
-        plot: Rect,
-        style: &CanvasStyle,
-        info: &CrosshairBars,
-        bar: (usize, &Kline, Option<f64>),
-        show_volume: bool,
-    ) -> f32 {
-        let color = self.bar_color(bar.1, bar.2);
-        let items = self.readout_rows(style, info, bar.0, bar.1, show_volume);
-        paint_ohlc_readout(painter, plot, &items, color)
+        layout: &super::frame::FrameLayout,
+        chart_id: u64,
+        crosshair: &CrosshairInfo,
+        pane_hover: Option<(u64, f32)>,
+        (shown, tail): (usize, usize),
+    ) {
+        let Some((id, y)) = pane_hover else {
+            return;
+        };
+        if crosshair.owner_id != chart_id || crosshair.frozen {
+            return;
+        }
+        let Some(((_, pine), pane)) = layout
+            .pane_outputs
+            .iter()
+            .zip(&layout.pane_rects)
+            .zip(&layout.pane_specs)
+            .find(|(((pane_id, _), _), spec)| *pane_id == id && !spec.collapsed)
+            .map(|(pane, _)| pane)
+        else {
+            return;
+        };
+        let plot = super::scripts::pane_plot(*pane, layout.plot);
+        if plot.height() <= 1.0 || !plot.y_range().contains(y) {
+            return;
+        }
+        let style = &layout.style;
+        let caps = self.cursor.caps();
+        if caps.lines {
+            canvas::horizontal(painter, (plot.left(), plot.right()), y, style.crosshair);
+        }
+        if caps.axis_tags {
+            let (low, high) = self.pane_view(id, tail).range(pine, shown);
+            let span = (high - low).max(f64::EPSILON);
+            let value = low + f64::from((plot.bottom() - y) / plot.height()) * span;
+            // A step a hundredth of the range: enough places to tell neighbouring rows apart.
+            let label = PriceFormat::AUTO.format_tick(value, span / 100.0);
+            let half = style.tag_half_height();
+            let tag = Rect::from_min_max(
+                Pos2::new(layout.plot.right() + 3.0, y - half),
+                Pos2::new(pane.right() - 3.0, y + half),
+            );
+            painter.rect_filled(tag, 3.0, Color32::from_gray(79));
+            price_text::paint(
+                painter,
+                tag.center(),
+                Align2::CENTER_CENTER,
+                &label,
+                style.price_font(),
+                Color32::WHITE,
+            );
+        }
     }
 
-    /// The `(label, value)` pairs naming the bar at `index`: what the box in the corner shows, and
+    /// What the header's first row reads for the bar at `index` of the bars in view: its values,
+    /// in the bar's colour.
+    pub(super) fn header_readout(
+        &self,
+        style: &CanvasStyle,
+        info: &CrosshairBars,
+        bars: &[Kline],
+        index: usize,
+        show_volume: bool,
+    ) -> Option<HeaderReadout> {
+        let candle = bars.get(index)?;
+        let previous_close = match index.checked_sub(1) {
+            Some(before) => Some(bars[before].close),
+            None => info.previous_close,
+        };
+        Some(HeaderReadout {
+            items: self.readout_rows(style, info, index, candle, show_volume),
+            color: self.bar_color(candle, previous_close),
+        })
+    }
+
+    /// The `(label, value)` pairs naming the bar at `index`: what the header's first row shows, and
     /// the first rows of the values tooltip.
     pub(super) fn readout_rows(
         &self,
@@ -278,9 +338,14 @@ pub(super) struct CrosshairBars<'a> {
     pub(super) pine: Vec<&'a VisualOutput>,
     /// Bars in view, and how many lie after them.
     pub(super) shown_len: usize,
+    /// The open time of the slot at an index into the bars in view, extended past the newest bar
+    /// where the chart's slots are time.
+    pub(super) slot_time: &'a dyn Fn(usize) -> Option<i64>,
     pub(super) tail: usize,
     /// The comparison lines, and the view they were resolved for.
     pub(super) overlays: (&'a overlays::OverlayFrame<'a>, &'a View),
+    /// Where the indicator legend under the header ends: the compared markets' card goes under it.
+    pub(super) legend_bottom: f32,
     /// The built-in indicators over the bars in view, already computed for the frame, and the
     /// settings they were computed with.
     pub(super) indicators: &'a IndicatorSeries,
@@ -401,80 +466,28 @@ mod change_tests {
 
 pub(super) const READOUT_MARGIN: f32 = 8.0;
 pub(super) const READOUT_PAD: Vec2 = Vec2::new(8.0, 5.0);
-const READOUT_GAP: f32 = 12.0;
 pub(super) const READOUT_ROW_GAP: f32 = 2.0;
 
-/// Flows items of the given widths left to right, starting a new row whenever the next one would
-/// pass `max_width`. Returns each item's `(row, x offset)` within its row. An item wider than a
-/// whole row sits alone on its own row.
-pub(super) fn flow_readout(widths: &[f32], gap: f32, max_width: f32) -> Vec<(usize, f32)> {
-    let mut placed = Vec::with_capacity(widths.len());
-    let (mut row, mut x) = (0, 0.0_f32);
-    for &width in widths {
-        if x > 0.0 && x + width > max_width {
-            row += 1;
-            x = 0.0;
-        }
-        placed.push((row, x));
-        x += width + gap;
-    }
-    placed
+/// The values the header's first row shows, as TradingView writes them after the market's name:
+/// `(label, value)` pairs, the values in the bar's colour.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(in crate::ui) struct HeaderReadout {
+    pub items: Vec<(String, String)>,
+    pub color: Color32,
 }
 
-/// The crosshair's O/H/L/C(/Vol) box in the plot's top-left corner. Each item is a `(label,
-/// value)` pair: the label in the theme's ink (white on dark, black on light), the value in
-/// `color`. The box is measured from the text, so it hugs it at any price magnitude, and the
-/// items wrap onto more rows when the plot is too narrow for one line — it never spills past
-/// the plot.
-fn paint_ohlc_readout(
-    painter: &egui::Painter,
-    plot: Rect,
-    items: &[(String, String)],
-    color: Color32,
-) -> f32 {
-    let font = FontId::monospace(10.0);
-    let label_color = theme::pick(Color32::WHITE, Color32::BLACK);
-    let galleys: Vec<_> = items
-        .iter()
-        .map(|(label, value)| {
-            let mut job = egui::text::LayoutJob::default();
-            job.append(
-                &format!("{label} "),
-                0.0,
-                egui::TextFormat::simple(font.clone(), label_color),
-            );
-            job.append(value, 0.0, egui::TextFormat::simple(font.clone(), color));
-            painter.layout_job(job)
-        })
-        .collect();
-    let widths: Vec<f32> = galleys.iter().map(|galley| galley.size().x).collect();
-    let max_width = (plot.width() - 2.0 * (READOUT_MARGIN + READOUT_PAD.x)).max(0.0);
-    let placed = flow_readout(&widths, READOUT_GAP, max_width);
+fn readout_id(chart_id: u64) -> egui::Id {
+    egui::Id::new(("header-readout", chart_id))
+}
 
-    let rows = placed.last().map_or(0, |(row, _)| row + 1);
-    let row_height = galleys.iter().map(|g| g.size().y).fold(0.0, f32::max);
-    let content_width = placed
-        .iter()
-        .zip(&widths)
-        .map(|((_, x), width)| x + width)
-        .fold(0.0, f32::max);
-    let content = Vec2::new(
-        content_width,
-        rows as f32 * row_height + rows.saturating_sub(1) as f32 * READOUT_ROW_GAP,
-    );
+/// Leaves the chart's readout for its header, which is drawn after the body in the same frame;
+/// `None` when the readout is off.
+pub(super) fn remember_readout(ctx: &egui::Context, chart_id: u64, readout: Option<HeaderReadout>) {
+    ctx.data_mut(|data| data.insert_temp(readout_id(chart_id), readout));
+}
 
-    let origin = plot.min + Vec2::splat(READOUT_MARGIN) - Vec2::new(0.0, 1.0);
-    let boxed = Rect::from_min_size(origin, content + READOUT_PAD * 2.0);
-    painter.rect(
-        boxed,
-        4.0,
-        theme::chrome().gamma_multiply(0.94),
-        Stroke::new(1.0, theme::border()),
-        StrokeKind::Inside,
-    );
-    for (galley, (row, x)) in galleys.into_iter().zip(placed) {
-        let at = origin + READOUT_PAD + Vec2::new(x, row as f32 * (row_height + READOUT_ROW_GAP));
-        painter.galley(at, galley, color);
-    }
-    boxed.bottom()
+/// The readout the chart's body left for its header this frame.
+pub(super) fn readout_for_header(ctx: &egui::Context, chart_id: u64) -> Option<HeaderReadout> {
+    ctx.data(|data| data.get_temp::<Option<HeaderReadout>>(readout_id(chart_id)))
+        .flatten()
 }

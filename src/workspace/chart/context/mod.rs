@@ -1090,7 +1090,11 @@ impl ChartWorkspace {
     fn remove_layout_drawings(&mut self, removal: &layout::Removal) {
         for cut in layout::plan(&self.layout_symbols(), removal) {
             if cut.on_screen {
-                let commands = cut.ids.iter().map(|id| DrawingCommand::Remove(*id)).collect();
+                let commands = cut
+                    .ids
+                    .iter()
+                    .map(|id| DrawingCommand::Remove(*id))
+                    .collect();
                 self.apply_drawing_commands(cut.chart, commands);
                 for id in cut.ids {
                     self.tools.deselect(id);

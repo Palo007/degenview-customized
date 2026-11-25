@@ -6,13 +6,13 @@
 //! drawing; linked charts follow through the same time-range sync as any other pan.
 
 use super::{ChartCard, Projection};
+#[cfg(test)]
+use crate::model::ChartCanvas;
 use crate::model::Kline;
 use crate::model::Timeframe;
 use crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT;
 #[cfg(test)]
 use crate::model::chart::canvas::TimeZone;
-#[cfg(test)]
-use crate::model::ChartCanvas;
 use crate::ui::chart::canvas::{self, CanvasStyle};
 use crate::ui::theme;
 use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Stroke, Vec2};

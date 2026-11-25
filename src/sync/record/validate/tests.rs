@@ -452,6 +452,10 @@ fn a_news_note_syncs_and_a_kind_this_build_does_not_know_is_still_accepted() {
     assert!(matches!(validate(&news), Verdict::Accept(_)));
     // A geometry written by a newer build than this one: accepted, and kept as unreadable data.
     let future = json!({"Shape": {"id": 4, "geometry": {"future_kind": {"x": 1}}}});
-    let record = record(EntityKind::LayoutDrawing, "1.2.4", json!({"drawing": future}));
+    let record = record(
+        EntityKind::LayoutDrawing,
+        "1.2.4",
+        json!({"drawing": future}),
+    );
     assert!(matches!(validate(&record), Verdict::Accept(_)));
 }

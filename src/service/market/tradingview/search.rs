@@ -231,11 +231,16 @@ pub(super) fn parse_listings(body: &str) -> Result<Vec<Listing>, ProviderError> 
                 (Some(family), Some(contract)) => format!("{family} · {contract}"),
                 (family, contract) => contract.or(family).unwrap_or_default(),
             };
+            let kind = field("type").unwrap_or_default();
+            // Mark price, premium and index price series of a contract are not markets to chart.
+            if kind == "derivative-metrics" {
+                continue;
+            }
             let listing = Listing {
                 exchange,
                 symbol,
                 description: clean_text(&description),
-                kind: field("type").unwrap_or_default(),
+                kind,
                 currency: field("currency_code"),
             };
             if seen.insert(listing.full_symbol()) {

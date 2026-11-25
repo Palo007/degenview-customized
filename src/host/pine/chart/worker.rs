@@ -45,7 +45,7 @@ pub(super) struct WorkerConfig {
 }
 
 enum WorkerEngine {
-    Uninitialized(WorkerConfig),
+    Uninitialized(Box<WorkerConfig>),
     Ready(Box<ExecutionController>),
     Failed(Diagnostic),
 }
@@ -72,7 +72,7 @@ impl PineWorker {
         let (result_sender, results) = mpsc::channel();
         Self {
             state: Arc::new(Mutex::new(WorkerState {
-                engine: Some(WorkerEngine::Uninitialized(config)),
+                engine: Some(WorkerEngine::Uninitialized(Box::new(config))),
                 pending: None,
                 running: false,
                 cancelled: false,

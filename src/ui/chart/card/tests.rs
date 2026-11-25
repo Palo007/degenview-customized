@@ -1,5 +1,3 @@
-use super::crosshair::flow_readout;
-use super::header::change_text;
 use super::*;
 
 #[test]
@@ -38,31 +36,6 @@ fn preview_inputs_set_before_the_source_still_apply() {
     card.set_pine_source(None);
     card.set_pine_source(Some("indicator(\"x\")".into()));
     assert_eq!(card.instances[0].input_values(), inputs);
-}
-
-#[test]
-fn readout_flows_onto_rows_without_exceeding_the_width() {
-    let widths = [40.0, 40.0, 40.0, 40.0, 50.0];
-    // One row when it all fits.
-    assert!(
-        flow_readout(&widths, 10.0, 1000.0)
-            .iter()
-            .all(|(row, _)| *row == 0)
-    );
-    // Narrow: breaks between items, every row within the limit.
-    let placed = flow_readout(&widths, 10.0, 100.0);
-    assert_eq!(placed[0], (0, 0.0));
-    assert_eq!(placed[1], (0, 50.0));
-    assert_eq!(placed[2], (1, 0.0));
-    for ((row, x), width) in placed.iter().zip(widths) {
-        assert!(*row <= 2 && x + width <= 100.0);
-    }
-    // An item wider than the limit gets its own row rather than looping.
-    assert_eq!(
-        flow_readout(&[200.0, 20.0], 10.0, 100.0),
-        [(0, 0.0), (1, 0.0)]
-    );
-    assert!(flow_readout(&[], 10.0, 100.0).is_empty());
 }
 
 fn candle(open: f64, close: f64) -> Kline {
@@ -194,7 +167,7 @@ fn the_price_scale_starts_below_the_header_while_the_plot_reaches_the_top() {
     // The part of the card under the header is still the plot: a snapshot loses it.
     let mut card = ChartCard::default();
     card.set_top_inset(HEADER_HEIGHT);
-    card.set_snapshot_size_for_tests(Vec2::new(500.0, 345.0));
+    card.set_snapshot_size_for_tests(Vec2::new(500.0, 300.0 + HEADER_HEIGHT));
     assert_eq!(card.snapshot_size(), Vec2::new(500.0, 300.0));
     assert_eq!(card.below_header(plot).top(), plot.top() + HEADER_HEIGHT);
 }
@@ -284,9 +257,6 @@ fn the_header_change_reads_in_price_and_percent() {
         visible_price_move(&candles, 2, 0.0, 0),
         Some((-20.0, -20.0 / 110.0 * 100.0))
     );
-    assert_eq!(change_text(Some(67.125), 0.1), "+$67.125 (+0.10%)");
-    assert_eq!(change_text(Some(-20.0), -18.18), "-$20.00 (-18.18%)");
-    assert_eq!(change_text(None, 0.0), "+0.00%");
 }
 
 fn hourly(closes: &[f64]) -> Vec<Kline> {
@@ -465,7 +435,7 @@ fn pill_span(card: &ChartCard, width: f32) -> (f32, f32) {
     let mut pressed = Vec::new();
     let mut x = 2.0;
     while x < width {
-        let at = egui::pos2(x, 22.0);
+        let at = egui::pos2(x, HEADER_HEIGHT / 2.0);
         let mut action = ChartCardAction::default();
         for (pressed_now, last) in [(true, false), (false, true)] {
             let mut events = vec![egui::Event::PointerMoved(at)];

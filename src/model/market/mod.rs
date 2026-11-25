@@ -2,6 +2,7 @@
 
 pub mod bucket;
 pub mod cmc;
+pub mod derivative;
 pub mod feed;
 pub mod history;
 pub(in crate::model) mod instrument;

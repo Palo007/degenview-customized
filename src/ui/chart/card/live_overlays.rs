@@ -93,7 +93,9 @@ impl Overlays for LiveOverlays<'_> {
             && drawing.cursor != crate::model::CursorMode::Eraser
             && !drawing.keys_blocked
             && !self.replay.selecting
-            && !self.card.pointer_is_held(layout.main_visible, self.replay.selecting)
+            && !self
+                .card
+                .pointer_is_held(layout.main_visible, self.replay.selecting)
     }
 
     fn indicator_selected(&self) -> Option<crate::ui::chart::indicator_strip::Kind> {

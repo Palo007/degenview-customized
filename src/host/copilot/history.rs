@@ -4,7 +4,8 @@
 
 use crate::lock::lock;
 use crate::model::copilot::{
-    CliSession, HISTORY_KEY, Library, Message, Pick, RangeBinding, Session, SessionSummary, UsageTotals,
+    CliSession, HISTORY_KEY, Library, Message, Pick, RangeBinding, Session, SessionSummary,
+    UsageTotals,
 };
 use crate::store::{SharedStore, Store};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

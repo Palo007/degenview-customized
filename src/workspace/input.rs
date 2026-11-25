@@ -41,6 +41,9 @@ impl ChartWorkspace {
         if !typing && ui.input_mut(|input| shortcut::TOGGLE_OBJECT_TREE.consume(input)) {
             self.toggle_focused_object_tree();
         }
+        if !typing && ui.input_mut(|input| shortcut::TOGGLE_COPILOT.consume(input)) {
+            self.copilot.toggle();
+        }
         let (undo, redo) =
             ui.input(|input| (shortcut::UNDO.peek(input), shortcut::REDO.peek(input)));
         if undo && !typing {
@@ -150,7 +153,9 @@ impl ChartWorkspace {
                 })
                 .collect();
             let launch = TypeAhead::of(&text)?;
-            input.events.retain(|event| !matches!(event, egui::Event::Text(_)));
+            input
+                .events
+                .retain(|event| !matches!(event, egui::Event::Text(_)));
             Some(launch)
         });
         match typed {
