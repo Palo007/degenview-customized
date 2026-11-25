@@ -86,7 +86,7 @@ fn begin_with_tools(rig: &mut Rig, mode: Mode, turns: Vec<Result<Scripted, LlmEr
         request,
         Some(AgentSetup {
             tools,
-            fallback_system: String::new(),
+            fallback_system: Some(String::new()),
         }),
         "make a change".to_owned(),
         base,
@@ -277,6 +277,26 @@ fn sending_without_a_key_explains_instead_of_sending() {
         notice.text
     );
     assert_eq!(rig.manager.ai.input, "make it red", "the message is kept");
+}
+
+#[test]
+fn a_346k_script_is_accepted_for_sending_and_a_million_and_one_is_not() {
+    let mut rig = Rig::new("ai-long");
+    open_panel(&mut rig);
+    let line = "plot(close, title = \"a long enough line to add up\")\n";
+    let long = line.repeat(346_584 / line.len());
+    rig.set_source(&long);
+    rig.manager.ai.input = "make it red".to_owned();
+    rig.manager.cmds.push(Cmd::Ai(PanelAction::Send));
+    rig.frame();
+    let notice = rig.manager.ai.notice.clone().unwrap();
+    assert!(notice.text.contains("API key"), "{}", notice.text);
+
+    rig.set_source(&"x".repeat(1_000_001));
+    rig.manager.cmds.push(Cmd::Ai(PanelAction::Send));
+    rig.frame();
+    let notice = rig.manager.ai.notice.clone().unwrap();
+    assert!(notice.text.contains("too long"), "{}", notice.text);
 }
 
 #[test]

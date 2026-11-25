@@ -467,7 +467,7 @@ fn agent_request(tools: &ToolBox) -> ChatRequest {
 fn setup(mode: Mode, base: &str) -> AgentSetup {
     AgentSetup {
         tools: ToolBox::new(mode, base, no_problems),
-        fallback_system: "plain".to_owned(),
+        fallback_system: Some("plain".to_owned()),
     }
 }
 

@@ -305,6 +305,11 @@ impl SymbolTable {
         self.name_at(index).map(|(id, _)| id)
     }
 
+    /// What the script declares outside every function and block, in source order.
+    pub fn top_level(&self) -> impl Iterator<Item = &Symbol> + '_ {
+        self.scopes[0].symbols.iter().map(|&id| &self.symbols[id])
+    }
+
     pub fn symbol(&self, id: SymbolId) -> &Symbol {
         &self.symbols[id]
     }

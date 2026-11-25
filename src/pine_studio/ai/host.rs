@@ -378,8 +378,10 @@ impl PineStudio {
                 };
                 let setup = AgentSetup {
                     tools,
-                    // A server that refuses tools is asked again with the whole-script prompt.
-                    fallback_system: prompt::system_prompt(mode),
+                    // A server that refuses tools is asked again with the whole-script prompt, which a
+                    // long script cannot have.
+                    fallback_system: (!prompt::is_long(&source))
+                        .then(|| prompt::system_prompt(mode)),
                 };
                 self.ai.start_agent(
                     Box::new(provider),

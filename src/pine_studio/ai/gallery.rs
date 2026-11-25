@@ -300,7 +300,7 @@ fn gallery_of_the_assistant() {
                     request,
                     Some(AgentSetup {
                         tools,
-                        fallback_system: String::new(),
+                        fallback_system: Some(String::new()),
                     }),
                     "Make the offset 20".to_owned(),
                     tools_base.clone(),
@@ -348,7 +348,7 @@ fn gallery_of_the_assistant() {
                     request,
                     Some(AgentSetup {
                         tools,
-                        fallback_system: String::new(),
+                        fallback_system: Some(String::new()),
                     }),
                     "Make the offset 20".to_owned(),
                     tools_base.clone(),
@@ -409,7 +409,7 @@ fn gallery_of_the_assistant() {
                 plan_request,
                 Some(AgentSetup {
                     tools: plan_tools,
-                    fallback_system: String::new(),
+                    fallback_system: Some(String::new()),
                 }),
                 "Make this script faster".to_owned(),
                 tools_base.clone(),

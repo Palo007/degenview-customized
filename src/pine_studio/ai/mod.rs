@@ -13,6 +13,7 @@ pub(in crate::pine_studio) mod gallery;
 pub mod history;
 pub(in crate::pine_studio) mod host;
 pub(in crate::pine_studio) mod models;
+pub(in crate::pine_studio) mod outline;
 pub(in crate::pine_studio) mod panel;
 pub(in crate::pine_studio) mod plan;
 pub(in crate::pine_studio) mod profile;

@@ -70,8 +70,9 @@ pub struct Ended {
 /// What a request needs beyond the conversation to use tools.
 pub struct AgentSetup {
     pub tools: ToolBox,
-    /// The prompt for a request without tools, used if the server refuses them.
-    pub fallback_system: String,
+    /// The prompt for a request without tools, used if the server refuses them. A script too long
+    /// to paste has none: without tools the model could not see it.
+    pub fallback_system: Option<String>,
 }
 
 /// A refusal of the request itself, which a server without tool support gives once it sees `tools`.
@@ -106,7 +107,12 @@ pub fn run(
                 tools_refused = true;
                 request.tools.clear();
                 if let Some(setup) = setup {
-                    request.system = setup.fallback_system.clone();
+                    request.system = setup.fallback_system.clone().ok_or_else(|| {
+                        LlmError::Config(
+                            "This script is too long for a model without tools. Choose Claude Code or a model that supports tools."
+                                .to_owned(),
+                        )
+                    })?;
                 }
                 continue;
             }
@@ -207,7 +213,7 @@ mod tests {
     fn setup(mode: Mode) -> AgentSetup {
         AgentSetup {
             tools: ToolBox::new(mode, SCRIPT, clean),
-            fallback_system: "plain".to_owned(),
+            fallback_system: Some("plain".to_owned()),
         }
     }
 
@@ -506,5 +512,22 @@ mod tests {
         let ended = result.unwrap();
         assert!(ended.plan.is_none());
         assert_eq!(ended.text, "Nothing needs changing.");
+    }
+
+    #[test]
+    fn a_long_script_has_no_fallback_so_a_server_without_tools_fails_with_a_notice() {
+        let mut setup = setup(Mode::Edit);
+        setup.fallback_system = None;
+        let provider =
+            MockProvider::turns(vec![Err(LlmError::http(400, "tools are not supported"))]);
+        let (result, _) = go(&provider, &setup, &AtomicBool::new(false));
+        let Err(LlmError::Config(message)) = result else {
+            panic!("expected a notice");
+        };
+        assert!(
+            message.contains("too long for a model without tools"),
+            "{message}"
+        );
+        assert_eq!(provider.requests.lock().unwrap().len(), 1);
     }
 }

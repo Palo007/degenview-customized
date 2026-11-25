@@ -6,6 +6,7 @@
 //! wrong often enough that applying one blindly would corrupt the user's code, whereas a whole
 //! script can be compiled and diffed against the buffer before anything changes.
 
+use super::outline;
 use crate::pine::compiler::symbol_catalog;
 use crate::pine::syntax::token::Diagnostic;
 use crate::pine_studio::drawer;
@@ -13,13 +14,16 @@ use crate::pine_studio::library::demo::BUNDLED;
 use crate::service::llm::ChatMessage;
 use serde::{Deserialize, Serialize};
 
-/// Same cap as the MCP server's script edits: a bigger script is a runaway, not a script.
-pub const MAX_SOURCE_CHARS: usize = 200_000;
+/// The most the assistant takes: the MCP server's cap on script edits. A bigger script is a runaway,
+/// not a script.
+pub const MAX_SOURCE_CHARS: usize = crate::mcp::pine::MAX_SOURCE_CHARS;
+/// A script up to this long is pasted into the request whole. A longer one is sent as an overview,
+/// and the model reads the parts it needs: pasting it every time would cost more than the work.
+pub const INLINE_SOURCE_CHARS: usize = 40_000;
 /// The exchanges kept in a request. Older ones are dropped: the script itself is always resent.
 const HISTORY_TURNS: usize = 6;
 const MAX_DIAGNOSTIC_LINES: usize = 20;
-const OMITTED: &str =
-    "[The script that was proposed here is omitted. The current script is in the last message.]";
+const OMITTED: &str = "[The script that was proposed here is omitted. The current script, or an overview of it, is in the last message.]";
 
 /// What a request may do. In Ask the assistant only talks: the script is never offered for
 /// applying, whatever the model writes. In Edit it may propose a whole new script.
@@ -102,10 +106,11 @@ pub fn agent_system_prompt(mode: Mode) -> String {
 interpreter. You work on a private copy of the user's script, the draft, with tools. Nothing reaches \
 their editor until they review your changes and apply them.\n\n\
 How to work:\n\
-- The current script, its compiler diagnostics and the request are in the last message. Use \
-`read_script` for a part of a long script you need to see again.\n\
+- The current script, its compiler diagnostics and the request are in the last message; for a long \
+script, an overview in place of the script. Use `outline_script`, `find_in_script` and `read_script` \
+to see the parts of a long script you need.\n\
 - Change the draft with `edit_script`: small exact replacements, with `old` copied from the script \
-and long enough to match once. Use `write_script` only when most of the script changes. Never put \
+and long enough to match once. Use `write_script` only when most of a short script changes. Never put \
 the `12: ` line numbers that `read_script` prints into `old`, `new` or `text`.\n\
 - Each change tells you whether the draft still compiles. Fix errors you caused; call `compile` for \
 the full list. Stop when the draft compiles and does what was asked.\n\
@@ -124,10 +129,12 @@ reviews the changes as a diff. Write plain Markdown and `code` for names.\n\n",
         Mode::Plan => String::from(
             "You plan changes to Pine Script v6 for DegenView, a desktop charting app with its own Pine \
 interpreter. You are in PLAN mode: you cannot change the script, and nothing you do is applied. The \
-user's current script, its compiler diagnostics and their request are in the last message.\n\n\
+user's current script (for a long script, an overview of it), its compiler diagnostics and their request \
+are in the last message.\n\n\
 How to work:\n\
 - Look before you plan, with the tools that only look: `read_script` (a part of the script, with line \
-numbers), `compile` (the problems) and `profile` (runs the script on the preview chart's bars and says \
+numbers), `outline_script` (a map of a long script), `find_in_script` (the lines that contain some \
+text), `compile` (the problems) and `profile` (runs the script on the preview chart's bars and says \
 where the time goes). For a request about speed, profile first and plan from what you measured.\n\
 - Then call `submit_plan` exactly once: a `summary` of what you found (with the figures you measured), \
 `steps` (each a `title`, a `detail` saying what to change and why, and the `lines` it applies to), and \
@@ -140,10 +147,12 @@ the code, which the next stage does. Keep to what this Pine implementation can d
         Mode::Ask => String::from(
             "You help with Pine Script v6 for DegenView, a desktop charting app with its own Pine \
 interpreter. You are in ASK mode: you cannot change the script, and nothing you write is applied to \
-it. The user's current script, its compiler diagnostics and their question are in the last message.\n\n\
-You have tools that only look: `read_script` (a part of the script, with line numbers), `compile` \
+it. The user's current script (for a long script, an overview of it), its compiler diagnostics and \
+their question are in the last message.\n\n\
+You have tools that only look: `read_script` (a part of the script, with line numbers), \
+`outline_script` (a map of a long script), `find_in_script` (the lines that contain some text), `compile` \
 (the problems) and `profile` (runs the script on the preview chart's bars and says where the time \
-goes). The script is already in front of you, so use them only when they help; for \"why is this slow?\" \
+goes). A short script is already in front of you, so use them only when they help; for \"why is this slow?\" \
 call `profile` and answer from what it measured. Put the figures you rely on in your answer: only \
 your final message is kept, not what the tools returned.\n\n\
 How to answer:\n\
@@ -201,10 +210,23 @@ fn fence_for(text: &str) -> String {
     "`".repeat((longest + 1).max(3))
 }
 
-/// The last message: the script as it is now, what the compiler says about it, and the request.
+/// Whether `source` is too long to paste into a request.
+pub fn is_long(source: &str) -> bool {
+    source.chars().count() > INLINE_SOURCE_CHARS
+}
+
+/// The last message: the script as it is now (or, when it is long, an overview of it), what the
+/// compiler says about it, and the request.
 pub fn user_turn(source: &str, request: &str, diagnostics: &[Diagnostic]) -> String {
-    let fence = fence_for(source);
-    let mut text = format!("Current script:\n{fence}pine\n{source}\n{fence}\n\n");
+    let mut text = if is_long(source) {
+        format!(
+            "Script overview:\n{}\nThe script is long, so it is not pasted: use outline_script, find_in_script and read_script to see the parts you need.\n\n",
+            outline::outline(source)
+        )
+    } else {
+        let fence = fence_for(source);
+        format!("Current script:\n{fence}pine\n{source}\n{fence}\n\n")
+    };
     let problems = drawer::copy_text(diagnostics);
     if problems.is_empty() {
         text.push_str("Compiler diagnostics for it: none.\n\n");
@@ -659,5 +681,52 @@ mod tests {
         ];
         let messages = build_messages(&history, "x = 1", "go", &[]);
         assert_eq!(messages[1].content, "1. a\n2. b");
+    }
+
+    fn long_source() -> String {
+        let mut source = String::from("//@version=6\nindicator(\"long\")\n");
+        for n in 0..2_000 {
+            source.push_str(&format!("f{n}(x) =>\n    x + {n}\n"));
+        }
+        source
+    }
+
+    #[test]
+    fn a_script_up_to_the_limit_is_pasted_whole_and_a_longer_one_becomes_an_overview() {
+        let short = "//@version=6\nindicator(\"x\")\nplot(close)\n";
+        let turn = user_turn(short, "why?", &[]);
+        assert!(turn.contains(short) && !turn.contains("Script overview"));
+
+        let exact = format!("{short}{}", "a".repeat(INLINE_SOURCE_CHARS - short.len()));
+        assert_eq!(exact.chars().count(), INLINE_SOURCE_CHARS);
+        assert!(user_turn(&exact, "why?", &[]).contains("Current script:"));
+
+        let long = long_source();
+        let turn = user_turn(&long, "why?", &[]);
+        assert!(turn.starts_with("Script overview:\n"), "{turn}");
+        assert!(turn.contains("indicator \"long\" at line 2"));
+        assert!(turn.contains("function f0(x)") && turn.contains("more"));
+        assert!(turn.contains("use outline_script, find_in_script and read_script"));
+        assert!(turn.contains("Compiler diagnostics for it: none."));
+        assert!(turn.ends_with("Request: why?"));
+        assert!(
+            turn.len() < long.len() / 4,
+            "the overview is not the script"
+        );
+    }
+
+    #[test]
+    fn the_cap_is_the_mcp_servers() {
+        assert_eq!(MAX_SOURCE_CHARS, 1_000_000);
+    }
+
+    #[test]
+    fn every_mode_tells_the_model_about_the_overview_and_the_new_tools() {
+        for mode in [Mode::Ask, Mode::Plan, Mode::Edit] {
+            let prompt = agent_system_prompt(mode);
+            assert!(prompt.contains("overview"), "{mode:?}");
+            assert!(prompt.contains("outline_script"), "{mode:?}");
+            assert!(prompt.contains("find_in_script"), "{mode:?}");
+        }
     }
 }

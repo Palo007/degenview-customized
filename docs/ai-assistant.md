@@ -61,7 +61,7 @@ page and `HttpProvider` iterate it, and Claude Code is not an HTTP provider.
 Ask, Plan and Edit, Manual and Auto, the proposal, the review sheet and Apply work as with a key,
 because only the runner differs (`Assistant::start_cli` beside `start_agent`, both on `Assistant::begin`).
 The CLI is the agent loop, with no replies, helpers, web tools or workflows, and none of its own built-in
-tools. The model's tools are the same `read_script`, `compile`, `profile`, `edit_script`,
+tools. The model's tools are the same `read_script`, `outline_script`, `find_in_script`, `compile`, `profile`, `edit_script`,
 `write_script` and `submit_plan` (by the request's mode), served by the app's own MCP server as
 **run-scoped tools** (`mcp::session::RunTools`, implemented by `ai::cli::PineRunTools` over the request's
 `ToolBox`): they work on the request's private draft, so the draft is read when the request ends or is
@@ -202,6 +202,22 @@ answers and asks again until it stops calling. It runs on the request's own thre
 - Ask has the reading tools (it can look, not change), `profile` included. That makes an Ask turn able to
   take several rounds; "why is this slow?" is the reason.
 
+### Long scripts
+
+Both backends take a script up to `MAX_SOURCE_CHARS` (the MCP server's 1,000,000 characters; `ai_send`
+refuses more). Up to `INLINE_SOURCE_CHARS` (40,000) the script is pasted into the last message as before.
+Over it `prompt::user_turn` sends an **overview** instead (`ai/outline.rs`: the declaration line, lines and
+characters, order and plot call counts with their lines, functions, methods, types and enums with line
+ranges, inputs; built from the `SymbolTable` and the lexer, so it works on broken code; each list is cut
+with "… N more"), the compiler diagnostics, and a sentence telling the model to use the tools below. Two
+read tools exist in every mode (so for Claude Code too, through `toolbox.specs()`): `outline_script()`,
+the same outline for the current draft, and `find_in_script(query, max?)`, the lines containing the text
+(exact, case-sensitive, one line, 40 listed by default, 80 at most) with the total number of matching
+lines. `write_script` is refused on a draft over the threshold: the model uses `edit_script`. A server
+that refuses tools gets no whole-script fallback for such a script (`AgentSetup::fallback_system` is
+`None`): the request fails with "This script is too long for a model without tools". Not done: a
+"sent in parts" line under the composer.
+
 ### The `profile` tool
 
 `ai_profile::ProfileTool`, offered in every mode. It runs the **draft** (not the editor's text) through
@@ -304,7 +320,7 @@ only, disabled while a request runs) decides who applies it.
   no `Proposal` for either, even if the model returns a whole script; `ai_accept` and the review sheet
   refuse unless the mode is Edit; and neither mode is offered a writing tool (`ToolBox` offers and runs
   only the mode's own, so a call to `edit_script` in Ask or Plan is an error answer, never an edit).
-- **Ask** answers questions and may look: `read_script`, `compile`, `profile`. A script the model writes
+- **Ask** answers questions and may look: `read_script`, `outline_script`, `find_in_script`, `compile`, `profile`. A script the model writes
   in Ask shows as a code block with a Copy button. `ai_prompt::agent_system_prompt(Ask)` tells it to
   answer, or give a short numbered plan, and to keep any snippet under about 15 lines. An Ask reply with
   two or more numbered steps (`looks_like_plan`) still gets an **Implement this plan** button.

@@ -340,7 +340,16 @@ mod tests {
                 .map(|spec| spec.name)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names(Mode::Ask), ["read_script", "compile", "profile"]);
+        assert_eq!(
+            names(Mode::Ask),
+            [
+                "read_script",
+                "outline_script",
+                "find_in_script",
+                "compile",
+                "profile"
+            ]
+        );
         assert!(names(Mode::Edit).contains(&"edit_script".to_owned()));
         assert!(names(Mode::Plan).contains(&"submit_plan".to_owned()));
         assert!(!names(Mode::Plan).contains(&"edit_script".to_owned()));
