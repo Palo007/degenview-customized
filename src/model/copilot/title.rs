@@ -1,6 +1,20 @@
 //! The title of a saved conversation: what the model is asked, and how its answer is cleaned up
 //! into something that fits a menu row. Pure.
 
+/// The longest name a person can give a conversation.
+pub const MAX_TITLE_CHARS: usize = 80;
+
+/// `text` as a title a person chose: whitespace collapsed to single spaces, cut to
+/// [MAX_TITLE_CHARS] characters. May be empty.
+pub fn clean_title(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_TITLE_CHARS)
+        .collect()
+}
+
 /// The longest title kept, with the three dots a cut one ends in.
 const MAX_CHARS: usize = 50;
 /// How much of the first exchange the title request quotes.

@@ -253,15 +253,13 @@ impl SettingsHost {
                         .apply(ctx, action, ai_prefs.claude_code_path.as_deref());
                 }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClearHistory) => {
-                    use crate::pine_studio::ai::history::History;
-                    let mut history = History::load(store);
-                    history.clear();
-                    self.state.ai.status = Some(match history.save(store) {
-                        Ok(()) => StatusMessage::ok("Saved conversations cleared."),
-                        Err(error) => {
-                            StatusMessage::error(format!("Could not clear them: {error}"))
-                        }
-                    });
+                    self.state.ai.status =
+                        Some(match crate::pine_studio::ai::history::store::clear(store) {
+                            Ok(()) => StatusMessage::ok("Saved conversations cleared."),
+                            Err(error) => {
+                                StatusMessage::error(format!("Could not clear them: {error}"))
+                            }
+                        });
                 }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClearCopilotHistory) => {
                     self.state.ai.status =

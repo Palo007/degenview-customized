@@ -8,6 +8,7 @@
 
 pub(in crate::pine_studio) mod agent;
 pub(in crate::pine_studio) mod cli;
+pub(in crate::pine_studio) mod compaction;
 #[cfg(test)]
 pub(in crate::pine_studio) mod gallery;
 pub mod history;
@@ -18,6 +19,7 @@ pub(in crate::pine_studio) mod panel;
 pub(in crate::pine_studio) mod plan;
 pub(in crate::pine_studio) mod profile;
 pub(in crate::pine_studio) mod prompt;
+pub(in crate::pine_studio) mod resume;
 pub(in crate::pine_studio) mod review;
 pub(in crate::pine_studio) mod review_view;
 #[cfg(test)]
@@ -25,9 +27,12 @@ pub(in crate::pine_studio) mod studio_tests;
 pub(in crate::pine_studio) mod tools;
 
 use super::editor::diff::DiffSnapshot;
+use crate::host::copilot::compact::Compaction;
 use crate::mcp::state::McpShared;
-use crate::model::pine::script::ScriptId;
+use crate::model::copilot::{LimitNotice, Pick, Question, Reply, UsageTotals, model_title};
+use crate::model::pine::script::{ScriptId, now_ms};
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
+use crate::service::llm::backend::Replies;
 use crate::service::llm::prefs::AiPrefs;
 use crate::service::llm::report::ErrorReport;
 use crate::service::llm::{ChatRequest, LlmError, LlmProvider, ProviderKind};
@@ -36,8 +41,10 @@ use cli::CliJob;
 use models::ModelList;
 use plan::Plan;
 use prompt::{Mode, Turn};
+use resume::CliChat;
 use review::Review;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -140,6 +147,43 @@ pub enum Entry {
     /// What the model said before calling tools.
     Said(String),
     Tool(ToolStep),
+    /// What the model thought, through Claude Code only.
+    Reasoning(String),
+    /// What the model asked the user, through Claude Code only. While `reply` is none the run
+    /// waits for the answer. Memory only, like the rest of the trail.
+    Ask {
+        request_id: String,
+        questions: Vec<Question>,
+        reply: Option<Reply>,
+    },
+}
+
+/// How long the latest request worked and who did the work, for the header over its trail. Memory
+/// only, like the trail.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Work {
+    pub started_ms: i64,
+    /// When the request ended or was stopped; none while it runs.
+    pub ended_ms: Option<i64>,
+    /// The model as shown: a title once Claude Code names it, the configured id on the API path.
+    pub model: Option<String>,
+    /// False once the request failed or was stopped.
+    pub ok: bool,
+}
+
+impl Work {
+    /// Milliseconds worked as of `now_ms`.
+    pub fn worked_ms(&self, now_ms: i64) -> i64 {
+        (self.ended_ms.unwrap_or(now_ms) - self.started_ms).max(0)
+    }
+}
+
+/// A message typed while a reply ran (or waited on), with the mode it was typed in. Memory only: it
+/// is about the script as it is when it is sent.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Queued {
+    pub text: String,
+    pub mode: Mode,
 }
 
 enum Event {
@@ -161,6 +205,10 @@ struct Run {
     draft: Option<Draft>,
     /// Auto was on when the request was sent. Flipping the switch while it runs changes nothing.
     auto: bool,
+    /// The model a request through Claude Code asked for; none for an API provider.
+    cli_model: Option<String>,
+    /// The Claude Code executable the request ran with, kept for the job that names the chat.
+    cli_exe: Option<PathBuf>,
 }
 
 impl Drop for Run {
@@ -177,6 +225,9 @@ pub struct Finished {
     mode: Mode,
     draft: Option<Draft>,
     auto: bool,
+    cli_model: Option<String>,
+    /// The Claude Code executable the request ran with; none for an API provider.
+    pub cli_exe: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -192,6 +243,17 @@ pub struct Assistant {
     pub streaming: String,
     /// The tools the latest request called, and what the model said between them.
     pub steps: Vec<Entry>,
+    /// How long the latest request worked, for the header over `steps`.
+    pub work: Option<Work>,
+    /// The summary of the earlier turns being written, while it is.
+    pub compaction: Option<Compaction>,
+    /// How many turns the chat had when the summary was started: a marker goes in only if the chat
+    /// is still exactly that.
+    compaction_len: usize,
+    /// Messages waiting to be sent, in order.
+    pub queue: Vec<Queued>,
+    /// After Stop or an error the queue waits for Send instead of going on by itself.
+    pub queue_held: bool,
     pub proposal: Option<Proposal>,
     /// The request that made `proposal` was sent with Auto on, so the host may apply it.
     pub auto_requested: bool,
@@ -214,13 +276,68 @@ pub struct Assistant {
     pub model_filter: String,
     models_rx: Option<(ProviderKind, ModelsReceiver)>,
     run: Option<Run>,
+    /// The Claude Code conversation the open chat last ran in. Memory only: forgotten whenever the
+    /// chat or the model stops being what it holds.
+    pub cli_chat: Option<CliChat>,
+    /// The saved chat that is open; none for a draft, which is saved when its first message is sent.
+    pub chat_id: Option<String>,
+    /// The open script's chats for the menu, as the store listed them at `chats_epoch`.
+    pub chats: history::store::Listing,
+    pub chats_epoch: u64,
+    /// What every request of the open chat through Claude Code used.
+    pub usage: UsageTotals,
+    /// The model and effort the open chat is asked with, when the person chose. A draft's is saved
+    /// with its first message.
+    pub pick: Pick,
+    /// The usage limit Claude Code warned of during the latest request, until a request ends without
+    /// one. Not saved.
+    pub limit: Option<LimitNotice>,
+    /// A limit event arrived during the request in flight.
+    limit_seen: bool,
+    /// Where the user's answers wait for the request that asked. The backend holds a clone.
+    pub replies: Replies,
+    /// The chat id and path of the log the latest request through Claude Code writes, when it
+    /// writes one. Kept by chat id, so a new chat does not offer the path of another.
+    pub run_log: Option<(String, PathBuf)>,
     /// The app's MCP server, which a request through Claude Code reaches its tools on.
     server: Option<Arc<McpShared>>,
+    /// What an API request uses in place of the network, in the tests that send through the host.
+    #[cfg(test)]
+    pub test_provider: Option<Arc<dyn Fn() -> Box<dyn LlmProvider> + Send + Sync>>,
+    /// What the summary job runs on in place of Claude Code, in the tests.
+    #[cfg(test)]
+    pub compact_backend:
+        Option<Arc<dyn Fn() -> Box<dyn crate::service::llm::backend::AgentBackend> + Send + Sync>>,
 }
 
 impl Assistant {
     pub fn is_running(&self) -> bool {
         self.run.is_some()
+    }
+
+    /// A reply is being written (or, for a longer script, a summary), so nothing else may start.
+    pub fn is_busy(&self) -> bool {
+        self.is_running() || self.compaction.is_some()
+    }
+
+    /// Makes `compaction` the summary being written for the chat as it is now.
+    pub fn begin_compaction(&mut self, compaction: Compaction) {
+        self.compaction_len = self.turns.len();
+        self.compaction = Some(compaction);
+    }
+
+    /// Whether the open chat's latest request through Claude Code kept a log. Only the chat id is
+    /// compared: whether the file is still there is looked at when the path is copied.
+    pub fn has_run_log(&self) -> bool {
+        match (&self.run_log, &self.chat_id) {
+            (Some((chat, _)), Some(open)) => chat == open,
+            _ => false,
+        }
+    }
+
+    /// Whether the chat is still as it was when the summary was started.
+    pub fn compaction_current(&self) -> bool {
+        self.turns.len() == self.compaction_len
     }
 
     /// What the user sent, while its reply is still coming. It joins the history only when the
@@ -239,20 +356,61 @@ impl Assistant {
 
     /// Forgets this conversation and stops any request, keeping the script and the mode.
     pub fn clear(&mut self) {
+        self.skip_open_questions();
         self.run = None;
+        self.compaction = None;
+        self.pick = Pick::default();
+        self.cli_chat = None;
+        self.chat_id = None;
+        self.usage = UsageTotals::default();
+        self.limit = None;
+        self.limit_seen = false;
         self.turns.clear();
         self.streaming.clear();
         self.steps.clear();
+        self.work = None;
+        self.queue.clear();
+        self.queue_held = false;
         self.proposal = None;
         self.plan = None;
         self.review = None;
         self.notice = None;
     }
 
+    /// The model requests of this chat go to: the chat's own pick, else the default of the menu.
+    pub fn effective_model(&self) -> String {
+        self.pick
+            .model
+            .clone()
+            .unwrap_or_else(|| self.prefs.pine_claude_code_model.clone())
+    }
+
+    /// Whether the next queued message may be sent: nothing runs, nothing was stopped or failed
+    /// (the queue then waits for Send), and no change or plan waits for the user, which a new
+    /// request would drop.
+    pub fn queue_ready(&self) -> bool {
+        !self.is_busy()
+            && !self.queue_held
+            && self.proposal.is_none()
+            && self.plan.is_none()
+            && !self.queue.is_empty()
+    }
+
+    /// Gives a message that was not answered back to the person: to the box when it is empty, else
+    /// to the front of the queue, and the queue waits for Send either way.
+    fn put_back(&mut self, text: String, mode: Mode) {
+        if self.input.trim().is_empty() {
+            self.input = text;
+        } else {
+            self.queue.insert(0, Queued { text, mode });
+        }
+        self.queue_held = true;
+    }
+
     /// Switches mode. Refused while a request is running or a proposal or plan waits, so Ask can
     /// never sit beside an Apply button.
     pub fn set_mode(&mut self, mode: Mode) -> bool {
-        if self.run.is_some() || self.proposal.is_some() || self.plan.is_some() {
+        if self.is_busy() || self.proposal.is_some() || self.plan.is_some() {
             return false;
         }
         self.mode = mode;
@@ -263,23 +421,29 @@ impl Assistant {
     /// reply and any proposal over it are dropped, and the mode returns to the one it was made in.
     /// Only the last exchange, and never while a request runs.
     pub fn rewind_last(&mut self) -> Option<String> {
-        if self.run.is_some() {
+        if self.is_busy() {
             return None;
         }
         let at = match self.turns.as_slice() {
-            [.., Turn::User(_), Turn::Assistant { .. }] => self.turns.len() - 2,
+            [
+                ..,
+                Turn::User(_),
+                Turn::Assistant { .. } | Turn::Interrupted { .. },
+            ] => self.turns.len() - 2,
             [.., Turn::User(_)] => self.turns.len() - 1,
             _ => return None,
         };
         let mode = match self.turns.last() {
-            Some(Turn::Assistant { mode, .. }) => *mode,
+            Some(Turn::Assistant { mode, .. } | Turn::Interrupted { mode }) => *mode,
             _ => self.mode,
         };
         let Turn::User(text) = self.turns[at].clone() else {
             return None;
         };
         self.turns.truncate(at);
+        self.cli_chat = None;
         self.steps.clear();
+        self.work = None;
         self.proposal = None;
         self.plan = None;
         self.review = None;
@@ -319,7 +483,7 @@ impl Assistant {
 
     /// Whether the last reply is a plan that the Implement button can carry out.
     pub fn can_implement(&self) -> bool {
-        self.run.is_none()
+        !self.is_busy()
             && matches!(
                 self.turns.last(),
                 Some(Turn::Assistant { text, mode: Mode::Ask }) if prompt::looks_like_plan(text)
@@ -365,16 +529,24 @@ impl Assistant {
         wake: Arc<dyn Fn() + Send + Sync>,
     ) {
         let draft = setup.as_ref().map(|setup| setup.tools.draft().clone());
-        self.begin(draft, typed, base, mode, wake, move |cancel, emit| {
+        let model = request.model.clone();
+        self.begin(draft, typed, base, mode, None, wake, move |cancel, emit| {
             agent::run(&*provider, request, setup.as_ref(), cancel, emit)
         });
+        // The configured id as typed: the API path never learns a better name.
+        if let Some(work) = self.work.as_mut() {
+            work.model = Some(model);
+        }
     }
 
-    /// Starts a request that Claude Code answers, calling the tools of `job` over the app's MCP
-    /// server.
+    /// Starts a request that Claude Code answers (`exe` runs it), calling the tools of `job` over
+    /// the app's MCP server.
+    #[allow(clippy::too_many_arguments)]
     pub fn start_cli(
         &mut self,
         job: CliJob,
+        exe: PathBuf,
+        model: String,
         typed: String,
         base: String,
         mode: Mode,
@@ -382,19 +554,27 @@ impl Assistant {
     ) {
         let draft = Some(job.draft().clone());
         let waker = wake.clone();
-        self.begin(draft, typed, base, mode, wake, move |cancel, emit| {
-            cli::run_through_cli(job, cancel, &*waker, emit)
-        });
+        self.begin(
+            draft,
+            typed,
+            base,
+            mode,
+            Some((model, exe)),
+            wake,
+            move |cancel, emit| cli::run_through_cli(job, cancel, &*waker, emit),
+        );
     }
 
     /// Runs `work` on a thread of its own and makes it the request in flight. `wake` repaints the
     /// UI when something arrives.
+    #[allow(clippy::too_many_arguments)]
     fn begin(
         &mut self,
         draft: Option<Draft>,
         typed: String,
         base: String,
         mode: Mode,
+        cli: Option<(String, PathBuf)>,
         wake: Arc<dyn Fn() + Send + Sync>,
         work: impl FnOnce(&AtomicBool, &mut dyn FnMut(Progress)) -> Result<Ended, LlmError>
         + Send
@@ -426,8 +606,15 @@ impl Assistant {
         self.notice = None;
         self.streaming.clear();
         self.steps.clear();
-        self.input.clear();
+        self.work = Some(Work {
+            started_ms: now_ms(),
+            ended_ms: None,
+            model: None,
+            ok: true,
+        });
+        self.limit_seen = false;
         self.scroll_to_end = true;
+        let (cli_model, cli_exe) = cli.unzip();
         self.run = Some(Run {
             rx,
             cancel,
@@ -436,6 +623,8 @@ impl Assistant {
             mode,
             draft,
             auto: self.prefs.auto_apply,
+            cli_model,
+            cli_exe,
         });
     }
 
@@ -443,10 +632,21 @@ impl Assistant {
     /// connection next yields, and its late text goes nowhere. What the assistant had already
     /// changed in its draft is kept as a proposal, like any other, so stopping loses no work.
     pub fn stop(&mut self, compile: &dyn Fn(&str) -> Vec<Diagnostic>) {
+        self.skip_open_questions();
+        // Stopping a summary drops it; the message that waited for it stays, held, or it would
+        // start the same summary again.
+        if self.compaction.take().is_some() {
+            self.queue_held = true;
+        }
         if let Some(run) = self.run.take() {
             run.cancel.store(true, Ordering::Relaxed);
-            self.input = run.typed.clone();
+            self.cli_chat = None;
+            self.put_back(run.typed.clone(), run.mode);
             self.streaming.clear();
+            if let Some(work) = self.work.as_mut() {
+                work.ended_ms = Some(now_ms());
+                work.ok = false;
+            }
             self.notice = Some(Notice::info("Stopped."));
             if let Some(script) = changed_draft(run.draft.as_ref(), &run.base) {
                 self.propose(
@@ -466,6 +666,31 @@ impl Assistant {
             match run.rx.try_recv() {
                 Ok(Event::Progress(progress)) => match progress {
                     Progress::Text(text) => self.streaming.push_str(&text),
+                    Progress::Reasoning(text) => match self.steps.last_mut() {
+                        Some(Entry::Reasoning(so_far)) => so_far.push_str(&text),
+                        _ => self.steps.push(Entry::Reasoning(text)),
+                    },
+                    Progress::Ask {
+                        request_id,
+                        questions,
+                    } => {
+                        self.steps.push(Entry::Ask {
+                            request_id,
+                            questions,
+                            reply: None,
+                        });
+                        // The run waits on it, so it must be in view.
+                        self.scroll_to_end = true;
+                    }
+                    Progress::Model(id) => {
+                        if let Some(work) = self.work.as_mut() {
+                            work.model = Some(model_title(&id));
+                        }
+                    }
+                    Progress::Limit(notice) => {
+                        self.limit = Some(notice);
+                        self.limit_seen = true;
+                    }
                     // What came before a tool call is part of the trail, not of the reply.
                     Progress::Said(text) => {
                         self.streaming.clear();
@@ -509,9 +734,43 @@ impl Assistant {
         }
     }
 
+    /// The user's answer to the question `request_id`: the card turns into a record and the run,
+    /// which waits for it, goes on.
+    pub fn answer(&mut self, request_id: &str, reply: Reply) {
+        for entry in &mut self.steps {
+            if let Entry::Ask {
+                request_id: id,
+                reply: slot @ None,
+                ..
+            } = entry
+                && id == request_id
+            {
+                *slot = Some(reply.clone());
+            }
+        }
+        self.replies.give(request_id, reply);
+    }
+
+    /// Marks the questions nobody answered as skipped (the backend declines them itself when the
+    /// run stops).
+    fn skip_open_questions(&mut self) {
+        for entry in &mut self.steps {
+            if let Entry::Ask {
+                reply: slot @ None, ..
+            } = entry
+            {
+                *slot = Some(Reply::Skipped);
+            }
+        }
+    }
+
     fn end(&mut self, result: Result<Ended, LlmError>) -> Finished {
+        self.skip_open_questions();
         let run = self.run.take().expect("a request was running");
         self.streaming.clear();
+        if let Some(work) = self.work.as_mut() {
+            work.ended_ms = Some(now_ms());
+        }
         Finished {
             result,
             base: run.base.clone(),
@@ -519,6 +778,8 @@ impl Assistant {
             mode: run.mode,
             draft: run.draft.clone(),
             auto: run.auto,
+            cli_model: run.cli_model.clone(),
+            cli_exe: run.cli_exe.clone(),
         }
     }
 
@@ -532,14 +793,23 @@ impl Assistant {
             mode,
             draft,
             auto,
+            cli_model,
+            cli_exe: _,
         } = finished;
         self.scroll_to_end = true;
+        if result.is_err()
+            && let Some(work) = self.work.as_mut()
+        {
+            work.ok = false;
+        }
         self.auto_requested = auto && mode == Mode::Edit;
         // What the assistant changed in its draft, if anything. Only Edit has tools that write.
         let drafted = changed_draft(draft.as_ref(), &base);
+        // Only a request that ended well leaves a conversation to continue.
+        self.cli_chat = None;
         match result {
             Err(LlmError::Cancelled) => {
-                self.input = typed;
+                self.put_back(typed, mode);
                 self.notice = Some(Notice::info("Stopped."));
                 if let Some(script) = drafted {
                     let note = "Stopped before it finished.".to_owned();
@@ -547,10 +817,8 @@ impl Assistant {
                 }
             }
             Err(error) => {
-                // The message goes back in the box so the user can send it again.
-                if self.input.is_empty() {
-                    self.input = typed;
-                }
+                // The message goes back so the user can send it again.
+                self.put_back(typed, mode);
                 self.notice = Some(Notice::from_error(&error));
                 if let Some(script) = drafted {
                     let note = "Incomplete: the request failed before it finished.".to_owned();
@@ -570,6 +838,23 @@ impl Assistant {
                     text: text.clone(),
                     mode,
                 });
+                if let (Some(id), Some(model)) = (ended.cli_session.clone(), cli_model) {
+                    self.cli_chat = Some(resume::remember(
+                        id,
+                        &model,
+                        self.script_id.as_ref(),
+                        self.turns.len(),
+                        &base,
+                        drafted.is_none(),
+                    ));
+                }
+                if let Some(usage) = ended.usage.clone() {
+                    self.usage.add(&usage);
+                }
+                // A warning lasts until a request ends without one.
+                if !self.limit_seen {
+                    self.limit = None;
+                }
                 if ended.tools_refused {
                     self.notice = Some(Notice::info(
                         "This server does not accept tools, so the assistant answered without them.",

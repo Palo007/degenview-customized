@@ -481,10 +481,11 @@ fn helpers_row(ui: &mut egui::Ui, draft: &mut AiPrefs, autosave: &mut Autosave) 
     );
 }
 
-/// The switch that keeps a log of each co-pilot run, and the link to its folder.
+/// The switch that keeps a log of each run of the co-pilot or the Pine Studio assistant, and the
+/// link to its folder.
 fn logs_row(ui: &mut egui::Ui, draft: &mut AiPrefs, autosave: &mut Autosave) {
     ui.horizontal(|ui| {
-        title(ui, "Keep co-pilot run logs");
+        title(ui, "Keep Claude Code run logs");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if crate::ui::settings::card::switch(ui, &mut draft.copilot_run_logs) {
                 autosave.touch();
@@ -493,7 +494,7 @@ fn logs_row(ui: &mut egui::Ui, draft: &mut AiPrefs, autosave: &mut Autosave) {
     });
     caption(
         ui,
-        "One file per run with every message between DegenView and Claude Code, for troubleshooting. They stay on this computer, never sync, and the newest 50 from the last 14 days are kept.",
+        "One file per run of the co-pilot or the Pine Studio assistant, with every message between DegenView and Claude Code, for troubleshooting. They stay on this computer, never sync, and the newest 50 from the last 14 days are kept.",
         theme::text_secondary(),
     );
     if let Some(root) = crate::service::llm::claude_code::runlog::root() {

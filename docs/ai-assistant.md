@@ -18,6 +18,7 @@ own API key** or **their Claude subscription** (through the Claude Code CLI). Th
 | Manual and Auto: apply a clean change without a review click | Done (agent PR 5) |
 | Compile-and-repair loop, runtime-error context, selection edits | Superseded by the agent loop |
 | Pine Studio assistant on a Claude subscription through the Claude Code CLI: the model menu's "Claude Code" section, the same tools on the request's draft over the app's MCP server | Done (Pine Studio on Claude Code, phase 1). Live check by the owner |
+| Saved chats, usage row, queue, compaction, model and effort per chat, questions, run logs in the Pine panel (phase 5) | Done; live check of questions by the owner. Not yet used in a real window |
 | Chart co-pilot on a Claude subscription through the Claude Code CLI | In progress: chat through the CLI works, with the chart tools over the app's own MCP server (per-run in-memory credential, deletes ask in the app); protocol captured (`tests/fixtures/claude_cli/`) |
 
 ## Why a user-supplied key, and the Claude Code CLI
@@ -51,8 +52,9 @@ Studio uses them. Details: [Chart co-pilot](copilot.md#the-claude-code-card-sett
 The assistant's model menu starts with a **Claude Code · your subscription** section (Opus, Sonnet,
 Haiku and the other models a check of the CLI listed, as in the co-pilot's composer). Choosing one
 sets `AiPrefs.pine_backend` (`PineBackend::ClaudeCode`, default `Api`, so an old `ai.prefs` loads
-unchanged) and `pine_claude_code_model` (default `sonnet`; the co-pilot's `claude_code_model` is a
-separate setting); choosing an API provider sets `Api` again. The chip reads "Claude Code · Sonnet",
+unchanged) and `pine_claude_code_model` (default `auto`, see "Claude Code: saving usage"; an older saved
+`sonnet` stays; the co-pilot's `claude_code_model` is a
+separate setting); choosing an API provider sets `Api` again. The chip reads "Claude Code · Auto",
 the line under the composer "Sent to Claude Code (your subscription)", and no API-key card shows. The CLI is
 `claude_code_path`/`locate` as for the co-pilot; if it is missing or signed out, the error card offers
 **Open AI settings** (`Notice::needs_setup`). `ProviderKind` does not gain a variant: the Settings
@@ -60,14 +62,51 @@ page and `HttpProvider` iterate it, and Claude Code is not an HTTP provider.
 
 Ask, Plan and Edit, Manual and Auto, the proposal, the review sheet and Apply work as with a key,
 because only the runner differs (`Assistant::start_cli` beside `start_agent`, both on `Assistant::begin`).
-The CLI is the agent loop, with no replies, helpers, web tools or workflows, and none of its own built-in
-tools. The model's tools are the same `read_script`, `outline_script`, `find_in_script`, `compile`, `profile`, `edit_script`,
+The CLI is the agent loop, with no helpers, web tools or workflows, and none of its own built-in
+tools. It does have the user's replies: the model may ask with AskUserQuestion (see "Chats in the Pine
+panel"). The model's tools are the same `read_script`, `outline_script`, `find_in_script`, `compile`, `profile`, `edit_script`,
 `write_script` and `submit_plan` (by the request's mode), served by the app's own MCP server as
 **run-scoped tools** (`mcp::session::RunTools`, implemented by `ai::cli::PineRunTools` over the request's
 `ToolBox`): they work on the request's private draft, so the draft is read when the request ends or is
 stopped exactly as before. `ai::cli::run_cli` turns the CLI's events into the `Progress` and `Ended`
 the panel already reads; a submitted plan is the reply text (`Plan::markdown`), so Approve keeps it in the
-conversation. Each request replays the last turns as today; `--resume` is not used.
+conversation. A request continues the CLI conversation with `--resume` when it can, and replays the last
+turns otherwise (next section).
+
+### Claude Code: saving usage
+
+- **Resume.** `Ended.cli_session` carries the CLI's session id (`AgentEvent::Session`). When a request
+  ends well, `Assistant.cli_chat` (`ai::resume::CliChat`, memory only) remembers { id, model, turns
+  covered, hash of the script as the model last saw it, script id }. The next request sets
+  `AgentTurn.resume` only if script id, model and turn count all match (nothing removed, edited or
+  switched); a failed or stopped request, Clear, a retry or edit of the last message, another script,
+  restored history and switching to an API provider all forget it. The backend then sends only the last
+  message and, if the CLI refuses the session, starts fresh in the same turn from the whole `messages`.
+- **Unchanged script.** While resuming, if the script hashes to what the model last saw, the last
+  message is `prompt::unchanged_turn` (a sentence pointing to `read_script`, `outline_script` and
+  `find_in_script`, plus the request) instead of the script and diagnostics. A request in which the model
+  changed its draft stores no hash, so the next one carries the whole script; so does any edit or applied
+  change.
+- **Auto, per mode.** `pine_claude_code_model = "auto"` (`PINE_AUTO_MODEL`, the default; the chip reads
+  "Auto") means `cli::cli_model`: Ask Sonnet at low effort, Edit Sonnet at medium, Plan Opus at high. A
+  model picked by name keeps it, with the same per-mode effort for Sonnet, Opus and any model the CLI's
+  list says supports effort; Haiku gets none. Effort goes through `ClaudeCodeBackend::with_effort`. A mode
+  change under Auto from Ask or Edit to Plan changes the model, so it starts a fresh session.
+  **Per chat.** The header's `Effort: Auto` chip (Claude Code, and only for a model that takes an effort:
+  `cli::effort_applies`; Haiku and the API path have none) opens a menu: Auto (low to ask, medium to edit, high
+  to plan) or Low, Medium, High, Extra high, Max. A chosen effort replaces the mode's, under Auto too (Auto
+  still picks Opus to plan). The model and the effort are saved with the chat (`Chat.model`, `Chat.effort`)
+  and restored when it is opened; a new chat starts from the default (the model last picked in the menu,
+  Auto before any pick, and no effort). Picking a model sets the open chat's and the default of the chats
+  that follow. A draft's pick is written with its first message. A saved effort this version does not know
+  opens as Auto. Both are locked while a request or a summary runs.
+- **Usage row and limit banner.** `Ended.usage` (`TurnUsage`) is added to `Assistant.usage` (the open
+  chat's `UsageTotals`, saved with the chat). Under the header, the co-pilot's own row
+  (`kit::usage_strip`): `Context 45.2k / 1.0M · Sonnet 80.1k · ≈$0.12 (reference)`, amber with the
+  new-chat hint above 200 000 context tokens, a click opens the per-model table. Claude Code only: an API
+  key reports no usage, so there is no row. A usage-limit warning (`AgentEvent::RateLimit`, `Progress::Limit`)
+  shows as the co-pilot's banner (amber warning, red rejection, reset time) until a request ends without one;
+  it is not saved. The cost is the CLI's reference estimate, a subscription has no per-token bill.
 
 What leaves the computer: the script, the compiler's diagnostics, the earlier turns of this
 conversation and the request, through the CLI to Anthropic under the user's subscription. The model reaches the
@@ -186,7 +225,8 @@ answers and asks again until it stops calling. It runs on the request's own thre
   provider failure part-way) or the user presses Stop, and the draft differs from the script, it is
   offered as a proposal with a `note` ("Incomplete. It used all 12 steps without finishing.", "Stopped
   before it finished.") shown in orange on the card. It still goes through review. A failure still puts the
-  message back in the box and shows the provider's error; Stop still restores the message.
+  message back and shows the provider's error; Stop still restores the message (to the box when it is
+  empty, else to the front of the send queue, held; see "Chats in the Pine panel").
 - **A server that refuses tools** (HTTP 400/404/422 on the first request, as a local server that does not
   know them may answer) is asked once more without tools and with the whole-script prompt
   (`ai_prompt::system_prompt`), and the user is told. That path (a fenced script in the reply) is the
@@ -196,9 +236,16 @@ answers and asks again until it stops calling. It runs on the request's own thre
   this interpreter does not implement.
 - **What the panel shows.** Between a message and its reply, one line per tool call: a spinner while it
   runs, then a check or a cross and what it came to ("Edited lines 12–14 · No problems"), which
-  opens to what the model was told; the text the model said before calling is shown muted. This trail
-  (`Assistant::steps`) is for the latest exchange only and is not saved. **History keeps the words**, so
-  the prompt tells the model to say what it found in its final reply.
+  opens to what the model was told; the text the model said before calling is shown muted. The trail sits
+  under the co-pilot's working header (`kit::working_header`): "Working… 5s" with the candle indicator while
+  it runs, "Worked for 12s · Sonnet 5.5" after. The block is open while the request runs and after a failure
+  or a Stop, closed when it went well; a click changes that. Through Claude Code the model's reasoning
+  (`AgentEvent::ReasoningDelta`, `Progress::Reasoning`) is a muted note inside it, joined into one entry until
+  the next tool; the model's name comes from `AgentEvent::Model` (`model_title`), and on the API path it is
+  the configured model id as typed. The time is `Assistant::work` ({ started, ended, model, ok }); the host
+  repaints once a second while a request runs so the seconds count. This trail is for the latest exchange only
+  and is not saved. **History keeps the words**, so the prompt tells the model to say what it found in its
+  final reply.
 - Ask has the reading tools (it can look, not change), `profile` included. That makes an Ask turn able to
   take several rounds; "why is this slow?" is the reason.
 
@@ -257,8 +304,8 @@ the editor's Profile column or tab and a profile the user made is not disturbed.
 - `ai_panel` (view), `ai_host` (`impl PineStudio`), `ai` (state), `ai_prompt` (pure text rules).
   The sparkles button on the editor's rail toggles it (`prefs.ai_open`, `ai_height`); it sits under the editor
   and the debugger's panel, in an outer split.
-- **One conversation per open script.** Opening another script, or Start over, forgets it and stops
-  any request. Only the last six turns are resent, with earlier scripts replaced by a marker; the
+- **One chat open per script.** Opening another script, or New chat, leaves the open chat (saved) and stops
+  any request that was running. Only the last six turns are resent, with earlier scripts replaced by a marker; the
   current script and its compiler diagnostics are always in the last message.
 - **The model returns the whole script** in one fenced block, never a patch. `ai_prompt::split_reply`
   picks the block that looks like a script (a `//@version` or a declaration), or the only block.
@@ -315,7 +362,7 @@ only, disabled while a request runs) decides who applies it.
 
 - A new conversation starts in **Ask**, and so does opening another script. The Ask | Plan | Edit switch
   sits in the composer; it is locked while a request runs or a proposal or plan waits, so Ask can never
-  sit beside an Apply button. Start over keeps the mode.
+  sit beside an Apply button. New chat keeps the mode; opening a saved chat starts in Ask.
 - **Ask and Plan never change the script, in code and not only in the prompt.** `Assistant::finish` makes
   no `Proposal` for either, even if the model returns a whole script; `ai_accept` and the review sheet
   refuse unless the mode is Edit; and neither mode is offered a writing tool (`ToolBox` offers and runs
@@ -370,7 +417,9 @@ summary (counts, whether it compiles, up to three changes) with **Review changes
 
 ## The panel, history and the model menu
 
-- **Layout**: the header has the model chip (provider and model; it opens the model menu); user
+- **Layout**: the header has the sparkles icon, the chat's title with its menu (New chat, the script's chats,
+  Rename, Delete chat, Copy run log path; the old trash button is gone), the model chip (provider and model;
+  it opens the model menu), the effort chip and the close button; user
   messages are right-aligned bubbles; replies are full width with Copy and Ask again under the last
   one; the composer holds the box, the Ask | Edit switch and Send in one frame; the line under it
   names what a request sends (`Sent to OpenAI · Ask never edits · Bollinger Squeeze · 42 lines ·
@@ -399,13 +448,97 @@ summary (counts, whether it compiles, up to three changes) with **Review changes
   prefs change under it, and the host re-reads the prefs every second, so neither can put an old
   choice back. A text field inside a menu must not ask for infinite width, or the menu grows to fill the
   window.
-- **Saved history** (`ai_history`): each script's conversation is saved in the local setting
-  `ai.history` and restored when that script is opened, so it survives a restart. It is capped (30
-  conversations by last use, 40 turns each, 40k characters a turn, 120k a conversation, 1M in all; the
-  oldest turns go first and a conversation never starts with a reply) and never syncs. Writes are
-  read-modify-write against the store, so a history cleared in Settings is not brought back by a copy in
-  memory. A deleted script's conversation goes with it. Settings > AI Assistant has **Clear saved
-  conversations**. Only text is stored: not proposals, not the review, not the mode.
+- **Saved chats**: see "Chats in the Pine panel" below.
+
+## Chats in the Pine panel
+
+The Pine Studio assistant keeps several chats per script, as the chart co-pilot does per tab
+(`docs/copilot.md`). The shared widgets live in `ui/kit/chat/`; the pure chat library in `ai/history/`.
+
+- **Storage** (`ai::history`, only `history/store.rs` touches the setting): the local setting `ai.history`
+  holds `{"chats":[{id, script_id, title, created_ms, updated_ms, opened_ms, turns, usage, pending, model,
+  effort}]}`. A turn is `user`, `assistant` (with its mode), `interrupted` or `summary` (a compaction marker). Capped: 60 chats by last update, 40 turns,
+  40k characters a turn, 120k a chat, 1M in all; the oldest turns go first and a chat never starts with a
+  reply. Local, never syncs (`sync/record/policy.rs`). Every write reads the setting again under the
+  store's lock, so what Settings cleared is not brought back by a copy in memory; the panel re-reads its
+  listing only when `store::epoch()` moved, never every frame. Settings > AI Assistant has **Clear saved
+  conversations**; a chat that is open then becomes a draft on the next frame.
+- **Migration.** The first version kept one conversation per script under `conversations`. It is read and
+  turned into chats with the id `legacy-<script id>` (idempotent), and never written again. An older build
+  reads the new shape as empty (accepted before a release).
+- **Per script.** Every request sends the open script, so a chat belongs to one script. The menu lists the
+  open script's chats; opening a script reopens the chat opened last (`opened_ms`); deleting a script deletes
+  its chats.
+- **Draft, save.** A new chat is a draft until its first message is sent; the chat is created when the
+  request has started, with that message as `pending`. When the request ends or is stopped the turns and the
+  usage are saved and `pending` cleared. A first request that fails or is stopped leaves a draft and no saved
+  chat; a script change while a request runs saves first, so nothing is left pending.
+- **Interrupted replies.** A `pending` left by a closed app becomes `User` + `Interrupted` on the first
+  store read of the next run. The panel draws "Interrupted: degenview closed before the reply finished."
+  with an Ask again button; the model is told the same in a short assistant message. Partial streamed text
+  is not checkpointed.
+- **The header.** The sparkles icon, the chat's title (the word "Assistant" for a draft) with a chevron
+  menu (`kit::chats_title`: New chat, the 30 newest chats of this script with the open one checked, Rename,
+  Delete chat; the rows are disabled while a request or a summary runs), the model chip, the effort chip
+  (Claude Code), a "+" for a new chat and the close button. Rename is inline. The chips shorten to the room left; the effort chip gives way first.
+- **Titles.** After the first reply of a chat with the default title: through Claude Code a Haiku job
+  (`host::copilot::title::spawn`, with the executable the request ran with) names it, and the first question
+  cleaned by `normalize_title` is the fallback; an API chat takes the cleaned first question at once. A name
+  the person chose always wins.
+- **Slash pop-up.** Typing `/` in the box opens the co-pilot's pop-up above it (`kit::slash_keys`,
+  `slash_popup`): Up and Down move, Tab completes, Enter completes a half-typed command (and runs an exact
+  one), Esc closes it for that text. `panel::commands(backend)` lists `/compact` and `/new` through Claude
+  Code and only `/new` through an API key; the co-pilot's chart workflows are not offered. `/new` starts a
+  draft (refused with a notice while a reply or a summary runs; the text stays). An unknown command, or one
+  the backend does not have, stays in the box with "Unknown command. Available: …". The pop-up is as wide
+  as its longest command and description need (not capped like a pull-down), so a name is never cut.
+- **The send queue** (both backends, memory only: a message is about the script as it is when sent, so it
+  is not replayed after a restart). The box is always enabled. Enter while a reply runs adds the message to
+  `Assistant::queue` with the mode it was typed in; each shows as a "Queued" bubble with a cross, in order
+  after the reply. When nothing runs, no change or plan waits (a new request would drop them) and the queue
+  is not held, the host sends the front (`ai_pump`, each frame). Stop and an error **hold** the queue
+  (`queue_held`; bubbles read "Not sent"): the message that was not answered goes back to the box when it
+  is empty, else to the front of the queue, so no typed text is lost; Send, with text or with an empty box,
+  goes on. A message that cannot start (no key, no CLI: a notice says why) goes back to the front, held,
+  so the refusal is not met again every frame. Opening a chat, New chat, `/new`, Delete chat and a script
+  switch clear the queue. Ask again, Implement and an approved plan send at once and skip the queue.
+- **Compaction (Claude Code only).** `/compact`, or automatically before the next message when the chat's
+  context is over 150 000 tokens (`AUTO_COMPACT_TOKENS`), summarises the earlier turns. Through an API key
+  only the last six exchanges are sent, so a chat there stays small: `/compact` answers with a notice and
+  is not in the pop-up. The point is the co-pilot's rule (`compaction_point`; `ai::compaction::point`): the
+  last two exchanges stay out of the summary when more than four turns follow the previous marker. A one-shot
+  Claude Code job (`host::copilot::compact::Compaction`, no tools, the chat's own model with no effort,
+  `PINE_COMPACT_SYSTEM`) writes the summary from the turns as the model reads them (edit scripts left out;
+  the script itself is not sent, it goes with every request anyway). `Turn::Summary` is the marker: the
+  whole chat stays visible, with "Earlier messages summarised" (opens to the summary); `build_messages`
+  sends `Summary of the earlier conversation (from degenview):`, the summary, then only the turns after
+  the marker, in front of the first user message. While it runs the panel says "Summarising earlier
+  messages…" and Stop cancels it. A marker goes in only if the chat still has the turns it started with.
+  Success resets the context counter and forgets the CLI session (the next request starts a fresh one from
+  the summary). A failure keeps everything, shows the error and holds the queue; so does a CLI that cannot
+  be found (it is not searched for again every frame); Stop holds it too.
+- **The model asks you (Claude Code only).** The backend carries the user's replies
+  (`ai_cli_job`: `.with_replies(Some(Assistant.replies))`) and `CLI_TOOLS` tells the model to ask with
+  AskUserQuestion only when a choice is the user's to make. `AgentEvent::Ask` becomes `Progress::Ask` and
+  `Entry::Ask { request_id, questions, reply }` in the trail. While `reply` is none the panel draws the
+  co-pilot's card (`kit::ask_card(ui, "ai", …)`: an option per button, check marks and Send for multiple
+  choice, "Other…", Skip) under the working header, above the streaming text; the answer is
+  `PanelAction::AnswerAsk` → `Assistant::answer`, which sets the entry's reply and puts it in `Replies` under
+  the request id, where the waiting backend takes it. An answered entry is the quiet record
+  (`kit::ask_answered`) inside the working block. Stop, the end of a request and Clear mark open questions
+  skipped (the backend declines them itself on Stop). `AskUserQuestion` is not in `--allowedTools` and the
+  Pine credential has no permission. Questions and answers live in the trail and the CLI session, not in the
+  saved chat. An API provider has no questions.
+- **Run logs per chat.** `AiPrefs.copilot_run_logs` ("Keep Claude Code run logs" in Settings, one switch
+  for the co-pilot and this panel) writes one file per Claude Code run as
+  `<data>/copilot-logs/<day>/<chat id>-<run>.ndjson`. `Assistant.run_log` holds the chat id and path of the
+  latest one (set by `ai_cli_job`, cleared when a run keeps none); the chat menu shows **Copy run log path**
+  when `has_run_log()` (a comparison of ids, no file-system call per frame). Choosing it copies the path
+  when the file exists and says "Run log path copied.", else "This run kept no log."
+- **Not done**: the send queue is not saved; questions and answers are not saved in the chat; partial
+  replies are not checkpointed; compaction, the usage row and questions need Claude Code; there is no
+  search or archive of chats; chats are per script only. Not saved either: proposals, plans, the trail of
+  tool steps.
 
 ## Reply rendering
 
@@ -426,6 +559,15 @@ rules on the Settings page.
 Also verified headlessly: a scripted provider driving the whole window (reply to proposal, accept,
 stale refusal, discard, switching scripts, a failed request, a missing key), and the applied script
 as one undo step and redo in the editor.
+
+Phase 5 (chats in the Pine panel), verified by tests: the chat library and store (migration, caps,
+recovery of an interrupted reply), saving, opening, renaming and deleting through the host, titles, the
+usage row and limit banner, the working block, the slash pop-up and the queue, compaction (a stand-in
+backend runs the summary), model and effort per chat, the question card (drawing at the small size, a click
+answers through `Replies`, Stop skips it) and run-log naming and the copy action. Pictures of every scene
+are written by `gallery_of_the_assistant`, `gallery_of_the_chats` and `gallery_of_the_chat_features`.
+**None of it was used in a real window**, and the live check of questions
+(`cargo test --lib pine_claude_code_live_ask -- --ignored --nocapture`, a signed-in CLI) is the owner's.
 
 **Not verified**: the review sheet in a real window (clicking rows and toggles, scrolling a very long
 file, a very small window); clicking a link or the Copy button in a real window (the character-under-pointer

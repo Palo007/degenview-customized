@@ -15,9 +15,10 @@ use crate::mcp::session::{
     PINE_ASSISTANT_CLIENT_NAME, RunToolAnswer, RunTools, SessionOptions, pine_assistant_permissions,
 };
 use crate::mcp::state::McpShared;
-use crate::model::copilot::AgentEvent;
+use crate::model::copilot::{AgentEvent, Effort, TurnUsage};
 use crate::model::mcp::PermissionSet;
 use crate::service::llm::backend::{AgentBackend, AgentTurn};
+use crate::service::llm::prefs::PINE_AUTO_MODEL;
 use crate::service::llm::{LlmError, ToolCall, ToolSpec};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -27,13 +28,48 @@ use std::sync::{Arc, Mutex};
 /// What the CLI is told about its tools, after the prompt the HTTP providers get. That prompt names
 /// the tools bare; the CLI lists them under the server's name.
 const CLI_TOOLS: &str = "\n\nThe tools named above are provided by the \"degenview\" server. You have \
-no other tools: you cannot run commands, read files or browse the web.";
+no other tools: you cannot run commands, read files or browse the web. When a choice is the \
+user's to make and you cannot reasonably decide it yourself (two valid designs, a value only they \
+know), ask with AskUserQuestion instead of guessing; otherwise do not ask.";
 
 /// The system prompt of a request through the CLI.
 pub fn system_prompt(mode: Mode) -> String {
     let mut prompt = prompt::agent_system_prompt(mode);
     prompt.push_str(CLI_TOOLS);
     prompt
+}
+
+/// The model and effort of a request in `mode`, from the model the user picked. Auto asks Sonnet
+/// to answer and to edit (low and medium effort) and Opus, thinking harder, to plan. Any other
+/// pick keeps its model and gets the same per-mode effort when it can think at one: Sonnet and
+/// Opus always, others when `supports_effort` (what the CLI's model list says of them) is true.
+pub fn cli_model(
+    picked: &str,
+    mode: Mode,
+    supports_effort: Option<bool>,
+    chosen: Option<Effort>,
+) -> (String, Option<Effort>) {
+    let effort = chosen.unwrap_or(match mode {
+        Mode::Ask => Effort::Low,
+        Mode::Edit => Effort::Medium,
+        Mode::Plan => Effort::High,
+    });
+    let picked = picked.trim();
+    if picked == PINE_AUTO_MODEL {
+        let model = if mode == Mode::Plan { "opus" } else { "sonnet" };
+        return (model.to_owned(), Some(effort));
+    }
+    (
+        picked.to_owned(),
+        effort_applies(picked, supports_effort).then_some(effort),
+    )
+}
+
+/// Whether the model `picked` can think at an effort level, so the effort chip is offered: Auto
+/// (it picks Sonnet or Opus), Sonnet and Opus always, any other when the CLI's model list says so.
+pub fn effort_applies(picked: &str, supports: Option<bool>) -> bool {
+    let picked = picked.trim();
+    picked == PINE_AUTO_MODEL || matches!(picked, "sonnet" | "opus") || supports == Some(true)
 }
 
 /// The tools of one request as the app's MCP server serves them: the request's [`ToolBox`], and
@@ -176,6 +212,8 @@ pub fn run_cli(
 ) -> Result<Ended, LlmError> {
     // What the model has said since its last tool call: the reply, when no tool follows.
     let mut said = String::new();
+    let mut session = None;
+    let mut usage: Option<TurnUsage> = None;
     let mut calling: HashMap<String, String> = HashMap::new();
     backend.run_turn(turn, cancel, &mut |event| match event {
         AgentEvent::TextDelta(text) => {
@@ -220,6 +258,18 @@ pub fn run_cli(
                 content: preview,
             });
         }
+        AgentEvent::Session(id) => session = Some(id),
+        AgentEvent::Usage(turn) => usage = Some(turn),
+        AgentEvent::RateLimit(notice) => emit(Progress::Limit(notice)),
+        AgentEvent::ReasoningDelta(text) => emit(Progress::Reasoning(text)),
+        AgentEvent::Model(id) => emit(Progress::Model(id)),
+        AgentEvent::Ask {
+            request_id,
+            questions,
+        } => emit(Progress::Ask {
+            request_id,
+            questions,
+        }),
         _ => {}
     })?;
     let plan = tools.plan();
@@ -231,6 +281,8 @@ pub fn run_cli(
         limit: None,
         tools_refused: false,
         plan,
+        cli_session: session,
+        usage,
     })
 }
 
@@ -241,8 +293,11 @@ fn first_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::copilot::question::Answer;
+    use crate::model::copilot::{LimitNotice, Reply};
     use crate::pine::syntax::token::Diagnostic;
     use crate::pine_studio::ai::{Assistant, Entry, Notice, Turn};
+    use crate::service::llm::backend::Replies;
     use serde_json::json;
     use std::time::{Duration, Instant};
 
@@ -528,6 +583,188 @@ mod tests {
     }
 
     #[test]
+    fn auto_picks_the_model_and_effort_by_mode() {
+        let auto = |mode| cli_model("auto", mode, None, None);
+        assert_eq!(auto(Mode::Ask), ("sonnet".to_owned(), Some(Effort::Low)));
+        assert_eq!(
+            auto(Mode::Edit),
+            ("sonnet".to_owned(), Some(Effort::Medium))
+        );
+        assert_eq!(auto(Mode::Plan), ("opus".to_owned(), Some(Effort::High)));
+    }
+
+    #[test]
+    fn a_picked_model_is_kept_with_the_modes_effort_where_it_thinks_at_one() {
+        assert_eq!(
+            cli_model("opus", Mode::Ask, None, None),
+            ("opus".to_owned(), Some(Effort::Low))
+        );
+        assert_eq!(
+            cli_model("sonnet", Mode::Plan, Some(false), None),
+            ("sonnet".to_owned(), Some(Effort::High))
+        );
+        assert_eq!(
+            cli_model("haiku", Mode::Edit, None, None),
+            ("haiku".to_owned(), None)
+        );
+        assert_eq!(
+            cli_model("claude-x", Mode::Edit, Some(true), None),
+            ("claude-x".to_owned(), Some(Effort::Medium))
+        );
+        assert_eq!(cli_model("claude-x", Mode::Edit, Some(false), None).1, None);
+    }
+
+    #[test]
+    fn a_chosen_effort_replaces_the_modes_effort_where_the_model_thinks() {
+        assert_eq!(
+            cli_model("auto", Mode::Ask, None, Some(Effort::High)),
+            ("sonnet".to_owned(), Some(Effort::High))
+        );
+        // Plan still picks Opus under Auto; the effort is the person's.
+        assert_eq!(
+            cli_model("auto", Mode::Plan, None, Some(Effort::Low)),
+            ("opus".to_owned(), Some(Effort::Low))
+        );
+        assert_eq!(
+            cli_model("opus", Mode::Edit, None, Some(Effort::Max)),
+            ("opus".to_owned(), Some(Effort::Max))
+        );
+        assert_eq!(
+            cli_model("haiku", Mode::Ask, None, Some(Effort::High)),
+            ("haiku".to_owned(), None)
+        );
+        assert_eq!(
+            cli_model("claude-x", Mode::Ask, Some(true), Some(Effort::XHigh)),
+            ("claude-x".to_owned(), Some(Effort::XHigh))
+        );
+    }
+
+    #[test]
+    fn effort_applies_rules() {
+        assert!(effort_applies("auto", None));
+        assert!(effort_applies("sonnet", Some(false)));
+        assert!(effort_applies(" opus ", None));
+        assert!(effort_applies("claude-x", Some(true)));
+        assert!(!effort_applies("haiku", None));
+        assert!(!effort_applies("claude-x", Some(false)));
+        assert!(!effort_applies("claude-x", None));
+    }
+
+    #[test]
+    fn the_session_and_usage_the_cli_reports_come_back_with_the_end() {
+        let (result, _, _) = run(Mode::Ask, |_, emit, _| {
+            emit(AgentEvent::Session("abc-123".to_owned()));
+            emit(text("Done."));
+            emit(AgentEvent::Usage(TurnUsage {
+                context: 10,
+                ..TurnUsage::default()
+            }));
+            Ok(())
+        });
+        let ended = result.unwrap();
+        assert_eq!(ended.cli_session.as_deref(), Some("abc-123"));
+        assert_eq!(ended.usage.map(|usage| usage.context), Some(10));
+        let (plain, _, _) = run(Mode::Ask, |_, emit, _| {
+            emit(text("Hi."));
+            Ok(())
+        });
+        let plain = plain.unwrap();
+        assert!(plain.cli_session.is_none() && plain.usage.is_none());
+    }
+
+    #[test]
+    fn the_assistant_keeps_the_conversation_after_a_good_request_and_drops_it_after_a_bad_one() {
+        let good = |mode| {
+            through_the_assistant(mode, |_, emit, _| {
+                emit(AgentEvent::Session("abc-123".to_owned()));
+                emit(text("Fine."));
+                emit(AgentEvent::Usage(TurnUsage {
+                    models: vec![crate::model::copilot::ModelUsage {
+                        input: 5,
+                        output: 2,
+                        ..Default::default()
+                    }],
+                    ..TurnUsage::default()
+                }));
+                Ok(())
+            })
+        };
+        let mut assistant = good(Mode::Ask);
+        let chat = assistant
+            .cli_chat
+            .clone()
+            .expect("a conversation to continue");
+        assert_eq!(chat.id, "abc-123");
+        assert_eq!(chat.model, "sonnet");
+        assert_eq!(chat.covers, assistant.turns.len());
+        assert_eq!(
+            chat.source_hash,
+            Some(crate::pine_studio::ai::resume::source_hash(SCRIPT))
+        );
+        assert_eq!(assistant.usage.total().output, 2);
+        // The model changed its draft: the next request sends the whole script.
+        let edited = through_the_assistant(Mode::Edit, |tools, emit, cancel| {
+            emit(AgentEvent::Session("abc-123".to_owned()));
+            use_tool(
+                tools,
+                emit,
+                cancel,
+                "t1",
+                "replace_script",
+                json!({"script": "//@version=6\nindicator(\"y\")\nplot(open)\n"}),
+            );
+            emit(text("Changed."));
+            Ok(())
+        });
+        if edited.proposal.is_some() {
+            assert_eq!(edited.cli_chat.map(|chat| chat.source_hash), Some(None));
+        }
+        // Clearing the chat forgets it.
+        assistant.clear();
+        assert!(assistant.cli_chat.is_none() && assistant.usage.is_empty());
+        // A request that fails leaves none.
+        let failed = through_the_assistant(Mode::Ask, |_, emit, _| {
+            emit(AgentEvent::Session("abc-123".to_owned()));
+            Err(LlmError::SignedOut)
+        });
+        assert!(failed.cli_chat.is_none());
+    }
+
+    #[test]
+    fn reasoning_joins_one_entry_until_a_tool_and_the_model_names_the_work() {
+        let mut assistant = Assistant::default();
+        run_on(&mut assistant, Mode::Ask, |_, emit, _| {
+            emit(AgentEvent::Model("claude-sonnet-5-5".to_owned()));
+            emit(AgentEvent::ReasoningDelta("a".to_owned()));
+            emit(AgentEvent::ReasoningDelta("b".to_owned()));
+            emit(AgentEvent::ToolStart {
+                call_id: "t1".to_owned(),
+                name: "read_script".to_owned(),
+                input: json!({}),
+            });
+            emit(AgentEvent::ToolResult {
+                call_id: "t1".to_owned(),
+                preview: "ok".to_owned(),
+                error: None,
+            });
+            emit(AgentEvent::ReasoningDelta("c".to_owned()));
+            emit(text("Done."));
+            Ok(())
+        });
+        assert!(matches!(
+            assistant.steps.as_slice(),
+            [Entry::Reasoning(first), Entry::Tool(_), Entry::Reasoning(last)]
+                if first == "ab" && last == "c"
+        ));
+        let work = assistant.work.expect("the request was timed");
+        assert_eq!(
+            work.model,
+            Some(crate::model::copilot::model_title("claude-sonnet-5-5"))
+        );
+        assert!(work.ok && work.ended_ms.is_some());
+    }
+
+    #[test]
     fn a_failure_of_the_cli_is_the_requests_failure() {
         let (result, _, _) = run(Mode::Ask, |_, _, _| Err(LlmError::SignedOut));
         assert!(matches!(result, Err(LlmError::SignedOut)));
@@ -542,8 +779,22 @@ mod tests {
         + Sync
         + 'static,
     ) -> Assistant {
-        let tools = Arc::new(PineRunTools::new(ToolBox::new(mode, SCRIPT, clean)));
         let mut assistant = Assistant::default();
+        run_on(&mut assistant, mode, play);
+        assistant
+    }
+
+    /// One request of `assistant` over the stand-in CLI. The executable the finished request
+    /// carries.
+    fn run_on(
+        assistant: &mut Assistant,
+        mode: Mode,
+        play: impl Fn(&PineRunTools, &mut dyn FnMut(AgentEvent), &AtomicBool) -> Result<(), LlmError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Option<std::path::PathBuf> {
+        let tools = Arc::new(PineRunTools::new(ToolBox::new(mode, SCRIPT, clean)));
         let backend = {
             let tools = tools.clone();
             StandIn(
@@ -558,6 +809,10 @@ mod tests {
             "make it 20".to_owned(),
             SCRIPT.to_owned(),
             mode,
+            Some((
+                "sonnet".to_owned(),
+                std::path::PathBuf::from("claude-stand-in"),
+            )),
             Arc::new(|| {}),
             move |cancel, emit| run_cli(&backend, turn(), &job_tools, cancel, emit),
         );
@@ -569,8 +824,36 @@ mod tests {
             assert!(Instant::now() < deadline, "the request never finished");
             std::thread::sleep(Duration::from_millis(2));
         };
+        let exe = finished.cli_exe.clone();
         assistant.finish(finished, &|_| Vec::new());
-        assistant
+        exe
+    }
+
+    #[test]
+    fn a_claude_code_request_keeps_the_exe_it_ran_for_the_title_job() {
+        let mut assistant = Assistant::default();
+        let exe = run_on(&mut assistant, Mode::Ask, |_, emit, _| {
+            emit(text("Hi."));
+            Ok(())
+        });
+        assert_eq!(exe, Some(std::path::PathBuf::from("claude-stand-in")));
+    }
+
+    #[test]
+    fn a_rate_limit_warning_reaches_the_panel_and_a_clean_turn_clears_it() {
+        let warning = LimitNotice::from_status("allowed_warning", Some(1_800_000_000)).unwrap();
+        let mut assistant = Assistant::default();
+        run_on(&mut assistant, Mode::Ask, move |_, emit, _| {
+            emit(AgentEvent::RateLimit(warning));
+            emit(text("Fine."));
+            Ok(())
+        });
+        assert_eq!(assistant.limit, Some(warning));
+        run_on(&mut assistant, Mode::Ask, |_, emit, _| {
+            emit(text("Fine again."));
+            Ok(())
+        });
+        assert_eq!(assistant.limit, None);
     }
 
     #[test]
@@ -628,6 +911,189 @@ mod tests {
 
         let missing = through_the_assistant(Mode::Ask, |_, _, _| Err(LlmError::NotInstalled));
         assert!(missing.notice.is_some_and(|notice| notice.needs_setup));
+    }
+
+    fn which_indicator() -> crate::model::copilot::Question {
+        use crate::model::copilot::question::QuestionOption;
+        let option = |label: &str| QuestionOption {
+            label: label.to_owned(),
+            description: String::new(),
+        };
+        crate::model::copilot::Question {
+            question: "Which indicator?".to_owned(),
+            header: "Indicator".to_owned(),
+            options: vec![option("RSI"), option("MACD")],
+            multi_select: false,
+        }
+    }
+
+    /// Starts a request on the stand-in CLI that asks one question, then runs frames until
+    /// `until` says so (or five seconds pass).
+    fn asking(
+        assistant: &mut Assistant,
+        play: impl Fn(&Replies, &mut dyn FnMut(AgentEvent), &AtomicBool) + Send + Sync + 'static,
+        mut until: impl FnMut(&mut Assistant) -> bool,
+    ) {
+        let tools = Arc::new(PineRunTools::new(ToolBox::new(Mode::Ask, SCRIPT, clean)));
+        let replies = assistant.replies.clone();
+        let backend = StandIn(
+            move |emit: &mut dyn FnMut(AgentEvent), cancel: &AtomicBool| {
+                emit(AgentEvent::Ask {
+                    request_id: "q1".to_owned(),
+                    questions: vec![which_indicator()],
+                });
+                play(&replies, emit, cancel);
+                Ok(())
+            },
+        );
+        let job_tools = tools.clone();
+        assistant.begin(
+            None,
+            "pick one".to_owned(),
+            SCRIPT.to_owned(),
+            Mode::Ask,
+            Some((
+                "sonnet".to_owned(),
+                std::path::PathBuf::from("claude-stand-in"),
+            )),
+            Arc::new(|| {}),
+            move |cancel, emit| run_cli(&backend, turn(), &job_tools, cancel, emit),
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(finished) = assistant.poll() {
+                assistant.finish(finished, &|_| Vec::new());
+            }
+            if until(assistant) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "the request never got there");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn open_question(assistant: &Assistant) -> bool {
+        assistant
+            .steps
+            .iter()
+            .any(|entry| matches!(entry, Entry::Ask { reply: None, .. }))
+    }
+
+    #[test]
+    fn a_question_reaches_the_panel_and_the_answer_goes_back_under_its_id() {
+        let mut assistant = Assistant::default();
+        let mut answered = false;
+        asking(
+            &mut assistant,
+            |replies, emit, _| {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while Instant::now() < deadline {
+                    if let Some(Reply::Answered(answers)) = replies.take("q1") {
+                        emit(text(&answers[0].value));
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            },
+            |assistant| {
+                if open_question(assistant) && !answered {
+                    answered = true;
+                    let reply = Reply::Answered(vec![Answer {
+                        question: "Which indicator?".to_owned(),
+                        value: "RSI".to_owned(),
+                    }]);
+                    assistant.answer("q1", reply);
+                }
+                !assistant.is_running() && answered
+            },
+        );
+        assert!(matches!(
+            assistant.turns.last(),
+            Some(Turn::Assistant { text, .. }) if text == "RSI"
+        ));
+        let Some(Entry::Ask { reply, .. }) = assistant.steps.first() else {
+            panic!("the question stays in the trail");
+        };
+        assert!(matches!(reply, Some(Reply::Answered(_))));
+    }
+
+    #[test]
+    fn stop_marks_an_open_question_skipped() {
+        let mut assistant = Assistant::default();
+        let mut stopped = false;
+        asking(
+            &mut assistant,
+            |_, _, cancel| {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while !cancel.load(Ordering::Relaxed) && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            },
+            |assistant| {
+                if open_question(assistant) {
+                    assistant.stop(&|_| Vec::new());
+                    stopped = true;
+                }
+                stopped
+            },
+        );
+        assert!(!assistant.is_running());
+        assert!(matches!(
+            assistant.steps.first(),
+            Some(Entry::Ask {
+                reply: Some(Reply::Skipped),
+                ..
+            })
+        ));
+    }
+
+    /// The model asks with AskUserQuestion, the first option is answered, and the reply names it.
+    /// Run by hand: §cargo test --lib pine_claude_code_live_ask -- --ignored --nocapture§.
+    #[test]
+    #[ignore = "needs the claude CLI signed in to a subscription"]
+    fn pine_claude_code_live_ask() {
+        use crate::service::llm::claude_code::{ClaudeCodeBackend, locate};
+        let replies = Replies::default();
+        let backend = ClaudeCodeBackend::new(locate::locate(None).expect("claude is installed"))
+            .with_replies(Some(replies.clone()));
+        let tools = PineRunTools::new(ToolBox::new(Mode::Ask, SCRIPT, clean));
+        let mut turn = turn();
+        turn.model = "haiku".to_owned();
+        turn.system = system_prompt(Mode::Ask);
+        turn.messages = vec![crate::service::llm::ChatMessage::user(
+            "Ask me with AskUserQuestion whether to use RSI or MACD, then say which I picked",
+        )];
+        let mut picked = None;
+        let ended = run_cli(
+            &backend,
+            turn,
+            &tools,
+            &AtomicBool::new(false),
+            &mut |progress| {
+                if let Progress::Ask {
+                    request_id,
+                    questions,
+                } = progress
+                {
+                    let first = &questions[0];
+                    picked = Some(first.options[0].label.clone());
+                    replies.give(
+                        &request_id,
+                        Reply::Answered(vec![Answer {
+                            question: first.question.clone(),
+                            value: first.options[0].label.clone(),
+                        }]),
+                    );
+                }
+            },
+        )
+        .expect("the turn succeeds");
+        let picked = picked.expect("the model never asked");
+        assert!(
+            ended.text.contains(&picked),
+            "{picked} is not in: {}",
+            ended.text
+        );
     }
 
     #[test]

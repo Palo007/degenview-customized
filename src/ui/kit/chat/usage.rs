@@ -1,7 +1,6 @@
 //! The strip under the header: a usage-limit banner when the CLI warned of one, and one quiet row
 //! with what the conversation has used. A click on the row opens the table behind it.
 
-use super::{Action, View};
 use crate::model::copilot::usage::{format_cost, format_tokens, model_label};
 use crate::model::copilot::{LimitNotice, UsageTotals};
 use crate::service::system::timezone::local_utc_offset_secs;
@@ -13,19 +12,19 @@ const FOOTER: &str =
     "Token count per model = in + out + cache. Cost uses catalog prices: an estimate, not a bill.";
 const HEADINGS: [&str; 5] = ["Model", "In", "Out", "Cache", "Cost"];
 
-/// Draws the banner and the usage row, top down. Nothing when there is nothing to say.
-pub(super) fn show(ui: &mut Ui, view: &View<'_>, _actions: &mut Vec<Action>) {
-    if let Some(limit) = view.transcript.limit() {
-        banner(ui, &limit);
+/// Draws the banner and the usage row, top down. Nothing when there is nothing to say. `prefix`
+/// names the chat's surface ("copilot" or "ai") in the ids.
+pub fn usage_strip(ui: &mut Ui, prefix: &str, usage: &UsageTotals, limit: Option<&LimitNotice>) {
+    if let Some(limit) = limit {
+        banner(ui, limit);
     }
-    let usage = view.transcript.usage();
     if !usage.is_empty() {
-        row(ui, usage);
+        row(ui, prefix, usage);
     }
 }
 
 /// The banner's words: the headline, and when the window resets in the viewer's time zone.
-pub(super) fn banner_text(limit: &LimitNotice, utc_offset_secs: i64) -> String {
+pub fn usage_banner_text(limit: &LimitNotice, utc_offset_secs: i64) -> String {
     match limit.resets_at {
         Some(secs) => format!(
             "{} Resets at {}.",
@@ -51,7 +50,7 @@ fn banner(ui: &mut Ui, limit: &LimitNotice) {
             ui.set_width(ui.available_width());
             ui.add(
                 egui::Label::new(kit::text(
-                    banner_text(limit, offset),
+                    usage_banner_text(limit, offset),
                     kit::size::SUBHEADLINE,
                     kit::REGULAR,
                     color,
@@ -62,7 +61,7 @@ fn banner(ui: &mut Ui, limit: &LimitNotice) {
 }
 
 /// The rows of the table: one per model, then the total.
-pub(super) fn table(usage: &UsageTotals) -> Vec<[String; 5]> {
+pub fn usage_table(usage: &UsageTotals) -> Vec<[String; 5]> {
     let line = |name: String, row: &crate::model::copilot::ModelUsage| {
         [
             name,
@@ -119,7 +118,7 @@ fn section(ui: &mut Ui, text: &str) {
     ));
 }
 
-fn row(ui: &mut Ui, usage: &UsageTotals) {
+fn row(ui: &mut Ui, prefix: &str, usage: &UsageTotals) {
     let response = egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(12, 4))
         .show(ui, |ui| {
@@ -131,8 +130,10 @@ fn row(ui: &mut Ui, usage: &UsageTotals) {
         .inner
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     // The gallery clicks the row to show the popover.
-    ui.data_mut(|data| data.insert_temp(egui::Id::new("copilot-usage-row"), response.rect));
-    let rows = table(usage);
+    ui.data_mut(|data| {
+        data.insert_temp(egui::Id::new(format!("{prefix}-usage-row")), response.rect)
+    });
+    let rows = usage_table(usage);
     let mut labels: Vec<String> = rows.iter().map(|cells| cells.join("   ")).collect();
     labels.push(usage.context_line());
     if let Some(note) = usage.long_note() {

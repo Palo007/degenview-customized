@@ -56,38 +56,62 @@ pub fn parse_command(text: &str) -> Option<Command> {
     }
 }
 
-impl Transcript {
-    fn last_marker(&self) -> Option<usize> {
-        self.messages
-            .iter()
-            .rposition(|message| message.compaction().is_some())
-    }
+/// What a turn of a conversation is, for [compaction_point].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TurnKind {
+    User,
+    Reply,
+    /// A compaction marker.
+    Marker,
+}
 
-    /// Where a compaction marker would go: the messages before it are summarised, those after it
-    /// are replayed as they are. The latest two user turns stay out of the summary when more than
-    /// four messages follow the previous marker, else everything is summarised. `None` while a
-    /// reply is running or when nothing new is left to summarise.
+/// Where a compaction marker would go in a conversation of `kinds`: the turns before it are
+/// summarised, those after it are replayed as they are. The latest two user turns stay out of the
+/// summary when more than four turns follow the previous marker, else everything is summarised.
+/// `None` when nothing new is left to summarise.
+pub fn compaction_point(kinds: &[TurnKind]) -> Option<usize> {
+    let from = kinds
+        .iter()
+        .rposition(|kind| *kind == TurnKind::Marker)
+        .map_or(0, |marker| marker + 1);
+    let fresh = kinds.len() - from;
+    if fresh == 0 {
+        return None;
+    }
+    if fresh > KEEP_ABOVE {
+        let users: Vec<usize> = (from..kinds.len())
+            .filter(|&i| kinds[i] == TurnKind::User)
+            .collect();
+        if users.len() >= KEEP_TURNS {
+            let keep_from = users[users.len() - KEEP_TURNS];
+            if keep_from > from {
+                return Some(keep_from);
+            }
+        }
+    }
+    Some(kinds.len())
+}
+
+impl Transcript {
+    /// Where a compaction marker would go: see [compaction_point]. `None` while a reply is running.
     pub fn compaction_point(&self) -> Option<usize> {
         if self.is_running() {
             return None;
         }
-        let from = self.last_marker().map_or(0, |marker| marker + 1);
-        let fresh = self.messages.len() - from;
-        if fresh == 0 {
-            return None;
-        }
-        if fresh > KEEP_ABOVE {
-            let users: Vec<usize> = (from..self.messages.len())
-                .filter(|&i| self.messages[i].role == Role::User)
-                .collect();
-            if users.len() >= KEEP_TURNS {
-                let keep_from = users[users.len() - KEEP_TURNS];
-                if keep_from > from {
-                    return Some(keep_from);
+        let kinds: Vec<TurnKind> = self
+            .messages
+            .iter()
+            .map(|message| {
+                if message.compaction().is_some() {
+                    TurnKind::Marker
+                } else if message.role == Role::User {
+                    TurnKind::User
+                } else {
+                    TurnKind::Reply
                 }
-            }
-        }
-        Some(self.messages.len())
+            })
+            .collect();
+        compaction_point(&kinds)
     }
 
     /// Whether the next message should be preceded by a compaction: the context of the latest

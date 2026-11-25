@@ -3,7 +3,6 @@
 //! and "Other…" for the user's own words. Once answered, the card is a quiet record of what was
 //! asked and said. Flat, no accent colour.
 
-use super::Action;
 use crate::model::copilot::question::Answer;
 use crate::model::copilot::{Draft, Question, Reply};
 use crate::ui::icons::{self, Icon};
@@ -14,28 +13,23 @@ use eframe::egui::{self, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 const PAD: f32 = 8.0;
 const MARK: f32 = 14.0;
 const LINES: usize = 3;
-pub(super) const OTHER: &str = "Other…";
-pub(super) const SKIP: &str = "Skip";
-pub(super) const SEND: &str = "Send";
+pub const ASK_OTHER: &str = "Other…";
+pub const ASK_SKIP: &str = "Skip";
+pub const ASK_SEND: &str = "Send";
 
 /// Where a button of the card was drawn, for the tests to click it.
-pub(super) fn rect_id(part_id: u64, label: &str) -> Id {
-    Id::new(("copilot-ask-rect", part_id, label.to_owned()))
+pub fn ask_rect_id(prefix: &str, part_id: u64, label: &str) -> Id {
+    Id::new((format!("{prefix}-ask-rect"), part_id, label.to_owned()))
 }
 
-fn remember(ui: &Ui, part_id: u64, label: &str, response: &egui::Response) {
-    ui.data_mut(|data| data.insert_temp(rect_id(part_id, label), response.rect));
+fn remember(ui: &Ui, prefix: &str, part_id: u64, label: &str, response: &egui::Response) {
+    ui.data_mut(|data| data.insert_temp(ask_rect_id(prefix, part_id, label), response.rect));
 }
 
-/// The open questions of `part_id`: what the model asks, with the user's picks so far.
-pub(super) fn card(
-    ui: &mut Ui,
-    part_id: u64,
-    request_id: &str,
-    questions: &[Question],
-    actions: &mut Vec<Action>,
-) {
-    let draft_id = Id::new(("copilot-ask", part_id));
+/// The open questions of `part_id`: what the model asks, with the user's picks so far. The reply
+/// once the user answers or skips. `prefix` names the surface ("copilot" or "ai") in the ids.
+pub fn ask_card(ui: &mut Ui, prefix: &str, part_id: u64, questions: &[Question]) -> Option<Reply> {
+    let draft_id = Id::new((format!("{prefix}-ask"), part_id));
     let mut draft: Draft = ui
         .data(|data| data.get_temp(draft_id))
         .filter(|draft: &Draft| draft.fits(questions))
@@ -48,22 +42,22 @@ pub(super) fn card(
             if at > 0 {
                 ui.add_space(4.0);
             }
-            if let Some(chosen) = block(ui, part_id, at, question, questions, &mut draft) {
+            if let Some(chosen) = block(ui, prefix, part_id, at, question, questions, &mut draft) {
                 reply = Some(chosen);
             }
         }
         ui.add_space(2.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let skip = kit::sheet_button(ui, SKIP, false, true);
-            remember(ui, part_id, SKIP, &skip);
+            let skip = kit::sheet_button(ui, ASK_SKIP, false, true);
+            remember(ui, prefix, part_id, ASK_SKIP, &skip);
             if skip.clicked() {
                 reply = Some(Reply::Skipped);
             }
             let other_open = (0..questions.len()).any(|at| draft.other_open(at));
             if !Draft::answers_on_click(questions) || other_open {
-                let send = kit::sheet_button(ui, SEND, true, draft.is_complete());
-                remember(ui, part_id, SEND, &send);
+                let send = kit::sheet_button(ui, ASK_SEND, true, draft.is_complete());
+                remember(ui, prefix, part_id, ASK_SEND, &send);
                 if send.clicked() {
                     reply = draft.reply(questions);
                 }
@@ -71,14 +65,13 @@ pub(super) fn card(
         });
     });
     ui.data_mut(|data| data.insert_temp(draft_id, draft));
-    if let Some(reply) = reply {
-        actions.push(Action::AnswerAsk(request_id.to_owned(), reply));
-    }
+    reply
 }
 
 /// One question: its chip, its text and its options. The reply when a click answers at once.
 fn block(
     ui: &mut Ui,
+    prefix: &str,
     part_id: u64,
     at: usize,
     question: &Question,
@@ -107,7 +100,7 @@ fn block(
             picked,
             question.multi_select,
         );
-        remember(ui, part_id, &option.label, &row);
+        remember(ui, prefix, part_id, &option.label, &row);
         if row.clicked() {
             draft.pick(at, question, index);
             if Draft::answers_on_click(all) {
@@ -116,13 +109,13 @@ fn block(
         }
     }
     let other = draft.other_open(at);
-    let row = option_row(ui, OTHER, "", other, question.multi_select);
-    remember(ui, part_id, OTHER, &row);
+    let row = option_row(ui, ASK_OTHER, "", other, question.multi_select);
+    remember(ui, prefix, part_id, ASK_OTHER, &row);
     if row.clicked() {
         draft.toggle_other(at, question);
     }
     if let Some(text) = draft.other_mut(at) {
-        let id = Id::new(("copilot-ask-other", part_id, at));
+        let id = Id::new((format!("{prefix}-ask-other"), part_id, at));
         let focused = ui.memory(|memory| memory.has_focus(id));
         let width = ui.available_width() - 24.0;
         let field = kit::field_frame(focused)
@@ -253,7 +246,7 @@ fn option_row(
 }
 
 /// What was asked and what the user said, once the card is answered.
-pub(super) fn answered(ui: &mut Ui, questions: &[Question], reply: &Reply) {
+pub fn ask_answered(ui: &mut Ui, questions: &[Question], reply: &Reply) {
     egui::Frame::new()
         .fill(theme::with_alpha(theme::text_tertiary(), 0.06))
         .stroke(Stroke::new(1.0, kit::hairline()))

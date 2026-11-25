@@ -32,21 +32,20 @@ pub mod usage;
 #[cfg(test)]
 mod usage_tests;
 
-#[cfg(test)]
-pub use compaction::AUTO_COMPACT_TOKENS;
-pub use compaction::{COMPACT_SYSTEM, Command, SUMMARY_PREFIX, parse_command, summary_request};
-#[cfg(test)]
-pub use composer::SLASH_COMMANDS;
+pub use compaction::{
+    AUTO_COMPACT_TOKENS, COMPACT_SYSTEM, Command, SUMMARY_PREFIX, TurnKind, compaction_point,
+    parse_command, summary_request,
+};
 pub use composer::{
-    Effort, ModelOption, Pick, SlashCommand, completion, is_exact_command, main_models,
-    model_label, slash_matches,
+    COMPACT_COMMAND, Effort, ModelOption, NEW_COMMAND, Pick, SLASH_COMMANDS, SlashCommand,
+    completion, is_exact_command, main_models, model_label, slash_matches,
 };
 pub use question::{Draft, Question, Reply};
 pub use rules::AllowRules;
 pub use session::{
     CliSession, DEFAULT_TITLE, KEY as HISTORY_KEY, Library, RangeBinding, Session, SessionSummary,
 };
-pub use title::{TITLE_SYSTEM, normalize_title, title_request};
+pub use title::{TITLE_SYSTEM, clean_title, normalize_title, title_request};
 pub use usage::{LimitNotice, ModelUsage, TurnUsage, UsageTotals, model_title};
 
 /// The most characters of a tool result the transcript keeps; the model gets the whole text.

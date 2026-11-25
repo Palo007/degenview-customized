@@ -3,7 +3,7 @@
 //! and is stopped by dropping it. A failure changes nothing: the pane shows an error and keeps
 //! the whole conversation.
 
-use crate::model::copilot::{AgentEvent, COMPACT_SYSTEM, summary_request};
+use crate::model::copilot::{AgentEvent, summary_request};
 use crate::service::llm::backend::{AgentBackend, AgentTurn};
 use crate::service::llm::report::ErrorReport;
 use crate::service::llm::{ChatMessage, LlmError, Role};
@@ -42,6 +42,7 @@ impl Compaction {
         ctx: &egui::Context,
         backend: Box<dyn AgentBackend>,
         model: &str,
+        system: &'static str,
         earlier: Vec<ChatMessage>,
         point: usize,
     ) -> Result<Self, ErrorReport> {
@@ -55,9 +56,9 @@ impl Compaction {
             model.trim().to_owned()
         };
         std::thread::Builder::new()
-            .name("copilot-compact".to_owned())
+            .name("chat-compact".to_owned())
             .spawn(move || {
-                let result = summarise(backend.as_ref(), &model, &earlier, &flag, TIMEOUT);
+                let result = summarise(backend.as_ref(), &model, system, &earlier, &flag, TIMEOUT);
                 let _ = sender.send(result);
                 repaint.request_repaint();
             })
@@ -117,13 +118,14 @@ pub fn serialise(messages: &[ChatMessage], max_chars: usize) -> String {
 pub fn summarise(
     backend: &dyn AgentBackend,
     model: &str,
+    system: &str,
     earlier: &[ChatMessage],
     cancel: &AtomicBool,
     limit: Duration,
 ) -> Result<String, LlmError> {
     let turn = AgentTurn {
         model: model.to_owned(),
-        system: COMPACT_SYSTEM.to_owned(),
+        system: system.to_owned(),
         messages: vec![ChatMessage::user(summary_request(&serialise(
             earlier,
             MAX_INPUT_CHARS,
@@ -172,6 +174,7 @@ pub fn summarise(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::copilot::COMPACT_SYSTEM;
     use std::sync::Mutex;
 
     struct Says(&'static str);
@@ -246,6 +249,7 @@ mod tests {
         let summary = summarise(
             &Says("  BTC near 60k.\n"),
             "sonnet",
+            COMPACT_SYSTEM,
             &earlier(),
             &cancel,
             TIMEOUT,
@@ -257,7 +261,15 @@ mod tests {
     fn the_job_uses_the_sessions_model_and_sends_the_earlier_messages_as_text() {
         let seen = Arc::new(Mutex::new(None));
         let cancel = AtomicBool::new(false);
-        summarise(&Seen(seen.clone()), "opus", &earlier(), &cancel, TIMEOUT).unwrap();
+        summarise(
+            &Seen(seen.clone()),
+            "opus",
+            COMPACT_SYSTEM,
+            &earlier(),
+            &cancel,
+            TIMEOUT,
+        )
+        .unwrap();
         let turn = seen.lock().unwrap().take().unwrap();
         assert_eq!(turn.model, "opus");
         let text = &turn.messages[0].content;
@@ -267,10 +279,21 @@ mod tests {
     #[test]
     fn an_empty_reply_and_a_timeout_are_errors() {
         let cancel = AtomicBool::new(false);
-        assert!(summarise(&Says("  "), "sonnet", &earlier(), &cancel, TIMEOUT).is_err());
+        assert!(
+            summarise(
+                &Says("  "),
+                "sonnet",
+                COMPACT_SYSTEM,
+                &earlier(),
+                &cancel,
+                TIMEOUT
+            )
+            .is_err()
+        );
         let error = summarise(
             &Hangs,
             "sonnet",
+            COMPACT_SYSTEM,
             &earlier(),
             &cancel,
             Duration::from_millis(60),
@@ -282,12 +305,27 @@ mod tests {
     #[test]
     fn a_started_job_reports_its_outcome_and_an_empty_model_falls_back() {
         let ctx = egui::Context::default();
-        let mut job = Compaction::start(&ctx, Box::new(Says("gist")), " ", earlier(), 7).unwrap();
+        let mut job = Compaction::start(
+            &ctx,
+            Box::new(Says("gist")),
+            " ",
+            COMPACT_SYSTEM,
+            earlier(),
+            7,
+        )
+        .unwrap();
         assert_eq!(job.point, 7);
         assert_eq!(wait(&mut job).unwrap(), "gist");
         let seen = Arc::new(Mutex::new(None));
-        let mut job =
-            Compaction::start(&ctx, Box::new(Seen(seen.clone())), "", earlier(), 2).unwrap();
+        let mut job = Compaction::start(
+            &ctx,
+            Box::new(Seen(seen.clone())),
+            "",
+            COMPACT_SYSTEM,
+            earlier(),
+            2,
+        )
+        .unwrap();
         wait(&mut job).unwrap();
         assert_eq!(seen.lock().unwrap().take().unwrap().model, FALLBACK_MODEL);
     }
@@ -295,7 +333,15 @@ mod tests {
     #[test]
     fn dropping_a_job_cancels_it() {
         let ctx = egui::Context::default();
-        let job = Compaction::start(&ctx, Box::new(Hangs), "sonnet", earlier(), 2).unwrap();
+        let job = Compaction::start(
+            &ctx,
+            Box::new(Hangs),
+            "sonnet",
+            COMPACT_SYSTEM,
+            earlier(),
+            2,
+        )
+        .unwrap();
         let flag = job.cancel.clone();
         drop(job);
         assert!(flag.load(Ordering::Relaxed));

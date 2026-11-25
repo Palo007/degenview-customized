@@ -7,6 +7,7 @@
 
 use super::plan::Plan;
 use super::tools::{Outcome, ToolBox};
+use crate::model::copilot::{LimitNotice, Question, TurnUsage};
 use crate::service::llm::{ChatMessage, ChatRequest, LlmError, LlmProvider, Stop, ToolResult};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +35,17 @@ pub enum Progress {
         ok: bool,
         content: String,
     },
+    /// Claude Code warned of, or hit, a usage limit.
+    Limit(LimitNotice),
+    /// A piece of the model's reasoning, shown in the working block (Claude Code only).
+    Reasoning(String),
+    /// The model that is answering, as the backend names it.
+    Model(String),
+    /// The model asks the user and the run waits for the reply (Claude Code only).
+    Ask {
+        request_id: String,
+        questions: Vec<Question>,
+    },
 }
 
 /// Why the loop stopped without the model finishing.
@@ -53,7 +65,7 @@ impl Limit {
 }
 
 /// How a request that ran to the end ended.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Ended {
     /// The model's last reply (what it said after its last tool call).
     pub text: String,
@@ -65,6 +77,11 @@ pub struct Ended {
     pub tools_refused: bool,
     /// The plan the model submitted, which ended the request; `text` is its Markdown.
     pub plan: Option<Plan>,
+    /// The Claude Code conversation the request ran in, so the next one can continue it. Only a
+    /// request through the CLI has one.
+    pub cli_session: Option<String>,
+    /// What the request used, as the CLI reports it.
+    pub usage: Option<TurnUsage>,
 }
 
 /// What a request needs beyond the conversation to use tools.
@@ -126,6 +143,8 @@ pub fn run(
                 limit: None,
                 tools_refused,
                 plan: None,
+                cli_session: None,
+                usage: None,
             });
         };
         if !reply.text.trim().is_empty() {
@@ -150,6 +169,8 @@ pub fn run(
                     limit: Some(Limit::Repeating),
                     tools_refused,
                     plan: None,
+                    cli_session: None,
+                    usage: None,
                 });
             }
             emit(Progress::ToolStarted {
@@ -177,6 +198,8 @@ pub fn run(
                     limit: None,
                     tools_refused,
                     plan: Some(plan),
+                    cli_session: None,
+                    usage: None,
                 });
             }
             results.push(ToolResult {
@@ -193,6 +216,8 @@ pub fn run(
         limit: Some(Limit::Rounds),
         tools_refused,
         plan: None,
+        cli_session: None,
+        usage: None,
     })
 }
 

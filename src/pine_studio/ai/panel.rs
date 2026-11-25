@@ -6,10 +6,13 @@ use super::models::{self, ModelList};
 use super::plan::Plan;
 use super::prompt::{self, Mode, Turn};
 use super::{Assistant, Entry, Notice, Proposal, ToolStep};
-use crate::model::copilot::ModelOption;
+use crate::model::copilot::{
+    COMPACT_COMMAND, Effort, ModelOption, NEW_COMMAND, Reply, SlashCommand, is_exact_command,
+};
+use crate::model::pine::script::now_ms;
 use crate::pine_studio::editor::diff_view;
 use crate::service::llm::ProviderKind;
-use crate::service::llm::prefs::PineBackend;
+use crate::service::llm::prefs::{PINE_AUTO_MODEL, PineBackend};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::bar;
 use crate::ui::kit::error_notice::{self, ErrorEvent, ErrorNotice};
@@ -33,6 +36,8 @@ const MENU_WIDTH: f32 = 300.0;
 const MENU_INSET: f32 = 8.0;
 /// Where a menu's text starts: the headings' and rows' own inset.
 const MENU_TEXT_INSET: f32 = 14.0;
+/// The least room the header gives the model chip: under it the chip is left out.
+const MIN_CHIP: f32 = 76.0;
 /// How long a Copy button says "Copied".
 const COPIED_FOR: Duration = Duration::from_millis(1400);
 
@@ -65,6 +70,10 @@ pub struct Setup {
     pub claude_model: String,
     /// Why a request cannot be made yet ("Add your OpenAI API key"), if it cannot.
     pub problem: Option<String>,
+    /// How hard the chat's requests think, when the person chose; else Auto.
+    pub effort: Option<Effort>,
+    /// The model in use takes an effort, so the effort chip is offered (Claude Code only).
+    pub effort_applies: bool,
     /// What a request sends, in a line: "Bollinger Squeeze · 42 lines · No problems".
     pub context: String,
     /// Each provider, and whether it can be used now (it has a key, or needs none).
@@ -88,7 +97,18 @@ pub enum PanelAction {
     Stop,
     Accept,
     Discard,
-    Clear,
+    /// Start a new chat (a draft, saved when its first message is sent).
+    NewChat,
+    /// Open one of this script's saved chats.
+    OpenChat(String),
+    /// Give the open chat a name of the person's choosing.
+    RenameChat(String),
+    /// Delete the open chat.
+    DeleteChat,
+    /// Copy the path of the log of the open chat's latest run.
+    CopyRunLogPath,
+    /// The user's answer to a question the model asked.
+    AnswerAsk(String, Reply),
     OpenSettings,
     Close,
     SetMode(Mode),
@@ -109,11 +129,25 @@ pub enum PanelAction {
     SetProvider(ProviderKind),
     /// Use Claude Code with this model (the CLI's name for it).
     SetClaudeModel(String),
+    /// How hard the chat's requests think; none is Auto (by mode).
+    SetEffort(Option<Effort>),
     /// Ask the last message again.
     Retry,
     /// Put the last message back in the box to change it.
     EditLast,
     DismissNotice,
+    /// Take the queued message at this index out of the queue.
+    Unqueue(usize),
+}
+
+/// The slash commands the pop-up offers, which depend on what the backend can do.
+pub fn commands(backend: PineBackend) -> &'static [SlashCommand] {
+    match backend {
+        // Only a Claude Code chat can be compacted: through the API only the last six exchanges
+        // are sent anyway.
+        PineBackend::ClaudeCode => &[COMPACT_COMMAND, NEW_COMMAND],
+        PineBackend::Api => &[NEW_COMMAND],
+    }
 }
 
 /// The toolbar's assistant button: lit while its panel is open.
@@ -154,6 +188,25 @@ pub fn show(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, script_name: &str) -
         egui::Stroke::new(1.0, kit::hairline()),
     );
 
+    // The usage-limit banner and the usage row sit between the header and the conversation.
+    let strip_area = egui::Rect::from_min_max(
+        header.left_bottom(),
+        egui::pos2(full.right(), body.bottom()),
+    );
+    let mut strip_ui = ui.new_child(egui::UiBuilder::new().max_rect(strip_area));
+    strip_ui.spacing_mut().item_spacing.y = 0.0;
+    kit::usage_strip(&mut strip_ui, "ai", &ai.usage, ai.limit.as_ref());
+    let body = egui::Rect::from_min_max(
+        egui::pos2(
+            full.left(),
+            strip_ui
+                .min_rect()
+                .bottom()
+                .max(header.bottom())
+                .min(body.bottom()),
+        ),
+        body.right_bottom(),
+    );
     let mut body_ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink2(vec2(12.0, 0.0))));
     body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
     transcript(&mut body_ui, ai, setup, script_name, &mut actions);
@@ -168,22 +221,25 @@ fn header_bar(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.add_space(12.0);
         icons::inline(ui, Icon::Sparkles, 13.0, kit::ACCENT);
-        ui.label(kit::text(
-            "Assistant",
-            kit::size::HEADLINE,
-            kit::SEMIBOLD,
-            theme::text_primary(),
-        ));
-        ui.add_space(2.0);
-        let chip = model_chip(ui, &format!("{} · {}", setup.provider, setup.model));
-        if chip.clicked() {
-            actions.push(PanelAction::LoadModels);
-        }
-        kit::menu_popup(&chip)
-            .width(MENU_WIDTH)
-            .show(|ui| model_menu(ui, ai, setup, actions));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add_space(6.0);
+        let title = kit::chats_title(
+            ui,
+            &kit::ChatsMenu {
+                prefix: "ai",
+                placeholder: "Assistant",
+                chats: &ai.chats.chats,
+                current: ai.chats.current.as_ref(),
+                idle: !ai.is_busy(),
+                has_run_log: ai.has_run_log(),
+            },
+        );
+        actions.extend(title.action.map(|action| match action {
+            kit::ChatsAction::New => PanelAction::NewChat,
+            kit::ChatsAction::Open(id) => PanelAction::OpenChat(id),
+            kit::ChatsAction::Rename(title) => PanelAction::RenameChat(title),
+            kit::ChatsAction::Delete => PanelAction::DeleteChat,
+            kit::ChatsAction::CopyRunLogPath => PanelAction::CopyRunLogPath,
+        }));
+        let close = |ui: &mut Ui, actions: &mut Vec<PanelAction>| {
             if icons::button(
                 ui,
                 Icon::Xmark,
@@ -195,33 +251,136 @@ fn header_bar(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<
             {
                 actions.push(PanelAction::Close);
             }
-            if !ai.turns.is_empty()
-                && !ai.is_running()
-                && icons::button(ui, Icon::Trash, 24.0, theme::text_secondary(), "Start over")
+        };
+        if title.renaming {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(6.0);
+                close(ui, actions);
+            });
+            return;
+        }
+        ui.add_space(2.0);
+        // What the buttons on the right need; the chip takes what is left, shortens to fit, and
+        // gives way when there is almost nothing (the model is also chosen in Settings).
+        let buttons = 6.0 + 24.0 + 8.0 + 24.0 + 24.0;
+        let room = ui.available_width() - buttons;
+        // The effort chip, for Claude Code and a model that thinks, only when the model chip still
+        // has its minimum beside it.
+        let effort_label = format!("Effort: {}", setup.effort.map_or("Auto", Effort::label));
+        let effort_width = chip_width(ui, &effort_label) + 6.0;
+        let with_effort = setup.effort_applies && room - effort_width >= MIN_CHIP;
+        let model_room = if with_effort {
+            room - effort_width
+        } else {
+            room
+        };
+        if model_room >= MIN_CHIP {
+            let chip = model_chip(
+                ui,
+                &format!("{} · {}", setup.provider, setup.model),
+                model_room,
+                "ai-model-chip",
+                "Choose the model",
+            );
+            if chip.clicked() {
+                actions.push(PanelAction::LoadModels);
+            }
+            kit::menu_popup(&chip)
+                .width(MENU_WIDTH)
+                .show(|ui| model_menu(ui, ai, setup, actions));
+            if with_effort {
+                let busy = ai.is_busy();
+                let chip = model_chip(
+                    ui,
+                    &effort_label,
+                    effort_width + 30.0,
+                    "ai-effort-chip",
+                    if busy {
+                        "Wait for the reply to finish"
+                    } else {
+                        "How hard the model thinks"
+                    },
+                );
+                if !busy {
+                    effort_menu(ui, &chip, setup.effort, actions);
+                }
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(6.0);
+            close(ui, actions);
+            if !ai.is_busy()
+                && (!ai.turns.is_empty() || ai.notice.is_some())
+                && icons::button(ui, Icon::Plus, 24.0, theme::text_secondary(), "New chat")
                     .clicked()
             {
-                actions.push(PanelAction::Clear);
+                actions.push(PanelAction::NewChat);
             }
         });
     });
 }
 
-/// The provider and model, as a pill that opens the model menu.
-fn model_chip(ui: &mut Ui, label: &str) -> egui::Response {
-    let galley = kit::galley(
+/// The width a header chip needs for `label`.
+fn chip_width(ui: &Ui, label: &str) -> f32 {
+    kit::galley_rows(
         ui,
         label,
         kit::size::SUBHEADLINE,
         kit::MEDIUM,
         theme::text_secondary(),
         240.0,
+        1,
+    )
+    .size()
+    .x + 30.0
+}
+
+/// The menu of the effort chip: Auto (low to ask, medium to edit, high to plan), then each level.
+fn effort_menu(
+    ui: &Ui,
+    chip: &egui::Response,
+    current: Option<Effort>,
+    actions: &mut Vec<PanelAction>,
+) {
+    const AUTO_HINT: &str = "Low to ask, Medium to edit, High to plan";
+    let mut rows: Vec<(&str, Option<&str>)> = vec![("Auto", Some(AUTO_HINT))];
+    rows.extend(Effort::ALL.iter().map(|effort| (effort.label(), None)));
+    kit::fitted_menu_rows(ui, chip, egui::RectAlign::BOTTOM_START, &rows, |ui| {
+        let mut choices: Vec<Option<Effort>> = vec![None];
+        choices.extend(Effort::ALL.iter().copied().map(Some));
+        for choice in choices {
+            let mut row = kit::MenuRow::new(choice.map_or("Auto", Effort::label));
+            row.current = choice == current;
+            row.reserve_icon = false;
+            if choice.is_none() {
+                row.shortcut = Some(AUTO_HINT);
+            }
+            if kit::menu_row(ui, row).clicked() {
+                actions.push(PanelAction::SetEffort(choice));
+                ui.close();
+            }
+        }
+    });
+}
+
+/// A quiet pill with a chevron that opens a menu: the provider and model, or the effort. `id` is
+/// where it records its rectangle, for the gallery to click it.
+fn model_chip(ui: &mut Ui, label: &str, widest: f32, id: &str, tip: &str) -> egui::Response {
+    let galley = kit::galley_rows(
+        ui,
+        label,
+        kit::size::SUBHEADLINE,
+        kit::MEDIUM,
+        theme::text_secondary(),
+        (widest - 30.0).clamp(40.0, 240.0),
+        1,
     );
     let size = vec2(galley.size().x + 30.0, 22.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     // Where the chip is, for the gallery to click it.
-    ui.data_mut(|data| data.insert_temp(Id::new("ai-model-chip"), rect));
+    ui.data_mut(|data| data.insert_temp(Id::new(id), rect));
     let response = response
-        .on_hover_text("Choose the model")
+        .on_hover_text(tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     let painter = ui.painter();
     painter.rect_filled(
@@ -250,6 +409,14 @@ fn model_menu(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<
     ui.set_max_width(MENU_WIDTH);
     let using_claude = setup.backend == PineBackend::ClaudeCode;
     kit::menu_heading(ui, "Claude Code \u{b7} your subscription");
+    let mut auto = kit::MenuRow::new("Auto");
+    auto.current = using_claude && setup.claude_model == PINE_AUTO_MODEL;
+    auto.reserve_icon = false;
+    auto.shortcut = Some("Sonnet; Opus to plan");
+    if kit::menu_row(ui, auto).clicked() {
+        actions.push(PanelAction::SetClaudeModel(PINE_AUTO_MODEL.to_owned()));
+        ui.close();
+    }
     for option in &setup.claude_models {
         let mut row = kit::MenuRow::new(&option.name);
         row.current = using_claude && option.value == setup.claude_model;
@@ -388,7 +555,7 @@ fn transcript(
         .id_salt("ai-transcript")
         .auto_shrink([false, false])
         // Follows a growing reply, but a card or hint on an empty panel stays at the top.
-        .stick_to_bottom(!ai.turns.is_empty() || ai.is_running())
+        .stick_to_bottom(!ai.turns.is_empty() || ai.is_busy())
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 10.0;
@@ -398,11 +565,11 @@ fn transcript(
             {
                 actions.push(PanelAction::OpenSettings);
             }
-            if ai.turns.is_empty() && !ai.is_running() && ai.proposal.is_none() {
+            if ai.turns.is_empty() && !ai.is_busy() && ai.proposal.is_none() {
                 empty_state(ui, ai, script_name);
             }
             let count = ai.turns.len();
-            let busy = ai.is_running();
+            let busy = ai.is_busy();
             let can_implement = ai.can_implement();
             for (index, turn) in ai.turns.iter().enumerate() {
                 match turn {
@@ -413,10 +580,18 @@ fn transcript(
                             actions.push(PanelAction::EditLast);
                         }
                     }
+                    Turn::Interrupted { .. } => {
+                        if interrupted_row(ui, index + 1 == count && !busy) {
+                            actions.push(PanelAction::Retry);
+                        }
+                    }
+                    Turn::Summary(text) => {
+                        kit::summary_divider(ui, Id::new(("ai-compaction", index)), text);
+                    }
                     Turn::Assistant { text, mode } => {
                         let id = Id::new(("ai-turn", index));
                         if index + 1 == count && !busy {
-                            steps_view(ui, id, &ai.steps, false);
+                            working(ui, ai, id, false);
                         }
                         assistant_message(ui, id, text, *mode, true);
                         if index + 1 == count && !busy {
@@ -434,17 +609,34 @@ fn transcript(
                 user_message(ui, request, false);
             }
             if ai.is_running() {
-                steps_view(ui, Id::new("ai-streaming"), &ai.steps, true);
-                assistant_message(ui, Id::new("ai-streaming"), &ai.streaming, ai.mode, false);
+                working(ui, ai, Id::new("ai-streaming"), true);
+                open_questions(ui, ai, actions);
+                // The header's indicator already says it works until there is text to show.
+                if !ai.streaming.trim().is_empty() {
+                    assistant_message(ui, Id::new("ai-streaming"), &ai.streaming, ai.mode, false);
+                }
             }
             if let Some(plan) = &ai.plan {
                 plan_card(ui, plan, actions);
             }
             if let Some(notice) = &ai.notice {
-                notice_banner(ui, notice, !ai.input.trim().is_empty(), actions);
+                let can_retry =
+                    !ai.input.trim().is_empty() || (ai.queue_held && !ai.queue.is_empty());
+                notice_banner(ui, notice, can_retry, actions);
             }
             if let Some(proposal) = &ai.proposal {
                 proposal_card(ui, proposal, actions);
+            }
+            if ai.compaction.is_some() {
+                summarising(ui);
+            }
+            // What waits to be sent: "Queued" while something runs, "Not sent" when it is held or
+            // waiting for a change or plan to be answered.
+            let waiting = ai.queue_held || !ai.is_busy();
+            for (index, item) in ai.queue.iter().enumerate() {
+                if kit::queued_bubble(ui, &item.text, waiting) {
+                    actions.push(PanelAction::Unqueue(index));
+                }
             }
             ui.add_space(8.0);
             if std::mem::take(&mut ai.scroll_to_end) {
@@ -579,6 +771,30 @@ fn user_message(ui: &mut Ui, text: &str, editable: bool) -> bool {
     edit
 }
 
+/// A reply the app closed on: what happened, and when it is the last turn a button to ask again.
+/// Returns whether ask-again was pressed.
+fn interrupted_row(ui: &mut Ui, can_retry: bool) -> bool {
+    let mut again = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        icons::inline(ui, Icon::Xmark, 12.0, theme::text_tertiary());
+        ui.add(
+            egui::Label::new(kit::text(
+                crate::model::copilot::session::INTERRUPTED,
+                kit::size::SUBHEADLINE,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ))
+            .wrap(),
+        );
+    });
+    if can_retry {
+        again =
+            icons::button(ui, Icon::Repeat, 22.0, theme::text_tertiary(), "Ask again").clicked();
+    }
+    again
+}
+
 /// Copy and ask-again under the last reply. Returns whether ask-again was pressed.
 fn reply_actions(ui: &mut Ui, id: Id, text: &str) -> bool {
     let copied_id = id.with("reply-copied");
@@ -603,6 +819,54 @@ fn reply_actions(ui: &mut Ui, id: Id, text: &str) -> bool {
     });
     again
 }
+/// The header over the latest exchange's work ("Worked for 12s · Sonnet 5.5") and, open, its trail.
+/// Open while it runs and after a failure, closed once it went well; a click changes that.
+fn working(ui: &mut Ui, ai: &Assistant, id: Id, running: bool) {
+    let Some(work) = &ai.work else {
+        return;
+    };
+    if !running && ai.steps.is_empty() {
+        return;
+    }
+    let open = kit::working_header(
+        ui,
+        id,
+        running,
+        work.worked_ms(now_ms()),
+        work.model.as_deref(),
+        running || !work.ok,
+    );
+    if open {
+        egui::Frame::new()
+            .inner_margin(Margin {
+                left: kit::CHAT_TRACE_INDENT,
+                ..Margin::ZERO
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                steps_view(ui, id, &ai.steps, running);
+            });
+    }
+}
+
+/// The questions the model is waiting on, each a card whose answer goes back to the run.
+fn open_questions(ui: &mut Ui, ai: &Assistant, actions: &mut Vec<PanelAction>) {
+    for entry in &ai.steps {
+        let Entry::Ask {
+            request_id,
+            questions,
+            reply: None,
+        } = entry
+        else {
+            continue;
+        };
+        let part_id = Id::new(("ai-ask", request_id)).value();
+        if let Some(reply) = kit::ask_card(ui, "ai", part_id, questions) {
+            actions.push(PanelAction::AnswerAsk(request_id.clone(), reply));
+        }
+    }
+}
+
 /// What the assistant did before it answered: the tools it called, each a line that opens to what
 /// the model was told. `running` keeps a call that has not come back spinning.
 fn steps_view(ui: &mut Ui, id: Id, steps: &[Entry], running: bool) {
@@ -624,6 +888,14 @@ fn steps_view(ui: &mut Ui, id: Id, steps: &[Entry], running: bool) {
                         .selectable(true),
                     );
                 }
+                Entry::Reasoning(text) => kit::chat_note(ui, text, theme::text_tertiary()),
+                // An open question is drawn under the header, where it cannot be missed.
+                Entry::Ask { reply: None, .. } => {}
+                Entry::Ask {
+                    questions,
+                    reply: Some(reply),
+                    ..
+                } => kit::ask_answered(ui, questions, reply),
                 Entry::Tool(step) => tool_step(ui, id.with(("step", index)), step, running),
             }
         }
@@ -685,6 +957,20 @@ fn thinking(ui: &mut Ui) {
         ui.label(kit::text(
             "Thinking…",
             kit::size::BODY,
+            kit::REGULAR,
+            theme::text_secondary(),
+        ));
+    });
+}
+
+/// What shows while the earlier messages are being summarised.
+fn summarising(ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.add(LoadingIndicator::new().size(16.0));
+        ui.label(kit::text(
+            "Summarising earlier messages…",
+            kit::size::SUBHEADLINE,
             kit::REGULAR,
             theme::text_secondary(),
         ));
@@ -980,14 +1266,28 @@ fn compile_summary(proposal: &Proposal) -> (String, Color32) {
 
 fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<PanelAction>) {
     let id = Id::new("ai-input");
-    let can_send = !ai.is_running() && setup.problem.is_none() && !ai.input.trim().is_empty();
-    // Enter sends; Shift+Enter adds a line.
-    let enter = kit::take_send_key(ui, id);
-    if enter && can_send {
-        actions.push(PanelAction::Send);
+    let commands = commands(setup.backend);
+    // The pop-up's keys are taken before the text box can see them.
+    let mut slash = kit::slash_keys(ui, &mut ai.input, id, commands);
+    // While a reply runs the message is queued; with an empty box, Send goes on with a queue that
+    // was left waiting after a Stop or an error.
+    let sendable = setup.problem.is_none()
+        && (!ai.input.trim().is_empty()
+            || (!ai.is_busy() && ai.queue_held && !ai.queue.is_empty()));
+    // Enter sends; Shift+Enter adds a line. With the pop-up open and a half-typed command, Enter
+    // completes the highlighted one instead.
+    if kit::take_send_key(ui, id) {
+        match &slash {
+            Some(open) if !is_exact_command(commands, &ai.input) => {
+                kit::slash_complete(ui.ctx(), &mut ai.input, id, &open.matches[open.selected]);
+                slash = None;
+            }
+            _ if sendable => actions.push(PanelAction::Send),
+            _ => {}
+        }
     }
     let focused = ui.memory(|m| m.has_focus(id));
-    egui::Frame::new()
+    let frame = egui::Frame::new()
         .fill(theme::with_alpha(theme::editor_background(), 0.7))
         .corner_radius(12.0)
         .stroke(egui::Stroke::new(
@@ -1006,8 +1306,7 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                 .max_height(44.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    let response = ui.add_enabled(
-                        !ai.is_running(),
+                    let response = ui.add(
                         egui::TextEdit::multiline(&mut ai.input)
                             .id(id)
                             .frame(egui::Frame::NONE)
@@ -1034,7 +1333,7 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 // The mode cannot change while a request runs or a change waits for an answer.
-                let locked = ai.is_running() || ai.proposal.is_some() || ai.plan.is_some();
+                let locked = ai.is_busy() || ai.proposal.is_some() || ai.plan.is_some();
                 let mut mode = ai.mode;
                 ui.add_enabled_ui(!locked, |ui| {
                     kit::segmented(
@@ -1063,7 +1362,7 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                 if ai.mode == Mode::Edit {
                     let auto = ai.prefs.auto_apply;
                     let chip = ui
-                        .add_enabled_ui(!ai.is_running(), |ui| {
+                        .add_enabled_ui(!ai.is_busy(), |ui| {
                             kit::value_chip(ui, if auto { "Auto" } else { "Manual" }, auto)
                         })
                         .inner
@@ -1078,24 +1377,35 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ai.is_running() {
-                        if kit::sheet_button(ui, "Stop", false, true).clicked() {
-                            actions.push(PanelAction::Stop);
-                        }
-                    } else if ui
-                        .add_enabled_ui(can_send, |ui| {
+                    if ui
+                        .add_enabled_ui(sendable, |ui| {
                             // Gray, like Stop and Discard; the dimming says there is nothing to send.
                             kit::sheet_button(ui, "Send", false, true)
-                                .on_hover_text("Enter")
+                                .on_hover_text(if ai.is_busy() {
+                                    "Enter: queue it"
+                                } else {
+                                    "Enter"
+                                })
                                 .clicked()
                         })
                         .inner
                     {
                         actions.push(PanelAction::Send);
                     }
+                    if ai.is_busy() && kit::sheet_button(ui, "Stop", false, true).clicked() {
+                        actions.push(PanelAction::Stop);
+                    }
                 });
             });
         });
+    if slash.is_some() {
+        kit::slash_lock(ui, id);
+    }
+    if let Some(open) = slash
+        && let Some(picked) = kit::slash_popup(ui, id, frame.response.rect, &open)
+    {
+        kit::slash_complete(ui.ctx(), &mut ai.input, id, &open.matches[picked]);
+    }
     ui.add_space(4.0);
     ui.add(
         egui::Label::new(kit::text(
@@ -1129,6 +1439,8 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pine_studio::ai::Queued;
+    use crate::ui::render_tests::Screen;
 
     fn setup(backend: PineBackend) -> Setup {
         Setup {
@@ -1138,10 +1450,194 @@ mod tests {
             claude_models: Vec::new(),
             claude_model: String::new(),
             problem: None,
+            effort: None,
+            effort_applies: false,
             context: String::new(),
             providers: Vec::new(),
             current: ProviderKind::Anthropic,
         }
+    }
+
+    fn screen_with(
+        ai: &mut Assistant,
+        setup: &Setup,
+        screen: &mut Screen,
+        events: Vec<egui::Event>,
+    ) -> Vec<PanelAction> {
+        let mut actions = Vec::new();
+        screen.run(events, |ui| {
+            actions = show(ui, ai, setup, "Script");
+        });
+        actions
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// A panel with a box holding `text`, focused, after a few frames.
+    fn typed(text: &str) -> (Screen, Assistant, Setup) {
+        let mut screen = Screen::new(vec2(420.0, 600.0));
+        let mut ai = Assistant {
+            input: text.to_owned(),
+            ..Assistant::default()
+        };
+        let setup = setup(PineBackend::Api);
+        screen_with(&mut ai, &setup, &mut screen, Vec::new());
+        screen
+            .ctx
+            .memory_mut(|memory| memory.request_focus(Id::new("ai-input")));
+        screen_with(&mut ai, &setup, &mut screen, Vec::new());
+        (screen, ai, setup)
+    }
+
+    #[test]
+    fn the_pop_up_lists_only_the_commands_the_backend_can_run() {
+        let names = |backend| -> Vec<&'static str> {
+            commands(backend)
+                .iter()
+                .map(|command| command.name)
+                .collect()
+        };
+        assert_eq!(names(PineBackend::Api), ["/new"]);
+        assert_eq!(names(PineBackend::ClaudeCode), ["/compact", "/new"]);
+    }
+
+    #[test]
+    fn tab_completes_a_half_typed_command_and_enter_then_sends_it() {
+        let (mut screen, mut ai, setup) = typed("/n");
+        let actions = screen_with(&mut ai, &setup, &mut screen, vec![key(egui::Key::Tab)]);
+        assert!(actions.is_empty());
+        assert_eq!(ai.input, "/new ");
+        let actions = screen_with(&mut ai, &setup, &mut screen, vec![key(egui::Key::Enter)]);
+        assert_eq!(actions, vec![PanelAction::Send]);
+    }
+
+    #[test]
+    fn enter_completes_a_half_typed_command_instead_of_sending_it() {
+        let (mut screen, mut ai, setup) = typed("/n");
+        let actions = screen_with(&mut ai, &setup, &mut screen, vec![key(egui::Key::Enter)]);
+        assert!(actions.is_empty(), "completing sends nothing");
+        assert_eq!(ai.input, "/new ");
+    }
+
+    #[test]
+    fn escape_closes_the_pop_up_for_that_text_so_enter_sends_it() {
+        let (mut screen, mut ai, setup) = typed("/n");
+        screen_with(&mut ai, &setup, &mut screen, vec![key(egui::Key::Escape)]);
+        let actions = screen_with(&mut ai, &setup, &mut screen, vec![key(egui::Key::Enter)]);
+        assert_eq!(actions, vec![PanelAction::Send]);
+        assert_eq!(ai.input, "/n");
+    }
+
+    #[test]
+    fn a_held_queue_draws_in_a_narrow_panel() {
+        let mut screen = Screen::new(vec2(420.0, 600.0));
+        let mut ai = Assistant {
+            queue: vec![
+                Queued {
+                    text: "and a plot".to_owned(),
+                    mode: Mode::Edit,
+                },
+                Queued {
+                    text: "then an alert for the cross, with a long enough text to wrap onto a second line"
+                        .to_owned(),
+                    mode: Mode::Ask,
+                },
+            ],
+            queue_held: true,
+            ..Assistant::default()
+        };
+        let setup = setup(PineBackend::Api);
+        for _ in 0..3 {
+            screen_with(&mut ai, &setup, &mut screen, Vec::new());
+        }
+    }
+
+    /// A panel whose request waits on one question, with the options RSI and MACD.
+    fn asking() -> (Assistant, Setup) {
+        use crate::model::copilot::Question;
+        use crate::model::copilot::question::QuestionOption;
+        let (_tx, rx) = std::sync::mpsc::channel();
+        let option = |label: &str| QuestionOption {
+            label: label.to_owned(),
+            description: String::new(),
+        };
+        let mut ai = Assistant {
+            run: Some(super::super::Run {
+                rx,
+                cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                base: String::new(),
+                typed: "pick one".to_owned(),
+                mode: Mode::Ask,
+                draft: None,
+                auto: false,
+                cli_model: None,
+                cli_exe: None,
+            }),
+            work: Some(crate::pine_studio::ai::Work {
+                started_ms: now_ms(),
+                ended_ms: None,
+                model: None,
+                ok: true,
+            }),
+            ..Assistant::default()
+        };
+        ai.steps.push(Entry::Ask {
+            request_id: "q1".to_owned(),
+            questions: vec![Question {
+                question: "Which indicator?".to_owned(),
+                header: "Indicator".to_owned(),
+                options: vec![option("RSI"), option("MACD")],
+                multi_select: false,
+            }],
+            reply: None,
+        });
+        (ai, setup(PineBackend::ClaudeCode))
+    }
+
+    #[test]
+    fn an_open_question_draws_at_the_small_size_and_clicking_an_option_answers_it() {
+        let (mut ai, setup) = asking();
+        let mut screen = Screen::new(vec2(320.0, 480.0));
+        for _ in 0..3 {
+            screen_with(&mut ai, &setup, &mut screen, Vec::new());
+        }
+        let part_id = Id::new(("ai-ask", "q1")).value();
+        let rect = screen
+            .ctx
+            .data(|data| data.get_temp::<egui::Rect>(kit::ask_rect_id("ai", part_id, "RSI")))
+            .expect("the card is drawn");
+        let pos = rect.center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut actions = screen_with(
+            &mut ai,
+            &setup,
+            &mut screen,
+            vec![egui::Event::PointerMoved(pos)],
+        );
+        for events in [vec![button(true)], vec![button(false)], Vec::new()] {
+            actions.extend(screen_with(&mut ai, &setup, &mut screen, events));
+        }
+        let answer = Reply::Answered(vec![crate::model::copilot::question::Answer {
+            question: "Which indicator?".to_owned(),
+            value: "RSI".to_owned(),
+        }]);
+        assert!(
+            actions.contains(&PanelAction::AnswerAsk("q1".to_owned(), answer)),
+            "{actions:?}"
+        );
     }
 
     #[test]

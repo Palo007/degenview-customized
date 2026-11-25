@@ -7,6 +7,7 @@
 //! script can be compiled and diffed against the buffer before anything changes.
 
 use super::outline;
+use crate::model::copilot::SUMMARY_PREFIX;
 use crate::pine::compiler::symbol_catalog;
 use crate::pine::syntax::token::Diagnostic;
 use crate::pine_studio::drawer;
@@ -61,6 +62,46 @@ pub enum Turn {
     User(String),
     /// The model's whole reply, code block included, and the mode the request was made in.
     Assistant { text: String, mode: Mode },
+    /// The app closed before the reply to the message above finished.
+    Interrupted { mode: Mode },
+    /// Where the conversation was compacted: what the model reads in place of every turn above.
+    Summary(String),
+}
+
+/// What the summary job is told to be.
+pub const PINE_COMPACT_SYSTEM: &str = "You write a compact, factual summary of a conversation between a Pine Script author and a coding assistant, so that the conversation can continue from the summary alone. Output only the summary, as short plain paragraphs or bullets, no preamble. Keep the script's name, every function, variable, input and plot name, line number, setting, value and constraint the user stated, the changes that were made or proposed and whether they were applied, compile errors still open, the decisions taken and the questions still open. Say what was done, what is in progress and what comes next. Do not invent anything and do not call tools.";
+
+/// A turn as the model reads it, if it reads it: an edit's script is dropped (the current one is
+/// resent), a plan's snippets stay, and an interrupted reply says so to keep the roles alternating.
+fn replayed(turn: &Turn) -> Option<ChatMessage> {
+    Some(match turn {
+        Turn::User(text) => ChatMessage::user(text.clone()),
+        Turn::Assistant {
+            text,
+            mode: Mode::Edit,
+        } => ChatMessage::assistant(without_script(text)),
+        Turn::Assistant {
+            text,
+            mode: Mode::Ask | Mode::Plan,
+        } => ChatMessage::assistant(text.clone()),
+        Turn::Interrupted { .. } => {
+            ChatMessage::assistant(crate::model::copilot::session::INTERRUPTED.to_owned())
+        }
+        Turn::Summary(_) => return None,
+    })
+}
+
+/// The turns the summary job is given: every turn as the model would read it, a summary from an
+/// earlier compaction as a message of its own.
+pub fn summary_source(turns: &[Turn]) -> Vec<ChatMessage> {
+    turns
+        .iter()
+        .filter_map(|turn| match turn {
+            Turn::Interrupted { .. } => None,
+            Turn::Summary(text) => Some(ChatMessage::user(format!("{SUMMARY_PREFIX}\n{text}"))),
+            _ => replayed(turn),
+        })
+        .collect()
 }
 
 pub fn system_prompt(mode: Mode) -> String {
@@ -246,6 +287,16 @@ pub fn user_turn(source: &str, request: &str, diagnostics: &[Diagnostic]) -> Str
     text
 }
 
+/// The last message of a request that continues the CLI conversation over a script that has not
+/// changed since the model's last answer: the request, without the script or its diagnostics, which
+/// are unchanged too.
+pub fn unchanged_turn(request: &str) -> String {
+    format!(
+        "The script has not changed since your last answer. Use read_script, outline_script or find_in_script if you need to see it again.\n\nRequest: {}",
+        request.trim()
+    )
+}
+
 /// The messages for the next request: recent turns as typed, with earlier scripts left out, then
 /// the current script and the new request.
 pub fn build_messages(
@@ -254,23 +305,21 @@ pub fn build_messages(
     request: &str,
     diagnostics: &[Diagnostic],
 ) -> Vec<ChatMessage> {
-    let start = history.len().saturating_sub(HISTORY_TURNS);
-    let mut messages: Vec<ChatMessage> = history[start..]
+    // After a compaction the model reads its summary, then only the turns that came after it.
+    let summary = history
         .iter()
-        .map(|turn| match turn {
-            Turn::User(text) => ChatMessage::user(text.clone()),
-            // An edit's script is dropped from history (the current one is resent); a plan's
-            // snippets are part of what was said, so they stay.
-            Turn::Assistant {
-                text,
-                mode: Mode::Edit,
-            } => ChatMessage::assistant(without_script(text)),
-            Turn::Assistant {
-                text,
-                mode: Mode::Ask | Mode::Plan,
-            } => ChatMessage::assistant(text.clone()),
-        })
-        .collect();
+        .enumerate()
+        .rev()
+        .find_map(|(index, turn)| match turn {
+            Turn::Summary(text) => Some((index, text.as_str())),
+            _ => None,
+        });
+    let (summary, replay) = match summary {
+        Some((index, text)) => (Some(text), &history[index + 1..]),
+        None => (None, history),
+    };
+    let start = replay.len().saturating_sub(HISTORY_TURNS);
+    let mut messages: Vec<ChatMessage> = replay[start..].iter().filter_map(replayed).collect();
     // Providers want the conversation to open with the user and to alternate.
     while messages
         .first()
@@ -279,6 +328,10 @@ pub fn build_messages(
         messages.remove(0);
     }
     messages.push(ChatMessage::user(user_turn(source, request, diagnostics)));
+    // The conversation opens with a user message, the new request when nothing else is left.
+    if let (Some(summary), Some(first)) = (summary, messages.first_mut()) {
+        first.content = format!("{SUMMARY_PREFIX}\n{summary}\n\n{}", first.content);
+    }
     messages
 }
 
@@ -467,6 +520,89 @@ mod tests {
         assert!(text.contains("problem 19"));
         assert!(!text.contains("problem 20"));
         assert!(text.contains("… and 10 more."));
+    }
+
+    #[test]
+    fn an_interrupted_turn_is_replayed_as_a_short_assistant_message() {
+        let history = vec![
+            Turn::User("first".into()),
+            Turn::Interrupted { mode: Mode::Edit },
+        ];
+        let messages = build_messages(&history, "src", "again", &[]);
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[1].role, Role::Assistant);
+        assert_eq!(
+            messages[1].content,
+            crate::model::copilot::session::INTERRUPTED
+        );
+        assert_eq!(messages[2].role, Role::User);
+    }
+
+    fn exchange(n: usize) -> [Turn; 2] {
+        [
+            Turn::User(format!("u{n}")),
+            Turn::Assistant {
+                text: format!("a{n}"),
+                mode: Mode::Ask,
+            },
+        ]
+    }
+
+    #[test]
+    fn the_summary_leads_the_first_replayed_user_message() {
+        let mut history: Vec<Turn> = (0..2).flat_map(exchange).collect();
+        history.push(Turn::Summary("Gist.".to_owned()));
+        history.extend(exchange(2));
+        let messages = build_messages(&history, "src", "next", &[]);
+        // Only what follows the marker is replayed, with the summary in front of its first message.
+        assert_eq!(messages.len(), 3);
+        assert_eq!(
+            messages[0].content,
+            "Summary of the earlier conversation (from degenview):\nGist.\n\nu2"
+        );
+        assert_eq!(messages[1], ChatMessage::assistant("a2"));
+        assert!(!messages.iter().any(|m| m.content.contains("u0")));
+        // The latest summary wins.
+        history.push(Turn::Summary("Newer.".to_owned()));
+        let messages = build_messages(&history, "src", "next", &[]);
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].content.contains("Newer."));
+        assert!(!messages[0].content.contains("Gist."));
+    }
+
+    #[test]
+    fn a_summary_with_no_turns_after_it_leads_the_new_request() {
+        let mut history: Vec<Turn> = (0..2).flat_map(exchange).collect();
+        history.push(Turn::Summary("Gist.".to_owned()));
+        let messages = build_messages(&history, "src", "next", &[]);
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].role, Role::User);
+        assert!(
+            messages[0]
+                .content
+                .starts_with("Summary of the earlier conversation (from degenview):\nGist.\n\n")
+        );
+        assert!(messages[0].content.contains("Request: next"));
+    }
+
+    #[test]
+    fn summary_source_drops_edit_scripts() {
+        let history = vec![
+            Turn::User("first".into()),
+            Turn::Assistant {
+                text: "Done.\n```pine\n//@version=6\nplot(close)\n```\n".into(),
+                mode: Mode::Edit,
+            },
+            Turn::Interrupted { mode: Mode::Ask },
+            Turn::Summary("Earlier.".into()),
+            Turn::User("second".into()),
+        ];
+        let source = summary_source(&history);
+        assert_eq!(source.len(), 4);
+        assert!(!source[1].content.contains("plot(close)"));
+        assert_eq!(source[2].role, Role::User);
+        assert!(source[2].content.ends_with("\nEarlier."));
+        assert_eq!(source[3], ChatMessage::user("second"));
     }
 
     #[test]

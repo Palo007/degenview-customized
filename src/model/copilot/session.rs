@@ -2,6 +2,7 @@
 //! that was cut short by the app closing is repaired when it is read back. Pure: the host reads
 //! and writes the one setting that holds a library.
 
+use super::title::clean_title;
 use super::{Effort, Message, Part, Pick, Reply, Role, Status, ToolState, UsageTotals};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,8 +21,6 @@ const MAX_MESSAGES: usize = 200;
 const MAX_TEXT_CHARS: usize = 60_000;
 const MAX_TOOL_CHARS: usize = 4_000;
 const MAX_TOTAL_CHARS: usize = 2_000_000;
-/// The longest name a person can give a conversation.
-pub const MAX_TITLE_CHARS: usize = 80;
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -244,13 +243,7 @@ impl Library {
 
     /// A name the person chose. Always wins over a generated one.
     pub fn rename(&mut self, id: &str, title: &str) -> bool {
-        let title: String = title
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .chars()
-            .take(MAX_TITLE_CHARS)
-            .collect();
+        let title = clean_title(title);
         match self.sessions.iter_mut().find(|s| s.id == id) {
             Some(session) if !title.is_empty() => {
                 session.title = title;

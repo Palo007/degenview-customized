@@ -173,3 +173,15 @@ fn a_save_without_markers_loads_as_before() {
     assert!(messages[0].compaction().is_none());
     assert_eq!(messages[0].text(), "hi");
 }
+
+#[test]
+fn the_point_rule_works_on_bare_turn_kinds() {
+    use super::compaction::{TurnKind::*, compaction_point};
+    assert_eq!(
+        compaction_point(&[User, Reply, User, Reply, User, Reply]),
+        Some(2)
+    );
+    assert_eq!(compaction_point(&[User, Reply]), Some(2));
+    assert_eq!(compaction_point(&[User, Reply, Marker]), None);
+    assert_eq!(compaction_point(&[]), None);
+}

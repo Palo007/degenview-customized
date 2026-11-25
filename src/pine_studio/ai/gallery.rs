@@ -537,3 +537,518 @@ fn gallery_of_the_assistant() {
         }
     }
 }
+
+/// Chats of the open script, saved the way the panel saves them.
+fn save_chat(
+    scene: &Scene<'_>,
+    id: &str,
+    title: &str,
+    question: &str,
+    usage: &crate::model::copilot::UsageTotals,
+    at: i64,
+) {
+    use super::history::{Pending, store};
+    use super::prompt::Turn;
+    let shared = &scene.rig.shared;
+    let script = scene.rig.manager.ai.script_id.clone().unwrap();
+    let pending = Pending {
+        text: question.to_owned(),
+        mode: Mode::Ask,
+        started_ms: at,
+    };
+    store::create(
+        shared,
+        id,
+        &script,
+        pending,
+        at,
+        &crate::model::copilot::Pick::default(),
+    );
+    store::save(
+        shared,
+        id,
+        &[
+            Turn::User(question.to_owned()),
+            Turn::Assistant {
+                text: "It plots the average of the closes, and the length decides how many bars it looks back."
+                    .to_owned(),
+                mode: Mode::Ask,
+            },
+        ],
+        usage,
+        at,
+    );
+    store::rename(shared, id, title);
+}
+
+fn some_usage(context: u64) -> crate::model::copilot::UsageTotals {
+    use crate::model::copilot::{ModelUsage, TurnUsage, UsageTotals};
+    let mut usage = UsageTotals::default();
+    usage.add(&TurnUsage {
+        models: vec![ModelUsage {
+            model: "claude-sonnet-5-5".to_owned(),
+            input: 30_000,
+            output: 50_100,
+            cache_read: 0,
+            cache_write: 0,
+            cost_usd: 0.12,
+        }],
+        context,
+        window: 1_000_000,
+    });
+    usage
+}
+
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_chats() {
+    use super::history::{Pending, store};
+    if gallery_dir().is_none() {
+        return;
+    }
+    for (theme_name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+        for (layout, width) in [("wide", 1360.0), ("narrow", 760.0)] {
+            let mut rig = Rig::new(&format!("ai-chats-{layout}-{theme_name}"));
+            rig.manager.prefs.ai_open = true;
+            let screen = Screen::new(egui::vec2(width, 860.0));
+            theme::apply(&screen.ctx, app_theme);
+            let mut scene = Scene {
+                rig: &mut rig,
+                screen,
+                last: None,
+                name: format!("{layout}-{theme_name}"),
+            };
+            AiKeyStore::shared()
+                .save(ProviderKind::OpenAi, "sk-gallery")
+                .unwrap();
+            scene.frames(3);
+
+            let none = crate::model::copilot::UsageTotals::default();
+            save_chat(
+                &scene,
+                "c1",
+                "Explain the RSI length",
+                "Why is the length 14?",
+                &none,
+                10,
+            );
+            save_chat(
+                &scene,
+                "c2",
+                "A very long title about how this script handles the gaps between sessions in detail",
+                "What happens at the open?",
+                &none,
+                20,
+            );
+            save_chat(
+                &scene,
+                "c3",
+                "Add an alert for the cross",
+                "Add an alert",
+                &none,
+                30,
+            );
+            let ctx = scene.screen.ctx.clone();
+            scene
+                .rig
+                .manager
+                .ai_action(PanelAction::OpenChat("c3".to_owned()), &ctx);
+            scene.frames(4);
+            scene.save("chat-open");
+
+            // The menu: three chats, the open one checked, the long title cut.
+            let chevron = scene
+                .screen
+                .ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("ai-chats-chevron")))
+                .expect("the chevron was drawn");
+            scene.click(chevron.center());
+            scene.frames(3);
+            scene.save("chats-menu");
+            scene.frame_with(vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            scene.frames(3);
+
+            // The inline rename field.
+            let rename = egui::Id::new(("ai-rename", "c3".to_owned()));
+            scene
+                .screen
+                .ctx
+                .data_mut(|d| d.insert_temp(rename, "Add an alert".to_owned()));
+            scene.frames(3);
+            scene.save("rename");
+            scene.screen.ctx.data_mut(|d| d.remove::<String>(rename));
+            scene.frames(2);
+
+            // The usage row, closed, open, and long.
+            scene.rig.manager.ai.usage = some_usage(45_200);
+            scene.frames(3);
+            scene.save("usage");
+            let row = scene
+                .screen
+                .ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("ai-usage-row")))
+                .expect("the row was drawn");
+            scene.click(row.center());
+            scene.frames(2);
+            scene.save("usage-open");
+            scene.frame_with(vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            scene.rig.manager.ai.usage = some_usage(230_000);
+            scene.frames(3);
+            scene.save("usage-long");
+
+            // A usage-limit warning above the row.
+            scene.rig.manager.ai.limit = crate::model::copilot::LimitNotice::from_status(
+                "allowed_warning",
+                Some(1_800_000_000),
+            );
+            scene.frames(3);
+            scene.save("limit-warning");
+            scene.rig.manager.ai.limit = None;
+            scene.rig.manager.ai.usage = crate::model::copilot::UsageTotals::default();
+
+            // A reply the app closed on.
+            let script = scene.rig.manager.ai.script_id.clone().unwrap();
+            store::create(
+                &scene.rig.shared,
+                "c4",
+                &script,
+                Pending {
+                    text: "Why does it repaint?".to_owned(),
+                    mode: Mode::Ask,
+                    started_ms: 40,
+                },
+                40,
+                &crate::model::copilot::Pick::default(),
+            );
+            store::recover_stored(&scene.rig.shared.lock().unwrap());
+            scene
+                .rig
+                .manager
+                .ai_action(PanelAction::OpenChat("c4".to_owned()), &ctx);
+            scene.frames(4);
+            scene.save("interrupted");
+        }
+    }
+}
+
+/// Never answers: the request runs until it is stopped, so a running panel can be photographed.
+struct Quiet;
+
+impl LlmProvider for Quiet {
+    fn stream_chat(
+        &self,
+        _: &ChatRequest,
+        cancel: &AtomicBool,
+        _: &mut dyn FnMut(&str),
+    ) -> Result<Done, LlmError> {
+        while !cancel.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Err(LlmError::Cancelled)
+    }
+
+    fn list_models(&self) -> Result<Vec<String>, LlmError> {
+        Ok(Vec::new())
+    }
+}
+
+/// The summary job that never finishes, so "Summarising earlier messages…" can be photographed.
+struct Waits;
+
+impl crate::service::llm::backend::AgentBackend for Waits {
+    fn run_turn(
+        &self,
+        _: crate::service::llm::backend::AgentTurn,
+        cancel: &AtomicBool,
+        _: &mut dyn FnMut(crate::model::copilot::AgentEvent),
+    ) -> Result<(), LlmError> {
+        while !cancel.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Err(LlmError::Cancelled)
+    }
+}
+
+fn start_quiet(scene: &mut Scene<'_>, typed: &str, mode: Mode) {
+    let base = scene
+        .rig
+        .manager
+        .open
+        .as_ref()
+        .unwrap()
+        .editor
+        .source
+        .clone();
+    scene.rig.manager.ai.start(
+        Box::new(Quiet),
+        ChatRequest {
+            model: "m".into(),
+            system: String::new(),
+            messages: vec![ChatMessage::user("x")],
+            max_tokens: 10,
+            tools: Vec::new(),
+        },
+        typed.to_owned(),
+        base,
+        mode,
+        Arc::new(|| {}),
+    );
+}
+
+fn the_trail() -> Vec<super::Entry> {
+    use super::{Entry, StepOutcome, ToolStep};
+    let done = |id: &str, summary: &str| {
+        Entry::Tool(ToolStep {
+            id: id.to_owned(),
+            label: summary.to_owned(),
+            outcome: Some(StepOutcome {
+                summary: summary.to_owned(),
+                ok: true,
+                detail: "1: //@version=6".to_owned(),
+            }),
+        })
+    };
+    vec![
+        Entry::Reasoning(
+            "The length is used in two places, so one input is the cleanest change.".to_owned(),
+        ),
+        done("a", "Read the script \u{b7} 24 lines"),
+        done("b", "Edited line 4"),
+        Entry::Tool(ToolStep {
+            id: "c".to_owned(),
+            label: "Compiling the draft".to_owned(),
+            outcome: None,
+        }),
+    ]
+}
+
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_the_chat_features() {
+    use super::compaction;
+    use super::prompt::Turn;
+    if gallery_dir().is_none() {
+        return;
+    }
+    for (theme_name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+        for (layout, width) in [("wide", 1360.0), ("narrow", 760.0)] {
+            let mut rig = Rig::new(&format!("ai-features-{layout}-{theme_name}"));
+            rig.manager.prefs.ai_open = true;
+            let screen = Screen::new(egui::vec2(width, 860.0));
+            theme::apply(&screen.ctx, app_theme);
+            let mut scene = Scene {
+                rig: &mut rig,
+                screen,
+                last: None,
+                name: format!("{layout}-{theme_name}"),
+            };
+            let ctx = scene.screen.ctx.clone();
+            scene
+                .rig
+                .manager
+                .ai_action(PanelAction::SetClaudeModel("auto".to_owned()), &ctx);
+            scene.frames(4);
+
+            // Working: reasoning, two tools done and one running, with the time and the model.
+            start_quiet(&mut scene, "Add an input for the length", Mode::Edit);
+            scene.rig.manager.ai.steps = the_trail();
+            if let Some(work) = scene.rig.manager.ai.work.as_mut() {
+                work.started_ms -= 12_000;
+                work.model = Some("Sonnet 5.5".to_owned());
+            }
+            scene.frames(4);
+            scene.save("working");
+
+            // Queued: two messages typed while it runs.
+            scene.rig.manager.ai.queue = vec![
+                super::Queued {
+                    text: "and plot the average".to_owned(),
+                    mode: Mode::Edit,
+                },
+                super::Queued {
+                    text: "then add an alert for the cross, with a message that says which side it crossed from"
+                        .to_owned(),
+                    mode: Mode::Edit,
+                },
+            ];
+            scene.frames(4);
+            scene.save("queued");
+
+            // Held: Stop gives the message back and the queue waits for Send.
+            scene.rig.manager.ai.stop(&|_| Vec::new());
+            scene.frames(4);
+            scene.save("held");
+            scene.rig.manager.ai.clear();
+            scene.rig.manager.ai.input.clear();
+
+            // Asked: the model waits on a question, then the record of the answer.
+            start_quiet(&mut scene, "Add an indicator", Mode::Edit);
+            let mut trail = the_trail();
+            trail.push(super::Entry::Ask {
+                request_id: "q1".to_owned(),
+                questions: vec![crate::model::copilot::Question {
+                    question: "Which indicator should it add?".to_owned(),
+                    header: "Indicator".to_owned(),
+                    options: vec![
+                        crate::model::copilot::question::QuestionOption {
+                            label: "RSI".to_owned(),
+                            description: "Momentum, 0 to 100".to_owned(),
+                        },
+                        crate::model::copilot::question::QuestionOption {
+                            label: "MACD".to_owned(),
+                            description: "Trend and momentum together".to_owned(),
+                        },
+                    ],
+                    multi_select: false,
+                }],
+                reply: None,
+            });
+            scene.rig.manager.ai.steps = trail;
+            scene.frames(4);
+            scene.save("ask");
+            scene.rig.manager.ai.answer(
+                "q1",
+                crate::model::copilot::Reply::Answered(vec![
+                    crate::model::copilot::question::Answer {
+                        question: "Which indicator should it add?".to_owned(),
+                        value: "RSI".to_owned(),
+                    },
+                ]),
+            );
+            scene.frames(4);
+            scene.save("asked");
+            scene.rig.manager.ai.stop(&|_| Vec::new());
+            scene.rig.manager.ai.clear();
+            scene.rig.manager.ai.input.clear();
+
+            // Worked: the finished block, closed, then opened.
+            let base = scene
+                .rig
+                .manager
+                .open
+                .as_ref()
+                .unwrap()
+                .editor
+                .source
+                .clone();
+            scene.rig.manager.ai.start(
+                Box::new(crate::service::llm::mock::MockProvider::replying(vec![
+                    crate::service::llm::mock::MockProvider::text(&[
+                        "It plots the average of the closes over the length.",
+                    ]),
+                ])),
+                ChatRequest {
+                    model: "m".into(),
+                    system: String::new(),
+                    messages: vec![ChatMessage::user("x")],
+                    max_tokens: 10,
+                    tools: Vec::new(),
+                },
+                "What does this script do?".to_owned(),
+                base,
+                Mode::Ask,
+                Arc::new(|| {}),
+            );
+            scene.frames(12);
+            scene.rig.manager.ai.steps = the_trail();
+            if let Some(work) = scene.rig.manager.ai.work.as_mut() {
+                work.started_ms = 1_000;
+                work.ended_ms = Some(13_000);
+                work.model = Some("Sonnet 5.5".to_owned());
+            }
+            scene.frames(3);
+            scene.save("worked");
+            let open = egui::Id::new(("ai-turn", 1usize)).with(("trace-open", false));
+            scene.screen.ctx.data_mut(|d| d.insert_temp(open, true));
+            scene.frames(3);
+            scene.save("worked-open");
+            scene.screen.ctx.data_mut(|d| d.remove::<bool>(open));
+
+            // The slash pop-up.
+            scene.rig.manager.ai.clear();
+            scene.rig.manager.ai.input = "/".to_owned();
+            scene
+                .screen
+                .ctx
+                .memory_mut(|m| m.request_focus(egui::Id::new("ai-input")));
+            scene.frames(4);
+            scene.save("slash");
+            scene.rig.manager.ai.input.clear();
+            scene.frames(2);
+
+            // Compacting, then compacted (the divider closed and open).
+            scene.rig.manager.ai.turns = (0..2)
+                .flat_map(|n| {
+                    [
+                        Turn::User(format!("Question {n}")),
+                        Turn::Assistant {
+                            text: format!("Answer {n}."),
+                            mode: Mode::Ask,
+                        },
+                    ]
+                })
+                .collect();
+            let started = crate::host::copilot::compact::Compaction::start(
+                &ctx,
+                Box::new(Waits),
+                "sonnet",
+                super::prompt::PINE_COMPACT_SYSTEM,
+                Vec::new(),
+                2,
+            )
+            .expect("the job starts");
+            scene.rig.manager.ai.begin_compaction(started);
+            scene.frames(4);
+            scene.save("compacting");
+            scene.rig.manager.ai.stop(&|_| Vec::new());
+            scene.rig.manager.ai.queue_held = false;
+            let turns = &mut scene.rig.manager.ai.turns;
+            assert!(compaction::insert(
+                turns,
+                2,
+                "The script plots an RSI of the close; the length input was added and applied. Open: an alert for the cross."
+            ));
+            scene.frames(4);
+            scene.save("compacted");
+            let divider = egui::Id::new(("ai-compaction", 2usize)).with("open");
+            scene.screen.ctx.data_mut(|d| d.insert_temp(divider, true));
+            scene.frames(3);
+            scene.save("compacted-open");
+            scene.screen.ctx.data_mut(|d| d.remove::<bool>(divider));
+            scene.rig.manager.ai.clear();
+
+            // The effort menu.
+            scene.frames(3);
+            if let Some(chip) = scene
+                .screen
+                .ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("ai-effort-chip")))
+            {
+                scene.click(chip.center());
+                scene.frames(3);
+                scene.save("effort-menu");
+                scene.frame_with(vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+            scene.frames(2);
+            scene.save("effort-chip");
+        }
+    }
+}
