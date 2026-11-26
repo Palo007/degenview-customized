@@ -208,6 +208,7 @@ impl Chart {
     pub(super) fn picker_query(&self) -> String {
         match self.source {
             DataSource::Binance
+            | DataSource::BinanceUsdm
             | DataSource::Coinbase
             | DataSource::Okx
             | DataSource::Kraken

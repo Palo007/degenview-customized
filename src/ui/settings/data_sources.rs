@@ -13,6 +13,7 @@ pub const GROUPS: [(&str, &[DataSource]); 4] = [
         "Crypto exchanges",
         &[
             DataSource::Binance,
+            DataSource::BinanceUsdm,
             DataSource::Coinbase,
             DataSource::Okx,
             DataSource::Kraken,

@@ -67,8 +67,11 @@ fn contract_root(ticker: &str) -> Option<&str> {
 }
 
 /// What `source`'s market `full_symbol` (`EXCHANGE:SYMBOL`) is when it is a crypto perpetual or
-/// future; `None` for a spot market, a stock or a future of anything but crypto.
+/// future (every Binance Futures market is a perpetual, named without an exchange prefix); `None` for a spot market, a stock or a future of anything but crypto.
 pub fn of(source: DataSource, full_symbol: &str) -> Option<Derivative> {
+    if source == DataSource::BinanceUsdm {
+        return Some(Derivative::Perpetual);
+    }
     if source != DataSource::TradingView {
         return None;
     }
@@ -148,6 +151,10 @@ mod tests {
             assert_eq!(of(TV, symbol), None, "{symbol}");
         }
         assert_eq!(of(DataSource::Binance, "BTCUSDT.P"), None);
+        assert_eq!(
+            of(DataSource::BinanceUsdm, "BTCUSDT"),
+            Some(Derivative::Perpetual)
+        );
     }
 
     #[test]

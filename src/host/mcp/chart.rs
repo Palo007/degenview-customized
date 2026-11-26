@@ -235,6 +235,7 @@ pub fn describe(command: &ChartCommand, tabs: &impl McpTabs) -> Result<Summary, 
 pub fn source_slug(source: DataSource) -> &'static str {
     match source {
         DataSource::Binance => "binance",
+        DataSource::BinanceUsdm => "binanceusdm",
         DataSource::Coinbase => "coinbase",
         DataSource::Okx => "okx",
         DataSource::Kraken => "kraken",

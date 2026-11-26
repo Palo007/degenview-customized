@@ -44,7 +44,7 @@ impl InstrumentId {
                     format!("{upper}USDT")
                 }
             }
-            DataSource::Binance | DataSource::Bybit => {
+            DataSource::Binance | DataSource::BinanceUsdm | DataSource::Bybit => {
                 let upper = self.symbol.to_uppercase().replace(['/', '-'], "");
                 // A one-letter "base" is a bare wrapped asset (WBTC, WETH), not a pair.
                 if crate::model::market::source::split_binance_pair(&upper)
@@ -106,6 +106,7 @@ impl InstrumentId {
     fn normalized(symbol: &str, source: DataSource) -> String {
         match source {
             DataSource::Binance
+            | DataSource::BinanceUsdm
             | DataSource::Bybit
             | DataSource::Mexc
             | DataSource::Coinbase

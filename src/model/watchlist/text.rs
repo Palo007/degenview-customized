@@ -250,12 +250,17 @@ fn instrument_from(token: &str) -> Result<WatchlistInstrument, String> {
     };
 
     match source {
-        DataSource::Binance | DataSource::Bybit | DataSource::Mexc => {
+        DataSource::Binance | DataSource::BinanceUsdm | DataSource::Bybit | DataSource::Mexc => {
             let symbol = rest.to_uppercase();
             if !(3..=20).contains(&symbol.len()) || !symbol.chars().all(is_upper_alphanumeric) {
                 return Err(format!(
-                    "Not a {} spot symbol (perpetuals and futures aren't supported)",
-                    source.display_name()
+                    "Not a {} {} symbol (perpetuals and futures aren't supported)",
+                    source.display_name(),
+                    if source == DataSource::BinanceUsdm {
+                        "perpetual"
+                    } else {
+                        "spot"
+                    }
                 ));
             }
             Ok(item(source, &symbol, &symbol, &symbol))

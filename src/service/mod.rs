@@ -233,6 +233,7 @@ pub(crate) fn reported_sessions(
 pub fn for_source(source: DataSource) -> &'static dyn MarketSource {
     match source {
         DataSource::Binance => &market::binance::BINANCE,
+        DataSource::BinanceUsdm => &market::binance::BINANCE, // TODO(P2): futures endpoint set
         DataSource::Coinbase => &market::coinbase::COINBASE,
         DataSource::Okx => &market::okx::OKX,
         DataSource::Kraken => &market::kraken::KRAKEN,

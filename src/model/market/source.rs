@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A market data provider. The symbol alone never identifies a market: `BTCUSDT`
-/// on Binance and Bybit (the same name on both: they are still two markets), `BTC-USD` on Coinbase, `BTC-USDT` on OKX and `BTC/USD` on Kraken `BTC_USDT` on Gate.io and `BTCUSDT` on MEXC are different
+/// on Binance and Bybit (the same name on both: they are still two markets), `BTCUSDT` on Binance and on Binance Futures (spot and perpetual: two markets), `BTC-USD` on Coinbase, `BTC-USDT` on OKX and `BTC/USD` on Kraken `BTC_USDT` on Gate.io and `BTCUSDT` on MEXC are different
 /// instruments.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -21,6 +21,8 @@ pub enum DataSource {
     CoinMarketCap,
     TradingView,
     Yahoo,
+    /// Binance's USDⓈ-M perpetual futures (`fapi.binance.com`).
+    BinanceUsdm,
 }
 
 #[cfg(not(test))]
@@ -59,8 +61,9 @@ mod disabled {
 
 impl DataSource {
     /// Every source, in the order Settings lists them within a group.
-    pub const ALL: [DataSource; 15] = [
+    pub const ALL: [DataSource; 16] = [
         DataSource::Binance,
+        DataSource::BinanceUsdm,
         DataSource::Coinbase,
         DataSource::Okx,
         DataSource::Kraken,
@@ -113,6 +116,7 @@ impl DataSource {
     pub fn display_name(self) -> &'static str {
         match self {
             Self::Binance => "Binance",
+            Self::BinanceUsdm => "Binance Futures",
             Self::Coinbase => "Coinbase",
             Self::Okx => "OKX",
             Self::Kraken => "Kraken",
@@ -134,6 +138,7 @@ impl DataSource {
     pub fn watchlist_slug(self) -> &'static str {
         match self {
             Self::Binance => "BINANCE",
+            Self::BinanceUsdm => "BINANCEUSDM",
             Self::Coinbase => "COINBASE",
             Self::Okx => "OKX",
             Self::Kraken => "KRAKEN",
@@ -195,6 +200,7 @@ impl DataSource {
         matches!(
             self,
             Self::Binance
+                | Self::BinanceUsdm
                 | Self::Coinbase
                 | Self::Okx
                 | Self::Kraken
@@ -232,6 +238,7 @@ impl DataSource {
         let raw = symbol.trim();
         match self {
             Self::Binance
+            | Self::BinanceUsdm
             | Self::Coinbase
             | Self::Okx
             | Self::Kraken
@@ -254,7 +261,7 @@ impl DataSource {
         let head = upper.split(['/', '-', ' ', '_']).next().unwrap_or(&upper);
         match self {
             // A one-letter "base" is a bare wrapped asset (WBTC, WETH), not a pair.
-            Self::Binance | Self::Bybit => split_binance_pair(head)
+            Self::Binance | Self::BinanceUsdm | Self::Bybit => split_binance_pair(head)
                 .map(|(base, _)| base)
                 .filter(|base| base.len() > 1)
                 .unwrap_or(head),
@@ -272,7 +279,7 @@ impl DataSource {
     pub fn quote_asset(self, symbol: &str) -> Option<String> {
         let upper = symbol.trim().to_uppercase();
         match self {
-            Self::Binance | Self::Bybit => {
+            Self::Binance | Self::BinanceUsdm | Self::Bybit => {
                 split_binance_pair(&upper).map(|(_, quote)| quote.to_owned())
             }
             Self::Mexc => split_mexc_pair(&upper).map(|(_, quote)| quote.to_owned()),
@@ -351,9 +358,35 @@ mod tests {
     #[test]
     fn every_source_is_listed_once_and_starts_enabled() {
         let unique: std::collections::HashSet<_> = DataSource::ALL.into_iter().collect();
-        assert_eq!(unique.len(), 15);
+        assert_eq!(unique.len(), 16);
         assert!(DataSource::ALL.into_iter().all(DataSource::is_enabled));
         assert!(DataSource::disabled().is_empty());
+    }
+
+    #[test]
+    fn binance_futures_is_its_own_source_after_the_others() {
+        let source = DataSource::BinanceUsdm;
+        assert_eq!(serde_json::to_string(&source).unwrap(), "\"binance_usdm\"");
+        assert_eq!(
+            serde_json::from_str::<DataSource>("\"binance_usdm\"").unwrap(),
+            source
+        );
+        assert_eq!(source as u32, 15);
+        assert_eq!(DataSource::Yahoo as u32, 14);
+        assert_eq!(source.display_name(), "Binance Futures");
+        assert_eq!(source.watchlist_slug(), "BINANCEUSDM");
+        assert_eq!(DataSource::from_watchlist_slug("binanceusdm"), Some(source));
+        assert_eq!(source.base_asset("BTCUSDT"), "BTC");
+        assert_eq!(source.quote_asset("BTCUSDT").as_deref(), Some("USDT"));
+        assert!(source.provides_volume());
+    }
+
+    #[test]
+    fn switching_binance_futures_off_leaves_binance_on() {
+        DataSource::BinanceUsdm.set_enabled(false);
+        assert!(!DataSource::BinanceUsdm.is_enabled());
+        assert!(DataSource::Binance.is_enabled());
+        DataSource::BinanceUsdm.set_enabled(true);
     }
 
     #[test]
@@ -371,7 +404,7 @@ mod tests {
         DataSource::set_disabled(&[DataSource::Yahoo]);
         assert_eq!(DataSource::disabled(), [DataSource::Yahoo]);
         DataSource::set_disabled(&DataSource::ALL);
-        assert_eq!(DataSource::disabled().len(), 15);
+        assert_eq!(DataSource::disabled().len(), 16);
     }
     #[test]
     fn a_pair_the_exchange_spells_out_has_a_quote_and_nothing_else_does() {

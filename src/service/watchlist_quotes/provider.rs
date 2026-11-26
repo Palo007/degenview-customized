@@ -113,6 +113,8 @@ impl QuoteProvider for LiveProvider {
             DataSource::TradingView => Ok(super::web_quotes::tradingview(requests)),
             // No quote endpoint wired yet: its rows show no price.
             DataSource::CoinMarketCap => Ok(Outcome::default()),
+            // TODO(P4): the all-markets /fapi/v1/ticker/24hr fetch
+            DataSource::BinanceUsdm => Ok(Outcome::default()),
         }
     }
 

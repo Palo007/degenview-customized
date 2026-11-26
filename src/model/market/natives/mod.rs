@@ -209,7 +209,7 @@ impl DataSource {
     /// candles to ask for (CoinGecko builds them from prices, the line charts are not candles).
     pub fn natives(self) -> &'static [Timeframe] {
         match self {
-            Self::Binance => &BINANCE,
+            Self::Binance | Self::BinanceUsdm => &BINANCE,
             Self::Coinbase => &COINBASE,
             Self::Okx => &OKX,
             Self::Kraken => &KRAKEN,
@@ -235,6 +235,7 @@ impl DataSource {
     pub fn serves(self, timeframe: Timeframe) -> bool {
         match self {
             Self::Binance
+            | Self::BinanceUsdm
             | Self::Coinbase
             | Self::Okx
             | Self::Kraken
@@ -258,6 +259,7 @@ impl DataSource {
             // Kraken's OHLC answers the newest 720 candles whatever is asked: the chart's first
             // 500 leave the rest for the first older page, and a second page is empty.
             Self::Binance
+            | Self::BinanceUsdm
             | Self::Coinbase
             | Self::Okx
             | Self::Kraken

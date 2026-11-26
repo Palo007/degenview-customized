@@ -80,6 +80,7 @@ pub const MAX_EDIT_MARKETS: usize = 100;
 pub fn source_id(source: DataSource) -> &'static str {
     match source {
         DataSource::Binance => "binance",
+        DataSource::BinanceUsdm => "binanceusdm",
         DataSource::Coinbase => "coinbase",
         DataSource::Okx => "okx",
         DataSource::Kraken => "kraken",

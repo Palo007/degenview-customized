@@ -64,6 +64,7 @@ mod tests {
     fn every_provider_slug_names_its_provider() {
         for (slug, expected) in [
             ("BINANCE", DataSource::Binance),
+            ("BINANCEUSDM", DataSource::BinanceUsdm),
             ("COINBASE", DataSource::Coinbase),
             ("OKX", DataSource::Okx),
             ("KRAKEN", DataSource::Kraken),
