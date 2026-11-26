@@ -403,7 +403,8 @@ mod tests {
                 "find_in_script",
                 "compile",
                 "profile",
-                "backtest"
+                "backtest",
+                "optimize"
             ]
         );
         assert!(names(Mode::Edit).contains(&"edit_script".to_owned()));

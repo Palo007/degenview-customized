@@ -235,7 +235,7 @@ pub(in crate::pine_studio) fn date_text(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-fn money(value: f64) -> String {
+pub(super) fn money(value: f64) -> String {
     if value < 0.0 {
         format!("\u{2212}{:.2}", -value)
     } else {
@@ -298,6 +298,10 @@ fn describe(report: &StrategyReport, label: &str, bars: usize) -> String {
         optional(all.largest_win, money),
         optional(all.largest_loss, money),
         optional(all.average_bars_in_trade, |v| format!("{v:.1}"))
+    ));
+    out.push_str(&format!(
+        "Longest streak: {} wins, {} losses in a row.\n",
+        all.max_consecutive_wins, all.max_consecutive_losses
     ));
     for side in [Side::Long, Side::Short] {
         let part = side_metrics(report, side);

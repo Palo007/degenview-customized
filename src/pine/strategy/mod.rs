@@ -5,6 +5,7 @@ pub mod broker;
 pub mod builtins;
 pub mod metrics;
 pub mod monte_carlo;
+pub mod optimizer;
 pub mod properties;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

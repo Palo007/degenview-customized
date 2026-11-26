@@ -49,6 +49,8 @@ pub(super) fn performance(ui: &mut Ui, report: &StrategyReport) {
         });
         return;
     }
+    super::properties::range_caption(ui, report);
+    ui.add_space(6.0);
     chrome::caption(ui, "Trades by side");
     let rows = rows(report);
     table(ui, &rows);
@@ -152,6 +154,10 @@ fn rows(report: &StrategyReport) -> Vec<Row> {
         row("Largest winning trade", &|s| money(s.largest_win)),
         row("Largest losing trade", &|s| money(s.largest_loss)),
         row("Avg bars in trade", &|s| bars(s.average_bars_in_trade)),
+        row("Max consecutive wins", &|s| count(s.max_consecutive_wins)),
+        row("Max consecutive losses", &|s| {
+            count(s.max_consecutive_losses)
+        }),
     ]
 }
 
@@ -319,7 +325,7 @@ mod tests {
             chart: crate::model::ChartKind::Standard,
         };
         let rows = rows(&report);
-        assert_eq!(rows.len(), 15);
+        assert_eq!(rows.len(), 17);
         let win_rate = rows.iter().find(|r| r.label == "Win rate").unwrap();
         assert!(win_rate.cells.iter().all(|c| c.text == DASH));
         let trades = rows.iter().find(|r| r.label == "Closed trades").unwrap();

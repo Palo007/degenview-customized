@@ -6,28 +6,84 @@ use super::{
     TIMEFRAME_KEY,
 };
 use crate::format;
-use crate::model::Timeframe;
+use crate::model::market::history;
+use crate::model::{DataSource, Kline, Timeframe};
+use crate::pine_studio::properties::History;
 use crate::service::work_queue;
 use crate::service::{self, ProviderError};
 use eframe::egui;
 use std::time::Instant;
 
+/// The newest `bars` candles of a market: what the provider answers for that many, and for a
+/// source that pages back, the older pages until the count is reached or its history ends. Runs
+/// on a worker thread.
+fn load_history(
+    source: DataSource,
+    symbol: &str,
+    timeframe: Timeframe,
+    bars: usize,
+) -> Result<Vec<Kline>, ProviderError> {
+    let mut candles = service::fetch_klines(source, symbol, timeframe, bars as u32)?;
+    if !source.supports_older_history(timeframe) {
+        return Ok(candles);
+    }
+    // 20 pages of 1,000 reach the maximum; the guard stops a source that keeps answering.
+    for _ in 0..(bars / history::PAGE + 2) {
+        if candles.len() >= bars {
+            break;
+        }
+        let Some(end) = history::page_end(&candles) else {
+            break;
+        };
+        let wanted = (bars - candles.len()).min(history::PAGE);
+        let page = service::fetch_klines_range(source, symbol, timeframe, 0, end, wanted)?;
+        if history::prepend(&mut candles, page) == 0 {
+            break;
+        }
+    }
+    Ok(candles)
+}
+
 impl PreviewState {
     pub(super) fn want_fetch(&self) -> bool {
         let key = (self.market.clone(), self.timeframe);
-        self.fetched_for.as_ref() != Some(&key) && self.inbox.is_none()
+        (self.fetched_for.as_ref() != Some(&key) || self.fetched_history != Some(self.history()))
+            && self.inbox.is_none()
+    }
+
+    /// The history the Properties ask for.
+    pub(super) fn history(&self) -> History {
+        History::of(&self.property_values)
+    }
+
+    /// The bars to load now: more than one refresh page when the Properties ask for more.
+    fn wanted_bars(&self) -> usize {
+        self.history()
+            .wanted(service::now_ms(), self.timeframe.nominal_ms())
     }
 
     pub(super) fn fetch(&mut self, ctx: &egui::Context) {
         // Unit tests draw the pane headlessly and must not touch the network.
         if cfg!(test) {
             self.fetched_for = Some((self.market.clone(), self.timeframe));
+            self.fetched_history = Some(self.history());
             return;
         }
         let market = self.market.clone();
         let timeframe = self.timeframe;
+        let bars = self.wanted_bars();
+        // A refresh of a long history asks for the newest page only and joins it onto what is held.
+        let tail = bars > CANDLE_LIMIT as usize
+            && self.fetched_history == Some(self.history())
+            && !self.candles.is_empty();
+        self.inbox_tail = tail;
+        self.fetched_history = Some(self.history());
         self.inbox = Some(work_queue::start_for(market.source, Some(ctx), move || {
-            service::fetch_klines(market.source, &market.ticker, timeframe, CANDLE_LIMIT)
+            if tail || bars <= CANDLE_LIMIT as usize {
+                service::fetch_klines(market.source, &market.ticker, timeframe, CANDLE_LIMIT)
+            } else {
+                load_history(market.source, &market.ticker, timeframe, bars)
+            }
         }));
         self.loading = true;
         self.last_fetch = Some(Instant::now());
@@ -47,10 +103,18 @@ impl PreviewState {
         self.loading = false;
         match result {
             Ok(candles) => {
+                let candles = if self.inbox_tail {
+                    crate::model::market::history::with_older(&self.candles, candles, true)
+                } else {
+                    candles
+                };
                 self.set_candles(candles);
                 self.error = None;
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => {
+                self.fetched_history = None;
+                self.error = Some(error);
+            }
         }
     }
 

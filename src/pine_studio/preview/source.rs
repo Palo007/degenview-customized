@@ -2,15 +2,20 @@
 //! what the run left (its runtime error, logs and output).
 
 use super::{APPLY_DELAY, PreviewState};
+use crate::host::pine::optimize::Request;
 use crate::model::pine::script::ScriptType;
 use crate::pine::compiler;
 use crate::pine::compiler::program::VisualOutput;
 use crate::pine::syntax::token::{DiagnosticSeverity, Limits};
 use crate::pine_studio::inputs::{self, InputEdit, InputValues};
 use crate::pine_studio::library::registry::LibraryRegistry;
+use crate::pine_studio::optimizer;
 use crate::pine_studio::workspace::PreviewInput;
 use crate::ui::PREVIEW_INSTANCE;
+use crate::ui::theme;
+use eframe::egui;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 impl PreviewState {
@@ -62,6 +67,8 @@ impl PreviewState {
             let program = compiler::compile(&input.source, Limits::default(), &LibraryRegistry);
             self.input_values = inputs::prune_values(&self.input_values, &program.input_schema);
             self.input_schema = program.input_schema;
+            self.optimizer.prune(&self.input_schema);
+            self.optimizer.source_changed(&input.source);
             self.card.set_pine_inputs(self.input_values.clone());
             self.card.set_pine_source(Some(input.source.clone()));
             self.applied_source = Some(input.source.clone());
@@ -73,6 +80,87 @@ impl PreviewState {
         inputs::apply_edit(&mut self.input_values, &self.input_schema, edit);
         self.card.set_pine_inputs(self.input_values.clone());
         self.inputs_dirty_at = Some(Instant::now());
+    }
+
+    /// Replaces the script's input values (the Optimizer's "Apply these inputs"): the chart
+    /// reruns and they are saved like an edit of the Inputs form.
+    pub(in crate::pine_studio) fn set_input_values(&mut self, values: InputValues) {
+        let values = inputs::prune_values(&values, &self.input_schema);
+        if values == self.input_values {
+            return;
+        }
+        self.input_values = values;
+        self.card.set_pine_inputs(self.input_values.clone());
+        self.inputs_dirty_at = Some(Instant::now());
+    }
+
+    /// What the Optimizer view draws now, with why it cannot run yet when it cannot.
+    pub(in crate::pine_studio) fn optimizer_view(&self) -> optimizer::View<'_> {
+        let can_run = if self.candles.is_empty() {
+            Err("The preview has no bars yet")
+        } else if self.applied_source.is_none() {
+            Err("The script is not a strategy")
+        } else {
+            Ok(())
+        };
+        self.optimizer.view(&self.input_schema, can_run)
+    }
+
+    /// Runs the optimizer on the preview's bars and the script now on the chart. A refusal
+    /// shows as the panel's outcome.
+    pub(in crate::pine_studio) fn start_optimizer(&mut self, ctx: &egui::Context) {
+        let Some(source) = self.applied_source.clone() else {
+            return;
+        };
+        let Some(feed) = self.debug_feed(crate::model::pine::script::now_ms(), theme::is_light())
+        else {
+            return;
+        };
+        let parts = optimizer::request_parts(&self.input_schema, &self.optimizer.values);
+        let (axes, search, metric, min_trades, in_sample) = match parts {
+            Ok(parts) => parts,
+            Err(e) => {
+                self.optimizer.outcome = Some(Err(e.to_string()));
+                return;
+            }
+        };
+        let request = Request {
+            source,
+            bars: Arc::new(feed.bars),
+            symbol: feed.symbol,
+            base_inputs: feed.inputs,
+            properties: self.strategy_properties(),
+            axes,
+            search,
+            metric,
+            min_trades,
+            in_sample,
+        };
+        self.optimizer.start(request, ctx);
+    }
+
+    /// New Optimizer settings from the form.
+    pub(in crate::pine_studio) fn set_optimizer_values(&mut self, values: InputValues) {
+        self.optimizer.set_values(values);
+    }
+
+    /// Stops a running Optimizer job.
+    pub(in crate::pine_studio) fn cancel_optimizer(&self) {
+        self.optimizer.cancel();
+    }
+
+    /// Selects an Optimizer row and runs its inputs over all bars.
+    pub(in crate::pine_studio) fn select_optimizer_row(&mut self, pos: usize, ctx: &egui::Context) {
+        self.optimizer.select(pos, ctx);
+    }
+
+    /// Puts an Optimizer row's inputs on the chart.
+    pub(in crate::pine_studio) fn apply_optimizer_row(&mut self, pos: usize) {
+        let mut values = self.input_values.clone();
+        for (id, value) in self.optimizer.row_inputs(pos) {
+            inputs::apply_edit(&mut values, &self.input_schema, InputEdit::Set(id, value));
+        }
+        self.set_input_values(values);
     }
 
     /// Brings the Swift app's saved preview inputs across (script id → values); a script that

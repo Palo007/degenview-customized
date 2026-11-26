@@ -6,6 +6,9 @@ pub(in crate::pine_studio) mod bottom_bar;
 mod figures;
 pub(in crate::pine_studio) mod intro;
 pub(in crate::pine_studio) mod logs;
+mod optimizer;
+mod optimizer_heatmap;
+mod optimizer_results;
 mod performance;
 mod plot;
 pub(in crate::pine_studio) mod problems;
@@ -604,6 +607,14 @@ enum ReportView {
     Overview,
     Performance,
     Properties,
+    Optimizer,
+}
+
+/// What the Report tab asks for: new Properties values and the Optimizer's actions.
+#[derive(Default)]
+pub struct ReportOutput {
+    pub properties: Option<InputValues>,
+    pub optimizer: Vec<crate::pine_studio::optimizer::Action>,
 }
 
 /// The Report tab: a toolbar with what the script reported, and under it the strategy's figures,
@@ -611,13 +622,14 @@ enum ReportView {
 /// allows, the trades stand beside the figures. A strategy's tab has a switch for Performance (the
 /// trade statistics by side) and Properties (the form that overrides the script's strategy
 /// settings); `properties` are the overrides now in force, and the result is their new value after
-/// an edit.
+/// an edit. The Optimizer segment is listed when `optimizer` is given.
 pub fn report(
     ui: &mut Ui,
     visual: Option<&VisualOutput>,
     properties: &InputValues,
-) -> Option<InputValues> {
-    let mut edited = None;
+    optimizer: Option<&crate::pine_studio::optimizer::View>,
+) -> ReportOutput {
+    let mut out = ReportOutput::default();
     let strategy = visual.and_then(|v| v.strategy.as_ref());
     let alerts: &[AlertEvent] = visual.map_or(&[], |v| v.alerts.as_slice());
     chrome::toolbar(ui, |ui, width| {
@@ -646,7 +658,7 @@ pub fn report(
     });
     if strategy.is_none() && alerts.is_empty() {
         intro::report(ui);
-        return None;
+        return out;
     }
     chrome::scroll(ui, "script-report-scroll", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -658,14 +670,21 @@ pub fn report(
         let mut view = ui
             .data(|d| d.get_temp::<ReportView>(view_id))
             .unwrap_or_default();
+        if view == ReportView::Optimizer && optimizer.is_none() {
+            view = ReportView::Overview;
+        }
+        let mut segments = vec![
+            kit::Segment::new(ReportView::Overview, "Overview"),
+            kit::Segment::new(ReportView::Performance, "Performance"),
+            kit::Segment::new(ReportView::Properties, "Properties"),
+        ];
+        if optimizer.is_some() {
+            segments.push(kit::Segment::new(ReportView::Optimizer, "Optimizer"));
+        }
         if let Some(picked) = kit::segments(
             ui,
             view_id.with("switch"),
-            &[
-                kit::Segment::new(ReportView::Overview, "Overview"),
-                kit::Segment::new(ReportView::Performance, "Performance"),
-                kit::Segment::new(ReportView::Properties, "Properties"),
-            ],
+            &segments,
             view,
             true,
         ) {
@@ -680,7 +699,15 @@ pub fn report(
                 return;
             }
             ReportView::Properties => {
-                edited = properties::show(ui, &report.declared, properties);
+                out.properties = properties::show(ui, &report.declared, properties);
+                ui.add_space(6.0);
+                properties::range_caption(ui, report);
+                return;
+            }
+            ReportView::Optimizer => {
+                if let Some(view) = optimizer {
+                    out.optimizer = optimizer::show(ui, view);
+                }
                 return;
             }
         }
@@ -707,7 +734,7 @@ pub fn report(
             alerts_below(ui);
         }
     });
-    edited
+    out
 }
 
 /// The alerts the script raised, newest first, with how many were live.

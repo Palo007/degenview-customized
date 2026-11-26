@@ -289,6 +289,10 @@ run only.
 - **What leaves the Mac**: the figures above. The bars never do.
 - Tests: `cargo test --lib pine_studio::ai` (the tool, the tool lists, the prompt text).
 
+### The `optimize` tool
+
+`ai::optimize::run` (`Kind::Read`), next to `backtest`: grid or random search over the draft's inputs on the frozen bars and saved Properties, through `host::pine::optimize::run`. Same options as the Optimizer tab (metric, minimum trades, in-sample percent, samples). It compiles first, returns the top 10 rows, counts, timing and the best inputs as JSON to pass to `backtest`, and changes nothing in the editor or the tab. Stop cancels it mid-run.
+
 ### The `profile` tool
 
 `ai_profile::ProfileTool`, offered in every mode. It runs the **draft** (not the editor's text) through

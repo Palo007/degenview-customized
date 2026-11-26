@@ -48,6 +48,20 @@ pub struct SideMetrics {
     pub commission_paid: f64,
     /// Mean of `exit_bar - entry_bar` over the trades.
     pub average_bars_in_trade: Option<f64>,
+    /// Longest run of winning trades in exit order; a trade with no profit ends it.
+    pub max_consecutive_wins: usize,
+    /// Longest run of losing trades in exit order; a trade with no loss ends it.
+    pub max_consecutive_losses: usize,
+}
+
+/// The longest run of trades for which `hit` holds.
+fn longest_run(trades: &[&Trade], hit: impl Fn(&Trade) -> bool) -> usize {
+    let (mut best, mut run) = (0, 0);
+    for trade in trades {
+        run = if hit(trade) { run + 1 } else { 0 };
+        best = best.max(run);
+    }
+    best
 }
 
 pub fn side_metrics(report: &StrategyReport, side: Side) -> SideMetrics {
@@ -81,6 +95,8 @@ pub fn side_metrics(report: &StrategyReport, side: Side) -> SideMetrics {
         average_loss: mean(-gross_loss, losses.len()),
         largest_win: wins.iter().copied().reduce(f64::max),
         largest_loss: losses.iter().copied().reduce(f64::min),
+        max_consecutive_wins: longest_run(&trades, |t| t.profit > 0.0),
+        max_consecutive_losses: longest_run(&trades, |t| t.profit < 0.0),
         commission_paid: trades.iter().map(|t| t.commission).sum(),
         average_bars_in_trade: mean(
             trades
@@ -279,6 +295,23 @@ mod tests {
         assert_eq!(long.average_loss, Some(-4.0));
         let short = side_metrics(&r, Side::Short);
         assert_eq!((short.trades, short.net_profit), (2, -2.0));
+    }
+
+    #[test]
+    fn streaks_count_in_exit_order_and_zero_profit_breaks_both() {
+        let profits = [1.0, 2.0, 0.0, 3.0, -1.0, -2.0, -3.0, 4.0];
+        let trades = profits.iter().map(|p| trade(true, *p, 0.0, 0, 1)).collect();
+        let r = report(trades, vec![], vec![], vec![]);
+        let all = side_metrics(&r, Side::All);
+        assert_eq!(
+            (all.max_consecutive_wins, all.max_consecutive_losses),
+            (2, 3)
+        );
+        let none = side_metrics(&r, Side::Short);
+        assert_eq!(
+            (none.max_consecutive_wins, none.max_consecutive_losses),
+            (0, 0)
+        );
     }
 
     #[test]

@@ -161,7 +161,9 @@ between runs, so do not claim an improvement the executions do not back. If it i
 nothing in it is worth changing, say so.\n\
 - For a strategy, `backtest` runs it on the preview chart's bars with optional input and Properties \
 overrides (capital, order size, commission, slippage, pyramiding, dates); quote its figures and do not \
-claim results it did not show.\n\
+claim results it did not show. To tune inputs, `optimize` tries ranges of them and ranks the \
+results, then confirm the best with `backtest`; the best of many tries is partly luck, so check its \
+out-of-sample score.\n\
 - Keep everything the user did not ask you to change: names, inputs, comments, formatting. Start \
 with //@version=6 and keep the existing indicator(), strategy() or library() declaration unless asked.\n\
 - If the user asks a question or no change is needed, answer in prose and change nothing.\n\
@@ -179,8 +181,9 @@ How to work:\n\
 - Look before you plan, with the tools that only look: `read_script` (a part of the script, with line \
 numbers), `outline_script` (a map of a long script), `find_in_script` (the lines that contain some \
 text), `compile` (the problems), `profile` (runs the script on the preview chart's bars and says \
-where the time goes) and `backtest` (runs a strategy on those bars and gives its key figures). For a \
-request about speed, profile first; for a strategy's results, backtest; plan from what you measured.\n\
+where the time goes) `backtest` (runs a strategy on those bars and gives its key figures) and `optimize` (tries ranges of its \
+inputs and ranks them). For a \
+request about speed, profile first; for a strategy's results, backtest; to tune inputs, optimize; plan from what you measured.\n\
 - Then call `submit_plan` exactly once: a `summary` of what you found (with the figures you measured), \
 `steps` (each a `title`, a `detail` saying what to change and why, and the `lines` it applies to), and \
 the `expected_effect`, saying whether it is measured or a guess. After it you are done; add nothing.\n\
@@ -198,7 +201,7 @@ You have tools that only look: `read_script` (a part of the script, with line nu
 `outline_script` (a map of a long script), `find_in_script` (the lines that contain some text), `compile` \
 (the problems), `profile` (runs the script on the preview chart's bars and says where the time \
 goes) and `backtest` (runs a strategy on those bars and gives net profit, drawdown, Sharpe and more). A short script is already in front of you, so use them only when they help; for \"why is this slow?\" \
-call `profile` and answer from what it measured; for \"how does it perform?\" call `backtest`. Put the figures you rely on in your answer: only \
+call `profile` and answer from what it measured; for \"how does it perform?\" call `backtest`; to tune inputs, call `optimize`, then confirm the best with `backtest`. Put the figures you rely on in your answer: only \
 your final message is kept, not what the tools returned.\n\n\
 How to answer:\n\
 - Answer the question directly and concisely, referring to names and lines in their script.\n\

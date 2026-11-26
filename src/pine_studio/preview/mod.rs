@@ -6,6 +6,7 @@
 //! the script for drawing, never the alert path.
 
 use super::inputs::{InputValues, InputsStore};
+use super::properties::History;
 use crate::model::pine::script::ScriptType;
 use crate::model::{DataSource, Kline, Timeframe};
 use crate::pine::compiler::program::{InputSchema, InputValue};
@@ -144,6 +145,10 @@ pub struct PreviewState {
     last_fetch: Option<Instant>,
     /// What the candles on screen were fetched for.
     fetched_for: Option<(PreviewMarket, Timeframe)>,
+    /// The history the candles on screen were asked for (see `properties::History`), and whether
+    /// the fetch in flight is only the newest page, to join onto the history held.
+    fetched_history: Option<History>,
+    inbox_tail: bool,
     card: ChartCard,
     script_id: Option<String>,
     script_type: Option<ScriptType>,
@@ -165,6 +170,8 @@ pub struct PreviewState {
     pub(super) property_values: InputValues,
     properties_store: InputsStore,
     properties_dirty_at: Option<Instant>,
+    /// The Optimizer's settings and results for the open script.
+    pub(super) optimizer: crate::pine_studio::optimizer::OptimizerPanel,
     /// The chart is waiting for a click on a candle, to stop the debugger at its bar.
     picking_bar: bool,
     /// The candle that was clicked (its open time, ms), until the debugger takes it.
@@ -191,6 +198,13 @@ fn properties_path() -> Option<std::path::PathBuf> {
     crate::store::data_dir().map(|dir| dir.join("script_preview_properties.json"))
 }
 
+fn optimizer_path() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::store::data_dir().map(|dir| dir.join("script_preview_optimizer.json"))
+}
+
 /// What the toolbar shows of the preview chart: its market, the last price with the change over
 /// what is visible, the timeframe, and where the candles come from.
 pub(super) struct Summary {
@@ -209,9 +223,15 @@ impl PreviewState {
     pub(super) fn summary(&self) -> Summary {
         Summary {
             title: self.market.title(),
-            price: self
-                .price_line()
-                .map(|(price, change)| format!("{price}  {}", signed_percent(change))),
+            price: self.price_line().map(|(price, change)| {
+                let long = self.candles.len() > CANDLE_LIMIT as usize;
+                let bars = if long {
+                    format!("  ·  {} bars", self.candles.len())
+                } else {
+                    String::new()
+                };
+                format!("{price}  {}{bars}", signed_percent(change))
+            }),
             timeframe: self.timeframe,
             source: self.market.source,
         }

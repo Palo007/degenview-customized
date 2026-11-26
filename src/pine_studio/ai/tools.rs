@@ -10,6 +10,7 @@
 //! the proposal is built (`ai::match_line_endings`).
 
 use super::backtest::BacktestTool;
+use super::optimize;
 use super::outline;
 use super::plan::Plan;
 use super::profile::ProfileTool;
@@ -123,7 +124,7 @@ struct Tool {
     kind: Kind,
 }
 
-const TOOLS: [Tool; 9] = [
+const TOOLS: [Tool; 10] = [
     Tool {
         name: "read_script",
         kind: Kind::Read,
@@ -146,6 +147,10 @@ const TOOLS: [Tool; 9] = [
     },
     Tool {
         name: "backtest",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "optimize",
         kind: Kind::Read,
     },
     Tool {
@@ -237,6 +242,11 @@ impl ToolBox {
             "compile" => "Compiling the draft".to_owned(),
             "profile" => "Profiling the draft".to_owned(),
             "backtest" => "Backtesting the draft".to_owned(),
+            "optimize" => match optimize::input_count(&call.input) {
+                0 => "Optimizing the draft".to_owned(),
+                1 => "Optimizing 1 input".to_owned(),
+                count => format!("Optimizing {count} inputs"),
+            },
             "submit_plan" => "Writing up the plan".to_owned(),
             "edit_script" => "Editing the script".to_owned(),
             "write_script" => "Rewriting the script".to_owned(),
@@ -279,6 +289,7 @@ impl ToolBox {
             "compile" => self.compile_draft(),
             "profile" => self.profile_draft(cancel),
             "backtest" => self.backtest_draft(&call.input, cancel),
+            "optimize" => self.optimize_draft(&call.input, cancel),
             "submit_plan" => Self::submit(&call.input),
             "edit_script" => self.edit(&call.input),
             _ => self.write(&call.input),
@@ -458,6 +469,32 @@ impl ToolBox {
             ));
         }
         let mut outcome = self.backtest.run(&text, input, cancel);
+        outcome.content = cap(outcome.content);
+        outcome
+    }
+
+    /// Optimizes the draft's inputs; like `backtest`, the draft has to compile first.
+    fn optimize_draft(&self, input: &Value, cancel: &AtomicBool) -> Outcome {
+        let text = self.draft.text();
+        let diagnostics = (self.compile)(&text);
+        if diagnostics
+            .iter()
+            .any(|d| d.severity == DiagnosticSeverity::Error)
+        {
+            let all = drawer::copy_text(&diagnostics);
+            let shown: Vec<&str> = all.lines().take(MAX_PROBLEMS_AFTER_EDIT).collect();
+            return Outcome::error(format!(
+                "The draft has errors, so it cannot be optimized. Fix them first:\n{}",
+                shown.join("\n")
+            ));
+        }
+        let mut outcome = optimize::run(
+            &text,
+            input,
+            self.backtest.feed(),
+            self.backtest.saved(),
+            cancel,
+        );
         outcome.content = cap(outcome.content);
         outcome
     }
@@ -656,6 +693,32 @@ The draft must compile and call `strategy()`.",
                 "to": {"type": "string", "description": "Day trading stops, YYYY-MM-DD (UTC), exclusive."},
             }}),
         ),
+        "optimize" => (
+            "Tries many values of a strategy's inputs on the preview chart's bars and returns the best \
+combinations, ranked by a metric on the first part of the bars (in-sample), with the score on the rest \
+(out-of-sample) beside it, and the best inputs ready to pass to `backtest`. `inputs` is required: an \
+input id to `{\"from\": n, \"to\": n, \"step\": n}` or `{\"values\": [..]}`; `{}` means the input's \
+default range. A grid over 2,000 combinations is refused: use wider steps, fewer inputs or \
+`search: \"random\"`. The other arguments override the strategy's Properties for these runs only, as in \
+`backtest`. The draft must compile and call `strategy()`; nothing in the editor changes.",
+            json!({"type": "object", "properties": {
+                "inputs": {"type": "object", "description": "Inputs to vary: input id to {from, to, step}, {values: [..]} or {} for its default range."},
+                "metric": {"type": "string", "enum": ["net_profit", "net_percent", "profit_factor", "sharpe", "sortino", "win_rate", "max_drawdown", "return_over_drawdown"], "description": "What to maximise. Default net_profit."},
+                "search": {"type": "string", "enum": ["grid", "random"], "description": "Every combination (default) or a random sample."},
+                "samples": {"type": "integer", "description": "Random search only: combinations to try. Default 100, at most 2000."},
+                "min_trades": {"type": "integer", "description": "Rows with fewer trades are not ranked. Default 10."},
+                "in_sample_percent": {"type": "integer", "description": "Percent of the bars used to rank; the rest checks it. 0 for no split, else 50 to 90. Default 70."},
+                "initial_capital": {"type": "number", "description": "Starting capital."},
+                "order_size": {"type": "number", "description": "Default order size, in the unit of order_size_type."},
+                "order_size_type": {"type": "string", "enum": ["fixed", "cash", "percent_of_equity"]},
+                "commission": {"type": "number", "description": "Commission, in the unit of commission_type."},
+                "commission_type": {"type": "string", "enum": ["percent", "cash_per_order", "cash_per_contract"]},
+                "slippage": {"type": "number", "description": "Slippage in ticks."},
+                "pyramiding": {"type": "integer", "description": "Most entries in one direction."},
+                "from": {"type": "string", "description": "First day that may open trades, YYYY-MM-DD (UTC)."},
+                "to": {"type": "string", "description": "Day trading stops, YYYY-MM-DD (UTC), exclusive."},
+            }, "required": ["inputs"]}),
+        ),
         "submit_plan" => (
             "Gives the user your plan to approve, revise or discard. Call it once, when you have looked \
 enough, and say nothing after it.",
@@ -753,6 +816,7 @@ mod tests {
             "compile",
             "profile",
             "backtest",
+            "optimize",
         ];
         assert_eq!(names(Mode::Ask), reading);
         assert_eq!(names(Mode::Plan), [&reading[..], &["submit_plan"]].concat());
@@ -1015,6 +1079,28 @@ mod tests {
     }
 
     #[test]
+    fn optimizing_a_draft_with_errors_is_refused() {
+        let tools = ToolBox::new(Mode::Ask, "oops", failing);
+        let outcome = tools.run_for_test(&call("optimize", json!({"inputs": {"len": {}}})));
+        assert!(outcome.is_error);
+        assert!(
+            outcome.content.contains("cannot be optimized"),
+            "{}",
+            outcome.content
+        );
+    }
+
+    #[test]
+    fn optimize_is_labelled_by_its_inputs() {
+        let label = |input| ToolBox::label(&call("optimize", input));
+        assert_eq!(label(json!({})), "Optimizing the draft");
+        assert_eq!(
+            label(json!({"inputs": {"a": {}, "b": {}}})),
+            "Optimizing 2 inputs"
+        );
+    }
+
+    #[test]
     fn a_call_the_model_got_wrong_is_an_error_result_not_a_failure() {
         let tools = edit_box();
         let mut bad = call("read_script", json!({}));
@@ -1025,7 +1111,7 @@ mod tests {
         let unknown = tools.run_for_test(&call("run_the_markets", json!({})));
         assert!(unknown.is_error);
         assert!(unknown.content.contains(
-            "read_script, outline_script, find_in_script, compile, profile, backtest, edit_script"
+            "read_script, outline_script, find_in_script, compile, profile, backtest, optimize, edit_script"
         ));
     }
 

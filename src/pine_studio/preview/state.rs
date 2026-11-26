@@ -4,7 +4,7 @@
 
 use super::{
     APPLY_DELAY, CANDLE_KEY, MARKET_KEY, PreviewMarket, PreviewState, RECENTS_KEY, RunIdentity,
-    TIMEFRAME_KEY, YZOOM_KEY, inputs_fingerprint, inputs_path, properties_path,
+    TIMEFRAME_KEY, YZOOM_KEY, inputs_fingerprint, inputs_path, optimizer_path, properties_path,
 };
 use crate::model::pine::script::ScriptType;
 use crate::model::{Kline, Timeframe};
@@ -69,6 +69,8 @@ impl PreviewState {
             inbox: None,
             last_fetch: None,
             fetched_for: None,
+            fetched_history: None,
+            inbox_tail: false,
             card,
             script_id: None,
             script_type: None,
@@ -88,6 +90,9 @@ impl PreviewState {
             property_values: InputValues::new(),
             properties_store: InputsStore::open(properties_path()),
             properties_dirty_at: None,
+            optimizer: crate::pine_studio::optimizer::OptimizerPanel::new(InputsStore::open(
+                optimizer_path(),
+            )),
             picking_bar: false,
             picked_bar: None,
             picking_range: false,
@@ -267,6 +272,7 @@ impl PreviewState {
         self.card.set_pine_source(None);
         self.flush_inputs();
         self.flush_properties();
+        self.optimizer.switch_script(id);
         self.input_schema = InputSchema::default();
         self.input_values = self.inputs_store.inputs(id);
         self.card.set_pine_inputs(self.input_values.clone());
@@ -305,6 +311,7 @@ impl PreviewState {
         } else if self.properties_dirty_at.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
+        self.optimizer.poll(ctx);
         self.drawn_this_frame = false;
     }
 

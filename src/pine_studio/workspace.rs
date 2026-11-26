@@ -441,12 +441,30 @@ fn preview_pane(
                     }
                 }
                 DrawerTab::Report => {
-                    let edited = {
+                    let output = {
                         let preview = preview.borrow();
-                        drawer::report(ui, preview.visual(), &preview.property_values)
+                        let view = preview.optimizer_view();
+                        drawer::report(
+                            ui,
+                            preview.visual(),
+                            &preview.property_values,
+                            Some(&view),
+                        )
                     };
-                    if let Some(values) = edited {
+                    if let Some(values) = output.properties {
                         preview.borrow_mut().set_property_values(values);
+                    }
+                    for action in output.optimizer {
+                        let mut preview = preview.borrow_mut();
+                        match action {
+                            crate::pine_studio::optimizer::Action::Edit(values) => preview.set_optimizer_values(values),
+                            crate::pine_studio::optimizer::Action::Run => preview.start_optimizer(ui.ctx()),
+                            crate::pine_studio::optimizer::Action::Cancel => preview.cancel_optimizer(),
+                            crate::pine_studio::optimizer::Action::Select(pos) => {
+                                preview.select_optimizer_row(pos, ui.ctx());
+                            }
+                            crate::pine_studio::optimizer::Action::Apply(pos) => preview.apply_optimizer_row(pos),
+                        }
                     }
                 }
                 DrawerTab::Problems => {

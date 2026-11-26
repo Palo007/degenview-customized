@@ -18,6 +18,12 @@ pub const COMMISSION_TYPE: &str = "commission_type";
 /// Ticks, an Int.
 pub const SLIPPAGE: &str = "slippage";
 pub const PYRAMIDING: &str = "pyramiding";
+/// How many bars the preview loads (an Int); absent is [`DEFAULT_BARS`].
+pub const BARS: &str = "bars";
+pub const DEFAULT_BARS: usize = 500;
+/// Bars before a `From` date that the indicators warm up on.
+pub const WARM_UP_BARS: usize = 300;
+pub use crate::model::market::history::STRATEGY_BARS_MAX as MAX_BARS;
 /// `YYYY-MM-DD`, UTC; an empty text is no limit.
 pub const FROM: &str = "from";
 /// `YYYY-MM-DD`, UTC, exclusive.
@@ -69,6 +75,39 @@ pub fn to_properties(values: &InputValues) -> StrategyProperties {
         slippage: count(values, SLIPPAGE),
         pyramiding: count(values, PYRAMIDING),
         date_range: (from.is_some() || to.is_some()).then_some(DateRange { from, to }),
+    }
+}
+
+/// What history the preview loads: the Bars setting, and the From date that reaches further back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct History {
+    pub bars: usize,
+    pub from: Option<i64>,
+}
+
+impl History {
+    /// The history the saved values ask for; a malformed Bars is the default.
+    pub fn of(values: &InputValues) -> Self {
+        Self {
+            bars: count(values, BARS)
+                .filter(|n| *n > 0)
+                .map_or(DEFAULT_BARS, |n| n.min(MAX_BARS)),
+            from: text(values, FROM).and_then(parse_date),
+        }
+    }
+
+    /// How many bars of `bar_ms` to load at `now_ms`: back to `From` plus the warm-up when it is
+    /// set, else Bars; at least the default and at most [`MAX_BARS`].
+    pub fn wanted(self, now_ms: i64, bar_ms: i64) -> usize {
+        match self.from {
+            Some(from) => {
+                let span = (now_ms - from).max(0) / bar_ms.max(1);
+                (usize::try_from(span).unwrap_or(MAX_BARS))
+                    .saturating_add(WARM_UP_BARS)
+                    .clamp(DEFAULT_BARS, MAX_BARS)
+            }
+            None => self.bars,
+        }
     }
 }
 
@@ -144,6 +183,31 @@ mod tests {
             }),
         };
         assert_eq!(to_properties(&to_values(&p)), p);
+    }
+
+    #[test]
+    fn history_follows_bars_and_a_from_date() {
+        let day = 86_400_000;
+        let mut v = InputValues::new();
+        assert_eq!(History::of(&v).wanted(0, day), DEFAULT_BARS);
+        v.insert(BARS.into(), InputValue::Int(5_000));
+        assert_eq!(History::of(&v).wanted(0, day), 5_000);
+        v.insert(BARS.into(), InputValue::Int(1_000_000));
+        assert_eq!(History::of(&v).wanted(0, day), MAX_BARS);
+        v.insert(BARS.into(), InputValue::Int(0));
+        assert_eq!(History::of(&v).bars, DEFAULT_BARS);
+        // From wins: 1,000 days back is 1,000 + the warm-up, capped at the maximum.
+        v.insert(FROM.into(), InputValue::String("2024-01-01".into()));
+        let from = parse_date("2024-01-01").unwrap();
+        assert_eq!(
+            History::of(&v).wanted(from + 1_000 * day, day),
+            1_000 + WARM_UP_BARS
+        );
+        assert_eq!(
+            History::of(&v).wanted(from + 1_000_000 * day, day),
+            MAX_BARS
+        );
+        assert_eq!(History::of(&v).wanted(from - day, day), DEFAULT_BARS);
     }
 
     #[test]

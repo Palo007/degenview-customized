@@ -10,6 +10,7 @@ pub(in crate::pine_studio) mod agent;
 pub(in crate::pine_studio) mod backtest;
 pub(in crate::pine_studio) mod cli;
 pub(in crate::pine_studio) mod compaction;
+pub(in crate::pine_studio) mod optimize;
 #[cfg(test)]
 pub(in crate::pine_studio) mod gallery;
 pub mod history;

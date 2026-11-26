@@ -408,8 +408,27 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   Performance (`drawer/performance.rs`) is the All / Long / Short table plus a whole-run panel.
   Properties (`drawer/properties.rs`) is a synthetic input list shown with `inputs::cards`; edits save as
   typed and go to `PreviewState::set_property_values`. Ids and conversion: `pine_studio::properties`.
+  The **Bars** property (`properties::BARS`, default 500, max 20,000 = `STRATEGY_BARS_MAX`) sets how many bars the
+  preview loads; a **From** date loads history back to that day plus `WARM_UP_BARS` (300) bars
+  (`properties::History::wanted`). Providers cap it: Kraken gives 720 bars, Gate.io about 8,900.
+  Performance also lists max consecutive wins and losses (`SideMetrics::max_consecutive_wins/losses`), and
+  `drawer/properties.rs::range_caption` prints "Testing on ..." (the evaluated bar range from `report.times`,
+  or the From/To dates when set) under the Properties form and in Performance, so the From field is never
+  filled with a derived value.
   Saved per script in `script_preview_properties.json` (second `InputsStore`, beside
   `script_preview_inputs.json`; absent id = no override).
+
+### Strategy optimizer
+
+The fourth Report segment (`ReportView::Optimizer`, strategies only) tries ranges of a strategy's inputs and ranks them.
+
+- **Model** (`pine::strategy::optimizer`, pure): `space` (axes, `default_range` from minval/maxval/step, `pickable`, grid and random `combinations`, cap `MAX_COMBINATIONS` = 2,000, at most 100 values an input, fixed `SEED`) and `score` (`Metric`, `Figures`, `rank`, `in_sample_cut`, `heatmap`). A grid over the cap is refused before any run. Rows under the minimum trades are kept but ranked after eligible ones. Max drawdown scores as minus the fraction.
+- **Runner** (`host::pine::optimize`): `start` makes a `Job` (coordinator thread `strategy-optimizer` plus scoped workers, `available_parallelism() - 1`, 1..=8); the program is compiled once and each run clones it. `Job::cancel` (also on drop) sets one flag installed on every `Session`, so Cancel stops mid-history. `start_pick` runs one combination over all bars for the Monte Carlo card of the selected row. Views never spawn threads.
+- **In-sample split**: percent 50..=90 (0 = off). In-sample run = `bars[..cut]`, out-of-sample = all bars with the date range starting at the cut, so warm-up is kept. Ranking uses the in-sample score; the out-of-sample score is shown beside it.
+- **Panel** (`pine_studio::optimizer::OptimizerPanel`): settings form, run, results (not saved), stale caption when the source changed. "Apply these inputs" writes the row values to the preview inputs (`PreviewState::apply_optimizer_row`), not the source.
+- **Views**: `drawer/optimizer.rs` (form, Run / Cancel, progress), `optimizer_results.rs` (table, at most 100 rows; no second Net profit column when that is the metric), `optimizer_heatmap.rs` (two inputs only).
+- Settings are saved per script in `script_preview_optimizer.json`, keys `opt:<id>` and friends in `pine_studio::optimizer`.
+- The assistant has an `optimize` tool: [AI assistant](../ai-assistant.md).
 
 ## Manager lifecycle
 

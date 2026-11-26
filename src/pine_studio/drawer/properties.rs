@@ -4,13 +4,16 @@
 //! `PreviewState::set_property_values`. A value equal to the declared default is no override.
 
 use crate::pine::compiler::program::{InputControl, InputDefinition, InputSchema, InputValue};
+use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::{CommissionType, QuantityType, StrategySettings};
 use crate::pine::syntax::token::ValueType;
+use crate::pine_studio::ai::backtest::date_text;
 use crate::pine_studio::inputs::{self, InputValues};
 use crate::pine_studio::properties::{
-    COMMISSION, COMMISSION_TYPE, FROM, INITIAL_CAPITAL, ORDER_SIZE, ORDER_SIZE_TYPE, PYRAMIDING,
-    SLIPPAGE, TO,
+    BARS, COMMISSION, COMMISSION_TYPE, DEFAULT_BARS, FROM, INITIAL_CAPITAL, MAX_BARS, ORDER_SIZE,
+    ORDER_SIZE_TYPE, PYRAMIDING, SLIPPAGE, TO,
 };
+use crate::ui::{kit, theme};
 use eframe::egui::Ui;
 
 fn quantity_name(t: QuantityType) -> &'static str {
@@ -94,6 +97,21 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
         d.min_value = Some(0.0);
         d
     };
+    let bars = {
+        let mut d = definition(
+            BARS,
+            "Bars",
+            &format!(
+                "How many bars of history to load and run on, at most {MAX_BARS}. A From date below loads back to that day instead."
+            ),
+            "History",
+            ValueType::Int,
+            InputValue::Int(DEFAULT_BARS as i64),
+        );
+        d.min_value = Some(50.0);
+        d.max_value = Some(MAX_BARS as f64);
+        d
+    };
     let date = |id, title, tip| {
         definition(
             id,
@@ -106,6 +124,7 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
     };
     InputSchema {
         inputs: vec![
+            bars,
             float(
                 INITIAL_CAPITAL,
                 "Initial capital",
@@ -174,7 +193,7 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
             date(
                 FROM,
                 "From",
-                "No new entries before this day (UTC). Empty is no limit.",
+                "No new entries before this day (UTC), and history loads back to it (at most the Bars maximum). Empty is no limit.",
             ),
             date(
                 TO,
@@ -182,6 +201,37 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
                 "No new entries from this day on (UTC). Empty is no limit.",
             ),
         ],
+    }
+}
+
+/// What the last run covered: every loaded bar, or the cut the From and To dates make. None when the
+/// run has no bars.
+pub fn range_text(report: &StrategyReport) -> Option<String> {
+    let (first, last) = (*report.times.first()?, *report.times.last()?);
+    let span = format!("{} \u{2013} {}", date_text(first), date_text(last));
+    Some(match report.settings.date_range {
+        None => format!(
+            "Testing on {span} \u{b7} {} bars (all loaded bars)",
+            report.times.len()
+        ),
+        Some(range) => format!(
+            "Testing on {} \u{2013} {} \u{b7} new entries only in this range, {} bars loaded",
+            range.from.map_or_else(|| date_text(first), date_text),
+            range.to.map_or_else(|| date_text(last), date_text),
+            report.times.len()
+        ),
+    })
+}
+
+/// The range as one gray line, no box, so it is not mistaken for a setting.
+pub fn range_caption(ui: &mut Ui, report: &StrategyReport) {
+    if let Some(text) = range_text(report) {
+        ui.label(kit::text(
+            &text,
+            kit::size::CAPTION,
+            kit::REGULAR,
+            theme::text_secondary(),
+        ));
     }
 }
 
@@ -210,7 +260,7 @@ mod tests {
     fn the_form_shows_the_declared_values_and_saves_only_changes() {
         let base = StrategySettings::default();
         let schema = schema(&base);
-        assert_eq!(schema.inputs.len(), 9);
+        assert_eq!(schema.inputs.len(), 10);
         let mut values = InputValues::new();
         inputs::apply_edit(
             &mut values,
