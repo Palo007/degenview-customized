@@ -285,6 +285,30 @@ mod tests {
     }
 
     #[test]
+    fn a_binance_futures_chart_takes_the_live_bar() {
+        let mut workspace = empty_workspace(1);
+        let mut chart = Chart::blank(1, "BTCUSDT", DataSource::BinanceUsdm);
+        chart.candles = vec![candle(1, 1.0)];
+        workspace.charts.push(chart);
+        let mut spot = Chart::blank(2, "BTCUSDT", DataSource::Binance);
+        spot.candles = vec![candle(1, 1.0)];
+        workspace.charts.push(spot);
+
+        let base = workspace.timeframe;
+        workspace.apply_live_kline(
+            DataSource::BinanceUsdm,
+            base,
+            "BTCUSDT",
+            SessionMode::Regular,
+            candle(2, 5.0),
+            Instant::now(),
+        );
+
+        let lens: Vec<usize> = workspace.charts.iter().map(|c| c.candles.len()).collect();
+        assert_eq!(lens, [2, 1]);
+    }
+
+    #[test]
     fn an_extended_kline_does_not_reach_a_regular_chart_of_the_same_symbol() {
         use crate::pine::time::trading_session::MarketSessions;
         let mut workspace = empty_workspace(1);

@@ -100,6 +100,10 @@ impl LiveFeed {
                 vec![binance::session(&names, base)],
                 text_parser(binance::parse_kline),
             ),
+            DataSource::BinanceUsdm => shared(
+                binance::futures_sessions(&names, base),
+                text_parser(binance::parse_kline),
+            ),
             DataSource::Okx => shared(
                 vec![okx::session(&names, base)?],
                 text_parser(move |text| okx::parse_kline(text, base)),
