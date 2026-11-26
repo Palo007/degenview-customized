@@ -232,6 +232,12 @@ impl DataSource {
         !self.is_line_chart()
     }
 
+    /// Whether paper trading can fill orders on a chart of this source: not a CoinMarketCap
+    /// index (no tradable price) and not a futures perpetual (no margin or funding model).
+    pub fn supports_paper_trading(self) -> bool {
+        !matches!(self, Self::CoinMarketCap | Self::BinanceUsdm)
+    }
+
     /// The market's name as its exchange writes it: `BTCUSDT` on Binance, `BTC-USD` on Coinbase,
     /// `AAPL` on Alpaca. Nothing is reformatted, only upper-cased where the exchange's own ids are
     /// (CoinGecko ids and Alpaca tickers). A chart, a search hit and a watchlist row all use it.
@@ -354,6 +360,13 @@ pub fn split_mexc_pair(symbol: &str) -> Option<(&str, &'static str)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn paper_trading_skips_indices_and_perpetuals() {
+        assert!(!super::DataSource::CoinMarketCap.supports_paper_trading());
+        assert!(!super::DataSource::BinanceUsdm.supports_paper_trading());
+        assert!(super::DataSource::Binance.supports_paper_trading());
+    }
+
     use super::*;
 
     #[test]

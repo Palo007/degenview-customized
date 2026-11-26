@@ -55,13 +55,23 @@ impl Endpoints {
         match error {
             ProviderError::Network(http::Error::Status(451 | 403)) => {
                 USDM_BLOCKED.store(true, Ordering::Relaxed);
-                ProviderError::other(format!(
-                    "{LOCATION_BLOCK} TradingView lists BINANCE:{example}.P."
-                ))
+                location_block_error(example)
             }
             other => other,
         }
     }
+}
+
+/// The error for a refused futures location, naming the TradingView ticker to use instead.
+fn location_block_error(example: &str) -> ProviderError {
+    ProviderError::other(format!(
+        "{LOCATION_BLOCK} TradingView lists BINANCE:{example}.P."
+    ))
+}
+
+/// True once the futures host has refused this location this session.
+pub fn is_usdm_blocked() -> bool {
+    USDM_BLOCKED.load(Ordering::Relaxed)
 }
 
 /// True for the answer `explain` gives a refused futures location (HTTP 451/403).
@@ -182,14 +192,7 @@ impl MarketSource for Binance {
         let pairs = endpoints
             .catalog
             .get(|| download_pairs(endpoints))
-            .map_err(|error| {
-                let example = if needle.is_empty() {
-                    "BTCUSDT".to_owned()
-                } else {
-                    query.trim().to_uppercase()
-                };
-                endpoints.explain(error, &example)
-            })?;
+            .map_err(|error| endpoints.explain(error, &needle))?;
         let mut results = matching_pairs(&pairs, &needle);
         for result in &mut results {
             result.source = endpoints.source;
@@ -458,19 +461,17 @@ mod tests {
 
     #[test]
     fn a_futures_location_block_names_tradingview() {
-        let blocked = USDM.explain(ProviderError::Network(http::Error::Status(451)), "BTCUSDT");
+        let blocked = location_block_error("BTCUSDT");
         assert_eq!(
             blocked,
             ProviderError::other(
                 "Binance Futures is not available from your location. TradingView lists BINANCE:BTCUSDT.P."
             )
         );
-        let other = ProviderError::Network(http::Error::Status(500));
-        assert_eq!(USDM.explain(other.clone(), "X"), other);
-        // Spot is never rewritten.
+        assert!(is_location_block(&blocked));
+        // Spot is never rewritten (and this touches no shared state).
         let spot = ProviderError::Network(http::Error::Status(451));
         assert_eq!(SPOT.explain(spot.clone(), "X"), spot);
-        clear_catalog();
     }
 
     #[test]

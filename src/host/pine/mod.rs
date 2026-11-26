@@ -182,12 +182,32 @@ fn with_perpetual_fallback<T>(
     symbol: &str,
     fetch: impl Fn(DataSource, &str) -> Result<T, crate::service::ProviderError>,
 ) -> Result<T, crate::service::ProviderError> {
+    with_perpetual_fallback_known(source, symbol, crate::service::is_usdm_blocked(), fetch)
+}
+
+/// `with_perpetual_fallback`, given whether the futures host is already known to refuse this
+/// location: then TradingView is asked at once, without the futures request.
+fn with_perpetual_fallback_known<T>(
+    source: DataSource,
+    symbol: &str,
+    blocked: bool,
+    fetch: impl Fn(DataSource, &str) -> Result<T, crate::service::ProviderError>,
+) -> Result<T, crate::service::ProviderError> {
+    let tradingview = || {
+        fetch(
+            DataSource::TradingView,
+            &format!("BINANCE:{}.P", symbol.to_uppercase()),
+        )
+    };
+    if source == DataSource::BinanceUsdm && blocked {
+        return tradingview();
+    }
     match fetch(source, symbol) {
         Err(error)
             if source == DataSource::BinanceUsdm
                 && crate::service::is_futures_location_block(&error) =>
         {
-            fetch(DataSource::TradingView, &format!("BINANCE:{symbol}.P"))
+            tradingview()
         }
         other => other,
     }
@@ -463,6 +483,18 @@ mod tests {
                 (DataSource::BinanceUsdm, "BTCUSDT".to_owned()),
                 (DataSource::TradingView, "BINANCE:BTCUSDT.P".to_owned()),
             ]
+        );
+        // A lower-case symbol still gives TradingView's upper-case ticker.
+        let seen = RefCell::new(Vec::new());
+        let _ =
+            with_perpetual_fallback_known(DataSource::BinanceUsdm, "btcusdt", true, |s, sym| {
+                seen.borrow_mut().push((s, sym.to_owned()));
+                Ok(1)
+            });
+        // A known block skips the futures request.
+        assert_eq!(
+            *seen.borrow(),
+            vec![(DataSource::TradingView, "BINANCE:BTCUSDT.P".to_owned())]
         );
         // A good answer, or another failure, is not retried.
         let calls = RefCell::new(0);

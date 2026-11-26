@@ -127,7 +127,7 @@ impl ChartWorkspace {
     }
 
     pub(in crate::workspace) fn supports_paper_trading(source: DataSource) -> bool {
-        !matches!(source, DataSource::CoinMarketCap | DataSource::BinanceUsdm)
+        source.supports_paper_trading()
     }
 
     /// Runs what the chart overlay asked for and returns why any of it failed, for the panel to

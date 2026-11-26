@@ -253,15 +253,14 @@ fn instrument_from(token: &str) -> Result<WatchlistInstrument, String> {
         DataSource::Binance | DataSource::BinanceUsdm | DataSource::Bybit | DataSource::Mexc => {
             let symbol = rest.to_uppercase();
             if !(3..=20).contains(&symbol.len()) || !symbol.chars().all(is_upper_alphanumeric) {
-                return Err(format!(
-                    "Not a {} {} symbol (perpetuals and futures aren't supported)",
-                    source.display_name(),
-                    if source == DataSource::BinanceUsdm {
-                        "perpetual"
-                    } else {
-                        "spot"
-                    }
-                ));
+                return Err(if source == DataSource::BinanceUsdm {
+                    "Not a Binance Futures perpetual symbol".to_owned()
+                } else {
+                    format!(
+                        "Not a {} spot symbol (perpetuals and futures aren't supported)",
+                        source.display_name()
+                    )
+                });
             }
             Ok(item(source, &symbol, &symbol, &symbol))
         }
@@ -593,6 +592,12 @@ mod tests {
             panic!("an instrument");
         };
         assert_eq!(item.instrument.key(), "BINANCEUSDM:BTCUSDT");
+        let bad = parse("BINANCEUSDM:BTC-USDT.P");
+        assert_eq!(bad.skipped.len(), 1);
+        assert_eq!(
+            bad.skipped[0].reason,
+            "Not a Binance Futures perpetual symbol"
+        );
     }
 
     #[test]

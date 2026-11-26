@@ -17,6 +17,7 @@ use crate::mcp::paper::{
 };
 use crate::mcp::state::ClientIdentity;
 use crate::mcp::tools::{Caller, DegenViewMcp, McpSource, failure, invalid, parse_id, unexpected};
+use crate::model::DataSource;
 use crate::model::mcp::Permission;
 use crate::model::paper::{
     PaperInstrument, PaperOrderChanges, PaperOrderRequest, PaperOrderSide, PaperOrderType,
@@ -163,6 +164,18 @@ pub struct ClosePositionsParams {
     pub all: Option<bool>,
 }
 
+/// The market's data source, unless paper trading cannot trade it (Binance Futures perpetuals).
+fn paper_source(source: &McpSource) -> Result<DataSource, CallToolResult> {
+    let data_source = source.data_source();
+    if data_source.supports_paper_trading() {
+        Ok(data_source)
+    } else {
+        Err(invalid(
+            "paper trading does not support Binance Futures perpetuals (source binanceusdm)",
+        ))
+    }
+}
+
 /// A quantity or price: finite, positive and within reason.
 fn positive(what: &str, value: f64) -> Result<f64, CallToolResult> {
     if value.is_finite() && value > 0.0 && value <= MAX_NUMBER {
@@ -200,7 +213,7 @@ fn order_request(
     account: u64,
 ) -> Result<PaperOrderRequest, CallToolResult> {
     use OrderTypeArg as T;
-    let source = params.source.data_source();
+    let source = paper_source(&params.source)?;
     let item = market_item(source, &params.symbol).map_err(invalid)?;
     let quantity = positive("quantity", params.quantity)?;
     let limit = optional_price("limit_price", params.limit_price)?;
@@ -583,7 +596,7 @@ impl DegenViewMcp {
         let account_id = account_id(&params.account_id)?;
         let instrument_key = match (&params.source, &params.symbol, params.all.unwrap_or(false)) {
             (Some(source), Some(symbol), false) => {
-                let source = source.data_source();
+                let source = paper_source(source)?;
                 let item = market_item(source, symbol).map_err(invalid)?;
                 Some(
                     PaperInstrument::chart(
@@ -622,5 +635,19 @@ impl DegenViewMcp {
             Ok(_) => Err(unexpected()),
             Err(error) => Err(failure(&error)),
         }
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn paper_tools_refuse_binance_futures() {
+        assert!(paper_source(&McpSource::Binanceusdm).is_err());
+        assert_eq!(
+            paper_source(&McpSource::Binance).ok(),
+            Some(DataSource::Binance)
+        );
     }
 }

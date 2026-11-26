@@ -22,6 +22,7 @@ pub mod work_queue;
 
 pub use market::alpaca::test_connection as alpaca_test_connection;
 pub use market::binance::is_location_block as is_futures_location_block;
+pub use market::binance::is_usdm_blocked;
 pub use market::error::ProviderError;
 
 use crate::model::{DataSource, Kline, PmSeries, SessionMode, Timeframe};
