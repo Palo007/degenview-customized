@@ -586,6 +586,16 @@ mod tests {
     }
 
     #[test]
+    fn binance_futures_rows_import() {
+        let parsed = parse("BINANCEUSDM:btcusdt");
+        assert_eq!(parsed.rows.len(), 1);
+        let Row::Instrument(item) = &parsed.rows[0] else {
+            panic!("an instrument");
+        };
+        assert_eq!(item.instrument.key(), "BINANCEUSDM:BTCUSDT");
+    }
+
+    #[test]
     fn mexc_rows_are_spot_symbols_written_without_a_separator() {
         let parsed = parse("MEXC:btcusdt\nMEXC:BTCUSDT.P\nMEXC:BTC_USDT");
         assert_eq!(parsed.rows.len(), 1);

@@ -759,8 +759,9 @@ impl Engine {
     }
 }
 
-const ALL_SOURCES: [DataSource; 15] = [
+const ALL_SOURCES: [DataSource; 16] = [
     DataSource::Binance,
+    DataSource::BinanceUsdm,
     DataSource::Coinbase,
     DataSource::Okx,
     DataSource::Kraken,
@@ -1086,6 +1087,15 @@ mod tests {
     }
 
     const T0: i64 = 1_700_000_000_000;
+
+    #[test]
+    fn binance_futures_keys_resolve_to_their_source() {
+        let (engine, _, _) = setup();
+        assert_eq!(
+            lock(&engine).source_of("BINANCEUSDM:BTCUSDT"),
+            Some(DataSource::BinanceUsdm)
+        );
+    }
 
     #[test]
     fn one_batched_request_per_source_merging_every_window_and_list() {

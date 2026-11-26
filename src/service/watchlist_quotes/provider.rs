@@ -69,6 +69,8 @@ pub fn chunk_size(source: DataSource) -> usize {
         DataSource::Bybit => 2_000,
         DataSource::Gate => 2_500,
         DataSource::Mexc => 2_500,
+        // One call answers every market, so a round is one request however many rows.
+        DataSource::BinanceUsdm => 2_000,
         DataSource::DexScreener => 30,
         // One request (Yahoo) or socket (TradingView) per symbol: a round stays short.
         DataSource::Yahoo | DataSource::TradingView => 10,
@@ -85,6 +87,7 @@ const OKX_URL: &str = "https://www.okx.com/api/v5";
 const KRAKEN_URL: &str = crate::service::market::kraken::BASE_URL;
 const BYBIT_URL: &str = crate::service::market::bybit::BASE_URL;
 const GATE_URL: &str = crate::service::market::gateio::BASE_URL;
+const BINANCE_USDM_TICKER: &str = "https://fapi.binance.com/fapi/v1/ticker/24hr";
 const MEXC_URL: &str = crate::service::market::mexc::BASE_URL;
 const DEX_URL: &str = "https://api.dexscreener.com/latest/dex";
 
@@ -113,8 +116,7 @@ impl QuoteProvider for LiveProvider {
             DataSource::TradingView => Ok(super::web_quotes::tradingview(requests)),
             // No quote endpoint wired yet: its rows show no price.
             DataSource::CoinMarketCap => Ok(Outcome::default()),
-            // TODO(P4): the all-markets /fapi/v1/ticker/24hr fetch
-            DataSource::BinanceUsdm => Ok(Outcome::default()),
+            DataSource::BinanceUsdm => binance_usdm(requests).map(Outcome::from_quotes),
         }
     }
 
@@ -199,6 +201,12 @@ fn binance(requests: &[QuoteRequest]) -> Result<HashMap<String, SourceQuote>, Qu
 /// How many answers in a row may fail before an adapter stops asking: the endpoint is
 /// down, and the rest of the batch would only add requests.
 const CONSECUTIVE_FAILURES: usize = 3;
+
+/// One weight-40 call for every USDⓈ-M market; the requested ones are kept.
+fn binance_usdm(requests: &[QuoteRequest]) -> Result<HashMap<String, SourceQuote>, QuoteFailure> {
+    let body = get(DataSource::BinanceUsdm, BINANCE_USDM_TICKER, &[])?;
+    parse_binance_usdm(&body, requests)
+}
 
 fn mexc(requests: &[QuoteRequest]) -> Result<HashMap<String, SourceQuote>, QuoteFailure> {
     let body = get(DataSource::Mexc, &format!("{MEXC_URL}/ticker/24hr"), &[])?;
@@ -493,10 +501,27 @@ pub fn parse_mexc(
     body: &str,
     requests: &[QuoteRequest],
 ) -> Result<HashMap<String, SourceQuote>, QuoteFailure> {
+    parse_all_markets(body, requests, "MEXC")
+}
+
+/// Binance USDⓈ-M `/fapi/v1/ticker/24hr`: the same all-markets array as MEXC's (a `{"code":..}`
+/// error object is a failure; a symbol the answer lacks is left out).
+pub fn parse_binance_usdm(
+    body: &str,
+    requests: &[QuoteRequest],
+) -> Result<HashMap<String, SourceQuote>, QuoteFailure> {
+    parse_all_markets(body, requests, "Binance Futures")
+}
+
+fn parse_all_markets(
+    body: &str,
+    requests: &[QuoteRequest],
+    name: &str,
+) -> Result<HashMap<String, SourceQuote>, QuoteFailure> {
     let value = json(body)?;
     let tickers: HashMap<String, SourceQuote> = value
         .as_array()
-        .ok_or_else(|| QuoteFailure::Failed("Unexpected MEXC response".to_owned()))?
+        .ok_or_else(|| QuoteFailure::Failed(format!("Unexpected {name} response")))?
         .iter()
         .filter_map(|ticker| {
             let id = ticker.get("symbol")?.as_str()?.to_uppercase();
@@ -1029,6 +1054,47 @@ mod tests {
         )
         .unwrap();
         assert_eq!(sol.previous_day_price, None);
+    }
+
+    #[test]
+    fn binance_futures_answers_every_market_in_one_call() {
+        let body = r#"[
+            {"symbol":"BTCUSDT","lastPrice":"64990.7","openPrice":"64185.2","priceChangePercent":"1.25","volume":"5486.6","quoteVolume":"354947733.4","closeTime":1700000000000},
+            {"symbol":"ETHUSDT","lastPrice":"3000","openPrice":"3100","priceChangePercent":"-3.2","volume":"100","quoteVolume":"300000","closeTime":1700000000000},
+            {"symbol":"SOLUSDT","lastPrice":"150","openPrice":"140","priceChangePercent":"7","volume":"10","quoteVolume":"1500","closeTime":1700000000000}
+        ]"#;
+        let quotes = parse_binance_usdm(
+            body,
+            &[request("BTCUSDT"), request("ETHUSDT"), request("XRPUSDT")],
+        )
+        .unwrap();
+        assert_eq!(
+            quotes.len(),
+            2,
+            "unrequested and absent symbols are left out"
+        );
+        let btc = &quotes["BTCUSDT"];
+        assert_eq!(btc.price, 64_990.7);
+        assert_eq!(btc.previous_day_price, Some(64_185.2));
+        assert_eq!(
+            (btc.volume_24h, btc.volume_kind),
+            (Some(354_947_733.4), Some(VolumeKind::QuoteCurrency))
+        );
+        assert_eq!(quotes["ETHUSDT"].previous_day_price, Some(3_100.0));
+        assert!(!quotes.contains_key("XRPUSDT"));
+        assert!(
+            parse_binance_usdm("[]", &[request("BTCUSDT")])
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            parse_binance_usdm(
+                r#"{"code":-1121,"msg":"Invalid symbol."}"#,
+                &[request("BTCUSDT")]
+            )
+            .is_err()
+        );
+        assert_eq!(chunk_size(DataSource::BinanceUsdm), 2_000);
     }
 
     #[test]

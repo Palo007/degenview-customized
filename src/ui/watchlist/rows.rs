@@ -661,6 +661,10 @@ mod tests {
                 "BTC",
             ),
             (item(DataSource::Binance, "ethusdc", "ETH", "ETH"), "ETH"),
+            (
+                item(DataSource::BinanceUsdm, "ETHUSDT", "ETHUSDT", "ETHUSDT"),
+                "ETH",
+            ),
             (item(DataSource::Binance, "USDT", "USDT", "USDT"), "USDT"),
             (
                 item(DataSource::Coinbase, "eth-usd", "ETH/USD", "ETH-USD"),
