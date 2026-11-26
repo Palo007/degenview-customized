@@ -46,7 +46,7 @@ pub use session::{
     CliSession, DEFAULT_TITLE, KEY as HISTORY_KEY, Library, RangeBinding, Session, SessionSummary,
 };
 pub use title::{TITLE_SYSTEM, clean_title, normalize_title, title_request};
-pub use usage::{LimitNotice, ModelUsage, TurnUsage, UsageTotals, model_title};
+pub use usage::{LimitNotice, LimitWindow, ModelUsage, TurnUsage, UsageTotals, model_title};
 
 /// The most characters of a tool result the transcript keeps; the model gets the whole text.
 pub const PREVIEW_LIMIT: usize = 500;
@@ -709,7 +709,11 @@ impl Transcript {
             }
             AgentEvent::Usage(turn) => self.usage.add(&turn),
             AgentEvent::RateLimit(notice) => {
-                self.limit = Some(notice);
+                // Of two warnings in one run, the more severe stays.
+                let keep = self.limit_fresh && self.limit.is_some_and(|old| old.outranks(&notice));
+                if !keep {
+                    self.limit = Some(notice);
+                }
                 self.limit_fresh = true;
             }
             AgentEvent::RunFinished => {

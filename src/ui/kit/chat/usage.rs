@@ -4,7 +4,7 @@
 use crate::model::copilot::usage::{format_cost, format_tokens, model_label};
 use crate::model::copilot::{LimitNotice, UsageTotals};
 use crate::service::system::timezone::local_utc_offset_secs;
-use crate::ui::kit::time_text::clock_time;
+use crate::ui::kit::time_text::{clock_time, date_time_text, weekday_text};
 use crate::ui::{kit, theme};
 use eframe::egui::{self, Sense, Ui};
 
@@ -23,22 +23,34 @@ pub fn usage_strip(ui: &mut Ui, prefix: &str, usage: &UsageTotals, limit: Option
     }
 }
 
-/// The banner's words: the headline, and when the window resets in the viewer's time zone.
-pub fn usage_banner_text(limit: &LimitNotice, utc_offset_secs: i64) -> String {
-    match limit.resets_at {
-        Some(secs) => format!(
-            "{} Resets at {}.",
-            limit.headline(),
-            clock_time(secs.saturating_mul(1_000), utc_offset_secs)
+/// The banner's words: the headline, and when the window resets in the viewer's time zone: the
+/// time today, the weekday and time within a week, else the date.
+pub fn usage_banner_text(limit: &LimitNotice, now_ms: i64, utc_offset_secs: i64) -> String {
+    let Some(secs) = limit.resets_at else {
+        return limit.headline();
+    };
+    let reset_ms = secs.saturating_mul(1_000);
+    let day = |ms: i64| (ms.div_euclid(1_000) + utc_offset_secs).div_euclid(86_400);
+    let ahead = day(reset_ms) - day(now_ms);
+    let when = match ahead {
+        ..=0 => format!("at {}", clock_time(reset_ms, utc_offset_secs)),
+        1..=6 => format!(
+            "{} {}",
+            weekday_text(reset_ms, utc_offset_secs),
+            clock_time(reset_ms, utc_offset_secs)
         ),
-        None => limit.headline().to_owned(),
-    }
+        _ => date_time_text(reset_ms, utc_offset_secs),
+    };
+    format!("{} Resets {when}.", limit.headline())
 }
 
 fn banner(ui: &mut Ui, limit: &LimitNotice) {
     let offset = limit
         .resets_at
         .map_or(0, |secs| local_utc_offset_secs(secs.saturating_mul(1_000)));
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64);
     let color = if limit.rejected {
         kit::RED
     } else {
@@ -50,7 +62,7 @@ fn banner(ui: &mut Ui, limit: &LimitNotice) {
             ui.set_width(ui.available_width());
             ui.add(
                 egui::Label::new(kit::text(
-                    usage_banner_text(limit, offset),
+                    usage_banner_text(limit, now_ms, offset),
                     kit::size::SUBHEADLINE,
                     kit::REGULAR,
                     color,

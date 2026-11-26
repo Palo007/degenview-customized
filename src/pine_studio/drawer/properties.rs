@@ -173,12 +173,12 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
             ),
             date(
                 FROM,
-                "From (YYYY-MM-DD)",
+                "From",
                 "No new entries before this day (UTC). Empty is no limit.",
             ),
             date(
                 TO,
-                "To (YYYY-MM-DD)",
+                "To",
                 "No new entries from this day on (UTC). Empty is no limit.",
             ),
         ],

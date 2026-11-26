@@ -712,6 +712,8 @@ fn gallery_of_the_chats() {
             scene.rig.manager.ai.limit = crate::model::copilot::LimitNotice::from_status(
                 "allowed_warning",
                 Some(1_800_000_000),
+                crate::model::copilot::LimitWindow::Weekly,
+                Some(0.93),
             );
             scene.frames(3);
             scene.save("limit-warning");

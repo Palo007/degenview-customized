@@ -188,6 +188,7 @@ fn warned(rejected: bool) -> AgentEvent {
     AgentEvent::RateLimit(LimitNotice {
         rejected,
         resets_at: Some(100),
+        ..Default::default()
     })
 }
 
@@ -226,12 +227,71 @@ fn a_rejection_survives_the_failed_turn_and_clears_on_a_good_one() {
 
 #[test]
 fn only_a_warning_or_a_rejection_makes_a_notice() {
-    assert!(LimitNotice::from_status("allowed", Some(1)).is_none());
-    assert!(LimitNotice::from_status("", None).is_none());
-    assert!(
-        !LimitNotice::from_status("allowed_warning", None)
+    let notice = |status, window, used| LimitNotice::from_status(status, None, window, used);
+    let other = LimitWindow::Other;
+    assert!(LimitNotice::from_status("allowed", Some(1), other, None).is_none());
+    assert!(notice("", other, None).is_none());
+    assert!(!notice("allowed_warning", other, None).unwrap().rejected);
+    assert!(notice("rejected", other, None).unwrap().rejected);
+}
+
+#[test]
+fn the_headline_names_the_limit_and_the_share_used() {
+    let notice = |status, window, used| {
+        LimitNotice::from_status(status, None, window, used)
             .unwrap()
-            .rejected
+            .headline()
+    };
+    use LimitWindow::*;
+    assert_eq!(
+        notice("allowed_warning", Weekly, Some(0.93)),
+        "You have used 93% of your weekly Claude limit."
     );
-    assert!(LimitNotice::from_status("rejected", None).unwrap().rejected);
+    assert_eq!(
+        notice("allowed_warning", FiveHour, Some(0.9)),
+        "You have used 90% of your 5-hour Claude limit."
+    );
+    assert_eq!(
+        notice("allowed_warning", WeeklyModel("Opus"), Some(0.8)),
+        "You have used 80% of your weekly Opus Claude limit."
+    );
+    assert_eq!(
+        notice("rejected", Weekly, Some(1.0)),
+        "Weekly Claude limit reached."
+    );
+    assert_eq!(
+        notice("rejected", FiveHour, None),
+        "5-hour Claude limit reached."
+    );
+    assert_eq!(
+        notice("rejected", Other, None),
+        "Claude usage limit reached."
+    );
+    assert_eq!(
+        notice("allowed_warning", Other, Some(0.9)),
+        "You are close to your Claude usage limit."
+    );
+    assert_eq!(
+        notice("allowed_warning", Weekly, None),
+        "You are close to your Claude usage limit."
+    );
+}
+
+#[test]
+fn two_warnings_in_one_run_keep_the_more_severe() {
+    let at = |status, used| {
+        AgentEvent::RateLimit(
+            LimitNotice::from_status(status, Some(5), LimitWindow::FiveHour, Some(used)).unwrap(),
+        )
+    };
+    let mut transcript = Transcript::default();
+    transcript.push_user("hi", 0);
+    transcript.apply(AgentEvent::RunStarted, 1);
+    transcript.apply(at("allowed_warning", 0.95), 2);
+    transcript.apply(at("allowed_warning", 0.7), 3);
+    assert_eq!(transcript.limit().and_then(|l| l.used), Some(95));
+    transcript.apply(at("rejected", 1.0), 4);
+    assert!(transcript.limit().is_some_and(|l| l.rejected));
+    transcript.apply(at("allowed_warning", 0.9), 5);
+    assert!(transcript.limit().is_some_and(|l| l.rejected));
 }

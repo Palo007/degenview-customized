@@ -1,7 +1,8 @@
 use super::transcript::{self, query_of};
 use super::*;
 use crate::model::copilot::{
-    AgentEvent, Effort, LimitNotice, ModelOption, ModelUsage, Pick, TurnUsage, UsageTotals,
+    AgentEvent, Effort, LimitNotice, LimitWindow, ModelOption, ModelUsage, Pick, TurnUsage,
+    UsageTotals,
 };
 use crate::service::llm::backend::scripted;
 use crate::ui::kit::{
@@ -533,18 +534,44 @@ fn the_banner_names_the_reset_time_in_the_viewers_zone() {
     let warn = LimitNotice {
         rejected: false,
         resets_at: Some(3_600 * 14 + 60 * 5),
+        ..Default::default()
     };
     assert_eq!(
-        usage_banner_text(&warn, 3_600),
+        usage_banner_text(&warn, 0, 3_600),
         "You are close to your Claude usage limit. Resets at 15:05."
     );
     let rejected = LimitNotice {
         rejected: true,
         resets_at: None,
+        ..Default::default()
     };
     assert_eq!(
-        usage_banner_text(&rejected, 0),
+        usage_banner_text(&rejected, 0, 0),
         "Claude usage limit reached."
+    );
+}
+
+#[test]
+fn the_banner_names_the_limit_and_the_reset_day() {
+    // 2024-01-17 10:00 UTC is a Wednesday; 2024-01-20 03:00 UTC a Saturday.
+    let wed = 1_705_485_600_000;
+    let weekly = |resets_secs| LimitNotice {
+        rejected: false,
+        resets_at: Some(resets_secs),
+        window: LimitWindow::Weekly,
+        used: Some(93),
+    };
+    assert_eq!(
+        usage_banner_text(&weekly(1_705_719_600), wed, 0),
+        "You have used 93% of your weekly Claude limit. Resets Sat 03:00."
+    );
+    assert_eq!(
+        usage_banner_text(&weekly(1_705_485_600 + 3_600), wed, 0),
+        "You have used 93% of your weekly Claude limit. Resets at 11:00."
+    );
+    assert_eq!(
+        usage_banner_text(&weekly(1_705_485_600 + 10 * 86_400), wed, 0),
+        "You have used 93% of your weekly Claude limit. Resets Jan 27, 2024 10:00."
     );
 }
 

@@ -10,7 +10,7 @@
 
 use super::helpers;
 use super::protocol::{Block, Inbound, ResultMsg, content_text};
-use crate::model::copilot::{AgentEvent, LimitNotice, ModelUsage, TurnUsage};
+use crate::model::copilot::{AgentEvent, LimitNotice, LimitWindow, ModelUsage, TurnUsage};
 use crate::service::llm::LlmError;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -177,7 +177,11 @@ impl Translator {
             Inbound::RateLimitEvent { rate_limit_info } => {
                 self.rate_limited |= rate_limit_info.status == "rejected";
                 let resets = rate_limit_info.resets_at.map(|secs| secs as i64);
-                if let Some(notice) = LimitNotice::from_status(&rate_limit_info.status, resets) {
+                let window = LimitWindow::from_type(&rate_limit_info.rate_limit_type);
+                let used = rate_limit_info.utilization();
+                if let Some(notice) =
+                    LimitNotice::from_status(&rate_limit_info.status, resets, window, used)
+                {
                     emit(AgentEvent::RateLimit(notice));
                 }
             }

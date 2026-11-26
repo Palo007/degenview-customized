@@ -842,7 +842,13 @@ mod tests {
 
     #[test]
     fn a_rate_limit_warning_reaches_the_panel_and_a_clean_turn_clears_it() {
-        let warning = LimitNotice::from_status("allowed_warning", Some(1_800_000_000)).unwrap();
+        let warning = LimitNotice::from_status(
+            "allowed_warning",
+            Some(1_800_000_000),
+            Default::default(),
+            None,
+        )
+        .unwrap();
         let mut assistant = Assistant::default();
         run_on(&mut assistant, Mode::Ask, move |_, emit, _| {
             emit(AgentEvent::RateLimit(warning));

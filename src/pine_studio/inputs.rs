@@ -363,6 +363,8 @@ fn control(
             let hint = match input.control {
                 InputControl::Symbol => "EXCHANGE:SYMBOL",
                 InputControl::Session => "0930-1600",
+                // The Properties date boxes: the card's title says which, the hint the format.
+                _ if input.group.as_deref() == Some("Date range") => "YYYY-MM-DD",
                 _ => title,
             };
             let mut edit = egui::TextEdit::singleline(&mut text)

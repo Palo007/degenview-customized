@@ -689,7 +689,12 @@ impl Assistant {
                         }
                     }
                     Progress::Limit(notice) => {
-                        self.limit = Some(notice);
+                        // Of two warnings in one run, the more severe stays.
+                        let keep =
+                            self.limit_seen && self.limit.is_some_and(|old| old.outranks(&notice));
+                        if !keep {
+                            self.limit = Some(notice);
+                        }
                         self.limit_seen = true;
                     }
                     // What came before a tool call is part of the trail, not of the reply.
