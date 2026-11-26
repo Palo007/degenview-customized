@@ -166,6 +166,11 @@ pub fn classify_status(source: DataSource, code: u16) -> QuoteFailure {
         (DataSource::Mexc, 403) => QuoteFailure::Failed(
             "MEXC refused the request (HTTP 403): it is not available in every country".to_owned(),
         ),
+        // Binance Futures refuses some countries with a 403 or 451. A 400 stays `Failed` (the
+        // all-markets ticker call names no symbol, so `Rejected` would only repeat it).
+        (DataSource::BinanceUsdm, code @ (403 | 451)) => QuoteFailure::Failed(format!(
+            "Binance Futures refused the request (HTTP {code}): it is not available in every country"
+        )),
         // Coinbase is asked one product at a time: a 404 names that product.
         (DataSource::Coinbase, 404) => {
             QuoteFailure::Rejected("The provider answered HTTP 404".to_owned())
@@ -1065,6 +1070,19 @@ mod tests {
         );
         // A market with no open price has no reference rather than a division by zero.
         assert_eq!(quotes["NEWUSDT"].previous_day_price, None);
+    }
+
+    #[test]
+    fn binance_futures_refusals_back_the_source_off() {
+        for code in [400, 403, 451] {
+            assert!(
+                matches!(
+                    classify_status(DataSource::BinanceUsdm, code),
+                    QuoteFailure::Failed(_)
+                ),
+                "{code}"
+            );
+        }
     }
 
     #[test]

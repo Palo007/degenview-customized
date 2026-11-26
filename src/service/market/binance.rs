@@ -2,15 +2,67 @@ use super::candles::plan;
 use super::catalog::Catalog;
 use super::search_rank::normalize;
 use crate::model::{DataSource, Kline, Timeframe};
+use crate::service::net::http;
 use crate::service::{MarketSource, ProviderError, SearchResult, rank_results};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-const BASE_URL: &str = "https://api.binance.com/api/v3/klines";
+/// Where one Binance market family lives: spot and USDⓈ-M futures answer the same row shapes
+/// from different hosts, so one provider serves both.
+struct Endpoints {
+    klines: &'static str,
+    exchange_info: &'static str,
+    catalog: &'static Catalog<Pair>,
+    source: DataSource,
+    /// Keep only perpetual contracts that are trading (futures list dated ones too).
+    perpetual_only: bool,
+}
 
-pub struct Binance;
+static SPOT: Endpoints = Endpoints {
+    klines: "https://api.binance.com/api/v3/klines",
+    exchange_info: "https://api.binance.com/api/v3/exchangeInfo",
+    catalog: &CATALOG,
+    source: DataSource::Binance,
+    perpetual_only: false,
+};
 
-pub const BINANCE: Binance = Binance;
+static USDM: Endpoints = Endpoints {
+    klines: "https://fapi.binance.com/fapi/v1/klines",
+    exchange_info: "https://fapi.binance.com/fapi/v1/exchangeInfo",
+    catalog: &CATALOG_USDM,
+    source: DataSource::BinanceUsdm,
+    perpetual_only: true,
+};
+
+pub struct Binance {
+    endpoints: &'static Endpoints,
+}
+
+pub static BINANCE: Binance = Binance { endpoints: &SPOT };
+
+pub static BINANCE_USDM: Binance = Binance { endpoints: &USDM };
+
+/// Set after the futures host first refused this location: later searches skip it silently.
+static USDM_BLOCKED: AtomicBool = AtomicBool::new(false);
+
+impl Endpoints {
+    /// A futures answer of HTTP 451/403 is a location block: say so, and where to look instead.
+    fn explain(&self, error: ProviderError, example: &str) -> ProviderError {
+        if !self.perpetual_only {
+            return error;
+        }
+        match error {
+            ProviderError::Network(http::Error::Status(451 | 403)) => {
+                USDM_BLOCKED.store(true, Ordering::Relaxed);
+                ProviderError::other(format!(
+                    "Binance Futures is not available from your location. TradingView lists BINANCE:{example}.P."
+                ))
+            }
+            other => other,
+        }
+    }
+}
 
 /// The most klines one Binance request returns.
 const MAX_PER_REQUEST: usize = 1_000;
@@ -22,7 +74,8 @@ impl MarketSource for Binance {
         timeframe: Timeframe,
         limit: u32,
     ) -> Result<Vec<Kline>, ProviderError> {
-        let plan = plan(DataSource::Binance, timeframe)?;
+        let endpoints = self.endpoints;
+        let plan = plan(endpoints.source, timeframe)?;
         let requested = plan.base_count(limit as usize);
         if requested > MAX_PER_REQUEST {
             // More finer candles than one request holds: page back from now.
@@ -30,7 +83,8 @@ impl MarketSource for Binance {
             return self.fetch_klines_range(symbol, timeframe, 0, end_ms, limit as usize);
         }
         let url = format!(
-            "{BASE_URL}?symbol={}&interval={}&limit={requested}",
+            "{}?symbol={}&interval={}&limit={requested}",
+            endpoints.klines,
             symbol.to_uppercase(),
             plan.base().interval()
         );
@@ -38,7 +92,8 @@ impl MarketSource for Binance {
             &url,
             &[],
             crate::service::net::http::Retry::Transient,
-        )?;
+        )
+        .map_err(|error| endpoints.explain(error.into(), &symbol.to_uppercase()))?;
         Ok(plan.shape(parse_klines(&body)?, requested, limit as usize))
     }
 
@@ -53,7 +108,8 @@ impl MarketSource for Binance {
         const PAGE: usize = MAX_PER_REQUEST;
         // Pages are fetched side by side: their start times follow from the interval alone.
         const PARALLEL: usize = 8;
-        let plan = plan(DataSource::Binance, timeframe)?;
+        let endpoints = self.endpoints;
+        let plan = plan(endpoints.source, timeframe)?;
         let interval = plan.base().interval();
         let requested = plan.base_count(max);
         let step = plan.base().nominal_ms();
@@ -73,7 +129,8 @@ impl MarketSource for Binance {
                         scope.spawn(move || {
                             let to = (from + page_ms).min(end_ms) - 1;
                             let url = format!(
-                                "{BASE_URL}?symbol={}&interval={interval}&startTime={from}&endTime={to}&limit={PAGE}",
+                                "{}?symbol={}&interval={interval}&startTime={from}&endTime={to}&limit={PAGE}",
+                                endpoints.klines,
                                 symbol.to_uppercase()
                             );
                             let body =
@@ -92,7 +149,9 @@ impl MarketSource for Binance {
                     .collect()
             });
             for page in pages {
-                candles.extend(page?);
+                candles.extend(
+                    page.map_err(|error| endpoints.explain(error, &symbol.to_uppercase()))?,
+                );
             }
         }
         candles.sort_by_key(|candle| candle.open_time);
@@ -109,8 +168,25 @@ impl MarketSource for Binance {
         if needle.is_empty() {
             return Ok(Vec::new());
         }
-        let pairs = CATALOG.get(download_pairs)?;
-        let results = matching_pairs(&pairs, &needle);
+        let endpoints = self.endpoints;
+        if endpoints.perpetual_only && USDM_BLOCKED.load(Ordering::Relaxed) {
+            return Ok(Vec::new());
+        }
+        let pairs = endpoints
+            .catalog
+            .get(|| download_pairs(endpoints))
+            .map_err(|error| {
+                let example = if needle.is_empty() {
+                    "BTCUSDT".to_owned()
+                } else {
+                    query.trim().to_uppercase()
+                };
+                endpoints.explain(error, &example)
+            })?;
+        let mut results = matching_pairs(&pairs, &needle);
+        for result in &mut results {
+            result.source = endpoints.source;
+        }
         Ok(rank_results(results, query).into_iter().take(20).collect())
     }
 }
@@ -142,21 +218,32 @@ struct Pair {
 /// Every market that is trading, downloaded at most once a day.
 static CATALOG: Catalog<Pair> = Catalog::new("catalog_binance");
 
-/// Forgets the list held in memory (after the disk cache was cleared).
+/// The same for the USDⓈ-M perpetuals.
+static CATALOG_USDM: Catalog<Pair> = Catalog::new("catalog_binance_usdm");
+
+/// Forgets the lists held in memory (after the disk cache was cleared), and the futures
+/// location block, so the next search tries again.
 pub(in crate::service) fn clear_catalog() {
     CATALOG.clear_memory();
+    CATALOG_USDM.clear_memory();
+    USDM_BLOCKED.store(false, Ordering::Relaxed);
 }
 
-fn download_pairs() -> Result<Vec<Pair>, ProviderError> {
+fn download_pairs(endpoints: &Endpoints) -> Result<Vec<Pair>, ProviderError> {
     let body = crate::service::net::http::get_text(
-        "https://api.binance.com/api/v3/exchangeInfo",
+        endpoints.exchange_info,
         &[],
         crate::service::net::http::Retry::Transient,
     )?;
-    parse_pairs(&body)
+    parse_pairs_for(&body, endpoints.perpetual_only)
 }
 
+#[cfg(test)]
 fn parse_pairs(body: &str) -> Result<Vec<Pair>, ProviderError> {
+    parse_pairs_for(body, false)
+}
+
+fn parse_pairs_for(body: &str, perpetual_only: bool) -> Result<Vec<Pair>, ProviderError> {
     let value: Value = serde_json::from_str(body).map_err(ProviderError::data)?;
     Ok(value
         .get("symbols")
@@ -165,6 +252,10 @@ fn parse_pairs(body: &str) -> Result<Vec<Pair>, ProviderError> {
         .unwrap_or_default()
         .iter()
         .filter(|symbol| symbol.get("status").and_then(Value::as_str) == Some("TRADING"))
+        .filter(|symbol| {
+            !perpetual_only
+                || symbol.get("contractType").and_then(Value::as_str) == Some("PERPETUAL")
+        })
         .filter_map(|symbol| {
             Some(Pair {
                 symbol: symbol.get("symbol")?.as_str()?.to_owned(),
@@ -320,5 +411,67 @@ mod tests {
         );
         assert!(parse_pairs("not json").is_err());
         assert!(parse_pairs("{}").expect("no symbols").is_empty());
+    }
+
+    const FUTURES_INFO: &str = r#"{"symbols":[
+        {"symbol":"BTCUSDT","contractType":"PERPETUAL","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT"},
+        {"symbol":"BTCUSDT_261225","contractType":"CURRENT_QUARTER","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT"},
+        {"symbol":"LUNAUSDT","contractType":"PERPETUAL","status":"SETTLING","baseAsset":"LUNA","quoteAsset":"USDT"}
+    ]}"#;
+
+    #[test]
+    fn futures_keep_only_trading_perpetuals() {
+        let pairs = parse_pairs_for(FUTURES_INFO, true).expect("pairs");
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].symbol, "BTCUSDT");
+        // Spot's filter is unchanged.
+        assert_eq!(
+            parse_pairs_for(FUTURES_INFO, false).expect("pairs").len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_futures_kline_body_parses_with_the_shared_parser() {
+        let body = r#"[[1700000000000,"36000.1","36100.0","35900.5","36050.2","1234.567",1700003599999,"0",10,"0","0","0"]]"#;
+        let candles = parse_klines(body).expect("valid response");
+        assert_eq!(candles.len(), 1);
+        assert_eq!(candles[0].close, 36050.2);
+    }
+
+    #[test]
+    fn the_futures_endpoints_are_on_the_futures_host() {
+        assert!(USDM.klines.starts_with("https://fapi.binance.com/fapi/v1/"));
+        assert!(
+            USDM.exchange_info
+                .starts_with("https://fapi.binance.com/fapi/v1/")
+        );
+        assert!(SPOT.klines.starts_with("https://api.binance.com/api/v3/"));
+    }
+
+    #[test]
+    fn a_futures_location_block_names_tradingview() {
+        let blocked = USDM.explain(ProviderError::Network(http::Error::Status(451)), "BTCUSDT");
+        assert_eq!(
+            blocked,
+            ProviderError::other(
+                "Binance Futures is not available from your location. TradingView lists BINANCE:BTCUSDT.P."
+            )
+        );
+        let other = ProviderError::Network(http::Error::Status(500));
+        assert_eq!(USDM.explain(other.clone(), "X"), other);
+        // Spot is never rewritten.
+        let spot = ProviderError::Network(http::Error::Status(451));
+        assert_eq!(SPOT.explain(spot.clone(), "X"), spot);
+        clear_catalog();
+    }
+
+    #[test]
+    #[ignore = "needs the network"]
+    fn live_futures_candles() {
+        let candles = BINANCE_USDM
+            .fetch_klines("BTCUSDT", Timeframe::parse("1h").unwrap(), 10)
+            .expect("futures candles (HTTP 451/403 is a geo-block, not a bug)");
+        assert_eq!(candles.len(), 10);
     }
 }

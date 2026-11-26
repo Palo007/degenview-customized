@@ -98,6 +98,7 @@ mod tests {
     fn a_candle_sources_planner_agrees_with_what_it_serves() {
         for source in [
             DataSource::Binance,
+            DataSource::BinanceUsdm,
             DataSource::Coinbase,
             DataSource::Okx,
             DataSource::Kraken,
