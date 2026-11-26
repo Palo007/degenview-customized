@@ -206,10 +206,21 @@ fn a_crypto_markets_asset_is_its_base_and_nothing_else_has_one() {
 }
 
 #[test]
+fn a_perpetual_chart_feeds_its_assets_flow() {
+    use crate::model::DataSource::BinanceUsdm;
+    assert_eq!(asset_of(BinanceUsdm, "BTCUSDT").as_deref(), Some("BTC"));
+    assert_eq!(
+        asset_of(BinanceUsdm, "1000PEPEUSDT").as_deref(),
+        Some("1000PEPE")
+    );
+}
+
+#[test]
 fn a_one_letter_asset_has_flow_however_its_exchange_spells_the_pair() {
     use crate::model::DataSource;
     for (source, symbol) in [
         (DataSource::Binance, "SUSDT"),
+        (DataSource::BinanceUsdm, "SUSDT"),
         (DataSource::Bybit, "SUSDT"),
         (DataSource::Bybit, "SUSDC"),
         (DataSource::Mexc, "SUSDT"),

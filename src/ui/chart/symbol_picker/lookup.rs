@@ -175,6 +175,16 @@ mod tests {
     }
 
     #[test]
+    fn binance_futures_is_asked_by_its_own_prefix() {
+        let lookup = of("BINANCEUSDM:BTCUSDT", Scope::All);
+        assert_eq!(lookup.venue, Some(DataSource::BinanceUsdm));
+        assert_eq!(
+            of("BINANCE:BTCUSDT.P", Scope::All).venue,
+            Some(DataSource::TradingView)
+        );
+    }
+
+    #[test]
     fn plain_text_is_searched_as_typed() {
         let lookup = Lookup::of("btc", Scope::All, Some(DataSource::Coinbase));
         assert_eq!(lookup.query, "btc");
@@ -287,6 +297,7 @@ mod tests {
             names(&of("btc", Scope::All), Scope::All),
             [
                 "Binance",
+                "Binance Futures",
                 "Coinbase",
                 "OKX",
                 "Kraken",

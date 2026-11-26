@@ -150,6 +150,7 @@ pub fn tools_allowed_by(permissions: &PermissionSet) -> Vec<String> {
 #[serde(rename_all = "lowercase")]
 pub enum McpSource {
     Binance,
+    Binanceusdm,
     Coinbase,
     Okx,
     Kraken,
@@ -167,6 +168,7 @@ impl McpSource {
     pub(super) fn data_source(self) -> DataSource {
         match self {
             Self::Binance => DataSource::Binance,
+            Self::Binanceusdm => DataSource::BinanceUsdm,
             Self::Coinbase => DataSource::Coinbase,
             Self::Okx => DataSource::Okx,
             Self::Kraken => DataSource::Kraken,
@@ -496,5 +498,20 @@ impl ServerHandler for DegenViewMcp {
             ttl_ms: Some(0),
             cache_scope: Some(CacheScope::Private),
         })
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn binance_futures_has_its_own_source_id() {
+        let source: McpSource = serde_json::from_value(json!("binanceusdm")).unwrap();
+        assert_eq!(source.data_source(), DataSource::BinanceUsdm);
+        assert_eq!(
+            super::super::market::source_id(source.data_source()),
+            "binanceusdm"
+        );
     }
 }

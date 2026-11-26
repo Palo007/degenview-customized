@@ -786,6 +786,14 @@ pub fn preview_coinmarketcap(csv: &str) -> CmcPreview {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_perpetual_is_not_a_holding() {
+        assert!(!ALL_SOURCES.contains(&DataSource::BinanceUsdm));
+        assert!(
+            !crate::ui::portfolio::asset_picker::CRYPTO_SOURCES.contains(&DataSource::BinanceUsdm)
+        );
+    }
+
     fn portfolios() -> Vec<Portfolio> {
         vec![
             Portfolio::new(1, "Main", 0),

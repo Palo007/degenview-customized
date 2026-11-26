@@ -56,13 +56,20 @@ impl Endpoints {
             ProviderError::Network(http::Error::Status(451 | 403)) => {
                 USDM_BLOCKED.store(true, Ordering::Relaxed);
                 ProviderError::other(format!(
-                    "Binance Futures is not available from your location. TradingView lists BINANCE:{example}.P."
+                    "{LOCATION_BLOCK} TradingView lists BINANCE:{example}.P."
                 ))
             }
             other => other,
         }
     }
 }
+
+/// True for the answer `explain` gives a refused futures location (HTTP 451/403).
+pub fn is_location_block(error: &ProviderError) -> bool {
+    matches!(error, ProviderError::Other(message) if message.starts_with(LOCATION_BLOCK))
+}
+
+const LOCATION_BLOCK: &str = "Binance Futures is not available from your location.";
 
 /// The most klines one Binance request returns.
 const MAX_PER_REQUEST: usize = 1_000;

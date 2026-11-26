@@ -637,7 +637,9 @@ fn only_spot_markets_of_binance_and_bybit_have_a_book() {
         (eth.venue, eth.symbol.as_str()),
         (Venue::new(Exchange::Bybit, Market::Spot), "ETHUSDT")
     );
+    // Perpetual books are not modelled: Binance Futures has none.
     for source in [
+        DataSource::BinanceUsdm,
         DataSource::Coinbase,
         DataSource::Kraken,
         DataSource::Alpaca,

@@ -26,8 +26,9 @@ const RELATED_LIMIT: usize = 6;
 
 /// The markets the picker lists, in the order the providers are asked (and so the order exchanges
 /// that list the same market appear in).
-pub const PROVIDERS: [DataSource; 12] = [
+pub const PROVIDERS: [DataSource; 13] = [
     DataSource::Binance,
+    DataSource::BinanceUsdm,
     DataSource::Coinbase,
     DataSource::Okx,
     DataSource::Kraken,
@@ -214,6 +215,7 @@ pub fn trading_kind(source: DataSource) -> &'static str {
         | DataSource::Bybit
         | DataSource::Gate
         | DataSource::Mexc => "Spot",
+        DataSource::BinanceUsdm => "Perpetual",
         DataSource::DexScreener => "DEX",
         DataSource::CoinGecko => "Aggregate",
         DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => "Stock",
@@ -513,6 +515,23 @@ mod tests {
     }
 
     #[test]
+    fn binance_futures_follows_binance_and_reads_as_a_perpetual() {
+        assert_eq!(PROVIDERS[1], DataSource::BinanceUsdm);
+        let hit = SearchResult::new(DataSource::BinanceUsdm, "BTCUSDT", "BTCUSDT");
+        assert_eq!(result_kind(&hit), "Perpetual");
+        assert_eq!(result_trading_kind(&hit), "Perpetual");
+        assert_eq!(hit.source.display_name(), "Binance Futures");
+        assert!(Scope::Crypto.keeps(&hit) && Scope::All.keeps(&hit));
+        // TradingView's own perpetual row stays beside it.
+        let tv = SearchResult::new(
+            DataSource::TradingView,
+            "BINANCE:BTCUSDT.P",
+            "BINANCE:BTCUSDT.P",
+        );
+        assert!(Scope::Crypto.keeps(&tv));
+    }
+
+    #[test]
     fn a_source_switched_off_leaves_every_list_and_is_never_searched() {
         DataSource::Binance.set_enabled(false);
         DataSource::Polymarket.set_enabled(false);
@@ -607,6 +626,7 @@ mod tests {
             search.answers.insert(("btc".into(), source), Ok(results));
         }
         for source in [
+            DataSource::BinanceUsdm,
             DataSource::Coinbase,
             DataSource::Okx,
             DataSource::Kraken,

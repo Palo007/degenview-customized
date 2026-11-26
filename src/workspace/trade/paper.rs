@@ -127,7 +127,7 @@ impl ChartWorkspace {
     }
 
     pub(in crate::workspace) fn supports_paper_trading(source: DataSource) -> bool {
-        source != DataSource::CoinMarketCap
+        !matches!(source, DataSource::CoinMarketCap | DataSource::BinanceUsdm)
     }
 
     /// Runs what the chart overlay asked for and returns why any of it failed, for the panel to
@@ -235,6 +235,9 @@ mod tests {
     fn coinmarketcap_index_cards_are_not_paper_markets() {
         assert!(!ChartWorkspace::supports_paper_trading(
             DataSource::CoinMarketCap
+        ));
+        assert!(!ChartWorkspace::supports_paper_trading(
+            DataSource::BinanceUsdm
         ));
         assert!(ChartWorkspace::supports_paper_trading(DataSource::Binance));
         assert!(ChartWorkspace::supports_paper_trading(DataSource::Alpaca));

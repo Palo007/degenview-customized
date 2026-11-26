@@ -72,14 +72,16 @@ impl KlineSecurityDataProvider {
         if key.recent_bars > 0 {
             start = start.max(chart.end_ms - chart.spacing_ms * key.recent_bars as i64);
         }
-        let candles = crate::service::fetch_klines_range(
-            source,
-            &symbol,
-            base,
-            start,
-            chart.end_ms,
-            MAX_INTRABAR_CANDLES,
-        )
+        let candles = with_perpetual_fallback(source, &symbol, |source, symbol| {
+            crate::service::fetch_klines_range(
+                source,
+                symbol,
+                base,
+                start,
+                chart.end_ms,
+                MAX_INTRABAR_CANDLES,
+            )
+        })
         .ok()
         .filter(|candles| !candles.is_empty())?;
         let candles = if base == target {
@@ -102,7 +104,10 @@ impl KlineSecurityDataProvider {
             let covering = (chart.end_ms - chart.start_ms) / (key.interval as i64 * 1_000).max(1);
             (covering + 300).clamp(500, 1_000) as u32
         });
-        let candles = crate::service::fetch_klines(source, &symbol, timeframe, limit).ok()?;
+        let candles = with_perpetual_fallback(source, &symbol, |source, symbol| {
+            crate::service::fetch_klines(source, symbol, timeframe, limit)
+        })
+        .ok()?;
         Some(construct(modifier, candles))
     }
 }
@@ -149,17 +154,49 @@ fn now_millis() -> i64 {
 }
 
 /// `SOURCE:SYMBOL` resolves to that source; a bare symbol defaults to Binance, the chart's default
-/// source.
+/// source. TradingView's `BINANCE:BTCUSDT.P` is Binance's perpetual: Binance Futures `BTCUSDT`.
 fn resolve_symbol(symbol: &str) -> Option<(DataSource, String)> {
     if let Some((prefix, rest)) = symbol.split_once(':') {
-        return Some((source_for_slug(prefix)?, rest.to_owned()));
+        let source = source_for_slug(prefix)?;
+        if source == DataSource::Binance
+            && let Some(stem) = perpetual_stem(rest)
+        {
+            return Some((DataSource::BinanceUsdm, stem.to_owned()));
+        }
+        return Some((source, rest.to_owned()));
     }
     Some((DataSource::Binance, symbol.to_owned()))
+}
+
+/// `BTCUSDT` of `BTCUSDT.P` (any case), when something precedes the `.P`.
+fn perpetual_stem(rest: &str) -> Option<&str> {
+    let split = rest.len().checked_sub(2)?;
+    (rest.is_char_boundary(split) && rest[split..].eq_ignore_ascii_case(".p") && split > 0)
+        .then(|| &rest[..split])
+}
+
+/// Fetches through `fetch`; a Binance Futures answer of "not available from your location" is
+/// retried once through TradingView's `BINANCE:<stem>.P`, so a blocked user keeps the data.
+fn with_perpetual_fallback<T>(
+    source: DataSource,
+    symbol: &str,
+    fetch: impl Fn(DataSource, &str) -> Result<T, crate::service::ProviderError>,
+) -> Result<T, crate::service::ProviderError> {
+    match fetch(source, symbol) {
+        Err(error)
+            if source == DataSource::BinanceUsdm
+                && crate::service::is_futures_location_block(&error) =>
+        {
+            fetch(DataSource::TradingView, &format!("BINANCE:{symbol}.P"))
+        }
+        other => other,
+    }
 }
 
 fn source_for_slug(slug: &str) -> Option<DataSource> {
     match slug.to_ascii_uppercase().as_str() {
         "BINANCE" => Some(DataSource::Binance),
+        "BINANCEUSDM" => Some(DataSource::BinanceUsdm),
         "COINBASE" => Some(DataSource::Coinbase),
         "OKX" => Some(DataSource::Okx),
         "KRAKEN" => Some(DataSource::Kraken),
@@ -378,6 +415,66 @@ mod tests {
             Some((DataSource::Coinbase, "BTC-USD".to_owned()))
         );
         assert_eq!(resolve_symbol("NOPE:ETHUSDT"), None);
+    }
+
+    #[test]
+    fn a_binance_dot_p_symbol_is_the_futures_perpetual() {
+        let futures = |stem: &str| Some((DataSource::BinanceUsdm, stem.to_owned()));
+        assert_eq!(resolve_symbol("BINANCE:BTCUSDT.P"), futures("BTCUSDT"));
+        assert_eq!(resolve_symbol("binance:ethusdt.p"), futures("ethusdt"));
+        assert_eq!(resolve_symbol("BINANCEUSDM:BTCUSDT"), futures("BTCUSDT"));
+        assert_eq!(
+            resolve_symbol("BINANCE:BTCUSDT"),
+            Some((DataSource::Binance, "BTCUSDT".to_owned()))
+        );
+        assert_eq!(
+            resolve_symbol("BINANCE:.P"),
+            Some((DataSource::Binance, ".P".to_owned()))
+        );
+        // Other venues' `.P` names are not Binance's.
+        assert_eq!(
+            resolve_symbol("BYBIT:BTCUSDT.P"),
+            Some((DataSource::Bybit, "BTCUSDT.P".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_blocked_futures_fetch_is_retried_through_tradingview_once() {
+        use crate::service::ProviderError;
+        use std::cell::RefCell;
+        let blocked = || {
+            ProviderError::other(
+                "Binance Futures is not available from your location. TradingView lists BINANCE:BTCUSDT.P.",
+            )
+        };
+        let calls = RefCell::new(Vec::new());
+        let got = with_perpetual_fallback(DataSource::BinanceUsdm, "BTCUSDT", |source, symbol| {
+            calls.borrow_mut().push((source, symbol.to_owned()));
+            if source == DataSource::BinanceUsdm {
+                Err(blocked())
+            } else {
+                Ok(1)
+            }
+        });
+        assert_eq!(got.unwrap(), 1);
+        assert_eq!(
+            *calls.borrow(),
+            vec![
+                (DataSource::BinanceUsdm, "BTCUSDT".to_owned()),
+                (DataSource::TradingView, "BINANCE:BTCUSDT.P".to_owned()),
+            ]
+        );
+        // A good answer, or another failure, is not retried.
+        let calls = RefCell::new(0);
+        let _ = with_perpetual_fallback(DataSource::BinanceUsdm, "BTCUSDT", |_, _| {
+            *calls.borrow_mut() += 1;
+            Ok(1)
+        });
+        let _ = with_perpetual_fallback(DataSource::BinanceUsdm, "BTCUSDT", |_, _| {
+            *calls.borrow_mut() += 1;
+            Err::<i32, _>(ProviderError::other("boom"))
+        });
+        assert_eq!(*calls.borrow(), 2);
     }
 }
 

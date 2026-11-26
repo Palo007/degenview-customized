@@ -53,8 +53,9 @@ const QUOTE_POLL: Duration = Duration::from_millis(100);
 const DEFAULT_ENTRY_PAGE: usize = 100;
 
 /// Providers searched when the caller names none: every one a market can be charted from.
-const ALL_SOURCES: [McpSource; 12] = [
+const ALL_SOURCES: [McpSource; 13] = [
     McpSource::Binance,
+    McpSource::Binanceusdm,
     McpSource::Coinbase,
     McpSource::Okx,
     McpSource::Kraken,
@@ -74,7 +75,7 @@ pub struct MarketRef {
     /// The market data provider.
     pub source: McpSource,
     /// The provider's own symbol, as `degenview_search_symbols` returns it: `BTCUSDT` (binance),
-    /// `BTC-USD` (coinbase), `BTC-USDT` (okx), `BTC/USD` (kraken), `BTCUSDT` (bybit), `BTC_USDT` (gateio), `BTCUSDT` (mexc), `bitcoin` (coingecko), `chain/address` (dexscreener), `AAPL`
+    /// `BTC-USD` (coinbase), `BTC-USDT` (okx), `BTC/USD` (kraken), `BTCUSDT` (bybit), `BTC_USDT` (gateio), `BTCUSDT` (mexc), `BTCUSDT` (binanceusdm: Binance perpetuals), `bitcoin` (coingecko), `chain/address` (dexscreener), `AAPL`
     /// (alpaca), `NASDAQ:AAPL` (tradingview), `AAPL` or `^GSPC` (yahoo).
     #[schemars(length(min = 1, max = 128))]
     pub symbol: String,

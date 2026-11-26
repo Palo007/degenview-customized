@@ -52,6 +52,7 @@ pub fn status_of(
 fn source_of(prefix: &str) -> Option<DataSource> {
     [
         DataSource::Binance,
+        DataSource::BinanceUsdm,
         DataSource::Coinbase,
         DataSource::Okx,
         DataSource::Kraken,
