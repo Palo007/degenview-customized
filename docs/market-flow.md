@@ -64,7 +64,7 @@ numbers undercount a busy moment (below).
 `model/taker_flow` (pure), `service/taker_flow` (`binance.rs`, `bybit.rs`), `host/taker_flow`
 (`TakerFlowHost`), the body in `ui/market_flow/flow.rs`. The asset is the focused chart's:
 `taker_flow::asset_of(source, symbol)` is its base (Kraken's `XBT` is `BTC`), for the crypto
-exchanges only (a one-letter asset such as `S` counts: Binance's and Bybit's `SUSDT` are split on
+exchanges only (a Binance Futures chart feeds its asset's flow too) (a one-letter asset such as `S` counts: Binance's and Bybit's `SUSDT` are split on
 their dollar quote); a stock or prediction market shows "No flow for this market". Its `{ASSET}USDT`
 markets on four venues are followed: Binance spot and USDⓈ-M perpetual, Bybit spot and linear.
 
@@ -98,7 +98,7 @@ markets on four venues are followed: Binance spot and USDⓈ-M perpetual, Bybit 
 
 The DOM: the focused chart's market on **its own exchange**, as the exchange's book and trades.
 Read-only: nothing here places an order. Charts are spot, so these are spot books of **Binance** and
-**Bybit**; any other chart shows "No order book". `market_of(source, symbol)` decides, through
+**Bybit**; any other chart, a Binance Futures one included, shows "No order book". `market_of(source, symbol)` decides, through
 `InstrumentId::api_symbol()`.
 
 ### Layers

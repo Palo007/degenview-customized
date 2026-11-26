@@ -2,7 +2,7 @@
 
 The marks in `assets/source_logos/` identify the provider a market's data comes from, in the symbol
 picker, on chart cards and in watchlists. Each belongs to its owner and stands for that owner only:
-Binance, Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, CoinGecko, CoinMarketCap, DEXScreener, Alpaca, Polymarket and Kalshi. They are
+Binance (also Binance Futures, which reuses `binance.svg`), Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, CoinGecko, CoinMarketCap, DEXScreener, Alpaca, Polymarket and Kalshi. They are
 not licensed under the application's GPL-3.0-only terms.
 
 A new provider adds its mark here (one file named after the provider, `.svg` where the owner publishes one),

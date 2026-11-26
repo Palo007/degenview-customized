@@ -1,1 +1,1 @@
-new: Crypto perpetual swaps and futures (for example BINANCE:BTCUSDT.P) can be searched in the Crypto tab and charted, with live updates, through TradingView.
+new: Crypto perpetual swaps and futures (for example BINANCE:BTCUSDT.P) can be searched in the Crypto tab and charted with live updates, Binance's straight from Binance ("Binance Futures"), the rest through TradingView.
