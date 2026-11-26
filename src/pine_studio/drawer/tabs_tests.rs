@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use eframe::egui::{Ui, vec2};
+use eframe::egui::{Id, Ui, vec2};
 
 use crate::pine::builtins::alert::frequency::AlertFrequency;
 use crate::pine::compiler::program::VisualOutput;
@@ -126,6 +126,7 @@ fn strategy_of(profits: impl Iterator<Item = f64>) -> StrategyReport {
         })
         .collect();
     StrategyReport {
+        declared: Default::default(),
         settings: crate::pine::strategy::StrategySettings {
             initial_capital: capital,
             ..Default::default()
@@ -133,6 +134,8 @@ fn strategy_of(profits: impl Iterator<Item = f64>) -> StrategyReport {
         trades,
         open_trades: Vec::new(),
         equity,
+        times: Vec::new(),
+        closes: Vec::new(),
         open_profit: 0.0,
         chart: crate::model::ChartKind::Standard,
     }
@@ -178,7 +181,9 @@ fn the_report_figures_are_named_for_a_screen_reader() {
             time: Some(f64::from(frame) * 0.1),
             ..Default::default()
         };
-        nodes.absorb(ctx.run_ui(raw, |ui| drawer::report(ui, Some(&visual))));
+        nodes.absorb(ctx.run_ui(raw, |ui| {
+            drawer::report(ui, Some(&visual), &Default::default());
+        }));
     }
     for label in &wanted {
         assert!(nodes.find(label).is_some(), "no node named {label:?}");
@@ -222,6 +227,34 @@ fn inputs_fit_the_drawer() {
             let values = crate::pine_studio::inputs::InputValues::new();
             fits("inputs", state, size, |ui| {
                 crate::pine_studio::inputs::show(ui, schema, &values);
+            });
+        }
+    }
+}
+
+#[test]
+fn properties_fit_the_drawer() {
+    use crate::pine::strategy::StrategySettings;
+    for size in SIZES {
+        let values = crate::pine_studio::inputs::InputValues::new();
+        fits("properties", "defaults", size, |ui| {
+            super::properties::show(ui, &StrategySettings::default(), &values);
+        });
+    }
+}
+
+#[test]
+fn performance_fits_the_drawer() {
+    for (state, report) in [
+        ("empty", strategy(0)),
+        ("some", strategy(7)),
+        ("many", strategy(60)),
+    ] {
+        for size in SIZES {
+            fits("performance", state, size, |ui| {
+                super::tab_chrome::scroll(ui, "performance", |ui| {
+                    super::performance::performance(ui, &report);
+                });
             });
         }
     }
@@ -378,7 +411,7 @@ fn report_fits_the_drawer() {
     for (state, visual) in &cases {
         for size in SIZES {
             fits("report", state, size, |ui| {
-                drawer::report(ui, visual.as_ref());
+                drawer::report(ui, visual.as_ref(), &Default::default());
             });
         }
     }
@@ -427,7 +460,7 @@ fn gallery_of_the_report() {
                         last = Some(screen.run(events, |ui| {
                             ui.painter()
                                 .rect_filled(ui.max_rect(), 0.0, theme::background());
-                            drawer::report(ui, Some(&visual));
+                            drawer::report(ui, Some(&visual), &Default::default());
                         }));
                     }
                     screen.save(
@@ -436,6 +469,112 @@ fn gallery_of_the_report() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// A strategy with long and short trades over about seven months of two-day bars, so the monthly
+/// returns exist and Sharpe and Sortino show.
+fn dated_strategy() -> StrategyReport {
+    let mut report = strategy_of((1..=36).map(|id| match id % 4 {
+        0 => -55.0,
+        1 => 80.0,
+        2 => 45.0,
+        _ => -20.0,
+    }));
+    let start = 1_704_067_200_000_i64; // 2024-01-01 UTC
+    let day = 86_400_000_i64;
+    let bars = report.equity.len();
+    report.times = (0..bars).map(|bar| start + bar as i64 * 2 * day).collect();
+    report.closes = (0..bars)
+        .map(|bar| 100.0 + bar as f64 * 0.15 + (bar as f64 * 0.4).sin() * 3.0)
+        .collect();
+    for trade in &mut report.trades {
+        trade.entry_time = report.times[trade.entry_bar.min(bars - 1)];
+        trade.exit_time = report.times[trade.exit_bar.min(bars - 1)];
+    }
+    report
+}
+
+/// The Report tab's Performance and Properties views fit every drawer size.
+#[test]
+fn the_report_views_fit_the_drawer() {
+    use super::ReportView;
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    let overridden = crate::pine_studio::properties::to_values(
+        &crate::pine::strategy::properties::StrategyProperties {
+            initial_capital: Some(25_000.0),
+            ..Default::default()
+        },
+    );
+    for (name, view, values) in [
+        ("performance", ReportView::Performance, Default::default()),
+        ("properties", ReportView::Properties, overridden),
+    ] {
+        for size in SIZES {
+            fits(&format!("report-{name}"), "dated", size, |ui| {
+                ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
+                drawer::report(ui, Some(&visual), &values);
+            });
+        }
+    }
+}
+
+/// The Report tab's Performance and Properties views in both themes, narrow and wide, the second
+/// with one override set so the changed value shows.
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_the_strategy_performance() {
+    strategy_view_gallery(
+        "performance",
+        super::ReportView::Performance,
+        Default::default(),
+    );
+}
+
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_the_strategy_properties() {
+    let overridden = crate::pine_studio::properties::to_values(
+        &crate::pine::strategy::properties::StrategyProperties {
+            initial_capital: Some(25_000.0),
+            ..Default::default()
+        },
+    );
+    strategy_view_gallery("properties", super::ReportView::Properties, overridden);
+}
+
+fn strategy_view_gallery(
+    name: &str,
+    view: super::ReportView,
+    values: crate::pine_studio::inputs::InputValues,
+) {
+    use crate::ui::theme::{self, AppTheme, RestoreDefaultTheme};
+    let _restore = RestoreDefaultTheme;
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    for (theme_name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+        for (size_name, width, height) in [("narrow", 380.0, 900.0), ("wide", 1_000.0, 900.0)] {
+            let mut screen = Screen::new(vec2(width, height));
+            theme::apply(&screen.ctx, app_theme);
+            let mut last = None;
+            for _ in 0..4 {
+                last = Some(screen.run(Vec::new(), |ui| {
+                    ui.painter()
+                        .rect_filled(ui.max_rect(), 0.0, theme::background());
+                    ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
+                    drawer::report(ui, Some(&visual), &values);
+                }));
+            }
+            screen.save(
+                &format!("strategy-{name}-{size_name}-{theme_name}"),
+                last.expect("a frame"),
+            );
         }
     }
 }

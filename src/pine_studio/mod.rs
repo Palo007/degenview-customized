@@ -16,6 +16,7 @@ pub mod library;
 mod menu_bar;
 mod migrate_swift;
 mod open_script;
+pub mod properties;
 mod preview;
 pub mod profiler;
 mod rail;

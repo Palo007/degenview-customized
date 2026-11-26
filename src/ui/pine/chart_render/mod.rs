@@ -2406,6 +2406,7 @@ mod tests {
         let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
         let mut output = empty();
         output.strategy = Some(StrategyReport {
+            declared: Default::default(),
             settings: StrategySettings::default(),
             trades: vec![Trade {
                 id: 1,
@@ -2434,6 +2435,8 @@ mod tests {
                 ..OpenTrade::default()
             }],
             equity: Vec::new(),
+            times: Vec::new(),
+            closes: Vec::new(),
             open_profit: 0.0,
             chart: crate::model::ChartKind::Standard,
         });

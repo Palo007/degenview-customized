@@ -315,6 +315,8 @@ pub struct ChartCard {
     /// The preview's input overrides, kept here so they reach an instance made after they were set
     /// (the Pine Studio sets a script's saved inputs before its source arrives).
     preview_inputs: HashMap<String, InputValue>,
+    /// Strategy property overrides the chart's scripts run with.
+    pine_strategy: crate::pine::strategy::properties::StrategyProperties,
     /// The instances' runs: the latest output, failure and logs of each, run in the background.
     pine: ChartRuns,
     /// What a click on a candle is for while the chart is in "click a candle" mode.
@@ -452,6 +454,7 @@ impl Default for ChartCard {
             live: Default::default(),
             instances: Vec::new(),
             preview_inputs: HashMap::new(),
+            pine_strategy: Default::default(),
             pine: ChartRuns::default(),
             pick_kind: overlay::PickKind::default(),
             constructed: None,

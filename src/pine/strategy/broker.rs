@@ -150,13 +150,19 @@ pub struct Trigger {
 #[derive(Clone, Debug)]
 pub struct Broker {
     pub settings: StrategySettings,
+    /// The script's own settings, before Properties overrides; reported for the form's defaults.
+    declared: StrategySettings,
     pub open_trades: Vec<OpenTrade>,
     pub closed_trades: Vec<Trade>,
     pub net_profit: f64,
     pub orders: Vec<Order>,
     equity_curve: Vec<f64>,
+    times: Vec<i64>,
+    closes: Vec<f64>,
     extremes: super::EquityExtremes,
     last_close: f64,
+    /// Open time of the bar being run, set by `process`.
+    bar_time: i64,
     next_sequence: usize,
     pub risk: RiskRules,
     halt: Halt,
@@ -170,14 +176,18 @@ impl Broker {
     pub fn new(settings: StrategySettings) -> Self {
         let extremes = super::EquityExtremes::starting_at(settings.initial_capital);
         Self {
+            declared: settings.clone(),
             settings,
             open_trades: Vec::new(),
             closed_trades: Vec::new(),
             net_profit: 0.0,
             orders: Vec::new(),
             equity_curve: Vec::new(),
+            times: Vec::new(),
+            closes: Vec::new(),
             extremes,
             last_close: 0.0,
+            bar_time: 0,
             next_sequence: 0,
             risk: RiskRules::default(),
             halt: Halt::Running,
@@ -238,6 +248,12 @@ impl Broker {
             - self.open_entry_commission()
     }
 
+    /// Remembers the bar's open time and close for the report.
+    pub fn record_bar(&mut self, open_time: i64, close: f64) {
+        self.times.push(open_time);
+        self.closes.push(close);
+    }
+
     pub fn record_equity(&mut self, close: f64) {
         self.last_close = close;
         let equity = self.equity(close);
@@ -253,12 +269,21 @@ impl Broker {
         extremes
     }
 
+    /// Records the settings the script declared, when `settings` carries overrides.
+    pub fn with_declared(mut self, declared: StrategySettings) -> Self {
+        self.declared = declared;
+        self
+    }
+
     pub fn report(&self) -> StrategyReport {
         StrategyReport {
             settings: self.settings.clone(),
+            declared: self.declared.clone(),
             trades: self.closed_trades.clone(),
             open_trades: self.open_trades.clone(),
             equity: self.equity_curve.clone(),
+            times: self.times.clone(),
+            closes: self.closes.clone(),
             open_profit: self.open_profit(self.last_close) - self.open_entry_commission(),
             chart: crate::model::ChartKind::Standard,
         }
@@ -373,6 +398,15 @@ impl Broker {
         if self.halt != Halt::Running {
             return;
         }
+        // The date range blocks new entries only; exits and closes still fill.
+        if order.kind.is_entry_like()
+            && self
+                .settings
+                .date_range
+                .is_some_and(|range| !range.contains(self.bar_time))
+        {
+            return;
+        }
         order.sequence = self.next_sequence;
         self.next_sequence += 1;
         // `retain` keeps what is true: drop the pending order this one replaces (same family and
@@ -422,6 +456,7 @@ impl Broker {
     }
 
     pub fn process(&mut self, bar: Kline, bar_index: usize, mintick: f64) {
+        self.bar_time = bar.open_time;
         self.roll_day(bar.open_time);
         if self.orders.is_empty() {
             self.touch_bar(&bar);
@@ -1070,6 +1105,29 @@ mod tests {
     }
 
     #[test]
+    fn date_range_drops_entries_outside_it_but_not_closes() {
+        use super::super::properties::DateRange;
+        let mut broker = Broker::new(StrategySettings {
+            date_range: Some(DateRange {
+                from: Some(100),
+                to: None,
+            }),
+            ..settings()
+        });
+        let mut early = bar(10.0, 11.0, 9.0, 10.0);
+        early.open_time = 50;
+        broker.process(early, 0, 0.01);
+        broker.place(order(OrderKind::Entry, "early", true, Some(1.0)));
+        assert!(broker.orders.is_empty());
+        broker.place(order(OrderKind::CloseAll, "close", true, None));
+        assert_eq!(broker.orders.len(), 1);
+        let mut late = bar(10.0, 11.0, 9.0, 10.0);
+        late.open_time = 150;
+        broker.process(late, 1, 0.01);
+        broker.place(order(OrderKind::Entry, "late", true, Some(1.0)));
+        assert!(broker.orders.iter().any(|o| o.id == "late"));
+    }
+    #[test]
     fn entry_fills_at_open_and_close_realizes_profit() {
         let mut broker = Broker::new(settings());
         broker.place(order(OrderKind::Entry, "long1", true, Some(2.0)));
@@ -1536,5 +1594,17 @@ mod tests {
         });
         assert_eq!(broker.default_quantity(50.0), 20.0);
         assert_eq!(broker.default_quantity(0.0), 0.0);
+    }
+
+    #[test]
+    fn the_report_keeps_the_declared_settings_beside_the_overridden_ones() {
+        let declared = settings();
+        let over = StrategySettings {
+            pyramiding: 5,
+            ..settings()
+        };
+        let report = Broker::new(over).with_declared(declared.clone()).report();
+        assert_eq!(report.settings.pyramiding, 5);
+        assert_eq!(report.declared, declared);
     }
 }

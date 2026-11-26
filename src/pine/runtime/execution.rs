@@ -104,6 +104,15 @@ impl ExecutionController {
         self
     }
 
+    /// Runs a strategy with these properties over the ones its `strategy(...)` call sets.
+    pub fn with_strategy(
+        mut self,
+        properties: crate::pine::strategy::properties::StrategyProperties,
+    ) -> Self {
+        self.session.override_strategy(properties);
+        self
+    }
+
     /// Makes the run an alert's: `runtime.calculation.mode` reads as the alert mode.
     pub fn with_alert_mode(mut self) -> Self {
         self.session.alert_mode = true;

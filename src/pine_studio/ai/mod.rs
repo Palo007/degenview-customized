@@ -7,6 +7,7 @@
 //! accepts or discards, and accepting goes through the editor as one undo step.
 
 pub(in crate::pine_studio) mod agent;
+pub(in crate::pine_studio) mod backtest;
 pub(in crate::pine_studio) mod cli;
 pub(in crate::pine_studio) mod compaction;
 #[cfg(test)]

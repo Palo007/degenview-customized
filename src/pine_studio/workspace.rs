@@ -440,7 +440,15 @@ fn preview_pane(
                         preview.borrow_mut().apply_input_edit(edit);
                     }
                 }
-                DrawerTab::Report => drawer::report(ui, preview.borrow().visual()),
+                DrawerTab::Report => {
+                    let edited = {
+                        let preview = preview.borrow();
+                        drawer::report(ui, preview.visual(), &preview.property_values)
+                    };
+                    if let Some(values) = edited {
+                        preview.borrow_mut().set_property_values(values);
+                    }
+                }
                 DrawerTab::Problems => {
                     let mut at = copied.borrow_mut();
                     if let Some(diagnostic) = drawer::problems(ui, &problems, &mut at) {

@@ -1,0 +1,158 @@
+//! The strategy Properties a user set for a script, kept as typed input values so the form can
+//! reuse the input cards and the store can reuse `InputsStore`. An id that is absent is no
+//! override: the script's own `strategy()` declaration applies.
+
+use super::ai::backtest::parse_date;
+use super::inputs::InputValues;
+use crate::pine::compiler::program::InputValue;
+use crate::pine::strategy::properties::{DateRange, StrategyProperties};
+use crate::pine::strategy::{CommissionType, QuantityType};
+
+pub const INITIAL_CAPITAL: &str = "initial_capital";
+pub const ORDER_SIZE: &str = "order_size";
+/// `fixed`, `cash` or `percent_of_equity`.
+pub const ORDER_SIZE_TYPE: &str = "order_size_type";
+pub const COMMISSION: &str = "commission";
+/// `percent`, `cash_per_order` or `cash_per_contract`.
+pub const COMMISSION_TYPE: &str = "commission_type";
+/// Ticks, an Int.
+pub const SLIPPAGE: &str = "slippage";
+pub const PYRAMIDING: &str = "pyramiding";
+/// `YYYY-MM-DD`, UTC; an empty text is no limit.
+pub const FROM: &str = "from";
+/// `YYYY-MM-DD`, UTC, exclusive.
+pub const TO: &str = "to";
+
+fn number(values: &InputValues, id: &str) -> Option<f64> {
+    match values.get(id)? {
+        InputValue::Float(v) => Some(*v),
+        InputValue::Int(v) => Some(*v as f64),
+        _ => None,
+    }
+}
+
+fn count(values: &InputValues, id: &str) -> Option<usize> {
+    match values.get(id)? {
+        InputValue::Int(v) => usize::try_from(*v).ok(),
+        InputValue::Float(v) if *v >= 0.0 => Some(*v as usize),
+        _ => None,
+    }
+}
+
+fn text<'a>(values: &'a InputValues, id: &str) -> Option<&'a str> {
+    match values.get(id)? {
+        InputValue::String(v) => Some(v.as_str()),
+        _ => None,
+    }
+}
+
+/// The overrides the saved values stand for; anything malformed is ignored.
+pub fn to_properties(values: &InputValues) -> StrategyProperties {
+    let from = text(values, FROM).and_then(parse_date);
+    let to = text(values, TO).and_then(parse_date);
+    StrategyProperties {
+        initial_capital: number(values, INITIAL_CAPITAL).filter(|v| *v > 0.0),
+        quantity_type: text(values, ORDER_SIZE_TYPE).and_then(|t| match t {
+            "fixed" => Some(QuantityType::Fixed),
+            "cash" => Some(QuantityType::Cash),
+            "percent_of_equity" => Some(QuantityType::PercentOfEquity),
+            _ => None,
+        }),
+        quantity_value: number(values, ORDER_SIZE).filter(|v| *v > 0.0),
+        commission_type: text(values, COMMISSION_TYPE).and_then(|t| match t {
+            "percent" => Some(CommissionType::Percent),
+            "cash_per_order" => Some(CommissionType::CashPerOrder),
+            "cash_per_contract" => Some(CommissionType::CashPerContract),
+            _ => None,
+        }),
+        commission_value: number(values, COMMISSION).filter(|v| *v >= 0.0),
+        slippage: count(values, SLIPPAGE),
+        pyramiding: count(values, PYRAMIDING),
+        date_range: (from.is_some() || to.is_some()).then_some(DateRange { from, to }),
+    }
+}
+
+/// The saved values for some overrides: the inverse of [`to_properties`].
+#[cfg(test)]
+pub fn to_values(p: &StrategyProperties) -> InputValues {
+    let mut v = InputValues::new();
+    if let Some(x) = p.initial_capital {
+        v.insert(INITIAL_CAPITAL.into(), InputValue::Float(x));
+    }
+    if let Some(x) = p.quantity_value {
+        v.insert(ORDER_SIZE.into(), InputValue::Float(x));
+    }
+    if let Some(t) = p.quantity_type {
+        let name = match t {
+            QuantityType::Fixed => "fixed",
+            QuantityType::Cash => "cash",
+            QuantityType::PercentOfEquity => "percent_of_equity",
+        };
+        v.insert(ORDER_SIZE_TYPE.into(), InputValue::String(name.into()));
+    }
+    if let Some(x) = p.commission_value {
+        v.insert(COMMISSION.into(), InputValue::Float(x));
+    }
+    if let Some(t) = p.commission_type {
+        let name = match t {
+            CommissionType::Percent => "percent",
+            CommissionType::CashPerOrder => "cash_per_order",
+            CommissionType::CashPerContract => "cash_per_contract",
+        };
+        v.insert(COMMISSION_TYPE.into(), InputValue::String(name.into()));
+    }
+    if let Some(x) = p.slippage {
+        v.insert(SLIPPAGE.into(), InputValue::Int(x as i64));
+    }
+    if let Some(x) = p.pyramiding {
+        v.insert(PYRAMIDING.into(), InputValue::Int(x as i64));
+    }
+    if let Some(range) = &p.date_range {
+        if let Some(from) = range.from {
+            v.insert(
+                FROM.into(),
+                InputValue::String(super::ai::backtest::date_text(from)),
+            );
+        }
+        if let Some(to) = range.to {
+            v.insert(
+                TO.into(),
+                InputValue::String(super::ai::backtest::date_text(to)),
+            );
+        }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overrides_round_trip_through_values() {
+        let p = StrategyProperties {
+            initial_capital: Some(5000.0),
+            quantity_type: Some(QuantityType::Cash),
+            quantity_value: Some(100.0),
+            commission_type: Some(CommissionType::CashPerOrder),
+            commission_value: Some(1.5),
+            slippage: Some(2),
+            pyramiding: Some(3),
+            date_range: Some(DateRange {
+                from: parse_date("2024-01-02"),
+                to: parse_date("2024-06-30"),
+            }),
+        };
+        assert_eq!(to_properties(&to_values(&p)), p);
+    }
+
+    #[test]
+    fn nothing_saved_is_no_override_and_junk_is_ignored() {
+        assert!(to_properties(&InputValues::new()).is_none());
+        let mut v = InputValues::new();
+        v.insert(INITIAL_CAPITAL.into(), InputValue::Float(-1.0));
+        v.insert(FROM.into(), InputValue::String("soon".into()));
+        v.insert(COMMISSION_TYPE.into(), InputValue::String("x".into()));
+        assert!(to_properties(&v).is_none());
+    }
+}

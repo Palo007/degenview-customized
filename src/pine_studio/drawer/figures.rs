@@ -48,7 +48,7 @@ impl Figure {
         }
     }
 
-    fn note(mut self, note: String) -> Self {
+    pub(super) fn note(mut self, note: String) -> Self {
         self.note = Some(note);
         self
     }
@@ -174,8 +174,8 @@ fn key_figures(report: &StrategyReport) -> [Figure; 4] {
     ]
 }
 
-/// The average trade, the open position's profit and where the equity ended.
-fn quiet_figures(report: &StrategyReport) -> [Figure; 3] {
+/// The average trade, the open position's profit, where the equity ended, and the monthly ratios.
+fn quiet_figures(report: &StrategyReport) -> [Figure; 5] {
     let neutral = theme::text_secondary();
     let average = report.average_trade();
     [
@@ -194,7 +194,18 @@ fn quiet_figures(report: &StrategyReport) -> [Figure; 3] {
             PineReportFormat::money(report.final_equity()),
             neutral,
         ),
+        sharpe_figure("Sharpe", crate::pine::strategy::metrics::sharpe(report)),
+        sharpe_figure("Sortino", crate::pine::strategy::metrics::sortino(report)),
     ]
+}
+
+/// A Sharpe or Sortino ratio, or a dash while the run spans fewer than two months.
+fn sharpe_figure(label: &'static str, value: Option<f64>) -> Figure {
+    Figure::new(
+        label,
+        value.map_or_else(|| "\u{2014}".to_owned(), PineReportFormat::ratio),
+        theme::text_secondary(),
+    )
 }
 
 /// How many columns `count` figures take in `width`: as many as fit, evened out over the rows they

@@ -48,6 +48,7 @@ fn frame<'a>(bars: &'a [Kline], symbol: &'a SymbolInfo) -> ChartFrame<'a> {
         bar_seconds: None,
         theme: ChartTheme::DARK,
         visible_range: None,
+        strategy: &StrategyProperties::NONE,
     }
 }
 

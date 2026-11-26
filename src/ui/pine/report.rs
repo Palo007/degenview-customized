@@ -477,10 +477,13 @@ mod tests {
     #[test]
     fn the_report_draws_headlessly() {
         let report = StrategyReport {
+            declared: Default::default(),
             settings: Default::default(),
             trades: Vec::new(),
             open_trades: Vec::new(),
             equity: vec![1_000_000.0, 1_020_000.0, 1_010_000.0, 1_050_000.0],
+            times: Vec::new(),
+            closes: Vec::new(),
             open_profit: 0.0,
             chart: crate::model::ChartKind::Renko,
         };

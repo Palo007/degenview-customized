@@ -46,6 +46,7 @@ fn trade(id: usize, profit: f64) -> Trade {
 
 fn report(trades: Vec<Trade>, equity: Vec<f64>) -> StrategyReport {
     StrategyReport {
+        declared: Default::default(),
         settings: StrategySettings::default(),
         trades,
         open_trades: vec![OpenTrade {
@@ -59,6 +60,8 @@ fn report(trades: Vec<Trade>, equity: Vec<f64>) -> StrategyReport {
             ..OpenTrade::default()
         }],
         equity,
+        times: Vec::new(),
+        closes: Vec::new(),
         open_profit: 3.5,
         chart: crate::model::ChartKind::Standard,
     }

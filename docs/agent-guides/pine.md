@@ -387,6 +387,30 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   Figures are painted galleys, so each carries an accessibility label (`Figure::spoken`). Compact
   chart settings report does not show it.
 
+### Strategy metrics, Properties and the date range
+
+- `pine::strategy::metrics` holds pure functions over a `StrategyReport`: `side_metrics(report, Side)` for
+  All / Long / Short, `buy_and_hold`, `max_run_up`, `monthly_returns`, `sharpe`, `sortino`. A report carries
+  `times` (bar open, ms) and `closes` parallel to `equity` (`Broker::record_bar`), which these need.
+- **Sharpe and Sortino follow TradingView**: monthly returns (UTC calendar months), risk-free rate 2 % a
+  year (`RISK_FREE_RATE_PER_YEAR`, so 2/12 % a month), not annualised; fewer than 2 months gives `None`.
+  They can differ from TradingView at month edges.
+- **Properties** (`pine::strategy::properties::StrategyProperties`, every field `Option`) override the
+  script's `strategy()` values: initial capital, order size and type, commission and type, slippage,
+  pyramiding, date range. `apply` writes them onto `StrategySettings`, `merged` layers one over another
+  (the backtest tool uses it). `Session::override_strategy` keeps them through rebuilds (`fresh_state`),
+  `ExecutionController::with_strategy` and `WorkerConfig` carry them to the chart. `StrategyReport::declared`
+  holds the script's own settings, which are the form's defaults.
+- **The date range blocks only new entry orders** on bars outside it (`DateRange::contains`, from inclusive,
+  to exclusive; `Broker::place`). The script still runs on every bar, so warm-up and plots stay aligned;
+  exits and closes still fill.
+- **Report tab**: a switch Overview / Performance / Properties for strategies (`drawer::ReportView`).
+  Performance (`drawer/performance.rs`) is the All / Long / Short table plus a whole-run panel.
+  Properties (`drawer/properties.rs`) is a synthetic input list shown with `inputs::cards`; edits save as
+  typed and go to `PreviewState::set_property_values`. Ids and conversion: `pine_studio::properties`.
+  Saved per script in `script_preview_properties.json` (second `InputsStore`, beside
+  `script_preview_inputs.json`; absent id = no override).
+
 ## Manager lifecycle
 
 - **Scripts edited outside the app** (a person's editor, a coding agent in the Scripts folder) reach

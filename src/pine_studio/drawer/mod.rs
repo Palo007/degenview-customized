@@ -6,14 +6,17 @@ pub(in crate::pine_studio) mod bottom_bar;
 mod figures;
 pub(in crate::pine_studio) mod intro;
 pub(in crate::pine_studio) mod logs;
+mod performance;
 mod plot;
 pub(in crate::pine_studio) mod problems;
+mod properties;
 mod simulation;
 pub(in crate::pine_studio) mod tab_chrome;
 #[cfg(test)]
 pub(in crate::pine_studio) mod tabs_tests;
 mod trades;
 
+use super::inputs::InputValues;
 use super::library::prefs::DrawerTab;
 use crate::model::alert::pine::frequency_name;
 use crate::pine::compiler::program::VisualOutput;
@@ -594,10 +597,27 @@ pub fn report_summary(strategy: Option<&StrategyReport>, alerts: usize) -> Strin
     }
 }
 
+/// The views of a strategy's Report tab.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ReportView {
+    #[default]
+    Overview,
+    Performance,
+    Properties,
+}
+
 /// The Report tab: a toolbar with what the script reported, and under it the strategy's figures,
 /// equity curve, simulation and trades, and the alerts the script raised, as cards. Where the width
-/// allows, the trades stand beside the figures.
-pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
+/// allows, the trades stand beside the figures. A strategy's tab has a switch for Performance (the
+/// trade statistics by side) and Properties (the form that overrides the script's strategy
+/// settings); `properties` are the overrides now in force, and the result is their new value after
+/// an edit.
+pub fn report(
+    ui: &mut Ui,
+    visual: Option<&VisualOutput>,
+    properties: &InputValues,
+) -> Option<InputValues> {
+    let mut edited = None;
     let strategy = visual.and_then(|v| v.strategy.as_ref());
     let alerts: &[AlertEvent] = visual.map_or(&[], |v| v.alerts.as_slice());
     chrome::toolbar(ui, |ui, width| {
@@ -626,7 +646,7 @@ pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
     });
     if strategy.is_none() && alerts.is_empty() {
         intro::report(ui);
-        return;
+        return None;
     }
     chrome::scroll(ui, "script-report-scroll", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -634,6 +654,36 @@ pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
             alerts_card(ui, alerts);
             return;
         };
+        let view_id = Id::new("script-report-view");
+        let mut view = ui
+            .data(|d| d.get_temp::<ReportView>(view_id))
+            .unwrap_or_default();
+        if let Some(picked) = kit::segments(
+            ui,
+            view_id.with("switch"),
+            &[
+                kit::Segment::new(ReportView::Overview, "Overview"),
+                kit::Segment::new(ReportView::Performance, "Performance"),
+                kit::Segment::new(ReportView::Properties, "Properties"),
+            ],
+            view,
+            true,
+        ) {
+            view = picked;
+            ui.data_mut(|d| d.insert_temp(view_id, view));
+        }
+        ui.add_space(chrome::SECTION);
+        match view {
+            ReportView::Overview => {}
+            ReportView::Performance => {
+                performance::performance(ui, report);
+                return;
+            }
+            ReportView::Properties => {
+                edited = properties::show(ui, &report.declared, properties);
+                return;
+            }
+        }
         let alerts_below = |ui: &mut Ui| {
             if !alerts.is_empty() {
                 ui.add_space(chrome::SECTION);
@@ -657,6 +707,7 @@ pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
             alerts_below(ui);
         }
     });
+    edited
 }
 
 /// The alerts the script raised, newest first, with how many were live.

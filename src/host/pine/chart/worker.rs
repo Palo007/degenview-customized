@@ -6,6 +6,7 @@ use crate::model::Kline;
 use crate::pine::compiler::program::{ChartTheme, InputValue, SymbolInfo, VisualOutput};
 use crate::pine::logs::LogBatch;
 use crate::pine::runtime::execution::ExecutionController;
+use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Diagnostic, Limits};
 use crate::pine_studio::library::registry::LibraryRegistry;
 use eframe::egui;
@@ -42,6 +43,8 @@ pub(super) struct WorkerConfig {
     pub(super) symbol: SymbolInfo,
     /// The length of the chart's bars, when their times cannot say (price-based charts).
     pub(super) bar_seconds: Option<f64>,
+    /// Strategy property overrides applied to the controller.
+    pub(super) strategy: StrategyProperties,
 }
 
 enum WorkerEngine {
@@ -136,7 +139,10 @@ impl PineWorker {
                         Some(Arc::clone(&cancellation)),
                     ) {
                         Ok(controller) => {
-                            let controller = controller.with_theme(config.theme).with_logs();
+                            let controller = controller
+                                .with_theme(config.theme)
+                                .with_logs()
+                                .with_strategy(config.strategy);
                             WorkerEngine::Ready(Box::new(match config.bar_seconds {
                                 Some(seconds) => controller.with_bar_seconds(seconds),
                                 None => controller,

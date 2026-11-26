@@ -161,6 +161,10 @@ pub struct PreviewState {
     pub(super) input_values: InputValues,
     inputs_store: InputsStore,
     inputs_dirty_at: Option<Instant>,
+    /// The strategy Properties overrides of the script, as typed values (see `pine_studio::properties`).
+    pub(super) property_values: InputValues,
+    properties_store: InputsStore,
+    properties_dirty_at: Option<Instant>,
     /// The chart is waiting for a click on a candle, to stop the debugger at its bar.
     picking_bar: bool,
     /// The candle that was clicked (its open time, ms), until the debugger takes it.
@@ -178,6 +182,13 @@ fn inputs_path() -> Option<std::path::PathBuf> {
         return None;
     }
     crate::store::data_dir().map(|dir| dir.join("script_preview_inputs.json"))
+}
+
+fn properties_path() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::store::data_dir().map(|dir| dir.join("script_preview_properties.json"))
 }
 
 /// What the toolbar shows of the preview chart: its market, the last price with the change over

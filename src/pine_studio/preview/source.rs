@@ -81,6 +81,33 @@ impl PreviewState {
         self.inputs_store.import_missing(imported);
     }
 
+    /// Replaces the script's Properties overrides (the Properties form's values): the chart reruns
+    /// with them and they are saved after a pause.
+    pub(in crate::pine_studio) fn set_property_values(&mut self, values: InputValues) {
+        if values == self.property_values {
+            return;
+        }
+        self.card
+            .set_pine_strategy(crate::pine_studio::properties::to_properties(&values));
+        self.property_values = values;
+        self.properties_dirty_at = Some(Instant::now());
+    }
+
+    /// The Properties overrides now in force, as the backtest tool's defaults.
+    pub(in crate::pine_studio) fn strategy_properties(
+        &self,
+    ) -> crate::pine::strategy::properties::StrategyProperties {
+        crate::pine_studio::properties::to_properties(&self.property_values)
+    }
+
+    pub(super) fn flush_properties(&mut self) {
+        if self.properties_dirty_at.take().is_some()
+            && let Some(id) = self.script_id.clone()
+        {
+            self.properties_store.set_inputs(&id, &self.property_values);
+        }
+    }
+
     pub(super) fn flush_inputs(&mut self) {
         if self.inputs_dirty_at.take().is_some()
             && let Some(id) = self.script_id.clone()

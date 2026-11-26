@@ -14,6 +14,7 @@ own API key** or **their Claude subscription** (through the Claude Code CLI). Th
 | Tool use in `service/llm` (wire formats, `stream_turn`); nothing calls a tool yet | Done (agent PR 1) |
 | Agent loop, private draft, `read_script`/`compile`/`edit_script`/`write_script`, tool steps in the panel | Done (agent PR 2) |
 | `profile` tool (profile the draft on frozen bars) | Done (agent PR 3) |
+| `backtest` tool (backtest the draft on frozen bars, with Properties) | Done (Strategy Lab phase 2). Live check by the owner |
 | Plan mode (`submit_plan`, plan card with Approve / Revise / Discard) | Done (agent PR 4) |
 | Manual and Auto: apply a clean change without a review click | Done (agent PR 5) |
 | Compile-and-repair loop, runtime-error context, selection edits | Superseded by the agent loop |
@@ -264,6 +265,29 @@ lines. `write_script` is refused on a draft over the threshold: the model uses `
 that refuses tools gets no whole-script fallback for such a script (`AgentSetup::fallback_system` is
 `None`): the request fails with "This script is too long for a model without tools". Not done: a
 "sent in parts" line under the composer.
+
+### The `backtest` tool
+
+`ai::backtest::BacktestTool` (`Kind::Read`, so Ask has it too), modelled on `profile`: it runs the **draft**
+(after a compile check; errors are listed instead) on the same frozen copy of the preview chart's bars
+(`ToolBox::with_bars` feeds both tools) through `host::pine::run_strategy`. Nothing on the chart, no
+alerts, no orders are touched. **It cannot be stopped mid-run**: Stop is checked before and after the
+run only.
+
+- **Arguments** (all optional): `inputs` (variable name to value, over the preview's inputs),
+  `initial_capital`, `order_size` + `order_size_type` (`fixed` | `cash` | `percent_of_equity`),
+  `commission` + `commission_type` (`percent` | `cash_per_order` | `cash_per_contract`), `slippage` (ticks),
+  `pyramiding`, `from` / `to` (`YYYY-MM-DD`, UTC, `to` exclusive). `properties_from` parses them.
+- **Defaults are the user's saved Properties** (`ToolBox::with_properties`, `BacktestTool::with_saved`, wired in
+  `host.rs`): the model sees what the user sees in the Report tab. A call's own arguments win
+  (`saved.merged(args)`). The script's own `strategy()` values apply where neither sets a field.
+- **What the model is told** (capped by `cap`): the key figures from `pine::strategy::metrics` (net profit,
+  trades, win rate, profit factor, drawdown, Sharpe, Sortino, buy and hold), the Properties in force, and
+  a short trade summary (first and last `TRADES_HEAD` / `TRADES_TAIL` trades). Never the whole list.
+- **Refused as an answer**: no bars, a library, errors in the draft, a script that fails when it runs, a
+  script that is not a strategy.
+- **What leaves the Mac**: the figures above. The bars never do.
+- Tests: `cargo test --lib pine_studio::ai` (the tool, the tool lists, the prompt text).
 
 ### The `profile` tool
 

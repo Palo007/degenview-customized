@@ -4,7 +4,7 @@
 
 use super::{
     APPLY_DELAY, CANDLE_KEY, MARKET_KEY, PreviewMarket, PreviewState, RECENTS_KEY, RunIdentity,
-    TIMEFRAME_KEY, YZOOM_KEY, inputs_fingerprint, inputs_path,
+    TIMEFRAME_KEY, YZOOM_KEY, inputs_fingerprint, inputs_path, properties_path,
 };
 use crate::model::pine::script::ScriptType;
 use crate::model::{Kline, Timeframe};
@@ -85,6 +85,9 @@ impl PreviewState {
             input_values: InputValues::new(),
             inputs_store: InputsStore::open(inputs_path()),
             inputs_dirty_at: None,
+            property_values: InputValues::new(),
+            properties_store: InputsStore::open(properties_path()),
+            properties_dirty_at: None,
             picking_bar: false,
             picked_bar: None,
             picking_range: false,
@@ -263,9 +266,15 @@ impl PreviewState {
         self.compile_failed = false;
         self.card.set_pine_source(None);
         self.flush_inputs();
+        self.flush_properties();
         self.input_schema = InputSchema::default();
         self.input_values = self.inputs_store.inputs(id);
         self.card.set_pine_inputs(self.input_values.clone());
+        self.property_values = self.properties_store.inputs(id);
+        self.card
+            .set_pine_strategy(crate::pine_studio::properties::to_properties(
+                &self.property_values,
+            ));
     }
 
     pub fn tick(&mut self, ctx: &egui::Context) {
@@ -286,6 +295,14 @@ impl PreviewState {
         {
             self.flush_inputs();
         } else if self.inputs_dirty_at.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+        if self
+            .properties_dirty_at
+            .is_some_and(|at| at.elapsed() >= Duration::from_millis(500))
+        {
+            self.flush_properties();
+        } else if self.properties_dirty_at.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
         self.drawn_this_frame = false;

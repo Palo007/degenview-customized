@@ -3,7 +3,9 @@
 
 pub mod broker;
 pub mod builtins;
+pub mod metrics;
 pub mod monte_carlo;
+pub mod properties;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum QuantityType {
@@ -33,6 +35,8 @@ pub struct StrategySettings {
     pub currency: Option<String>,
     pub process_orders_on_close: bool,
     pub calc_on_every_tick: bool,
+    /// New entry orders on bars outside it are dropped; exits and closes still fill.
+    pub date_range: Option<properties::DateRange>,
 }
 
 impl Default for StrategySettings {
@@ -48,6 +52,7 @@ impl Default for StrategySettings {
             currency: None,
             process_orders_on_close: false,
             calc_on_every_tick: false,
+            date_range: None,
         }
     }
 }
@@ -192,11 +197,18 @@ impl EquityExtremes {
 /// Backtest result of a `strategy()` script.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StrategyReport {
+    /// The settings in force for this run: the script's own with any Properties overrides applied.
     pub settings: StrategySettings,
+    /// What the script itself declares (`strategy(...)`), before any override.
+    pub declared: StrategySettings,
     pub trades: Vec<Trade>,
     pub open_trades: Vec<OpenTrade>,
     /// Mark-to-market equity after each bar, parallel to the script's bars.
     pub equity: Vec<f64>,
+    /// Open time (ms) of each bar, parallel to `equity`.
+    pub times: Vec<i64>,
+    /// Close of each bar, parallel to `equity`.
+    pub closes: Vec<f64>,
     /// Unrealized P&L of the open position at the last bar, net of entry commissions.
     pub open_profit: f64,
     /// The chart the strategy ran on. On a price-based chart its orders filled at that chart's

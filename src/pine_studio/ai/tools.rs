@@ -9,10 +9,12 @@
 //! match for text it copied would never succeed on a CRLF file; the file's own endings come back when
 //! the proposal is built (`ai::match_line_endings`).
 
+use super::backtest::BacktestTool;
 use super::outline;
 use super::plan::Plan;
 use super::profile::ProfileTool;
 use super::prompt::{INLINE_SOURCE_CHARS, Mode};
+use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use crate::pine_studio::debug::DebugFeed;
 use crate::pine_studio::drawer;
@@ -121,7 +123,7 @@ struct Tool {
     kind: Kind,
 }
 
-const TOOLS: [Tool; 8] = [
+const TOOLS: [Tool; 9] = [
     Tool {
         name: "read_script",
         kind: Kind::Read,
@@ -140,6 +142,10 @@ const TOOLS: [Tool; 8] = [
     },
     Tool {
         name: "profile",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "backtest",
         kind: Kind::Read,
     },
     Tool {
@@ -171,6 +177,7 @@ pub struct ToolBox {
     draft: Draft,
     compile: Compiler,
     profile: Arc<ProfileTool>,
+    backtest: Arc<BacktestTool>,
 }
 
 impl ToolBox {
@@ -180,13 +187,24 @@ impl ToolBox {
             draft: Draft::new(source),
             compile,
             profile: Arc::new(ProfileTool::new(None)),
+            backtest: Arc::new(BacktestTool::new(None)),
         }
     }
 
-    /// Gives `profile` the preview chart's bars to run the draft on. Without them it answers that
+    /// Gives `profile` and `backtest` the preview chart's bars to run the draft on. Without them they answer that
     /// there is nothing to run on.
     pub fn with_bars(mut self, feed: Option<DebugFeed>) -> Self {
-        self.profile = Arc::new(ProfileTool::new(feed));
+        self.profile = Arc::new(ProfileTool::new(feed.clone()));
+        let saved = self.backtest.saved().clone();
+        self.backtest = Arc::new(BacktestTool::new(feed).with_saved(saved));
+        self
+    }
+
+    /// Makes `backtest` start from the Properties the user saved in the preview; a call's own
+    /// arguments win.
+    pub fn with_properties(mut self, saved: StrategyProperties) -> Self {
+        let feed = self.backtest.feed().cloned();
+        self.backtest = Arc::new(BacktestTool::new(feed).with_saved(saved));
         self
     }
 
@@ -218,6 +236,7 @@ impl ToolBox {
             },
             "compile" => "Compiling the draft".to_owned(),
             "profile" => "Profiling the draft".to_owned(),
+            "backtest" => "Backtesting the draft".to_owned(),
             "submit_plan" => "Writing up the plan".to_owned(),
             "edit_script" => "Editing the script".to_owned(),
             "write_script" => "Rewriting the script".to_owned(),
@@ -259,6 +278,7 @@ impl ToolBox {
             "find_in_script" => self.find(&call.input),
             "compile" => self.compile_draft(),
             "profile" => self.profile_draft(cancel),
+            "backtest" => self.backtest_draft(&call.input, cancel),
             "submit_plan" => Self::submit(&call.input),
             "edit_script" => self.edit(&call.input),
             _ => self.write(&call.input),
@@ -418,6 +438,26 @@ impl ToolBox {
             ));
         }
         let mut outcome = self.profile.run(&text, cancel);
+        outcome.content = cap(outcome.content);
+        outcome
+    }
+
+    /// Backtests the draft, which has to compile first: a script with errors has nothing to run.
+    fn backtest_draft(&self, input: &Value, cancel: &AtomicBool) -> Outcome {
+        let text = self.draft.text();
+        let diagnostics = (self.compile)(&text);
+        if diagnostics
+            .iter()
+            .any(|d| d.severity == DiagnosticSeverity::Error)
+        {
+            let all = drawer::copy_text(&diagnostics);
+            let shown: Vec<&str> = all.lines().take(MAX_PROBLEMS_AFTER_EDIT).collect();
+            return Outcome::error(format!(
+                "The draft has errors, so it cannot be backtested. Fix them first:\n{}",
+                shown.join("\n")
+            ));
+        }
+        let mut outcome = self.backtest.run(&text, input, cancel);
         outcome.content = cap(outcome.content);
         outcome
     }
@@ -597,6 +637,25 @@ Use it to find what is slow before changing anything, and again after a change t
 draft must compile. Takes no arguments.",
             json!({"type": "object", "properties": {}}),
         ),
+        "backtest" => (
+            "Runs the draft, a strategy, on the preview chart's bars and returns its key figures \
+(net profit, win rate, profit factor, drawdown, Sharpe, Sortino, buy and hold) and a short trade \
+summary. Every argument is optional. `inputs` overrides script inputs by variable name; the other \
+arguments override the strategy's Properties for this run only and change nothing in the editor. \
+The draft must compile and call `strategy()`.",
+            json!({"type": "object", "properties": {
+                "inputs": {"type": "object", "description": "Input overrides: variable name to value."},
+                "initial_capital": {"type": "number", "description": "Starting capital."},
+                "order_size": {"type": "number", "description": "Default order size, in the unit of order_size_type."},
+                "order_size_type": {"type": "string", "enum": ["fixed", "cash", "percent_of_equity"]},
+                "commission": {"type": "number", "description": "Commission, in the unit of commission_type."},
+                "commission_type": {"type": "string", "enum": ["percent", "cash_per_order", "cash_per_contract"]},
+                "slippage": {"type": "number", "description": "Slippage in ticks."},
+                "pyramiding": {"type": "integer", "description": "Most entries in one direction."},
+                "from": {"type": "string", "description": "First day that may open trades, YYYY-MM-DD (UTC)."},
+                "to": {"type": "string", "description": "Day trading stops, YYYY-MM-DD (UTC), exclusive."},
+            }}),
+        ),
         "submit_plan" => (
             "Gives the user your plan to approve, revise or discard. Call it once, when you have looked \
 enough, and say nothing after it.",
@@ -693,6 +752,7 @@ mod tests {
             "find_in_script",
             "compile",
             "profile",
+            "backtest",
         ];
         assert_eq!(names(Mode::Ask), reading);
         assert_eq!(names(Mode::Plan), [&reading[..], &["submit_plan"]].concat());
@@ -965,7 +1025,7 @@ mod tests {
         let unknown = tools.run_for_test(&call("run_the_markets", json!({})));
         assert!(unknown.is_error);
         assert!(unknown.content.contains(
-            "read_script, outline_script, find_in_script, compile, profile, edit_script"
+            "read_script, outline_script, find_in_script, compile, profile, backtest, edit_script"
         ));
     }
 

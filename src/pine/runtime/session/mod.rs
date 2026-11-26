@@ -168,6 +168,8 @@ pub struct Session {
     /// Present only in a debugging or profiling session; every hook below tests it and does nothing
     /// otherwise.
     hooks: Option<Box<Hooks>>,
+    /// Strategy properties that replace the script's own `strategy(...)` arguments (a backtest).
+    strategy_override: Option<crate::pine::strategy::properties::StrategyProperties>,
 }
 
 /// Each of a function's locals with what the variable of that name held when its call began (None:
