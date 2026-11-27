@@ -149,7 +149,6 @@ impl DrawingProperties {
         if self.tool.caps().has(Caps::BOX) && !self.tool.caps().has(Caps::AUTO_TEXT) {
             toggle_row(
                 ui,
-                Icon::TextFormat,
                 "Wrap text",
                 "Break long lines to fit a box of the width below.",
                 &mut style.wrap,
@@ -173,7 +172,6 @@ impl DrawingProperties {
         let mut visible = !style.hide_text;
         toggle_row(
             ui,
-            Icon::Eye,
             "Show text",
             "Off keeps the text but does not draw it.",
             &mut visible,

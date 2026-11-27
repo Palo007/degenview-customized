@@ -2,12 +2,11 @@
 //! pattern's, with the rows a level is edited in.
 
 use super::DrawingProperties;
-use super::rows::{Page, color_well, dash_card, toggle_row};
+use super::rows::{Page, color_check_row, dash_card, pick_row, toggle_row};
 use crate::model::drawings::style::{Level, MiddleLine};
 use crate::model::{Caps, Geometry};
-use crate::ui::chart::settings::style::{number_field, picker_row};
-use crate::ui::icons::Icon;
-use crate::ui::settings::card;
+use crate::ui::chart::settings::style::number_field;
+use crate::ui::kit;
 use eframe::egui::{Id, Ui};
 
 /// The names of the precisions a ratio can be printed at.
@@ -30,7 +29,6 @@ impl DrawingProperties {
             );
             toggle_row(
                 ui,
-                Icon::Palette,
                 "Use one color",
                 "Draw every line in the median's color.",
                 &mut style.use_one_color,
@@ -66,9 +64,8 @@ impl DrawingProperties {
             .iter()
             .map(|source| (*source, source.label()))
             .collect();
-        picker_row(
+        pick_row(
             ui,
-            Icon::ChartLine,
             "Source",
             Some("The price the line is fitted to."),
             &options,
@@ -90,7 +87,7 @@ impl DrawingProperties {
                 &mut regression.lower_dev,
             ),
         ] {
-            if let Some(picked) = card::card(ui, Icon::Hash, title, Some(hint), |ui| {
+            if let Some(picked) = kit::prop_row(ui, title, Some(hint), |ui| {
                 number_field(ui, Id::new(id), f64::from(*value), 0.1, -max..=max, 2)
             }) {
                 *value = picked as f32;
@@ -98,7 +95,6 @@ impl DrawingProperties {
         }
         toggle_row(
             ui,
-            Icon::Percent,
             "Pearson's R",
             "Print how closely the price follows the line (-1 to 1).",
             &mut regression.pearson,
@@ -133,9 +129,8 @@ impl DrawingProperties {
                 .iter()
                 .map(|(degree, label)| (*degree, label.as_str()))
                 .collect();
-            picker_row(
+            pick_row(
                 ui,
-                Icon::Hash,
                 "Degree",
                 Some("The scale of the move: it sets how the waves are written."),
                 &shown,
@@ -143,7 +138,6 @@ impl DrawingProperties {
             );
             toggle_row(
                 ui,
-                Icon::TextFormat,
                 "Labels",
                 "Print the name of each wave at its end.",
                 &mut style.pattern.labels,
@@ -152,14 +146,12 @@ impl DrawingProperties {
             page.section(ui, "Labels", None);
             toggle_row(
                 ui,
-                Icon::TextFormat,
                 "Pivot names",
                 "Print the name of each pivot beside it.",
                 &mut style.pattern.labels,
             );
             toggle_row(
                 ui,
-                Icon::Percent,
                 "Ratios",
                 "Print the Fibonacci ratio of each leg on the dashed line it is measured along.",
                 &mut style.pattern.ratios,
@@ -168,9 +160,8 @@ impl DrawingProperties {
                 let places: Vec<(u8, &str)> = (0..=MAX_RATIO_PRECISION)
                     .map(|places| (places, PLACES[usize::from(places)]))
                     .collect();
-                picker_row(
+                pick_row(
                     ui,
-                    Icon::Hash,
                     "Precision",
                     Some("Decimal places of a ratio."),
                     &places,
@@ -198,15 +189,18 @@ fn level_cards(ui: &mut Ui, page: &mut Page, id: (&'static str, usize), level: &
 }
 
 fn line_cards_with_ratio(ui: &mut Ui, id: (&'static str, usize), level: &mut Level) {
-    card::card(ui, Icon::Eye, "Show", None, |ui| {
-        color_well(ui, "Level color", &mut level.line.color);
-        card::switch(ui, &mut level.line.enabled);
-    });
+    color_check_row(
+        ui,
+        "Show",
+        "Level color",
+        &mut level.line.color,
+        &mut level.line.enabled,
+    );
     if !level.line.enabled {
         return;
     }
     let max = f64::from(crate::model::drawings::style::MAX_LEVEL_RATIO);
-    if let Some(ratio) = card::card(ui, Icon::Hash, "Ratio", None, |ui| {
+    if let Some(ratio) = kit::prop_row(ui, "Ratio", None, |ui| {
         number_field(
             ui,
             Id::new(("drawing-level-ratio", id)),
@@ -223,10 +217,7 @@ fn line_cards_with_ratio(ui: &mut Ui, id: (&'static str, usize), level: &mut Lev
 
 /// The cards of a line with its own look: shown or not with its colour, then thickness and style.
 fn line_cards(ui: &mut Ui, id: &'static str, line: &mut MiddleLine) {
-    card::card(ui, Icon::Eye, "Show", None, |ui| {
-        color_well(ui, "Line color", &mut line.color);
-        card::switch(ui, &mut line.enabled);
-    });
+    color_check_row(ui, "Show", "Line color", &mut line.color, &mut line.enabled);
     if line.enabled {
         thickness_and_style(ui, Id::new(("drawing-line-width", id)), line);
     }
@@ -234,7 +225,7 @@ fn line_cards(ui: &mut Ui, id: &'static str, line: &mut MiddleLine) {
 
 fn thickness_and_style(ui: &mut Ui, id: Id, line: &mut MiddleLine) {
     let max = f64::from(crate::model::drawings::style::MAX_STROKE_WIDTH);
-    if let Some(width) = card::card(ui, Icon::Sliders, "Thickness", None, |ui| {
+    if let Some(width) = kit::prop_row(ui, "Thickness", None, |ui| {
         number_field(ui, id, f64::from(line.width), 1.0, 1.0..=max, 0)
     }) {
         line.width = width as f32;

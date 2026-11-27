@@ -203,7 +203,8 @@ volume alone changes used to leave a cached shape stale.
 
 The Inputs tab of each tool holds what is specific to it (the account and risk, the result colours, the mode and
 reflections, the candle size and colours, the source and bands, the rows and value area, what a measurer prints); every
-control is one the drawing honours. The floating toolbar offers a position's compact and always-on stats, a VWAP's
+control is one the drawing honours. The page is flat rows (a label, then its control; a check row for a switch), as the
+rest of the dialog; FRVP uses TradingView's names (Rows layout, Row size, Volume, Value area volume). The floating toolbar offers a position's compact and always-on stats, a VWAP's
 source, a profile's volume mode and a bars pattern's mode and reflections. All of them are part of the drawing's style
 (or, for a bars pattern's reflections and a ghost feed's seed, its geometry): undone, saved and synced with it,
 and kept in a template.

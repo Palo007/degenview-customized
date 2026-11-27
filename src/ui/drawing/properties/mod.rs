@@ -8,10 +8,10 @@ use crate::model::chart::template::TemplateId;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::{Caps, Drawing, Geometry, Tool};
 use crate::store::drawing_template::DrawingTemplateStore;
-use crate::ui::chart::settings::style::{number_field, picker_row};
+use crate::ui::chart::settings::style::number_field;
 use crate::ui::icons::Icon;
+use crate::ui::kit;
 use crate::ui::kit::date_picker;
-use crate::ui::{kit, settings::card};
 use eframe::egui::{self, Context, Id, Ui};
 
 const WIDTH: f32 = 440.0;

@@ -51,7 +51,7 @@ pub use settings_dialog::{DialogAction, DialogState, RenameState, SettingsDialog
 #[allow(unused_imports)] // the Pine inputs form (S8) uses the rest
 pub use props::{
     BOX, LABEL_WIDTH, Tick, WRAP_INDENT, check_row, checkbox, dimmed, info_tip, inline_line,
-    paint_checkbox, prop_row, prop_section,
+    paint_checkbox, prop_row, prop_row_in, prop_section,
 };
 pub use button::{
     FooterButton, cta_button, destructive_button, destructive_sheet_button, footer_button,

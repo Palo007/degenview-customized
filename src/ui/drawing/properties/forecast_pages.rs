@@ -5,8 +5,8 @@
 //! Every control here is one the drawing honours: nothing is offered that the painter or the
 //! arithmetic ignores.
 
-use super::rows::{Page, color_card, color_dash_card, color_well, toggle_row};
-use super::{DrawingProperties, Icon, Id, Ui, card, number_field, picker_row};
+use super::rows::{Page, color_card, color_check_row, color_dash_card, pick_row, toggle_row};
+use super::{DrawingProperties, Id, Ui, number_field};
 use crate::model::chart::kind::PriceSource;
 use crate::model::forecast::style::{
     MAX_ACCOUNT, MAX_BAND_MULTIPLIER, MAX_QTY_PRECISION, MAX_ROW_TICKS, ProfileVolume, RowsLayout,
@@ -14,6 +14,7 @@ use crate::model::forecast::style::{
 use crate::model::forecast::volume_profile::MAX_ROWS;
 use crate::model::pattern::bars::BarsMode;
 use crate::model::{Caps, Geometry};
+use crate::ui::kit;
 
 /// The names of the places a quantity can be rounded to.
 const QTY_PLACES: [&str; 9] = [
@@ -21,11 +22,10 @@ const QTY_PLACES: [&str; 9] = [
     "8 places",
 ];
 
-/// A card with a number in it. `Some` is the new value when it was edited.
+/// A row with a number in it. `Some` is the new value when it was edited.
 #[allow(clippy::too_many_arguments)]
 fn number_card(
     ui: &mut Ui,
-    icon: Icon,
     title: &str,
     hint: Option<&str>,
     id: &'static str,
@@ -34,7 +34,7 @@ fn number_card(
     range: std::ops::RangeInclusive<f64>,
     decimals: usize,
 ) -> Option<f64> {
-    card::card(ui, icon, title, hint, |ui| {
+    kit::prop_row(ui, title, hint, |ui| {
         number_field(ui, Id::new(id), value, step, range, decimals)
     })
 }
@@ -74,7 +74,6 @@ impl DrawingProperties {
         );
         if let Some(value) = number_card(
             ui,
-            Icon::Hash,
             "Account size",
             Some("The balance the risk and the size are worked from."),
             "position-account",
@@ -87,7 +86,6 @@ impl DrawingProperties {
         }
         if let Some(value) = number_card(
             ui,
-            Icon::Hash,
             "Lot size",
             Some("The smallest amount traded: a quantity is in lots."),
             "position-lot",
@@ -99,14 +97,7 @@ impl DrawingProperties {
             options.lot = value;
         }
         let units = [(true, "% of account"), (false, "Amount")];
-        picker_row(
-            ui,
-            Icon::Percent,
-            "Risk is",
-            None,
-            &units,
-            &mut options.risk_percent,
-        );
+        pick_row(ui, "Risk is", None, &units, &mut options.risk_percent);
         let risk_max = if options.risk_percent {
             100.0
         } else {
@@ -114,7 +105,6 @@ impl DrawingProperties {
         };
         if let Some(value) = number_card(
             ui,
-            Icon::Percent,
             "Risk",
             Some("What is lost if the stop is reached."),
             "position-risk",
@@ -127,7 +117,6 @@ impl DrawingProperties {
         }
         if let Some(value) = number_card(
             ui,
-            Icon::Hash,
             "Leverage",
             Some("Caps the size at the account times this over the entry price."),
             "position-leverage",
@@ -141,47 +130,27 @@ impl DrawingProperties {
         let places: Vec<(u8, &str)> = (0..=MAX_QTY_PRECISION)
             .map(|places| (places, QTY_PLACES[usize::from(places)]))
             .collect();
-        picker_row(
+        pick_row(
             ui,
-            Icon::Hash,
             "Quantity precision",
             None,
             &places,
             &mut options.qty_precision,
         );
         page.section(ui, "Stats", None);
+        toggle_row(ui, "Compact stats", "Shorter tags.", &mut options.compact);
         toggle_row(
             ui,
-            Icon::TextFormat,
-            "Compact stats",
-            "Shorter tags.",
-            &mut options.compact,
-        );
-        toggle_row(
-            ui,
-            Icon::Eye,
             "Always show stats",
             "Off shows them only while the position is selected.",
             &mut options.always_stats,
         );
         page.section(ui, "Colors", None);
-        color_card(ui, Icon::Palette, "Target", None, &mut options.profit);
-        color_card(ui, Icon::Palette, "Stop", None, &mut options.stop);
-        color_card(ui, Icon::Palette, "Stats plate", None, &mut options.label);
-        color_card(
-            ui,
-            Icon::Palette,
-            "Target reached",
-            None,
-            &mut options.success,
-        );
-        color_card(
-            ui,
-            Icon::Palette,
-            "Stop reached",
-            None,
-            &mut options.failure,
-        );
+        color_card(ui, "Target", None, &mut options.profit);
+        color_card(ui, "Stop", None, &mut options.stop);
+        color_card(ui, "Stats plate", None, &mut options.label);
+        color_card(ui, "Target reached", None, &mut options.success);
+        color_card(ui, "Stop reached", None, &mut options.failure);
         if style != before {
             self.set_style(style);
         }
@@ -196,20 +165,8 @@ impl DrawingProperties {
             "Result",
             Some("Shown once the bars say whether the price reached the target in time."),
         );
-        color_card(
-            ui,
-            Icon::Palette,
-            "Success",
-            None,
-            &mut style.position.success,
-        );
-        color_card(
-            ui,
-            Icon::Palette,
-            "Failure",
-            None,
-            &mut style.position.failure,
-        );
+        color_card(ui, "Success", None, &mut style.position.success);
+        color_card(ui, "Failure", None, &mut style.position.failure);
         if style != before {
             self.set_style(style);
         }
@@ -232,25 +189,22 @@ impl DrawingProperties {
             .iter()
             .map(|mode| (*mode, mode.label()))
             .collect();
-        picker_row(ui, Icon::ChartLine, "Mode", None, &modes, &mut edited.mode);
+        pick_row(ui, "Mode", None, &modes, &mut edited.mode);
         toggle_row(
             ui,
-            Icon::ChevronUpDown,
             "Mirrored",
             "Reflect the pattern vertically.",
             &mut edited.mirrored,
         );
         toggle_row(
             ui,
-            Icon::ArrowLeftRight,
             "Flipped",
             "Run the pattern backwards in time.",
             &mut edited.flipped,
         );
         page.section(ui, "Copied from", None);
-        card::card(
+        kit::prop_row(
             ui,
-            Icon::Clock,
             &format!("{} bars", edited.bars.len()),
             Some(&format!(
                 "{} to {}",
@@ -280,7 +234,6 @@ impl DrawingProperties {
         );
         if let Some(value) = number_card(
             ui,
-            Icon::Percent,
             "Average high-low",
             Some(
                 "A candle's range, in percent of the first price. Zero takes the average range of the chart's last 20 bars.",
@@ -295,7 +248,6 @@ impl DrawingProperties {
         }
         if let Some(value) = number_card(
             ui,
-            Icon::Percent,
             "Variance",
             Some("How much the ranges and the path wander, in percent."),
             "ghost-variance",
@@ -307,34 +259,27 @@ impl DrawingProperties {
             options.variance = value as f32;
         }
         page.section(ui, "Colors", None);
-        color_card(ui, Icon::Palette, "Up candle", None, &mut options.up);
-        color_card(ui, Icon::Palette, "Down candle", None, &mut options.down);
-        toggle_row(ui, Icon::Eye, "Borders", "", &mut options.draw_border);
+        color_card(ui, "Up candle", None, &mut options.up);
+        color_card(ui, "Down candle", None, &mut options.down);
+        toggle_row(ui, "Borders", "", &mut options.draw_border);
         if options.draw_border {
-            color_card(ui, Icon::Palette, "Up border", None, &mut options.up_border);
-            color_card(
-                ui,
-                Icon::Palette,
-                "Down border",
-                None,
-                &mut options.down_border,
-            );
+            color_card(ui, "Up border", None, &mut options.up_border);
+            color_card(ui, "Down border", None, &mut options.down_border);
         }
-        toggle_row(ui, Icon::Eye, "Wicks", "", &mut options.draw_wick);
+        toggle_row(ui, "Wicks", "", &mut options.draw_wick);
         if options.draw_wick {
-            color_card(ui, Icon::Palette, "Wick", None, &mut options.wick);
+            color_card(ui, "Wick", None, &mut options.wick);
         }
         if style != before {
             self.set_style(style);
         }
         // Another run: the same inputs and a different seed draw different candles.
         page.section(ui, "Run", None);
-        let clicked = card::card(
+        let clicked = kit::prop_row(
             ui,
-            Icon::Switch,
             "Draw another run",
             Some("The same size, different candles."),
-            |ui| ui.button("New run").clicked(),
+            |ui| kit::push_button(ui, None, "New run", true).clicked(),
         );
         if clicked && let Some(Geometry::Ghost { seed, .. }) = self.draft.geometry_mut() {
             *seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -357,9 +302,8 @@ impl DrawingProperties {
             .iter()
             .map(|source| (*source, source.label()))
             .collect();
-        picker_row(
+        pick_row(
             ui,
-            Icon::ChartLine,
             "Source",
             Some("The price that is averaged."),
             &sources,
@@ -367,22 +311,17 @@ impl DrawingProperties {
         );
         toggle_row(
             ui,
-            Icon::Eye,
             "Fill the bands",
             "Shade between each band and its mirror.",
             &mut options.fill,
         );
         for (index, band) in options.bands.iter_mut().enumerate() {
             page.titled_section(ui, &format!("Band {}", index + 1), None);
-            card::card(ui, Icon::Eye, "Show", None, |ui| {
-                color_well(ui, "Band color", &mut band.color);
-                card::switch(ui, &mut band.enabled);
-            });
+            color_check_row(ui, "Show", "Band color", &mut band.color, &mut band.enabled);
             if band.enabled {
                 let id = ["vwap-band-1", "vwap-band-2", "vwap-band-3"][index];
                 if let Some(value) = number_card(
                     ui,
-                    Icon::Hash,
                     "Standard deviations",
                     Some("How far from the VWAP, either side."),
                     id,
@@ -421,19 +360,11 @@ impl DrawingProperties {
             .iter()
             .map(|layout| (*layout, layout.label()))
             .collect();
-        picker_row(
-            ui,
-            Icon::Sliders,
-            "Rows layout",
-            None,
-            &layouts,
-            &mut options.layout,
-        );
+        pick_row(ui, "Rows layout", None, &layouts, &mut options.layout);
         match options.layout {
             RowsLayout::Rows => {
                 if let Some(value) = number_card(
                     ui,
-                    Icon::Hash,
                     "Row size",
                     Some("How many rows the range is cut into."),
                     "profile-rows",
@@ -448,7 +379,6 @@ impl DrawingProperties {
             RowsLayout::Ticks => {
                 if let Some(value) = number_card(
                     ui,
-                    Icon::Hash,
                     "Row size",
                     Some("Each row's height, in steps of the chart's last printed price place."),
                     "profile-ticks",
@@ -465,17 +395,9 @@ impl DrawingProperties {
             .iter()
             .map(|volume| (*volume, volume.label()))
             .collect();
-        picker_row(
-            ui,
-            Icon::ChartLine,
-            "Volume",
-            None,
-            &volumes,
-            &mut options.volume,
-        );
+        pick_row(ui, "Volume", None, &volumes, &mut options.volume);
         if let Some(value) = number_card(
             ui,
-            Icon::Percent,
             "Value area volume",
             Some(
                 "The share of the volume the value area holds, grown out from the point of control.",
@@ -491,7 +413,6 @@ impl DrawingProperties {
         page.section(ui, "Look", None);
         if let Some(value) = number_card(
             ui,
-            Icon::Percent,
             "Width",
             Some("The longest bar, in percent of the range's width."),
             "profile-width",
@@ -503,58 +424,45 @@ impl DrawingProperties {
             options.width = value as f32;
         }
         let placements = [(false, "Left"), (true, "Right")];
-        picker_row(
-            ui,
-            Icon::ArrowLeftRight,
-            "Placement",
-            None,
-            &placements,
-            &mut options.right,
-        );
+        pick_row(ui, "Placement", None, &placements, &mut options.right);
         toggle_row(
             ui,
-            Icon::Eye,
             "Point of control",
             "The row with the most volume.",
             &mut options.poc,
         );
         toggle_row(
             ui,
-            Icon::Eye,
             "Value area high and low",
             "",
             &mut options.value_area_lines,
         );
         toggle_row(
             ui,
-            Icon::ArrowLeftRight,
-            "Extend point of control",
-            "Run it on to the edge of the chart.",
+            "Extend POC right",
+            "Run the point of control on to the edge of the chart.",
             &mut options.extend_poc,
         );
         if is_fixed {
             // TradingView's FRVP input: the range goes on to the newest bar, as new ones form.
             toggle_row(
                 ui,
-                Icon::ArrowLeftRight,
                 "Extend right",
                 "Keep building the profile to the last bar, as new bars form.",
                 &mut extend_right,
             );
         }
         page.section(ui, "Colors", None);
-        color_card(ui, Icon::Palette, "Up volume", None, &mut options.up);
-        color_card(ui, Icon::Palette, "Down volume", None, &mut options.down);
+        color_card(ui, "Up volume", None, &mut options.up);
+        color_card(ui, "Down volume", None, &mut options.down);
         color_dash_card(
             ui,
-            Icon::Palette,
             "Point of control",
             &mut options.poc_color,
             &mut options.poc_dash,
         );
         color_dash_card(
             ui,
-            Icon::Palette,
             "Value area lines",
             &mut options.value_area_color,
             &mut options.value_area_dash,
@@ -580,17 +488,10 @@ impl DrawingProperties {
         let options = &mut style.measure;
         if kind.has_price() {
             page.section(ui, "Price", None);
-            toggle_row(ui, Icon::Hash, "Price change", "", &mut options.price);
+            toggle_row(ui, "Price change", "", &mut options.price);
+            toggle_row(ui, "Percent change", "", &mut options.percent);
             toggle_row(
                 ui,
-                Icon::Percent,
-                "Percent change",
-                "",
-                &mut options.percent,
-            );
-            toggle_row(
-                ui,
-                Icon::Hash,
                 "Change in ticks",
                 "Steps of the chart's last printed price place.",
                 &mut options.ticks,
@@ -598,24 +499,17 @@ impl DrawingProperties {
         }
         if kind.has_time() {
             page.section(ui, "Time", None);
-            toggle_row(ui, Icon::Hash, "Bars", "", &mut options.bars);
-            toggle_row(ui, Icon::Clock, "Date and time", "", &mut options.time);
+            toggle_row(ui, "Bars", "", &mut options.bars);
+            toggle_row(ui, "Date and time", "", &mut options.time);
             toggle_row(
                 ui,
-                Icon::ChartLine,
                 "Volume",
                 "Shown when the market has any.",
                 &mut options.volume,
             );
         }
         page.section(ui, "Label", None);
-        color_card(
-            ui,
-            Icon::Palette,
-            "Label background",
-            None,
-            &mut options.label,
-        );
+        color_card(ui, "Label background", None, &mut options.label);
         if style != before {
             self.set_style(style);
         }

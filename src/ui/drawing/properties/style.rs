@@ -6,7 +6,6 @@ use super::rows::{Page, color_card, color_check_row, dash_card, pick_row, toggle
 use crate::model::drawings::style::{DrawingStyle, Emoji, LineEnd, StatsPosition};
 use crate::model::{Caps, Geometry, PitchforkVariant, Tool};
 use crate::ui::chart::settings::style::number_field;
-use crate::ui::icons::Icon;
 use crate::ui::kit;
 use eframe::egui::{Id, Ui};
 
@@ -82,7 +81,7 @@ impl DrawingProperties {
             };
             // A wave's labels are in its line's colour until they are given one of their own.
             let labels_follow = caps.has(Caps::WAVE) && style.text.color == style.stroke.color;
-            color_card(ui, Icon::Palette, title, None, &mut style.stroke.color);
+            color_card(ui, title, None, &mut style.stroke.color);
             // The marks and the marker carry their text in the same colour; a box has its own.
             if !caps.has(Caps::WIDTH) && !boxed || labels_follow {
                 style.text.color = style.stroke.color;
@@ -165,7 +164,6 @@ impl DrawingProperties {
             page.section(ui, "Emoji pin", None);
             toggle_row(
                 ui,
-                Icon::SignpostTool,
                 "Emoji pin",
                 "Show an emoji on the marker at the anchor.",
                 &mut style.emoji_shown,
@@ -181,13 +179,7 @@ impl DrawingProperties {
                     .map(|(emoji, name)| (*emoji, name.as_str()))
                     .collect();
                 pick_row(ui, "Emoji", None, &options, &mut style.emoji);
-                color_card(
-                    ui,
-                    Icon::Palette,
-                    "Emoji background",
-                    None,
-                    &mut style.emoji_fill,
-                );
+                color_card(ui, "Emoji background", None, &mut style.emoji_fill);
             }
         }
         if caps.has(Caps::MIDDLE_LINE) {
@@ -206,14 +198,12 @@ impl DrawingProperties {
             page.section(ui, "Extend", None);
             toggle_row(
                 ui,
-                Icon::ArrowLeftRight,
                 "Extend left",
                 "Continue to the left edge of the chart.",
                 &mut style.extend_left,
             );
             toggle_row(
                 ui,
-                Icon::ArrowLeftRight,
                 "Extend right",
                 "Continue to the right edge of the chart.",
                 &mut style.extend_right,
@@ -225,7 +215,6 @@ impl DrawingProperties {
         if caps.has(Caps::MIDDLE_POINT) {
             toggle_row(
                 ui,
-                Icon::Circle,
                 "Middle point",
                 "A dot halfway along the line.",
                 &mut style.middle_point,
@@ -239,7 +228,6 @@ impl DrawingProperties {
             );
             toggle_row(
                 ui,
-                Icon::Tag,
                 if on_axis {
                     "Price label"
                 } else {
@@ -256,7 +244,6 @@ impl DrawingProperties {
         if caps.has(Caps::TIME_LABEL) {
             toggle_row(
                 ui,
-                Icon::Clock,
                 "Time label",
                 "A tag with the time on the time axis.",
                 &mut style.time_label,
@@ -288,42 +275,36 @@ impl DrawingProperties {
         let stats = &mut style.stats;
         toggle_row(
             ui,
-            Icon::Hash,
             "Price range",
             "The price change between the ends.",
             &mut stats.price_range,
         );
         toggle_row(
             ui,
-            Icon::Percent,
             "Percent change",
             "The change as a percentage of the start.",
             &mut stats.percent,
         );
         toggle_row(
             ui,
-            Icon::ChartLine,
             "Bars",
             "How many bars the arrow spans.",
             &mut stats.bars,
         );
         toggle_row(
             ui,
-            Icon::Clock,
             "Time range",
             "How long the arrow spans.",
             &mut stats.time,
         );
         toggle_row(
             ui,
-            Icon::ArrowLeftRight,
             "Distance",
             "The signed number of bars from start to end.",
             &mut stats.distance,
         );
         toggle_row(
             ui,
-            Icon::ArrowUpRight,
             "Angle",
             "The arrow's angle as drawn on screen.",
             &mut stats.angle,
@@ -335,7 +316,6 @@ impl DrawingProperties {
         pick_row(ui, "Position", None, &options, &mut stats.position);
         toggle_row(
             ui,
-            Icon::Eye,
             "Always show",
             "Off shows the statistics only while the arrow is selected.",
             &mut stats.always_show,

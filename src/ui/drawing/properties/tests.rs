@@ -7,7 +7,6 @@ use crate::model::VisibilityRow;
 use crate::model::drawings::style::MAX_STROKE_WIDTH;
 use crate::model::{Anchor, Caps, Drawing, Geometry, PitchforkVariant, Tool};
 use crate::store::drawing_template::DrawingTemplateStore;
-use crate::ui::icons::Icon;
 use crate::ui::kit;
 use eframe::egui::{self, Id, Key, vec2};
 use std::sync::{Arc, Mutex};
@@ -207,10 +206,10 @@ fn a_toggle_without_a_hint_is_as_tall_as_a_card_can_be_without_one() {
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
         let mut on = false;
         let top = ui.cursor().top();
-        toggle_row(ui, Icon::Eye, "Title", "", &mut on);
+        toggle_row(ui, "Title", "", &mut on);
         with_empty = ui.cursor().top() - top;
         let top = ui.cursor().top();
-        toggle_row(ui, Icon::Eye, "Title", "A tip", &mut on);
+        toggle_row(ui, "Title", "A tip", &mut on);
         without = ui.cursor().top() - top;
     });
     output.textures_delta.clear();

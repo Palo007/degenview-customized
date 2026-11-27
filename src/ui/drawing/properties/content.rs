@@ -6,7 +6,7 @@ use super::rows::{Page, toggle_row};
 use crate::model::Geometry;
 use crate::ui::chart::settings::style::number_field;
 use crate::ui::icons::Icon;
-use crate::ui::{kit, settings::card, theme};
+use crate::ui::{kit, theme};
 use eframe::egui::{self, Color32, Id, Sense, Ui, pos2, vec2};
 
 impl DrawingProperties {
@@ -46,7 +46,7 @@ impl DrawingProperties {
         let mut opacity = image.opacity;
         let mut keep_aspect = image.keep_aspect;
         let (low, high) = crate::model::annotation::image_content::OPACITY_RANGE;
-        if let Some(percent) = card::card(ui, Icon::Sliders, "Opacity (%)", None, |ui| {
+        if let Some(percent) = kit::prop_row(ui, "Opacity (%)", None, |ui| {
             number_field(
                 ui,
                 Id::new("drawing-image-opacity"),
@@ -60,7 +60,6 @@ impl DrawingProperties {
         }
         toggle_row(
             ui,
-            Icon::ImageTool,
             "Keep shape",
             "Resizing keeps the picture's proportions.",
             &mut keep_aspect,
@@ -130,7 +129,7 @@ impl DrawingProperties {
             (0, "Width", "drawing-card-width"),
             (1, "Height", "drawing-card-height"),
         ] {
-            if let Some(value) = card::card(ui, Icon::Sliders, title, None, |ui| {
+            if let Some(value) = kit::prop_row(ui, title, None, |ui| {
                 number_field(
                     ui,
                     Id::new(id),

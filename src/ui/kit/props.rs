@@ -113,20 +113,31 @@ pub fn prop_row<R>(
     tip: Option<&str>,
     control: impl FnOnce(&mut Ui) -> R,
 ) -> R {
+    prop_row_in(ui, LABEL_WIDTH, label, tip, control)
+}
+
+/// [`prop_row`] with a label column `label_width` wide, for a page whose controls need the room.
+pub fn prop_row_in<R>(
+    ui: &mut Ui,
+    label_width: f32,
+    label: &str,
+    tip: Option<&str>,
+    control: impl FnOnce(&mut Ui) -> R,
+) -> R {
     ui.add_space(ROW_GAP / 2.0);
     let out = ui
         .horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.set_min_height(outline::HEIGHT);
             let (rect, _) =
-                ui.allocate_exact_size(vec2(LABEL_WIDTH, outline::HEIGHT), Sense::hover());
+                ui.allocate_exact_size(vec2(label_width, outline::HEIGHT), Sense::hover());
             let text = kit::galley(
                 ui,
                 label,
                 13.0,
                 MEDIUM,
                 theme::text_primary(),
-                LABEL_WIDTH - 24.0,
+                label_width - 24.0,
             );
             let width = text.size().x;
             ui.painter().galley(

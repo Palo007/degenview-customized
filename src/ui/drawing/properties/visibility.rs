@@ -3,7 +3,6 @@
 use super::DrawingProperties;
 use super::rows::toggle_row;
 use crate::model::{Visibility, VisibilityRow};
-use crate::ui::icons::Icon;
 use eframe::egui::Ui;
 
 impl DrawingProperties {
@@ -14,7 +13,6 @@ impl DrawingProperties {
         let was_all = all;
         toggle_row(
             ui,
-            Icon::Eye,
             "All timeframes",
             "The drawing is kept when you switch to a timeframe it is not shown on.",
             &mut all,
@@ -25,7 +23,7 @@ impl DrawingProperties {
         for row in VisibilityRow::ALL {
             let mut shown = visibility.shows_row(row);
             let was = shown;
-            toggle_row(ui, Icon::Clock, row.label(), "", &mut shown);
+            toggle_row(ui, row.label(), "", &mut shown);
             if shown != was {
                 visibility = visibility.with_row(row, shown);
             }

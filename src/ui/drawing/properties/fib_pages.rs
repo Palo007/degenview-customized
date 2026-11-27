@@ -186,7 +186,6 @@ impl DrawingProperties {
         ui.add_space(6.0);
         toggle_row(
             ui,
-            Icon::Palette,
             "Use one color",
             "Draw every level in the line color.",
             &mut style.use_one_color,
@@ -208,7 +207,6 @@ impl DrawingProperties {
         if features.reverse {
             toggle_row(
                 ui,
-                Icon::ArrowUpRight,
                 "Reverse",
                 "Flip the drawing round its anchors.",
                 &mut fib.reverse,
@@ -217,7 +215,6 @@ impl DrawingProperties {
         if features.log_levels {
             toggle_row(
                 ui,
-                Icon::PriceScale,
                 "Levels based on log scale",
                 "On a logarithmic chart, space levels by the ratio of the prices.",
                 &mut fib.log_levels,
@@ -226,7 +223,6 @@ impl DrawingProperties {
         if features.full_circles {
             toggle_row(
                 ui,
-                Icon::Circle,
                 "Full circles",
                 "Draw each arc as a whole circle.",
                 &mut fib.full_circles,
@@ -235,7 +231,6 @@ impl DrawingProperties {
         if features.counterclockwise {
             toggle_row(
                 ui,
-                Icon::Repeat,
                 "Counterclockwise",
                 "Turn the other way round.",
                 &mut fib.counterclockwise,
@@ -244,7 +239,6 @@ impl DrawingProperties {
         if !features.second_fill.is_empty() {
             toggle_row(
                 ui,
-                Icon::RectFill,
                 features.second_fill,
                 "A second background, behind the other set of levels.",
                 &mut fib.second_fill,
@@ -282,7 +276,6 @@ impl DrawingProperties {
         if features.readout {
             toggle_row(
                 ui,
-                Icon::InfoCircle,
                 "Ranges and ratio",
                 "Show the time range, the price range and their ratio.",
                 &mut fib.readout,
@@ -293,7 +286,6 @@ impl DrawingProperties {
             page.section(ui, "Labels", None);
             toggle_row(
                 ui,
-                Icon::Hash,
                 "Levels",
                 "Print each level's value.",
                 &mut fib.show_labels,
@@ -301,7 +293,6 @@ impl DrawingProperties {
             if features.percent && fib.show_labels {
                 toggle_row(
                     ui,
-                    Icon::Percent,
                     "Percents",
                     "Print values as percentages.",
                     &mut fib.as_percent,
@@ -310,7 +301,6 @@ impl DrawingProperties {
             if features.prices {
                 toggle_row(
                     ui,
-                    Icon::Banknote,
                     "Prices",
                     "Print each level's price.",
                     &mut fib.show_prices,
@@ -341,7 +331,7 @@ impl DrawingProperties {
                     ("Top labels", &mut fib.sides.top),
                     ("Bottom labels", &mut fib.sides.bottom),
                 ] {
-                    toggle_row(ui, Icon::Tag, title, "", value);
+                    toggle_row(ui, title, "", value);
                 }
             }
             if let Some(size) = kit::prop_row(ui, "Font size", None, |ui| {

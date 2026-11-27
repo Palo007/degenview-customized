@@ -10,7 +10,10 @@ use crate::ui::{kit, theme};
 use eframe::egui::{Id, Ui};
 
 /// The time picker's width: room for "Oct 9, 2026 14:03" and the calendar glyph.
-const TIME_FIELD_WIDTH: f32 = 126.0;
+const TIME_FIELD_WIDTH: f32 = 150.0;
+
+/// The label column of the point rows: narrower than the other pages so the date is not cut off.
+const LABEL_COLUMN: f32 = 110.0;
 
 /// The price field has the stepper beside it, so it is narrower than a lone field.
 const PRICE_FIELD_WIDTH: f32 = CONTROL_WIDTH - 18.0 - 16.0 - 14.0 - 28.0;
@@ -175,8 +178,12 @@ impl DrawingProperties {
             let state = &mut self.coordinates[index];
             // One row per point: its date and its price side by side.
             let tip = format!("Date (UTC) and {}", price_label(pane).to_lowercase());
-            let (time, price) =
-                kit::prop_row(ui, &anchor_label(self.tool, index), Some(&tip), |ui| {
+            let (time, price) = kit::prop_row_in(
+                ui,
+                LABEL_COLUMN,
+                &anchor_label(self.tool, index),
+                Some(&tip),
+                |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let time = reads_time.then(|| time_field(ui, time_id, state)).flatten();
                     let price = reads_price
@@ -193,7 +200,8 @@ impl DrawingProperties {
                         })
                         .flatten();
                     (time, price)
-                });
+                },
+            );
             if let Some(time) = time {
                 edited.time_ms = time;
             }

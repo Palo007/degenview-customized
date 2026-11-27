@@ -2,7 +2,6 @@
 //! put a control beside its label.
 
 use crate::model::chart::kind::{LineDash, Rgba};
-use crate::ui::icons::Icon;
 use crate::ui::{chart::series, kit, theme};
 use eframe::egui::{Color32, Ui, color_picker::Alpha, vec2};
 
@@ -39,8 +38,8 @@ impl Page {
     }
 }
 
-/// A check row; an empty `hint` is no tip at all. The icon is ignored: rows carry none.
-pub(super) fn toggle_row(ui: &mut Ui, _icon: Icon, title: &str, hint: &str, value: &mut bool) {
+/// A check row; an empty `hint` is no tip at all.
+pub(super) fn toggle_row(ui: &mut Ui, title: &str, hint: &str, value: &mut bool) {
     let hint = Some(hint).filter(|hint| !hint.is_empty());
     ui.add_space(5.0);
     kit::check_row(ui, title, value, hint);
@@ -103,24 +102,12 @@ pub(super) fn color_well(ui: &mut Ui, title: &str, color: &mut Rgba) {
     }
 }
 
-pub(super) fn color_card(
-    ui: &mut Ui,
-    _icon: Icon,
-    title: &str,
-    hint: Option<&str>,
-    color: &mut Rgba,
-) {
+pub(super) fn color_card(ui: &mut Ui, title: &str, hint: Option<&str>, color: &mut Rgba) {
     kit::prop_row(ui, title, hint, |ui| color_well(ui, title, color));
 }
 
 /// A colour card with the line's style beside the colour.
-pub(super) fn color_dash_card(
-    ui: &mut Ui,
-    _icon: Icon,
-    title: &str,
-    color: &mut Rgba,
-    dash: &mut LineDash,
-) {
+pub(super) fn color_dash_card(ui: &mut Ui, title: &str, color: &mut Rgba, dash: &mut LineDash) {
     kit::prop_row(ui, title, None, |ui| {
         color_well(ui, title, color);
         ui.add_space(8.0);
