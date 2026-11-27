@@ -884,14 +884,40 @@ impl DrawingLayer {
         frame: &DrawingFrame,
         proj: &Projection,
     ) -> Anchor {
+        Self::magnet_anchor(tool, point, modifiers, frame, proj).unwrap_or_else(|| proj.anchor(point))
+    }
+
+    /// The bar price the magnet pulls `point` to, or `None` when it stays put. The one rule
+    /// behind both a placed point and the hover preview, so the two always agree.
+    fn magnet_anchor(
+        tool: Tool,
+        point: Pos2,
+        modifiers: egui::Modifiers,
+        frame: &DrawingFrame,
+        proj: &Projection,
+    ) -> Option<Anchor> {
         let freehand = tool.spec().placement == Placement::Freehand;
-        if !freehand
-            && !modifiers.shift
-            && let Some(snapped) = snap::snap(point, proj, frame.magnet.inverted(modifiers.command))
-        {
-            return snapped;
+        if freehand || modifiers.shift {
+            return None;
         }
-        proj.anchor(point)
+        snap::snap(point, proj, frame.magnet.inverted(modifiers.command))
+    }
+
+    /// Where the crosshair sits while a drawing tool is armed and the magnet takes the pointer:
+    /// the screen point of the anchor a click there would place.
+    pub(in crate::ui) fn hover_snap(
+        pointer: Pos2,
+        modifiers: egui::Modifiers,
+        frame: &DrawingFrame,
+        proj: &Projection,
+    ) -> Option<Pos2> {
+        if frame.tool == Tool::Cursor || frame.erases() || frame.is_inert() {
+            return None;
+        }
+        if !proj.plot.contains(pointer) {
+            return None;
+        }
+        Self::magnet_anchor(frame.tool, pointer, modifiers, frame, proj).map(|anchor| proj.point(anchor))
     }
 
     fn handle_keys(

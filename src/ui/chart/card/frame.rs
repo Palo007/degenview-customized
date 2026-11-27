@@ -736,8 +736,17 @@ impl ChartCard {
         let frozen_here = decor
             .crosshair
             .is_some_and(|crosshair| crosshair.frozen && crosshair.owner_id == decor.chart_id);
+        // With a drawing tool armed and the magnet on, the crosshair sits where a click would
+        // place the point.
+        let magnet_modifiers = painter.ctx().input(|input| input.modifiers);
+        let magnet_at = pointer
+            .filter(|_| decor.live)
+            .and_then(|at| {
+                DrawingLayer::hover_snap(at, magnet_modifiers, drawing, &projection)
+            });
         let live_crosshair = pointer
             .filter(|at| decor.live && !frozen_here && (plot.contains(*at) || live_pane.is_some()))
+            .map(|at| magnet_at.unwrap_or(at))
             .map(|at| CrosshairInfo {
                 frozen: false,
                 owner_id: decor.chart_id,

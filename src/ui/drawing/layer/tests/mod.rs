@@ -1360,6 +1360,30 @@ fn the_magnet_snaps_placed_anchors_but_not_brush_samples() {
 }
 
 #[test]
+fn the_hover_preview_is_the_point_a_click_places() {
+    let mut rig = Rig::with_tool(Tool::Arrow);
+    rig.magnet = MagnetMode::Strong;
+    let hover = pos2(255.0, rig.scale.y(108.0));
+    let frame = DrawingFrame::new(&rig.drawings, Tool::Arrow, None, 1)
+        .with_behavior(MagnetMode::Strong, false);
+    let preview = DrawingLayer::hover_snap(hover, Modifiers::NONE, &frame, &rig.proj())
+        .expect("the magnet takes the pointer");
+    // Inverted, shifted, or with no tool, the crosshair stays on the pointer.
+    assert!(DrawingLayer::hover_snap(hover, Modifiers::COMMAND, &frame, &rig.proj()).is_none());
+    let plain = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 1)
+        .with_behavior(MagnetMode::Strong, false);
+    assert!(DrawingLayer::hover_snap(hover, Modifiers::NONE, &plain, &rig.proj()).is_none());
+    rig.click(hover);
+    rig.click(pos2(555.0, rig.scale.y(92.0)));
+    let placed = rig.last().anchors()[0];
+    let shown = rig.px(placed);
+    assert!(
+        (shown - preview).length() < 0.01,
+        "preview {preview:?} vs placed {shown:?}"
+    );
+}
+
+#[test]
 fn a_brush_stroke_is_one_drawing_simplified_but_faithful() {
     let mut rig = Rig::with_tool(Tool::Brush);
     // A long, nearly straight wobbling stroke has many samples.

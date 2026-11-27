@@ -284,6 +284,12 @@ when it is on (**doc**). It acts on placement and on handle drags, never on free
 moving a whole drawing, and it reads the constructed bars the chart draws (Renko bricks…) cut at
 the replay cursor, so it cannot reach a bar replay has not shown.
 
+While a drawing tool is armed the crosshair itself sits on the snapped point (lines and both axis
+tags), before the click, and the rubber-band point follows it. The preview calls the same
+`magnet_anchor` as placement (`DrawingLayer::hover_snap` in `layer/mod.rs`), including the ⌘/Ctrl
+inversion and Shift, so the point shown is the point placed. With the Cursor tool the crosshair
+follows the pointer as before.
+
 Keep drawing (on by default, which is how the tools always behaved here) stays on the tool after
 a drawing; off returns to the crosshair. Magnet, keep drawing and the grouped tile's tool persist.
 
