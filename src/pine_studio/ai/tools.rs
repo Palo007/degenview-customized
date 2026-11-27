@@ -698,14 +698,14 @@ The draft must compile and call `strategy()`.",
 combinations, ranked by a metric on the first part of the bars (in-sample), with the score on the rest \
 (out-of-sample) beside it, and the best inputs ready to pass to `backtest`. `inputs` is required: an \
 input id to `{\"from\": n, \"to\": n, \"step\": n}` or `{\"values\": [..]}`; `{}` means the input's \
-default range. A grid over 2,000 combinations is refused: use wider steps, fewer inputs or \
+default range. A grid over 20,000 combinations is refused: use wider steps, fewer inputs or \
 `search: \"random\"`. The other arguments override the strategy's Properties for these runs only, as in \
 `backtest`. The draft must compile and call `strategy()`; nothing in the editor changes.",
             json!({"type": "object", "properties": {
                 "inputs": {"type": "object", "description": "Inputs to vary: input id to {from, to, step}, {values: [..]} or {} for its default range."},
                 "metric": {"type": "string", "enum": ["net_profit", "net_percent", "profit_factor", "sharpe", "sortino", "win_rate", "max_drawdown", "return_over_drawdown"], "description": "What to maximise. Default net_profit."},
                 "search": {"type": "string", "enum": ["grid", "random"], "description": "Every combination (default) or a random sample."},
-                "samples": {"type": "integer", "description": "Random search only: combinations to try. Default 100, at most 2000."},
+                "samples": {"type": "integer", "description": "Random search only: combinations to try. Default 100, at most 20000."},
                 "min_trades": {"type": "integer", "description": "Rows with fewer trades are not ranked. Default 10."},
                 "in_sample_percent": {"type": "integer", "description": "Percent of the bars used to rank; the rest checks it. 0 for no split, else 50 to 90. Default 70."},
                 "initial_capital": {"type": "number", "description": "Starting capital."},

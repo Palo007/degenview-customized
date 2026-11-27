@@ -897,12 +897,16 @@ mod tests {
 
     #[test]
     fn a_grid_over_the_cap_is_an_estimate_error() {
-        let script = cross();
+        let source = CROSS.replace(
+            "slow = ta.sma(close, len2)",
+            "len3 = input.int(20, \"Third\")\nslow = ta.sma(close, len2 + len3)",
+        );
+        let script = compiler::compile(&source, Limits::default(), &LibraryRegistry).input_schema;
         let mut values = InputValues::new();
-        for id in ["len", "len2"] {
+        for id in ["len", "len2", "len3"] {
             values.insert(opt_key(id), InputValue::Bool(true));
             values.insert(from_key(id), InputValue::Int(1));
-            values.insert(to_key(id), InputValue::Int(60));
+            values.insert(to_key(id), InputValue::Int(30));
             values.insert(step_key(id), InputValue::Int(1));
         }
         assert!(matches!(

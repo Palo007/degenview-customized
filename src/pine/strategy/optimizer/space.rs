@@ -510,18 +510,22 @@ mod tests {
 
     #[test]
     fn a_grid_over_the_cap_is_refused() {
-        let axes = [axis("a", 1.0, 50.0, 1.0), axis("b", 1.0, 50.0, 1.0)];
+        let axes = [
+            axis("a", 1.0, 30.0, 1.0),
+            axis("b", 1.0, 30.0, 1.0),
+            axis("c", 1.0, 30.0, 1.0),
+        ];
         let err = combination_count(&axes, Search::Grid).unwrap_err();
         assert_eq!(
             err,
             SpaceError::TooMany {
-                count: 2500,
-                cap: 2000
+                count: 27_000,
+                cap: 20_000
             }
         );
         assert_eq!(
             err.to_string(),
-            "2,500 combinations; the cap is 2,000. Use wider steps or random search."
+            "27,000 combinations; the cap is 20,000. Use wider steps or random search."
         );
         assert!(combinations(&axes, Search::Grid).is_err());
     }

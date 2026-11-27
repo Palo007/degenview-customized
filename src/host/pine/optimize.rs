@@ -76,12 +76,12 @@ pub struct Summary {
     pub cancelled: bool,
 }
 
-/// Worker threads: every core but one, 1 to 8.
+/// Worker threads: every core but one, 1 to 16.
 pub fn worker_count() -> usize {
     std::thread::available_parallelism()
         .map_or(2, |n| n.get())
         .saturating_sub(1)
-        .clamp(1, 8)
+        .clamp(1, 16)
 }
 
 /// The outcome of one backtest.
@@ -588,7 +588,11 @@ mod tests {
     #[test]
     fn a_grid_over_the_cap_runs_nothing() {
         let mut request = request(CROSS, 50, 0);
-        request.axes = vec![len_axis(1.0, 50.0), len_axis(1.0, 50.0)];
+        request.axes = vec![
+            len_axis(1.0, 30.0),
+            len_axis(1.0, 30.0),
+            len_axis(1.0, 30.0),
+        ];
         let ran = AtomicUsize::new(0);
         let result = run(&request, &AtomicBool::new(false), &|_, _| {
             ran.fetch_add(1, Ordering::Relaxed);
@@ -658,7 +662,11 @@ mod tests {
             Err(OptimizeError::NoBars)
         ));
         empty = request(CROSS, 50, 0);
-        empty.axes = vec![len_axis(1.0, 50.0), len_axis(1.0, 50.0)];
+        empty.axes = vec![
+            len_axis(1.0, 30.0),
+            len_axis(1.0, 30.0),
+            len_axis(1.0, 30.0),
+        ];
         assert!(matches!(
             start(empty, egui::Context::default()),
             Err(OptimizeError::Space(SpaceError::TooMany { .. }))
@@ -713,6 +721,6 @@ mod tests {
 
     #[test]
     fn worker_count_is_within_bounds() {
-        assert!((1..=8).contains(&worker_count()));
+        assert!((1..=16).contains(&worker_count()));
     }
 }

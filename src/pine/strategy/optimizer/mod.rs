@@ -10,7 +10,7 @@ pub use space::{
 };
 
 /// The most combinations one run may try.
-pub const MAX_COMBINATIONS: usize = 2_000;
+pub const MAX_COMBINATIONS: usize = 20_000;
 /// The most values one input may take.
 pub const MAX_VALUES_PER_INPUT: usize = 100;
 /// Random search: draws when the user gives none.

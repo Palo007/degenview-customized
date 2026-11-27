@@ -575,13 +575,13 @@ mod tests {
 
     #[test]
     fn a_grid_over_the_cap_names_the_cap() {
-        let range = json!({"from": 1, "to": 20, "step": 1});
+        let range = json!({"from": 1, "to": 30, "step": 1});
         let out = go(
             THREE,
             json!({"inputs": {"a": range, "b": range, "c": range}}),
         );
         assert!(out.is_error);
-        assert!(out.content.contains("the cap is 2,000"), "{}", out.content);
+        assert!(out.content.contains("the cap is 20,000"), "{}", out.content);
     }
 
     #[test]

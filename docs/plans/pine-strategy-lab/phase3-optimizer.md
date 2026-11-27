@@ -594,6 +594,8 @@ Every packet: BUILD ENV AND RULES above; finish with the packet filter, then `ca
 
 ## Open questions for the owner (max 3)
 
+Owner answers (2026-11-27): 1. Net profit stays the default. 2. Raised to 20,000 combinations and up to 16 threads. 3. Preview values only.
+
 1. Default metric: Net profit (as decided) or Sharpe / Return over drawdown, which punish risky winners?
 2. Cap of 2,000 combinations and up to 8 threads: right for your machine, or lower (1,000 / 4)?
 3. Should "Apply these inputs" also save the row as the script's default inputs in the editor (rewrite
