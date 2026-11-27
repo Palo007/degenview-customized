@@ -43,6 +43,7 @@ do not restyle screens you were not asked to touch, and do not copy their older 
 
 - **One top bar per tab.** Every tab kind (chart, Portfolio, Pine Studio) opens with `ui::kit::bar`: 44 pt (`kit::bar::HEIGHT`) on `theme::chrome()`, flat buttons, hairline separators, labels falling back to icons. Build a new tab's controls as items of that bar ([Workspace toolbar](../workspace-toolbar.md)); never a second header style.
 - **Docked panels.** Only egui's separator (`theme::border()`). Never `Frame::stroke` or painted edge lines. `show_separator_line(false)` only when deliberately replacing the separator.
+- **Underline tabs.** The drawing and indicator settings dialogs use `tab_bar_underline`, TradingView's look; nothing else does.
 - **Outlined controls.** Segmented controls, tab bars and pull-down pickers share one look from
   `kit::outline`: a dark well with a hairline border (`RADIUS` 8), the chosen segment on a flat lighter
   plate in bold type, a thin divider between unselected neighbours, `HEIGHT` 24 in a form row (level with fields and
@@ -85,6 +86,8 @@ content they act on.
 | Market logos (`ticker_icon`) | `ticker_icon`, `chart_icon`, `cached_logo` (the icon cache's logo in a circle, asking for it when missing), `round_image`, `monogram_with`, `source_badge` |
 | Outlined look (`outline`) | the one look of segmented controls, tab bars and pickers: `paint_track`, `paint_plate`, `paint_divider`, `HEIGHT`, `RADIUS` |
 | Tabs (`tab_bar`) | `tab_bar`, `tab_bar_slim`, `tab_bar_regular` |
+| Property rows (`props`) | `checkbox`, `check_row`, `prop_row`, `prop_section`, `info_tip`, `inline_line`, `dimmed` |
+| Settings dialog (`settings_dialog`) | `SettingsDialog`, with `tab_bar_underline`: title row, rename pencil, tabs, scrolling page, footer |
 | Menus (`menu/`) | see Menus above, plus `menu_picker` (outlined pull-down) |
 | Buttons (`button`) | `push_button`, `sheet_button`, `footer_button`, `large_button`, `large_prominent_button`, `neutral_button` (32 pt: a near-white / near-black plate for a window's main action, or a quiet fill; `busy`), `tinted_button`, `cta_button`, `destructive_sheet_button`, `destructive_button` (red text), `open_button` (opens a URL), `hover_button` |
 | Fields (`field`) | `field` (labelled, with a reveal eye for secrets), `search_field`, `plain_field`, `input_frame`, `field_frame`, `FIELD_HEIGHT`; saving as typed: `Autosave` (`autosave`) |

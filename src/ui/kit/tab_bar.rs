@@ -277,6 +277,77 @@ fn tab_bar_with<T: Copy + PartialEq>(
     }
 }
 
+// MARK: Underline tabs
+
+const UNDERLINE_GAP: f32 = 24.0;
+const UNDERLINE_HEIGHT: f32 = 36.0;
+
+fn underline_title(ui: &Ui, title: &str, chosen: bool) -> std::sync::Arc<egui::Galley> {
+    let color = if chosen {
+        theme::text_primary()
+    } else {
+        theme::text_secondary()
+    };
+    galley(ui, title, size::BODY + 1.0, MEDIUM, color, 400.0)
+}
+
+/// The width the titles of `tab_bar_underline` take, with the gaps between them.
+pub fn tab_bar_underline_width<T: Copy + PartialEq>(ui: &Ui, items: &[(T, &str)]) -> f32 {
+    let widths: f32 = items
+        .iter()
+        .map(|(_, title)| underline_title(ui, title, true).size().x)
+        .sum();
+    widths + UNDERLINE_GAP * items.len().saturating_sub(1) as f32
+}
+
+/// TradingView's tab bar: plain titles over a hairline track, with a bar under the chosen one.
+pub fn tab_bar_underline<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    id: Id,
+    items: &[(T, &str)],
+    selected: &mut T,
+) {
+    let (row, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), UNDERLINE_HEIGHT),
+        Sense::hover(),
+    );
+    let mut x = row.left();
+    let mut target = (row.left(), 0.0);
+    for (index, (value, title)) in items.iter().enumerate() {
+        let chosen = *value == *selected;
+        let text = underline_title(ui, title, chosen);
+        let rect = Rect::from_min_size(
+            pos2(x, row.top()),
+            vec2(text.size().x, UNDERLINE_HEIGHT - 5.0),
+        );
+        let response = ui.interact(rect, id.with(("tab", index)), Sense::click());
+        if response.clicked() {
+            *selected = *value;
+        }
+        let color = if chosen || response.hovered() {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        };
+        let text = galley(ui, title, size::BODY + 1.0, MEDIUM, color, 400.0);
+        ui.painter().galley(
+            pos2(rect.left(), rect.center().y - text.size().y / 2.0),
+            text,
+            color,
+        );
+        if *value == *selected {
+            target = (rect.left(), rect.width());
+        }
+        x += rect.width() + UNDERLINE_GAP;
+    }
+    let track = Rect::from_min_size(pos2(row.left(), row.bottom() - 2.0), vec2(row.width(), 2.0));
+    ui.painter().rect_filled(track, 0.0, theme::separator());
+    let left = ui.ctx().animate_value_with_time(id.with("left"), target.0, 0.12);
+    let width = ui.ctx().animate_value_with_time(id.with("width"), target.1, 0.12);
+    let bar = Rect::from_min_size(pos2(left, row.bottom() - 3.0), vec2(width, 3.0));
+    ui.painter().rect_filled(bar, 1.5, theme::text_primary());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

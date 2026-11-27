@@ -30,6 +30,7 @@ mod page;
 mod palette;
 mod pill;
 mod props;
+pub mod settings_dialog;
 pub mod popover;
 pub mod ruler;
 pub mod scroll;
@@ -45,6 +46,8 @@ pub mod time_text;
 pub mod timeframe_picker;
 
 pub use autosave::Autosave;
+#[allow(unused_imports)]
+pub use settings_dialog::{DialogAction, DialogState, RenameState, SettingsDialog};
 #[allow(unused_imports)] // the settings dialogs that use the rest follow
 pub use props::{
     BOX, LABEL_WIDTH, Tick, WRAP_INDENT, check_row, checkbox, dimmed, info_tip, inline_line,
@@ -85,7 +88,10 @@ pub use pill::{
     chip_size, paint_chip, paint_count, paint_status_badge, status_badge, status_badge_size,
     tile_chip, tile_chip_text_width, value_chip,
 };
-pub use tab_bar::{TabItem, tab_bar, tab_bar_regular, tab_bar_regular_width, tab_bar_slim};
+pub use tab_bar::{
+    TabItem, tab_bar, tab_bar_regular, tab_bar_regular_width, tab_bar_slim, tab_bar_underline,
+    tab_bar_underline_width,
+};
 pub use text::{
     BOLD, MEDIUM, REGULAR, SEMIBOLD, digits, galley, galley_on, galley_rows, galley_words,
     paragraph, size, text,
