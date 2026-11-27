@@ -134,6 +134,7 @@ impl PreviewState {
     /// What the assistant needs to read and record runs of this script.
     pub(in crate::pine_studio) fn history_link(&self) -> Option<HistoryLink> {
         self.history.link(
+            &self.market.ticker,
             self.market.source,
             &self.timeframe.label(),
             properties_map(&to_values(&to_properties(&self.property_values))),

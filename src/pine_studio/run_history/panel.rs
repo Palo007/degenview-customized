@@ -15,6 +15,8 @@ use std::time::Instant;
 pub struct HistoryLink {
     pub store: Arc<Mutex<RunHistory>>,
     pub current_hash: Option<String>,
+    /// The preview's market ticker: the key of a run uses it for every origin.
+    pub symbol: String,
     pub data_source: DataSource,
     pub timeframe: String,
     pub base_properties: BTreeMap<String, StoredInput>,
@@ -118,6 +120,7 @@ impl RunHistoryPanel {
 
     pub fn link(
         &self,
+        symbol: &str,
         data_source: DataSource,
         timeframe: &str,
         base_properties: BTreeMap<String, StoredInput>,
@@ -125,6 +128,7 @@ impl RunHistoryPanel {
         Some(HistoryLink {
             store: self.store()?,
             current_hash: self.current_hash.clone(),
+            symbol: symbol.to_string(),
             data_source,
             timeframe: timeframe.to_string(),
             base_properties,

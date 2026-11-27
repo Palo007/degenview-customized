@@ -550,7 +550,7 @@ impl ToolBox {
         let parts = RunParts {
             origin,
             source_hash: record::source_hash(text),
-            symbol: feed.symbol.ticker.clone(),
+            symbol: link.symbol.clone(),
             data_source: link.data_source,
             timeframe: link.timeframe.clone(),
             bars: feed.bars.len(),
@@ -1275,6 +1275,7 @@ mod tests {
         let link = HistoryLink {
             store: Arc::new(Mutex::new(store)),
             current_hash: Some("h2".to_owned()),
+            symbol: "BTCUSDT".to_owned(),
             data_source: crate::model::DataSource::Binance,
             timeframe: "1h".to_owned(),
             base_properties: Default::default(),
@@ -1537,6 +1538,7 @@ mod tests {
         let link = HistoryLink {
             store: store.clone(),
             current_hash: None,
+            symbol: "LINKSYM".to_owned(),
             data_source: crate::model::DataSource::Binance,
             timeframe: "1D".to_owned(),
             base_properties: Default::default(),
@@ -1568,6 +1570,15 @@ mod tests {
         assert_eq!(origins(&store).len(), 1);
         tools.run_for_test(&call("backtest", json!({"inputs": {"len": 7}})));
         assert_eq!(origins(&store).len(), 2);
+    }
+
+    #[test]
+    fn an_assistant_entry_takes_the_symbol_of_the_link() {
+        let (tools, store) = recording_box(CROSS, true);
+        let store = store.unwrap();
+        tools.run_for_test(&call("backtest", json!({})));
+        let guard = panel::lock(&store);
+        assert_eq!(guard.entries()[0].symbol, "LINKSYM");
     }
 
     #[test]

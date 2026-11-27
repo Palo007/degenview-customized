@@ -328,7 +328,7 @@ fn tags_of(view: &View, entry: &Entry) -> Vec<&'static str> {
         tags.push("Now");
     }
     if view.current_hash.is_some_and(|h| h != entry.source_hash) {
-        tags.push("script changed");
+        tags.push("edited");
     }
     tags
 }

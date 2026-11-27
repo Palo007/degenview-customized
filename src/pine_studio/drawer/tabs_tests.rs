@@ -711,18 +711,11 @@ fn the_history_compare_view_fits_the_drawer() {
     }
 }
 
-/// An optimizer run with two axes and a heatmap shows its table and squares inside the drawer.
-#[test]
-fn an_optimizer_history_entry_fits_the_drawer() {
-    use super::ReportView;
+fn optimizer_history_entry() -> crate::pine_studio::run_history::Entry {
     use crate::model::pine::instance::StoredInput;
     use crate::pine_studio::run_history::{
         OptimizerRecord, Origin, StoredAxis, StoredCell, StoredHeatmap, StoredResult, StoredRow,
-        StoredSearch, View,
-    };
-    let visual = VisualOutput {
-        strategy: Some(dated_strategy()),
-        ..Default::default()
+        StoredSearch,
     };
     let mut entry = history_entry(5, 5_000, 900.0);
     entry.origin = Origin::Optimizer;
@@ -772,6 +765,19 @@ fn an_optimizer_history_entry_fits_the_drawer() {
             cells: vec![cell(0), cell(1), cell(2), cell(3)],
         }),
     });
+    entry
+}
+
+/// An optimizer run with two axes and a heatmap shows its table and squares inside the drawer.
+#[test]
+fn an_optimizer_history_entry_fits_the_drawer() {
+    use super::ReportView;
+    use crate::pine_studio::run_history::View;
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    let entry = optimizer_history_entry();
     let list = vec![entry];
     for (name, selected_row) in [("none", None), ("row", Some(1))] {
         for size in [(380.0, 1600.0), (1000.0, 1600.0)] {
@@ -985,6 +991,87 @@ fn gallery_of_the_strategy_optimizer() {
                 }
                 screen.save(
                     &format!("strategy-optimizer-{scene_name}-{size_name}-{theme_name}"),
+                    last.expect("a frame"),
+                );
+            }
+        }
+    }
+}
+
+/// The Report tab's History view in both themes, narrow and wide: empty, list, one run, compare
+/// and an optimizer entry.
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_the_strategy_history() {
+    use crate::model::pine::instance::StoredInput;
+    use crate::pine_studio::run_history::View;
+    use crate::ui::theme::{self, AppTheme, RestoreDefaultTheme};
+    let _restore = RestoreDefaultTheme;
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    let mut list = vec![
+        history_entry(3, 3_000, 1234.5),
+        history_entry(2, 2_000, -80.0),
+        history_entry(1, 1_000, 0.0),
+    ];
+    list[1].pinned = true;
+    list[0].label = Some("Wider stop".into());
+    list[2].origin = crate::pine_studio::run_history::Origin::Assistant;
+    list[2].source_hash = "old".into();
+    let mut after = history_entry(4, 4_000, 2100.0);
+    after.inputs[0].value = StoredInput::Int(30);
+    after.bars = 700;
+    let mut compare = vec![after, history_entry(1, 1_000, 100.0)];
+    compare[1].source_hash = "old".into();
+    let mut optimizer = vec![optimizer_history_entry()];
+    optimizer.extend(list.clone());
+    let scenes = [
+        ("empty", Vec::new(), vec![], None),
+        ("list", list.clone(), vec![], None),
+        ("detail", list.clone(), vec![3], None),
+        ("compare", compare, vec![1, 4], None),
+        ("optimizer", optimizer, vec![5], Some(1)),
+    ];
+    for (scene, entries, selected, opt_selected) in &scenes {
+        for (theme_name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+            for (size_name, width) in [("narrow", 380.0), ("wide", 1_000.0)] {
+                let mut screen = Screen::new(vec2(width, 1_600.0));
+                theme::apply(&screen.ctx, app_theme);
+                let mut last = None;
+                for _ in 0..4 {
+                    last = Some(screen.run(Vec::new(), |ui| {
+                        ui.painter()
+                            .rect_filled(ui.max_rect(), 0.0, theme::background());
+                        ui.data_mut(|d| {
+                            d.insert_temp(
+                                Id::new("script-report-view"),
+                                super::ReportView::History,
+                            );
+                        });
+                        let view = View {
+                            entries,
+                            selected,
+                            now_key: Some("k3"),
+                            current_hash: Some("h"),
+                            renaming: None,
+                            opt_selected: *opt_selected,
+                            note: None,
+                            pinned_full: false,
+                        };
+                        drawer::report(
+                            ui,
+                            Some(&visual),
+                            &Default::default(),
+                            None,
+                            Some(&view),
+                            true,
+                        );
+                    }));
+                }
+                screen.save(
+                    &format!("strategy-history-{scene}-{size_name}-{theme_name}"),
                     last.expect("a frame"),
                 );
             }
