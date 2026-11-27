@@ -235,6 +235,29 @@ pub fn range_caption(ui: &mut Ui, report: &StrategyReport) {
     }
 }
 
+/// The "Chart" heading with the switch that draws each closed trade on the preview chart. Returns
+/// the new state when it was flipped.
+pub fn chart_section(ui: &mut Ui, on: bool) -> Option<bool> {
+    ui.label(kit::text(
+        "Chart",
+        kit::size::CAPTION,
+        kit::REGULAR,
+        theme::text_secondary(),
+    ));
+    ui.add_space(4.0);
+    let mut value = on;
+    ui.horizontal(|ui| {
+        kit::switch(ui, &mut value, "Trades on chart");
+        ui.label(kit::text(
+            "Trades on chart",
+            kit::size::BODY,
+            kit::REGULAR,
+            theme::text_primary(),
+        ));
+    });
+    (value != on).then_some(value)
+}
+
 /// Draws the form. Returns the values after an edit (equal to the defaults removed), or None
 /// when nothing changed; the caller hands them to `set_property_values`.
 pub fn show(ui: &mut Ui, base: &StrategySettings, values: &InputValues) -> Option<InputValues> {

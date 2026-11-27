@@ -104,6 +104,9 @@ pub struct DrawingFrame<'a> {
     /// Drawings only proposed (what the co-pilot asks to draw): painted faint over the chart's
     /// own, never picked, edited or saved.
     pub ghost: &'a [Drawing],
+    /// Drawings the host builds and owns (a strategy's trades): painted as drawn, never picked,
+    /// edited, listed or saved.
+    pub readonly: &'a [Drawing],
     /// The cursor the pointer rests on: the Eraser erases instead of picking, moving or drawing,
     /// and a cursor that marks the chart (Demonstration) leaves the drawings alone.
     pub cursor: CursorMode,
@@ -178,6 +181,7 @@ impl<'a> DrawingFrame<'a> {
             keys_blocked: false,
             preview: None,
             ghost: &[],
+            readonly: &[],
             cursor: CursorMode::Cross,
             long_press_values: false,
             commands: Vec::new(),
@@ -257,6 +261,11 @@ impl<'a> DrawingFrame<'a> {
 
     pub fn with_ghost(mut self, ghost: &'a [Drawing]) -> Self {
         self.ghost = ghost;
+        self
+    }
+
+    pub fn with_readonly(mut self, readonly: &'a [Drawing]) -> Self {
+        self.readonly = readonly;
         self
     }
 
@@ -1703,6 +1712,10 @@ impl DrawingLayer {
                 selected && single,
                 false,
             );
+        }
+        for shown in frame.readonly {
+            live.insert(shown.id());
+            self.paint_drawing(&clipped, proj, shown, false, false, false);
         }
         if !frame.ghost.is_empty() {
             let mut faint = clipped.clone();

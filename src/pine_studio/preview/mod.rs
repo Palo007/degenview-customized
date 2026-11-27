@@ -23,6 +23,7 @@ mod fetch;
 pub(super) mod market_picker;
 mod source;
 mod state;
+pub(super) mod trades;
 
 use market_picker::Picker;
 
@@ -31,6 +32,7 @@ const RECENTS_KEY: &str = "scriptPreview.recents";
 const TIMEFRAME_KEY: &str = "scriptPreview.timeRange";
 const CANDLE_KEY: &str = "scriptPreview.candleCount";
 const YZOOM_KEY: &str = "scriptPreview.yZoom";
+const TRADES_KEY: &str = "scriptPreview.tradesOnChart";
 const RECENTS_LIMIT: usize = 5;
 /// Quiet time after the last keystroke before the chart takes the new source.
 const APPLY_DELAY: Duration = Duration::from_millis(350);
@@ -182,6 +184,11 @@ pub struct PreviewState {
     picked_range: Option<(i64, i64)>,
     /// The picker asked to open Settings (Stocks need Alpaca keys).
     pending_settings: bool,
+    /// Each closed strategy trade is drawn on the chart as a position (on by default).
+    pub(super) trades_on_chart: bool,
+    /// The trade clicked in the report: its entry and exit time, drawn stronger.
+    trade_focus: Option<(i64, i64)>,
+    trade_cache: trades::Cache,
 }
 
 fn inputs_path() -> Option<std::path::PathBuf> {

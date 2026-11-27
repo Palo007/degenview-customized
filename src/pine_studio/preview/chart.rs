@@ -74,7 +74,20 @@ pub fn chart(
     let mut chart_ui = ui.new_child(egui::UiBuilder::new().max_rect(inner));
     chart_ui.set_clip_rect(inner.intersect(ui.clip_rect()));
     let drawings: Vec<crate::model::Drawing> = Vec::new();
-    let mut frame = DrawingFrame::new(&drawings, crate::model::Tool::default(), None, 1);
+    // Each closed strategy trade as a read-only position, for the bars on screen.
+    let focus = preview.trade_focus;
+    let span = preview.card.visible_time_span(&preview.candles);
+    let report = preview
+        .card
+        .pine_visual()
+        .and_then(|visual| visual.strategy.clone())
+        .filter(|_| preview.trades_on_chart);
+    let trade_drawings: Vec<crate::model::Drawing> = match (report, span) {
+        (Some(report), Some(span)) => preview.trade_cache.drawings(&report, span, focus).to_vec(),
+        _ => Vec::new(),
+    };
+    let mut frame = DrawingFrame::new(&drawings, crate::model::Tool::default(), None, 1)
+        .with_readonly(&trade_drawings);
     let mut replay = ReplayChartFrame {
         selecting: preview.picking_bar || preview.picking_range,
         active: false,

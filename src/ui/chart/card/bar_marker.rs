@@ -78,6 +78,37 @@ impl ChartCard {
         Scrolled::Done
     }
 
+    /// Scrolls so the bars from `start_ms` to `end_ms` are centred, zooming out when they do not
+    /// fit, and marks the first. An `end_ms` of 0 or less means the newest bar.
+    pub fn scroll_to_span(&mut self, start_ms: i64, end_ms: i64, candles: &[Kline]) -> Scrolled {
+        let constructed = self.constructed.clone();
+        let candles = constructed
+            .as_ref()
+            .map_or(candles, |built| built.klines.as_slice());
+        let total = candles.len();
+        let Some(first) = candles.first() else {
+            return Scrolled::NoBars;
+        };
+        let at = |time_ms: i64| {
+            candles
+                .partition_point(|candle| candle.open_time <= time_ms)
+                .saturating_sub(1)
+        };
+        self.scroll_from.get_or_insert(self.viewport.horizontal);
+        if start_ms < first.open_time {
+            let horizontal = &mut self.viewport.horizontal;
+            horizontal.right_offset = horizontal.offset_limits(total).1;
+            return Scrolled::BeforeHistory;
+        }
+        let (entry, exit) = (
+            at(start_ms),
+            if end_ms > 0 { at(end_ms) } else { total - 1 },
+        );
+        self.viewport.horizontal.center_span(entry, exit, total);
+        self.bar_marker = Some((candles[entry].open_time, Instant::now()));
+        Scrolled::Done
+    }
+
     /// How many bars the view is scrolled back from the newest.
     #[cfg(test)]
     pub fn scrolled_back(&self) -> f64 {

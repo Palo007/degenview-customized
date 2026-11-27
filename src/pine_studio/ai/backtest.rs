@@ -340,15 +340,20 @@ fn describe(report: &StrategyReport, label: &str, bars: usize) -> String {
         out.push_str("Trades (long/short, entry, exit, profit):\n");
         let line = |index: usize| {
             let trade = &report.trades[index];
+            let levels = |label: &str, level: Option<f64>| {
+                level.map_or(String::new(), |v| format!(" {label} {v}"))
+            };
             format!(
-                "#{} {} {} @ {} -> {} @ {} {}\n",
+                "#{} {} {} @ {} -> {} @ {} {}{}{}\n",
                 index + 1,
                 if trade.is_long { "long" } else { "short" },
                 date_text(trade.entry_time),
                 trade.entry_price,
                 date_text(trade.exit_time),
                 trade.exit_price,
-                money(trade.profit)
+                money(trade.profit),
+                levels("stop", trade.planned_stop),
+                levels("target", trade.planned_limit)
             )
         };
         if total <= TRADES_HEAD + TRADES_TAIL {

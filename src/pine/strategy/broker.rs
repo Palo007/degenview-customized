@@ -455,6 +455,31 @@ impl Broker {
         }
     }
 
+    /// Remembers, for each open trade that has none yet, the stop and target of the first exit
+    /// order covering it. Pure bookkeeping for the chart: it changes no fill.
+    fn note_planned_levels(&mut self, mintick: f64) {
+        let mut found = Vec::new();
+        for order in self.orders.iter().filter(|o| o.kind == OrderKind::Exit) {
+            for (index, trade) in self.open_trades.iter().enumerate() {
+                if trade.planned_stop.is_some()
+                    || trade.planned_limit.is_some()
+                    || !order.protects(&trade.entry_id)
+                    || found.iter().any(|(i, _, _)| *i == index)
+                {
+                    continue;
+                }
+                let (stop, limit) = exit_levels(order, trade, mintick);
+                if stop.is_some() || limit.is_some() {
+                    found.push((index, stop, limit));
+                }
+            }
+        }
+        for (index, stop, limit) in found {
+            self.open_trades[index].planned_stop = stop;
+            self.open_trades[index].planned_limit = limit;
+        }
+    }
+
     pub fn process(&mut self, bar: Kline, bar_index: usize, mintick: f64) {
         self.bar_time = bar.open_time;
         self.roll_day(bar.open_time);
@@ -469,6 +494,7 @@ impl Broker {
             mintick,
         };
         self.touch(open);
+        self.note_planned_levels(mintick);
         self.fill_market_orders(open, &context);
         let path = Self::price_path(&context.bar);
         for index in 0..path.len().saturating_sub(1) {
@@ -709,6 +735,8 @@ impl Broker {
             entry_time: context.bar.open_time,
             entry_price: price,
             entry_commission: self.commission(quantity, price, true),
+            planned_stop: None,
+            planned_limit: None,
         });
         true
     }
@@ -838,6 +866,8 @@ impl Broker {
                 exit_comment: exit_comment.to_owned(),
                 max_runup,
                 max_drawdown,
+                planned_stop: trade.planned_stop,
+                planned_limit: trade.planned_limit,
                 exit_id: exit_id.to_owned(),
                 is_long: trade.is_long,
                 quantity: closing,
@@ -1302,6 +1332,43 @@ mod tests {
             (1.0, 10.0, 10.0)
         );
         assert_eq!(broker.open_trades[0].excursions(), (30.0, 30.0));
+    }
+
+    #[test]
+    fn a_closed_trade_keeps_the_exit_levels_of_its_first_bar() {
+        let mut broker = Broker::new(settings());
+        broker.place(order(OrderKind::Entry, "L", true, Some(1.0)));
+        broker.process(bar(100.0, 101.0, 99.0, 100.0), 0, 0.01);
+        let mut exit = order(OrderKind::Exit, "X", true, None);
+        exit.stop = Some(95.0);
+        exit.limit = Some(110.0);
+        broker.place(exit.clone());
+        broker.process(bar(100.0, 102.0, 98.0, 100.0), 1, 0.01);
+        assert_eq!(broker.open_trades[0].planned_stop, Some(95.0));
+        assert_eq!(broker.open_trades[0].planned_limit, Some(110.0));
+        // A later change of the exit does not overwrite them.
+        exit.stop = Some(97.0);
+        broker.place(exit);
+        broker.process(bar(100.0, 103.0, 98.0, 100.0), 2, 0.01);
+        assert_eq!(broker.open_trades[0].planned_stop, Some(95.0));
+        broker.process(bar(100.0, 100.0, 90.0, 92.0), 3, 0.01);
+        let trade = &broker.closed_trades[0];
+        assert_eq!(
+            (trade.planned_stop, trade.planned_limit),
+            (Some(95.0), Some(110.0))
+        );
+    }
+
+    #[test]
+    fn a_trade_without_an_exit_order_records_no_levels() {
+        let mut broker = Broker::new(settings());
+        broker.place(order(OrderKind::Entry, "L", true, Some(1.0)));
+        broker.process(bar(100.0, 101.0, 99.0, 100.0), 0, 0.01);
+        broker.place(order(OrderKind::Close, "L", true, None));
+        broker.process(bar(100.0, 101.0, 99.0, 100.0), 1, 0.01);
+        assert_eq!(broker.closed_trades.len(), 1);
+        let trade = &broker.closed_trades[0];
+        assert_eq!((trade.planned_stop, trade.planned_limit), (None, None));
     }
 
     #[test]

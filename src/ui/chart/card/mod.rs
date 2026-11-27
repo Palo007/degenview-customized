@@ -565,6 +565,18 @@ impl ChartCard {
         )
     }
 
+    /// The open times of the first and last candle on screen, by the same window the plot draws.
+    pub fn visible_time_span(&self, candles: &[Kline]) -> Option<(i64, i64)> {
+        let window = chart::canvas::visible_window(
+            candles.len(),
+            self.viewport.horizontal.visible,
+            self.viewport.horizontal.right_offset,
+            self.reserved_slots(),
+        );
+        let shown = candles.get(window.start..window.end)?;
+        Some((shown.first()?.open_time, shown.last()?.open_time))
+    }
+
     /// The slots past the newest bar the plot keeps free: the right margin, or more where an
     /// overlay script draws further.
     fn reserved_slots(&self) -> usize {

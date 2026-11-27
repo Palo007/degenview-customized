@@ -767,3 +767,26 @@ mod zoom_to_a_rectangle {
         assert!(range.minimum > 0.0);
     }
 }
+
+#[test]
+fn a_span_that_fits_is_centred_without_zooming() {
+    let mut view = HorizontalViewport {
+        visible: 100,
+        right_offset: 0.0,
+    };
+    view.center_span(400, 420, 1000);
+    assert_eq!(view.visible, 100);
+    // The middle bar (410) sits half a view from the right edge.
+    assert!(close(view.right_offset, 999.0 - 410.0 - 50.0));
+}
+
+#[test]
+fn a_span_wider_than_the_view_zooms_out_to_fit_with_a_margin() {
+    let mut view = HorizontalViewport {
+        visible: 50,
+        right_offset: 0.0,
+    };
+    view.center_span(300, 399, 1000);
+    assert_eq!(view.visible, 120);
+    assert!(close(view.right_offset, 999.0 - 349.5 - 60.0));
+}

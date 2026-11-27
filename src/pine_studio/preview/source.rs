@@ -246,6 +246,24 @@ impl PreviewState {
         self.card.scroll_to_time(time_ms, &self.candles)
     }
 
+    /// Scrolls the preview chart to centre the bars from `start_ms` to `end_ms` (0: the newest).
+    pub(in crate::pine_studio) fn scroll_to_span(
+        &mut self,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> crate::ui::Scrolled {
+        self.trade_focus = Some((start_ms, end_ms));
+        self.card.scroll_to_span(start_ms, end_ms, &self.candles)
+    }
+
+    /// Turns the trades on the chart on or off, and keeps the choice.
+    pub(in crate::pine_studio) fn set_trades_on_chart(&mut self, on: bool) {
+        if self.trades_on_chart != on {
+            self.trades_on_chart = on;
+            self.save(super::TRADES_KEY, &on);
+        }
+    }
+
     /// The last run's output, for the Report tab.
     pub(in crate::pine_studio) fn visual(&self) -> Option<&VisualOutput> {
         self.card.pine_visual()

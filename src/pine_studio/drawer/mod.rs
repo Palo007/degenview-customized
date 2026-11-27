@@ -615,6 +615,11 @@ enum ReportView {
 pub struct ReportOutput {
     pub properties: Option<InputValues>,
     pub optimizer: Vec<crate::pine_studio::optimizer::Action>,
+    /// A trade clicked in the list: its entry and exit time in ms (exit 0 while open), for the
+    /// preview chart to centre.
+    pub focus: Option<(i64, i64)>,
+    /// The "Trades on chart" switch was flipped to this.
+    pub trades_on_chart: Option<bool>,
 }
 
 /// The Report tab: a toolbar with what the script reported, and under it the strategy's figures,
@@ -628,6 +633,7 @@ pub fn report(
     visual: Option<&VisualOutput>,
     properties: &InputValues,
     optimizer: Option<&crate::pine_studio::optimizer::View>,
+    trades_on_chart: bool,
 ) -> ReportOutput {
     let mut out = ReportOutput::default();
     let strategy = visual.and_then(|v| v.strategy.as_ref());
@@ -681,13 +687,7 @@ pub fn report(
         if optimizer.is_some() {
             segments.push(kit::Segment::new(ReportView::Optimizer, "Optimizer"));
         }
-        if let Some(picked) = kit::segments(
-            ui,
-            view_id.with("switch"),
-            &segments,
-            view,
-            true,
-        ) {
+        if let Some(picked) = kit::segments(ui, view_id.with("switch"), &segments, view, true) {
             view = picked;
             ui.data_mut(|d| d.insert_temp(view_id, view));
         }
@@ -700,6 +700,8 @@ pub fn report(
             }
             ReportView::Properties => {
                 out.properties = properties::show(ui, &report.declared, properties);
+                ui.add_space(chrome::SECTION);
+                out.trades_on_chart = properties::chart_section(ui, trades_on_chart);
                 ui.add_space(6.0);
                 properties::range_caption(ui, report);
                 return;
@@ -725,12 +727,12 @@ pub fn report(
                     figures::strategy(ui, report);
                     alerts_below(ui);
                 },
-                |ui| trades::trades_card(ui, report),
+                |ui| out.focus = trades::trades_card(ui, report),
             );
         } else {
             figures::strategy(ui, report);
             ui.add_space(chrome::SECTION);
-            trades::trades_card(ui, report);
+            out.focus = trades::trades_card(ui, report);
             alerts_below(ui);
         }
     });

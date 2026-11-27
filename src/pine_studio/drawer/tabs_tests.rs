@@ -182,7 +182,7 @@ fn the_report_figures_are_named_for_a_screen_reader() {
             ..Default::default()
         };
         nodes.absorb(ctx.run_ui(raw, |ui| {
-            drawer::report(ui, Some(&visual), &Default::default(), None);
+            drawer::report(ui, Some(&visual), &Default::default(), None, true);
         }));
     }
     for label in &wanted {
@@ -411,7 +411,7 @@ fn report_fits_the_drawer() {
     for (state, visual) in &cases {
         for size in SIZES {
             fits("report", state, size, |ui| {
-                drawer::report(ui, visual.as_ref(), &Default::default(), None);
+                drawer::report(ui, visual.as_ref(), &Default::default(), None, true);
             });
         }
     }
@@ -437,7 +437,7 @@ fn the_optimizer_view_fits_the_drawer() {
                 ui.data_mut(|d| {
                     d.insert_temp(Id::new("script-report-view"), ReportView::Optimizer);
                 });
-                drawer::report(ui, Some(&visual), &Default::default(), Some(&sample.view()));
+                drawer::report(ui, Some(&visual), &Default::default(), Some(&sample.view()), true);
             });
         }
     }
@@ -462,7 +462,7 @@ fn clicking_run_asks_for_a_run() {
                 d.insert_temp(Id::new("script-report-view"), ReportView::Optimizer);
             });
             let view = sample.view();
-            actions = drawer::report(ui, Some(&visual), &Default::default(), Some(&view)).optimizer;
+            actions = drawer::report(ui, Some(&visual), &Default::default(), Some(&view), true).optimizer;
         });
         actions
     };
@@ -534,7 +534,7 @@ fn gallery_of_the_report() {
                         last = Some(screen.run(events, |ui| {
                             ui.painter()
                                 .rect_filled(ui.max_rect(), 0.0, theme::background());
-                            drawer::report(ui, Some(&visual), &Default::default(), None);
+                            drawer::report(ui, Some(&visual), &Default::default(), None, true);
                         }));
                     }
                     screen.save(
@@ -591,7 +591,7 @@ fn the_report_views_fit_the_drawer() {
         for size in SIZES {
             fits(&format!("report-{name}"), "dated", size, |ui| {
                 ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
-                drawer::report(ui, Some(&visual), &values, None);
+                drawer::report(ui, Some(&visual), &values, None, true);
             });
         }
     }
@@ -648,6 +648,7 @@ fn gallery_of_the_strategy_optimizer() {
                             Some(&visual),
                             &Default::default(),
                             Some(&sample.view()),
+                            true,
                         );
                     }));
                 }
@@ -705,7 +706,7 @@ fn strategy_view_gallery(
                     ui.painter()
                         .rect_filled(ui.max_rect(), 0.0, theme::background());
                     ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
-                    drawer::report(ui, Some(&visual), &values, None);
+                    drawer::report(ui, Some(&visual), &values, None, true);
                 }));
             }
             screen.save(

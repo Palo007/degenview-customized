@@ -73,6 +73,10 @@ pub struct OpenTrade {
     /// run-up and drawdown follow.
     pub highest_price: f64,
     pub lowest_price: f64,
+    /// The stop and target of the first exit order that covered the trade, as they stood on the
+    /// first bar it was active. Later changes (a trailing stop, a new exit) do not replace them.
+    pub planned_stop: Option<f64>,
+    pub planned_limit: Option<f64>,
 }
 
 impl OpenTrade {}
@@ -146,6 +150,10 @@ pub struct Trade {
     /// before commission.
     pub max_runup: f64,
     pub max_drawdown: f64,
+    /// The stop and target in force when the trade opened (see `OpenTrade`), `None` when no exit
+    /// order gave one. Drawn on the chart; they do not enter any statistic.
+    pub planned_stop: Option<f64>,
+    pub planned_limit: Option<f64>,
 }
 
 /// The extremes of the equity curve, kept as its points arrive: the largest fall from a peak and the

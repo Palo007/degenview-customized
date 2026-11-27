@@ -4,7 +4,8 @@
 
 use super::{
     APPLY_DELAY, CANDLE_KEY, MARKET_KEY, PreviewMarket, PreviewState, RECENTS_KEY, RunIdentity,
-    TIMEFRAME_KEY, YZOOM_KEY, inputs_fingerprint, inputs_path, optimizer_path, properties_path,
+    TIMEFRAME_KEY, TRADES_KEY, YZOOM_KEY, inputs_fingerprint, inputs_path, optimizer_path,
+    properties_path,
 };
 use crate::model::pine::script::ScriptType;
 use crate::model::{Kline, Timeframe};
@@ -29,7 +30,7 @@ impl PreviewState {
         let market = read(&|s| s.setting::<PreviewMarket>(MARKET_KEY))
             .filter(|m| PreviewMarket::is_supported(m.source))
             .unwrap_or_else(PreviewMarket::default_market);
-        let (recents, timeframe, candles, y_zoom) = shared
+        let (recents, timeframe, candles, y_zoom, trades_on_chart) = shared
             .lock()
             .map(|store| {
                 (
@@ -44,9 +45,10 @@ impl PreviewState {
                         .unwrap_or(Timeframe::DAY_1),
                     store.setting::<usize>(CANDLE_KEY),
                     store.setting::<f64>(YZOOM_KEY),
+                    store.setting::<bool>(TRADES_KEY),
                 )
             })
-            .unwrap_or_else(|_| (Vec::new(), Timeframe::DAY_1, None, None));
+            .unwrap_or_else(|_| (Vec::new(), Timeframe::DAY_1, None, None, None));
         let mut card = ChartCard::default();
         // A script preview has no price-scale menu: its scale is always plain.
         card.set_scale_menu(false);
@@ -98,6 +100,9 @@ impl PreviewState {
             picking_range: false,
             picked_range: None,
             pending_settings: false,
+            trades_on_chart: trades_on_chart.unwrap_or(true),
+            trade_focus: None,
+            trade_cache: super::trades::Cache::default(),
         }
     }
 

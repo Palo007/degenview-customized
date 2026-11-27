@@ -227,6 +227,20 @@ impl HorizontalViewport {
         self.clamp(total);
     }
 
+    /// Centres the bars `first..=last` (indices into `total`). A span wider than the view is
+    /// fitted with a small margin on each side, within the limits of [`set_visible`](Self::set_visible).
+    pub fn center_span(&mut self, first: usize, last: usize, total: usize) {
+        let (first, last) = (first.min(last), first.max(last));
+        let span = last - first + 1;
+        let margin = (span / 10).max(2);
+        if span + 2 * margin > self.visible {
+            self.set_visible(span + 2 * margin, total);
+        }
+        let middle = (first + last) as f64 / 2.0;
+        self.right_offset = (total.saturating_sub(1)) as f64 - middle - self.visible as f64 / 2.0;
+        self.clamp(total);
+    }
+
     /// Moves by whole `bars` (the scroll buttons and keys).
     pub fn scroll_by(&mut self, bars: f64, total: usize) {
         self.right_offset += bars;
