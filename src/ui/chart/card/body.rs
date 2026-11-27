@@ -190,7 +190,11 @@ impl ChartCard {
         // or picked.
         let held = self.pointer_is_held(layout.main_visible, replay.selecting);
         let zooming = self.zoom_is_live(layout.main_visible, replay.selecting);
-        if layout.main_visible
+        let pane_data = view
+            .as_ref()
+            .map(|view| self.pane_surface_data(layout, bars, view))
+            .unwrap_or_default();
+        if (layout.main_visible || !pane_data.is_empty())
             && let Some(view) = &view
         {
             if replay.selecting || held {
@@ -199,9 +203,11 @@ impl ChartCard {
                 self.layer.update(
                     ui,
                     response,
-                    &Surfaces::main_only(
+                    &surfaces::surfaces(
                         view.projection(plot, bars, self.appearance.price_format(), ui.ctx()),
+                        layout.main_visible,
                         layout.rect,
+                        &pane_data,
                     ),
                     drawing,
                 );
@@ -553,6 +559,7 @@ impl ChartCard {
             &view.scale,
             drawing,
         );
+        let pane_data = self.pane_surface_data(&layout, bars, &view);
         let mut layer = std::mem::take(&mut self.layer);
         let mut overlays = LiveOverlays {
             ui,
@@ -589,6 +596,7 @@ impl ChartCard {
                 crosshair,
             },
             &mut overlays,
+            &pane_data,
         );
         let LiveOverlays {
             pane_actions,

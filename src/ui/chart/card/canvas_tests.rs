@@ -112,6 +112,8 @@ pub(super) struct Harness {
     pub(super) tool: crate::model::Tool,
     /// The pointer's shape the last frame asked for.
     pub(super) cursor: egui::CursorIcon,
+    /// What the drawing layer asked the workspace to do with the drawings, from every frame.
+    pub(super) commands: Vec<crate::model::DrawingCommand>,
 }
 
 impl Harness {
@@ -142,6 +144,7 @@ impl Harness {
             field_focus: false,
             tool: crate::model::Tool::Cursor,
             cursor: egui::CursorIcon::Default,
+            commands: Vec::new(),
         }
     }
 
@@ -181,6 +184,7 @@ impl Harness {
         let (indicators, drawings) = (&self.indicators, &self.drawings);
         let (tool, selected, field_focus) = (self.tool, &self.selected_drawings, self.field_focus);
         let mut last_select = None;
+        let mut commands = Vec::new();
         let mut output = self.ctx.run_ui(input, |ui| {
             let mut drawing = DrawingFrame::new(drawings, tool, None, 1)
                 .with_view(Timeframe::HOUR_1, false)
@@ -214,7 +218,9 @@ impl Harness {
                 &mut replay,
             );
             last_select = drawing.select.take();
+            commands.append(&mut drawing.commands);
         });
+        self.commands.append(&mut commands);
         self.last_select = last_select;
         output.textures_delta.clear();
         self.cursor = output.platform_output.cursor_icon;

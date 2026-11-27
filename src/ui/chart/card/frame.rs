@@ -348,6 +348,7 @@ impl ChartCard {
         drawing: &mut DrawingFrame,
         decor: &Decor,
         overlays: &mut dyn Overlays,
+        pane_data: &[surfaces::PaneSurfaceData],
     ) {
         let (line, bars, candles, chart_type) =
             (data.line, data.bars, data.candles, data.chart_type);
@@ -542,9 +543,11 @@ impl ChartCard {
         }
 
         let projection = view.projection(plot, bars, self.appearance.price_format(), painter.ctx());
-        let surfaces = Surfaces::main_only(
+        let surfaces = surfaces::surfaces(
             view.projection(plot, bars, self.appearance.price_format(), painter.ctx()),
+            main_visible,
             layout.rect,
+            pane_data,
         );
         if let Some(main) = surfaces.main() {
             layer.paint_surface(&clipped, main, drawing);
@@ -760,6 +763,8 @@ impl ChartCard {
         let magnet_at = pointer
             .filter(|_| decor.live)
             .and_then(|at| DrawingLayer::hover_snap(at, magnet_modifiers, drawing, &surfaces));
+        // In a pane the crosshair's line sits at the snapped value too.
+        let live_pane = live_pane.map(|(id, y)| (id, magnet_at.map_or(y, |at| at.y)));
         let live_crosshair = pointer
             .filter(|at| decor.live && !frozen_here && (plot.contains(*at) || live_pane.is_some()))
             .map(|at| magnet_at.unwrap_or(at))

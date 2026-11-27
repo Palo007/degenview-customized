@@ -342,6 +342,9 @@ pub struct ChartCard {
     hovered_indicator: Option<indicator_strip::Kind>,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
+    /// The bars the drawings in each script pane read, kept while the script's output and the
+    /// chart's bars stay as they are. Not saved.
+    pane_bars: surfaces::PaneBarsCache,
     /// Each script pane's vertical zoom, where the user changed it. View state, not saved.
     pane_scales: HashMap<u64, pane_scale::PaneScale>,
     /// The script pane under the pointer at the last frame, and the pointer's height on screen:
@@ -466,6 +469,7 @@ impl Default for ChartCard {
             selected_indicator: None,
             hovered_indicator: None,
             pane_ids: Vec::new(),
+            pane_bars: Default::default(),
             pane_scales: HashMap::new(),
             pane_hover: None,
             pane_drag: None,
@@ -841,6 +845,7 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
+pub(in crate::ui) mod surfaces;
 mod price_scale;
 mod scripts;
 mod session;
@@ -866,6 +871,8 @@ mod indicator_pick_tests;
 mod news_tests;
 #[cfg(test)]
 mod overlay_tests;
+#[cfg(test)]
+mod surfaces_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

@@ -686,6 +686,85 @@ pub fn candle_index_for_bar(bar: i64, bar_count: usize, candle_count: usize) -> 
     bar - (bar_count as i64 - candle_count as i64)
 }
 
+// MARK: Pane series
+
+/// The series a drawing in a script's pane reads as its prices, one open, high, low, close per
+/// chart bar (right-aligned like every series): the first plot shown in the pane with a finite
+/// value, as a flat bar; else the first candle output shown there, as it is. A gap takes the last
+/// finite value before it (a leading gap, the first finite one). None when nothing is finite.
+pub fn pane_primary_ohlc(pine: &VisualOutput, bar_count: usize) -> Option<Vec<[f64; 4]>> {
+    let mut bars: Vec<Option<[f64; 4]>> = vec![None; bar_count];
+    let plot = pine
+        .plots
+        .iter()
+        .filter(|output| output.display & DISPLAY_PANE != 0)
+        .find(|output| output.values.iter().flatten().any(|value| value.is_finite()));
+    if let Some(plot) = plot {
+        for (slot, value) in plot.values.iter().enumerate() {
+            let index = bar_count as isize - plot.values.len() as isize + slot as isize;
+            if let Some(value) = value.filter(|value| value.is_finite())
+                && index >= 0
+                && (index as usize) < bar_count
+            {
+                bars[index as usize] = Some([value; 4]);
+            }
+        }
+    } else {
+        let candles = pine
+            .candles
+            .iter()
+            .filter(|output| output.display & DISPLAY_PANE != 0)
+            .find(|output| {
+                output.bars.iter().flatten().any(|bar| {
+                    [bar.open, bar.high, bar.low, bar.close]
+                        .iter()
+                        .all(|value| value.is_finite())
+                })
+            })?;
+        for (slot, bar) in candles.bars.iter().enumerate() {
+            let index = bar_count as isize - candles.bars.len() as isize + slot as isize;
+            if let Some(bar) = bar
+                && [bar.open, bar.high, bar.low, bar.close]
+                    .iter()
+                    .all(|value| value.is_finite())
+                && index >= 0
+                && (index as usize) < bar_count
+            {
+                bars[index as usize] = Some([bar.open, bar.high, bar.low, bar.close]);
+            }
+        }
+    }
+    let first = bars.iter().flatten().next().copied()?;
+    let mut last = first;
+    Some(
+        bars.into_iter()
+            .map(|bar| {
+                last = bar.unwrap_or(last);
+                last
+            })
+            .collect(),
+    )
+}
+
+/// The values a magnet in a script's pane can take at the bar `index_from_end` bars before the
+/// last: every plot shown in the pane, and the open, high, low and close of its candles.
+pub fn pane_values_at(pine: &VisualOutput, index_from_end: usize) -> Vec<f64> {
+    let at = |length: usize| length.checked_sub(index_from_end + 1);
+    let mut values = Vec::new();
+    for output in pine.plots.iter().filter(|o| o.display & DISPLAY_PANE != 0) {
+        if let Some(value) = at(output.values.len()).and_then(|slot| output.values[slot]) {
+            values.push(value);
+        }
+    }
+    for output in pine.candles.iter().filter(|o| o.display & DISPLAY_PANE != 0) {
+        if let Some(bar) = at(output.bars.len()).and_then(|slot| output.bars[slot].as_ref()) {
+            values.extend([bar.open, bar.high, bar.low, bar.close]);
+        }
+    }
+    values.retain(|value| value.is_finite());
+    values
+}
+
 // MARK: Value range
 
 /// Prices of plots, plotcandles and the baseline of filled styles that show in the pane.

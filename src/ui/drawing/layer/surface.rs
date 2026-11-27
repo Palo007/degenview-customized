@@ -24,6 +24,7 @@ impl<'a> Surfaces<'a> {
     }
 
     /// Just the main surface.
+    #[cfg(test)]
     pub(in crate::ui) fn main_only(proj: Projection<'a>, axis: Rect) -> Self {
         Self::new(vec![Surface {
             pane: None,

@@ -207,7 +207,7 @@ impl ChartCard {
 
     /// Lays the snapshot out in `rect` of `painter` and hands what it finds to `then`, the one
     /// path painting and measuring share, so a measure is what the paint does.
-    fn with_snapshot_frame<R>(
+    pub(super) fn with_snapshot_frame<R>(
         &self,
         painter: &egui::Painter,
         rect: Rect,
@@ -296,6 +296,8 @@ impl ChartCard {
                 painter: painter.clone(),
                 include_trading: input.include_trading,
             };
+            let pane_data =
+                self.pane_surface_data_with(layout, data.bars, view, &mut Default::default());
             self.paint_frame(
                 painter,
                 data,
@@ -311,6 +313,7 @@ impl ChartCard {
                     crosshair: None,
                 },
                 &mut overlays,
+                &pane_data,
             );
         })
     }

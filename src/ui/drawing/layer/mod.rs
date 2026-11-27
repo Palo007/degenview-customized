@@ -998,13 +998,10 @@ impl DrawingLayer {
         frame: &DrawingFrame,
         surfaces: &Surfaces,
     ) -> Option<Pos2> {
-        let proj = &surfaces.main()?.proj;
         if frame.tool == Tool::Cursor || frame.erases() || frame.is_inert() {
             return None;
         }
-        if !proj.plot.contains(pointer) {
-            return None;
-        }
+        let proj = &surfaces.at(pointer)?.proj;
         Self::magnet_anchor(frame.tool, pointer, modifiers, frame, proj)
             .map(|anchor| proj.point(anchor))
     }
