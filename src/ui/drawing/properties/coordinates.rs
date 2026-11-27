@@ -5,16 +5,15 @@ use super::{CONTROL_WIDTH, CoordinateText, DrawingProperties, MAX_LISTED};
 use crate::format;
 use crate::model::{Anchor, Geometry, PriceFormat, Tool};
 use crate::ui::chart::settings::style::{number_field, number_field_sized};
-use crate::ui::icons::Icon;
 use crate::ui::kit::date_picker;
-use crate::ui::{kit, settings::card, theme};
+use crate::ui::{kit, theme};
 use eframe::egui::{Id, Ui};
 
 /// The time picker's width: room for "Oct 9, 2026 14:03" and the calendar glyph.
-const TIME_FIELD_WIDTH: f32 = 150.0;
+const TIME_FIELD_WIDTH: f32 = 126.0;
 
-/// The price field has the stepper beside it, and the card's 14 pt gap, so it is narrower.
-const PRICE_FIELD_WIDTH: f32 = CONTROL_WIDTH - 18.0 - 16.0 - 14.0;
+/// The price field has the stepper beside it, so it is narrower than a lone field.
+const PRICE_FIELD_WIDTH: f32 = CONTROL_WIDTH - 18.0 - 16.0 - 14.0 - 28.0;
 
 /// The label of anchor `index` of a drawing by `tool`.
 pub(super) fn anchor_label(tool: Tool, index: usize) -> String {
@@ -130,9 +129,8 @@ impl DrawingProperties {
             ("Horizontal", "table-pin-x", &mut edited.x),
             ("Vertical", "table-pin-y", &mut edited.y),
         ] {
-            if let Some(percent) = card::card(
+            if let Some(percent) = kit::prop_row(
                 ui,
-                Icon::ArrowLeftRight,
                 title,
                 Some("Percent of the chart's width or height, from its top-left corner."),
                 |ui| {
@@ -162,7 +160,6 @@ impl DrawingProperties {
         let anchors = self.draft.anchors();
         let shown = anchors.len().min(MAX_LISTED);
         for (index, &anchor) in anchors.iter().enumerate().take(shown) {
-            page.section(ui, &anchor_label(self.tool, index), None);
             let mut edited = anchor;
             // Some anchors are read for one of their two numbers only (a level has no time, a
             // regression no price): the other is where a handle was left and is not offered.
@@ -174,25 +171,34 @@ impl DrawingProperties {
             let decimals = field_decimals(pane, anchor.price);
             let step = 10f64.powi(-(decimals as i32));
             let price_id = Id::new(("drawing-price", self.draft.id(), index));
-            if reads_price
-                && let Some(price) = card::card(ui, Icon::Tag, price_label(pane), None, |ui| {
-                    number_field_sized(
-                        ui,
-                        price_id,
-                        anchor.price,
-                        step,
-                        -1e12..=1e12,
-                        decimals,
-                        PRICE_FIELD_WIDTH,
-                    )
-                })
-            {
-                edited.price = price;
-            }
             let time_id = self.time_id(index);
             let state = &mut self.coordinates[index];
-            if reads_time && let Some(time) = time_row(ui, time_id, state) {
+            // One row per point: its date and its price side by side.
+            let tip = format!("Date (UTC) and {}", price_label(pane).to_lowercase());
+            let (time, price) =
+                kit::prop_row(ui, &anchor_label(self.tool, index), Some(&tip), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let time = reads_time.then(|| time_field(ui, time_id, state)).flatten();
+                    let price = reads_price
+                        .then(|| {
+                            number_field_sized(
+                                ui,
+                                price_id,
+                                anchor.price,
+                                step,
+                                -1e12..=1e12,
+                                decimals,
+                                PRICE_FIELD_WIDTH,
+                            )
+                        })
+                        .flatten();
+                    (time, price)
+                });
+            if let Some(time) = time {
                 edited.time_ms = time;
+            }
+            if let Some(price) = price {
+                edited.price = price;
             }
             if edited.time_ms != anchor.time_ms || edited.price != anchor.price {
                 self.move_anchor(index, edited);
@@ -254,27 +260,18 @@ fn price_decimals(price: f64) -> usize {
     }
 }
 
-/// The time of one anchor, UTC: a field that opens a calendar and a time stepper. The text only
-/// changes when the user picks, so an anchor nobody touched keeps its exact time.
-fn time_row(ui: &mut Ui, id: Id, state: &mut CoordinateText) -> Option<i64> {
-    card::card_reserving(
+/// The time of one anchor, UTC: a field that opens a calendar. The text only changes when the
+/// user picks, so an anchor nobody touched keeps its exact time.
+fn time_field(ui: &mut Ui, id: Id, state: &mut CoordinateText) -> Option<i64> {
+    date_picker::show(
         ui,
-        Icon::Clock,
-        "Time (UTC)",
-        None,
+        id,
+        &mut state.time,
+        0,
         TIME_FIELD_WIDTH,
-        |ui| {
-            date_picker::show(
-                ui,
-                id,
-                &mut state.time,
-                0,
-                TIME_FIELD_WIDTH,
-                date_picker::Look::Compact,
-                false,
-            )
-            .then(|| format::parse_timestamp(&state.time))
-            .flatten()
-        },
+        date_picker::Look::Compact,
+        false,
     )
+    .then(|| format::parse_timestamp(&state.time))
+    .flatten()
 }

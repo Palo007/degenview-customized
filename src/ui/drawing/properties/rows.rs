@@ -1,28 +1,20 @@
-//! The pieces every page is built from: its headings, toggle rows, colour wells and cards, and the
-//! hairline between sections.
+//! The pieces every page is built from: its captions, check rows, colour wells and the rows that
+//! put a control beside its label.
 
-use super::{CARD_SPACING, SECTION_GAP};
 use crate::model::chart::kind::{LineDash, Rgba};
-use crate::ui::chart::settings::style::picker_row;
 use crate::ui::icons::Icon;
-use crate::ui::{chart::series, kit, settings::card};
+use crate::ui::{chart::series, kit, theme};
 use eframe::egui::{Color32, Ui, color_picker::Alpha, vec2};
 
-/// The headings of one page. Every card of a page sits `CARD_SPACING` apart; a heading adds
-/// `SECTION_GAP` above itself (except the first) and hands the card spacing back to the cards
-/// below it, because `card::section_title` tightens it for its own subtitle.
+/// The captions of one page: `kit::prop_section` adds the gap above all but the first.
 pub(super) struct Page {
     titled: bool,
-    started: bool,
 }
 
 impl Page {
     /// `titled` is whether [`Page::section`] prints anything.
     pub(super) fn new(titled: bool) -> Self {
-        Self {
-            titled,
-            started: false,
-        }
+        Self { titled }
     }
 
     /// A heading, when the page has more than one group.
@@ -34,21 +26,65 @@ impl Page {
 
     /// A heading whatever the page.
     pub(super) fn titled_section(&mut self, ui: &mut Ui, title: &str, subtitle: Option<&str>) {
-        if self.started {
-            ui.add_space(SECTION_GAP);
+        kit::prop_section(ui, title);
+        if let Some(subtitle) = subtitle {
+            ui.label(kit::text(
+                subtitle,
+                kit::size::SUBHEADLINE,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ));
+            ui.add_space(4.0);
         }
-        self.started = true;
-        card::section_title(ui, title, subtitle);
-        ui.spacing_mut().item_spacing.y = CARD_SPACING;
     }
 }
 
-/// A card with a switch; an empty `hint` is no hint at all, so the title centres on its badge.
-pub(super) fn toggle_row(ui: &mut Ui, icon: Icon, title: &str, hint: &str, value: &mut bool) {
+/// A check row; an empty `hint` is no tip at all. The icon is ignored: rows carry none.
+pub(super) fn toggle_row(ui: &mut Ui, _icon: Icon, title: &str, hint: &str, value: &mut bool) {
     let hint = Some(hint).filter(|hint| !hint.is_empty());
-    card::card(ui, icon, title, hint, |ui| {
-        card::switch(ui, value);
+    ui.add_space(5.0);
+    kit::check_row(ui, title, value, hint);
+    ui.add_space(5.0);
+}
+
+/// A check row with a colour well after its label: a fill or a border that can be switched off.
+pub(super) fn color_check_row(
+    ui: &mut Ui,
+    title: &str,
+    color_title: &str,
+    color: &mut Rgba,
+    enabled: &mut bool,
+) {
+    ui.add_space(5.0);
+    ui.horizontal(|ui| {
+        kit::check_row(ui, title, enabled, None);
+        ui.add_space(8.0);
+        color_well(ui, color_title, color);
     });
+    ui.add_space(5.0);
+}
+
+/// A label with a menu picker beside it, for a choice among `options`.
+pub(super) fn pick_row<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    title: &str,
+    tip: Option<&str>,
+    options: &[(T, &str)],
+    value: &mut T,
+) {
+    let labels: Vec<String> = options
+        .iter()
+        .map(|(_, label)| (*label).to_owned())
+        .collect();
+    let selected = options
+        .iter()
+        .position(|(option, _)| option == value)
+        .unwrap_or(0);
+    if let Some(index) = kit::prop_row(ui, title, tip, |ui| {
+        kit::menu_picker(ui, 140.0, &labels, selected, true)
+    }) {
+        *value = options[index].0;
+    }
 }
 
 fn paint_color(color: Rgba) -> Color32 {
@@ -58,7 +94,7 @@ fn paint_color(color: Rgba) -> Color32 {
 pub(super) fn color_well(ui: &mut Ui, title: &str, color: &mut Rgba) {
     if let Some(picked) = kit::color_well(
         ui,
-        vec2(44.0, 24.0),
+        vec2(28.0, 28.0),
         title,
         paint_color(*color),
         Alpha::OnlyBlend,
@@ -69,27 +105,28 @@ pub(super) fn color_well(ui: &mut Ui, title: &str, color: &mut Rgba) {
 
 pub(super) fn color_card(
     ui: &mut Ui,
-    icon: Icon,
+    _icon: Icon,
     title: &str,
     hint: Option<&str>,
     color: &mut Rgba,
 ) {
-    card::card(ui, icon, title, hint, |ui| color_well(ui, title, color));
+    kit::prop_row(ui, title, hint, |ui| color_well(ui, title, color));
 }
 
 /// A colour card with the line's style beside the colour.
 pub(super) fn color_dash_card(
     ui: &mut Ui,
-    icon: Icon,
+    _icon: Icon,
     title: &str,
     color: &mut Rgba,
     dash: &mut LineDash,
 ) {
-    card::card(ui, icon, title, None, |ui| {
+    kit::prop_row(ui, title, None, |ui| {
         color_well(ui, title, color);
+        ui.add_space(8.0);
         let selected = LineDash::ALL.iter().position(|d| d == dash).unwrap_or(0);
         let labels: Vec<String> = LineDash::ALL.iter().map(|d| d.label().to_owned()).collect();
-        if let Some(index) = kit::menu_picker(ui, 92.0, &labels, selected, true) {
+        if let Some(index) = kit::menu_picker(ui, 100.0, &labels, selected, true) {
             *dash = LineDash::ALL[index];
         }
     });
@@ -100,5 +137,5 @@ pub(super) fn dash_card(ui: &mut Ui, title: &str, dash: &mut LineDash) {
         .iter()
         .map(|option| (*option, option.label()))
         .collect();
-    picker_row(ui, Icon::Minus, title, None, &options, dash);
+    pick_row(ui, title, None, &options, dash);
 }

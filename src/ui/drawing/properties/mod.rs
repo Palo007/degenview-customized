@@ -17,8 +17,6 @@ use eframe::egui::{self, Context, Id, Ui};
 const WIDTH: f32 = 440.0;
 /// The vertical rhythm between the cards of a page, as on the chart settings pages.
 const CARD_SPACING: f32 = 8.0;
-/// Extra room above every section heading after the first.
-const SECTION_GAP: f32 = 10.0;
 /// The outer width of a menu picker, which the other right-hand inputs match.
 const CONTROL_WIDTH: f32 = 130.0;
 /// How many anchors the Coordinates tab lists; a long path keeps the rest on the chart.

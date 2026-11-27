@@ -1,7 +1,7 @@
 //! Rows for property dialogs: a checkbox that toggles from its box and its label, a label column
 //! with the control beside it, section captions, (i) tips and lines that wrap their controls.
 
-#![allow(dead_code)] // the dialogs that use the rest of these follow in later slices
+#![allow(dead_code)] // the Pine inputs form (S8) uses the rest of these
 
 use super::outline;
 use crate::ui::icons::{self, Icon};
@@ -66,7 +66,8 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool) -> Response {
         response.mark_changed();
     }
     let checked = *value;
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), checked, ""));
+    response
+        .widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), checked, ""));
     if ui.is_rect_visible(rect) {
         let tick = if checked { Tick::All } else { Tick::None };
         if ui.is_enabled() {
@@ -165,7 +166,12 @@ pub fn prop_section(ui: &mut Ui, title: &str) {
 /// A 16 px (i) that shows its text on hover.
 pub fn info_tip(ui: &mut Ui, text: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-    icons::paint(ui.painter(), rect, Icon::InfoCircle, theme::text_secondary());
+    icons::paint(
+        ui.painter(),
+        rect,
+        Icon::InfoCircle,
+        theme::text_secondary(),
+    );
     response.on_hover_text(text)
 }
 
@@ -297,7 +303,6 @@ mod tests {
                 last = Some(screen.run(Vec::new(), |ui| {
                     theme::sync(ui.ctx());
                     egui::CentralPanel::default().show(ui, |ui| {
-                        
                         prop_section(ui, "Style");
                         check_row(ui, "Checked row", &mut a, Some("A tip"));
                         check_row(ui, "Unchecked row", &mut b, None);

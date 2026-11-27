@@ -2,12 +2,12 @@
 //! variant.
 
 use super::DrawingProperties;
-use super::rows::{Page, color_card, color_well, dash_card, toggle_row};
+use super::rows::{Page, color_card, color_check_row, dash_card, pick_row, toggle_row};
 use crate::model::drawings::style::{DrawingStyle, Emoji, LineEnd, StatsPosition};
 use crate::model::{Caps, Geometry, PitchforkVariant, Tool};
-use crate::ui::chart::settings::style::{number_field, picker_row};
+use crate::ui::chart::settings::style::number_field;
 use crate::ui::icons::Icon;
-use crate::ui::settings::card;
+use crate::ui::kit;
 use eframe::egui::{Id, Ui};
 
 impl DrawingProperties {
@@ -47,9 +47,8 @@ impl DrawingProperties {
                 .map(|option| (*option, option.label()))
                 .collect();
             let mut chosen = current;
-            picker_row(
+            pick_row(
                 ui,
-                Icon::ForkAndrews,
                 "Style",
                 Some("Where the median starts and ends."),
                 &options,
@@ -89,7 +88,7 @@ impl DrawingProperties {
         }
         if caps.has(Caps::WIDTH) {
             let max = crate::model::drawings::style::MAX_STROKE_WIDTH as f64;
-            if let Some(width) = card::card(ui, Icon::Sliders, "Thickness", None, |ui| {
+            if let Some(width) = kit::prop_row(ui, "Thickness", None, |ui| {
                 number_field(
                     ui,
                     Id::new("drawing-width"),
@@ -109,22 +108,8 @@ impl DrawingProperties {
             page.section(ui, "Arrowheads", None);
             let options: Vec<(LineEnd, &str)> =
                 LineEnd::ALL.iter().map(|end| (*end, end.label())).collect();
-            picker_row(
-                ui,
-                Icon::ArrowUpRight,
-                "Start",
-                None,
-                &options,
-                &mut style.head_start,
-            );
-            picker_row(
-                ui,
-                Icon::ArrowUpRight,
-                "End",
-                None,
-                &options,
-                &mut style.head_end,
-            );
+            pick_row(ui, "Start", None, &options, &mut style.head_start);
+            pick_row(ui, "End", None, &options, &mut style.head_end);
         }
         if shape {
             page.section(ui, if boxed { "Box" } else { "Shape" }, None);
@@ -138,19 +123,25 @@ impl DrawingProperties {
             } else {
                 "Background"
             };
-            card::card(ui, Icon::RectFill, title, None, |ui| {
-                color_well(ui, "Fill color", &mut style.fill.color);
-                card::switch(ui, &mut style.fill.enabled);
-            });
+            color_check_row(
+                ui,
+                title,
+                "Fill color",
+                &mut style.fill.color,
+                &mut style.fill.enabled,
+            );
         }
         if boxed {
-            card::card(ui, Icon::RectDashed, "Border", None, |ui| {
-                color_well(ui, "Border color", &mut style.border.color);
-                card::switch(ui, &mut style.border.enabled);
-            });
+            color_check_row(
+                ui,
+                "Border",
+                "Border color",
+                &mut style.border.color,
+                &mut style.border.enabled,
+            );
             if style.border.enabled {
                 let max = crate::model::drawings::style::MAX_STROKE_WIDTH as f64;
-                if let Some(width) = card::card(ui, Icon::Sliders, "Border thickness", None, |ui| {
+                if let Some(width) = kit::prop_row(ui, "Border thickness", None, |ui| {
                     number_field(
                         ui,
                         Id::new("drawing-border-width"),
@@ -184,7 +175,7 @@ impl DrawingProperties {
                     .zip(&names)
                     .map(|(emoji, name)| (*emoji, name.as_str()))
                     .collect();
-                picker_row(ui, Icon::Sliders, "Emoji", None, &options, &mut style.emoji);
+                pick_row(ui, "Emoji", None, &options, &mut style.emoji);
                 color_card(
                     ui,
                     Icon::Palette,
@@ -195,10 +186,13 @@ impl DrawingProperties {
             }
         }
         if caps.has(Caps::MIDDLE_LINE) {
-            card::card(ui, Icon::Minus, "Middle line", None, |ui| {
-                color_well(ui, "Middle line color", &mut style.middle_line.color);
-                card::switch(ui, &mut style.middle_line.enabled);
-            });
+            color_check_row(
+                ui,
+                "Middle line",
+                "Middle line color",
+                &mut style.middle_line.color,
+                &mut style.middle_line.enabled,
+            );
             if style.middle_line.enabled {
                 dash_card(ui, "Middle line style", &mut style.middle_line.dash);
             }
@@ -333,14 +327,7 @@ impl DrawingProperties {
             .iter()
             .map(|position| (*position, position.label()))
             .collect();
-        picker_row(
-            ui,
-            Icon::Sliders,
-            "Position",
-            None,
-            &options,
-            &mut stats.position,
-        );
+        pick_row(ui, "Position", None, &options, &mut stats.position);
         toggle_row(
             ui,
             Icon::Eye,

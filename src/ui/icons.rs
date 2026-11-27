@@ -36,9 +36,7 @@ pub enum Icon {
     EyeSlash,
     AngleBrackets,
     Check,
-    #[allow(dead_code)]
     TextBold,
-    #[allow(dead_code)]
     TextItalic,
     CheckCircleFill,
     XmarkOctagonFill,

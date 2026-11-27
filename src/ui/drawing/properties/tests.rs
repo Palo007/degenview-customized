@@ -8,7 +8,7 @@ use crate::model::drawings::style::MAX_STROKE_WIDTH;
 use crate::model::{Anchor, Caps, Drawing, Geometry, PitchforkVariant, Tool};
 use crate::store::drawing_template::DrawingTemplateStore;
 use crate::ui::icons::Icon;
-use crate::ui::{kit, settings::card};
+use crate::ui::kit;
 use eframe::egui::{self, Id, Key, vec2};
 use std::sync::{Arc, Mutex};
 
@@ -210,9 +210,7 @@ fn a_toggle_without_a_hint_is_as_tall_as_a_card_can_be_without_one() {
         toggle_row(ui, Icon::Eye, "Title", "", &mut on);
         with_empty = ui.cursor().top() - top;
         let top = ui.cursor().top();
-        card::card(ui, Icon::Eye, "Title", None, |ui| {
-            card::switch(ui, &mut on);
-        });
+        toggle_row(ui, Icon::Eye, "Title", "A tip", &mut on);
         without = ui.cursor().top() - top;
     });
     output.textures_delta.clear();
@@ -540,6 +538,11 @@ fn gallery_of_the_new_pages() {
         ("dialog-regression-style", Tool::RegressionTrend, Tab::Style),
         ("dialog-channel-style", Tool::ParallelChannel, Tab::Style),
         ("dialog-trend-line-text", Tool::TrendLine, Tab::Text),
+        (
+            "dialog-trend-line-visibility",
+            Tool::TrendLine,
+            Tab::Visibility,
+        ),
         ("dialog-vertical-text", Tool::VerticalLine, Tab::Text),
         ("dialog-horizontal-style", Tool::HorizontalLine, Tab::Style),
         ("dialog-info-style", Tool::InfoLine, Tab::Style),
@@ -604,6 +607,9 @@ fn gallery_of_the_new_pages() {
         dialog.tab = tab;
         let mut store = templates();
         let mut screen = Screen::new(vec2(720.0, 1100.0));
+        // The first frame of a context has no content rectangle yet: the dialog would be placed
+        // against the default one.
+        screen.run(Vec::new(), |_| {});
         let mut last = None;
         for _ in 0..4 {
             last = Some(screen.run(Vec::new(), |ui| {
