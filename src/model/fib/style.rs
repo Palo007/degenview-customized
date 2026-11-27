@@ -128,6 +128,7 @@ impl<const N: usize> LevelSet<N> {
         true
     }
 
+    #[cfg(test)]
     pub fn remove(&mut self, index: usize) {
         let len = usize::from(self.len);
         if index >= len {
@@ -138,6 +139,7 @@ impl<const N: usize> LevelSet<N> {
     }
 
     /// Moves the level at `index` one place up (`-1`) or down (`1`) the list.
+    #[cfg(test)]
     pub fn shift(&mut self, index: usize, by: i8) {
         let len = usize::from(self.len);
         let target = index as i64 + i64::from(by);

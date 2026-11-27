@@ -117,11 +117,6 @@ pub struct DrawingProperties {
     replace_requested: bool,
 }
 
-/// Whether a Fibonacci or Gann tool has a list of levels to edit (the spiral has none).
-fn has_fib_levels(tool: Tool) -> bool {
-    crate::model::fib::features_of(tool).is_some_and(|features| !features.lists[0].is_empty())
-}
-
 /// Whether the style page has anything to show for these capabilities.
 fn has_style_page(caps: Caps) -> bool {
     [
@@ -225,7 +220,7 @@ impl DrawingProperties {
         if has_inputs_page(caps) {
             tabs.push(Tab::Inputs);
         }
-        if caps.has(Caps::LEVELS) || has_fib_levels(self.tool) {
+        if caps.has(Caps::LEVELS) {
             tabs.push(Tab::Levels);
         }
         if caps.has(Caps::TEXT) || caps.has(Caps::AUTO_TEXT) {

@@ -58,7 +58,9 @@ impl DrawingProperties {
                 self.switch_variant(chosen);
             }
         }
-        if line {
+        // A Fibonacci tool with a trend line draws its own row for it.
+        let fib_trend = self.fib_has_trend_row();
+        if line && !fib_trend {
             let title = if variant.is_some() {
                 "Median"
             } else if caps.has(Caps::FIB) {
@@ -70,7 +72,7 @@ impl DrawingProperties {
             };
             page.section(ui, title, None);
         }
-        if caps.has(Caps::COLOR) {
+        if caps.has(Caps::COLOR) && !fib_trend {
             let title = if variant.is_some() {
                 "Median color"
             } else if caps.has(Caps::WIDTH) {
@@ -86,7 +88,7 @@ impl DrawingProperties {
                 style.text.color = style.stroke.color;
             }
         }
-        if caps.has(Caps::WIDTH) {
+        if caps.has(Caps::WIDTH) && !fib_trend {
             let max = crate::model::drawings::style::MAX_STROKE_WIDTH as f64;
             if let Some(width) = kit::prop_row(ui, "Thickness", None, |ui| {
                 number_field(
@@ -101,8 +103,11 @@ impl DrawingProperties {
                 style.stroke.width = width as f32;
             }
         }
-        if caps.has(Caps::DASH) {
+        if caps.has(Caps::DASH) && !fib_trend {
             dash_card(ui, "Line style", &mut style.stroke.dash);
+        }
+        if caps.has(Caps::FIB) {
+            self.fib_level_rows(ui, &mut page, &mut style);
         }
         if caps.has(Caps::ENDS) {
             page.section(ui, "Arrowheads", None);
@@ -197,7 +202,7 @@ impl DrawingProperties {
                 dash_card(ui, "Middle line style", &mut style.middle_line.dash);
             }
         }
-        if caps.has(Caps::EXTEND) {
+        if caps.has(Caps::EXTEND) && !self.fib_has_extend_row() {
             page.section(ui, "Extend", None);
             toggle_row(
                 ui,

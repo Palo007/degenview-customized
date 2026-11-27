@@ -18,9 +18,6 @@ const PLACES: [&str; 7] = [
 impl DrawingProperties {
     /// The extra lines of a pitchfork (each on both sides of the median) or of a parallel channel.
     pub(super) fn levels_page(&mut self, ui: &mut Ui) {
-        if self.tool.caps().has(Caps::FIB) {
-            return self.fib_levels_page(ui);
-        }
         let mut style = self.style();
         let before = style;
         let fork = matches!(self.draft.geometry(), Some(Geometry::Pitchfork { .. }));

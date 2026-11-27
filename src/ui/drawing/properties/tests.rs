@@ -99,7 +99,7 @@ fn a_dialog_offers_only_the_pages_its_tool_supports() {
         );
         assert_eq!(
             tabs.contains(&Tab::Levels),
-            caps.has(Caps::LEVELS) || has_fib_levels(tool),
+            caps.has(Caps::LEVELS),
             "{tool:?} levels"
         );
         assert_eq!(
@@ -279,6 +279,53 @@ fn the_pitchfork_style_switches_the_construction_and_keeps_the_pivots_and_the_lo
         dialog.tab = tab;
         frame(&ctx, &mut dialog, &mut store, Vec::new());
     }
+}
+
+#[test]
+fn unchecking_a_level_keeps_its_ratio() {
+    let ctx = egui::Context::default();
+    let mut dialog = DrawingProperties::new(1, &drawing(Tool::FibRetracement)).expect("dialog");
+    let mut style = dialog.style();
+    let mut fib = style.fib.unwrap_or_default();
+    let ratio = fib.levels.as_slice()[1].ratio;
+    fib.levels.as_mut_slice()[1].enabled = false;
+    style.fib = Some(fib);
+    dialog.set_style(style);
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| dialog.style_page(ui));
+    output.textures_delta.clear();
+    let level = dialog.style().fib.unwrap().levels.as_slice()[1];
+    assert!(!level.enabled);
+    assert_eq!(level.ratio, ratio);
+}
+
+#[test]
+fn levels_line_sets_every_level() {
+    use crate::model::chart::kind::LineDash;
+    let mut fib = crate::model::fib::style::FibStyle::for_tool(Tool::FibSpeedFan).expect("fan");
+    fib.levels.as_mut_slice()[0].enabled = false;
+    fib.levels.as_mut_slice()[1].width = 3.0;
+    assert_eq!(
+        super::fib_pages::levels_look(&fib).0,
+        3.0,
+        "the first shown level's"
+    );
+    super::fib_pages::set_levels_look(&mut fib, 4.0, LineDash::Dotted);
+    for level in fib.levels.as_slice().iter().chain(fib.second.as_slice()) {
+        assert_eq!((level.width, level.dash), (4.0, LineDash::Dotted));
+    }
+}
+
+#[test]
+fn add_level_shows_until_the_list_is_full() {
+    let mut fib = crate::model::fib::style::FibStyle::for_tool(Tool::FibRetracement).expect("fib");
+    while !fib.levels.is_full() {
+        let next = fib.levels.next_level();
+        assert!(fib.levels.push(next));
+    }
+    assert!(
+        !fib.levels.push(Default::default()),
+        "a full list takes no more"
+    );
 }
 
 #[test]
@@ -552,14 +599,10 @@ fn gallery_of_the_new_pages() {
             Tab::Coordinates,
         ),
         ("dialog-fib-style", Tool::FibRetracement, Tab::Style),
-        ("dialog-fib-levels", Tool::FibRetracement, Tab::Levels),
-        ("dialog-fan-levels", Tool::FibSpeedFan, Tab::Levels),
         ("dialog-fan-style", Tool::FibSpeedFan, Tab::Style),
         ("dialog-circles-style", Tool::FibCircles, Tab::Style),
         ("dialog-spiral-style", Tool::FibSpiral, Tab::Style),
-        ("dialog-gann-square-levels", Tool::GannSquare, Tab::Levels),
         ("dialog-gann-square-style", Tool::GannSquare, Tab::Style),
-        ("dialog-gann-fan-levels", Tool::GannFan, Tab::Levels),
         ("dialog-gann-box-style", Tool::GannBox, Tab::Style),
         (
             "dialog-fib-coordinates",

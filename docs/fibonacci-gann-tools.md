@@ -79,16 +79,20 @@ without Shift.
 
 ## Settings
 
-Every tool's dialog has Style, Levels, Coordinates and Visibility (the spiral has no Levels); the
+Every tool's dialog has Style, Coordinates and Visibility; the levels are on the Style tab. The
 floating toolbar has the trend line's colour, thickness and style, the background and the usual
 settings, lock, hide, duplicate and delete. A control a tool does not honour is not offered
 (`FibKind::features` and `GannKind::features` are the one list the dialog reads).
 
-- **Levels** (one editor for every list, `fib_pages.rs`): a switch, the ratio, the colour, a chip for
-  thickness and line style (with Move up and Move down), a remove button, Add level (the list's
-  capacity is 24, or 12 for a second or third list) and Restore defaults. Ratios are clamped to ±100,
-  a repeated ratio is dropped, and the lists are fixed arrays so `DrawingStyle` stays `Copy`.
-- **Style**: use one colour (every level in the line colour, **doc**), trend line on or off, reverse,
+- **Levels** (on the Style tab, as TradingView's grid, `fib_pages.rs`): a Trend line row (switch,
+  colour, line style), a Levels line row (thickness 1-4 and line style, written to every level), an
+  Extend row where the tool has one, then each list as two columns of cells: switch, ratio with
+  stepper, colour (and Near/Far on a Gann arc). A level that is off is dimmed, its switch still live,
+  and keeps its ratio. Add level shows under a list until it is full (24, or 12 for a second or
+  third list); Restore defaults puts back the tool's own set. A level's own thickness and style, its
+  order and removing a level are not edited (the Levels line row sets all). Ratios are clamped to
+  ±100, and the lists are fixed arrays so `DrawingStyle` stays `Copy`.
+- **Style**: use one colour (every level in the line colour, **doc**), reverse,
   the log-scale levels switch, full circles, counterclockwise, the second background, the grid (a
   box's angle rays), price per bar and the ranges readout of a standard square.
 - **Labels**: the level value, percentages (`61.8%`), the price, where along the line and on which side

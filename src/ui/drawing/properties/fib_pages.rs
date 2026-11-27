@@ -1,12 +1,12 @@
-//! The Fibonacci and Gann tools' pages of the properties dialog: the switches of their Style page and
-//! the Levels page, where every list of levels is edited the same way (switch, ratio, colour, look,
-//! reorder, remove) and a level is added or the tool's own set restored.
+//! The Fibonacci and Gann tools' part of the Style page: the trend line, the look of the levels,
+//! how far they extend, every list of levels as TradingView's two-column grid (switch, ratio,
+//! colour), and the switches of the tool's labels.
 //!
 //! Every control here is one the drawing honours: a tool shows exactly the controls its
 //! [`Features`](crate::model::fib::Features) list.
 
-use super::rows::{Page, color_well, toggle_row};
-use super::{DrawingProperties, Icon, Id, Ui, card, number_field, picker_row};
+use super::rows::{Page, color_check_row, color_well, pick_row, toggle_row};
+use super::{DrawingProperties, Icon, Id, Ui, number_field};
 use crate::model::Tool;
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::{
@@ -15,27 +15,51 @@ use crate::model::drawings::style::{
 use crate::model::fib;
 use crate::model::fib::Caption;
 use crate::model::fib::style::{FibLevel, FibStyle, LevelSet};
-use crate::ui::{icons, kit, theme};
-use eframe::egui::{self, Align, Layout};
+use crate::ui::{kit, theme};
+use eframe::egui::{self, Align, Layout, vec2};
 
-/// The widest a ratio field is: room for `-100.000`.
-const RATIO_WIDTH: f32 = 52.0;
 /// The font sizes a label may have.
 const FONT_SIZES: std::ops::RangeInclusive<f64> = 8.0..=72.0;
-/// The width a level's caption (`8x1`, `1.5x0`) is given.
-const CAPTION_WIDTH: f32 = 38.0;
-
-/// What a level's row asks for besides editing the level in place.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum RowAction {
-    Up,
-    Down,
-    Remove,
-}
+/// The gap between the grid's two columns.
+const COLUMN_GAP: f32 = 16.0;
+/// The thicknesses the "Levels line" row offers.
+const LEVEL_WIDTHS: [(f32, &str); 4] = [(1.0, "1px"), (2.0, "2px"), (3.0, "3px"), (4.0, "4px")];
 
 /// The tool's features, or none for a tool that is not a Fibonacci or Gann one.
 fn features(tool: Tool) -> Option<crate::model::fib::Features> {
     crate::model::fib::features_of(tool)
+}
+
+/// The thickness and line style of the first level that is shown (the first level when none is):
+/// what the "Levels line" row shows for all of them.
+pub(super) fn levels_look(fib: &FibStyle) -> (f32, LineDash) {
+    let all = fib
+        .levels
+        .as_slice()
+        .iter()
+        .chain(fib.second.as_slice())
+        .chain(fib.third.as_slice());
+    let first = all
+        .clone()
+        .find(|level| level.enabled)
+        .or(all.clone().next());
+    first.map_or((FibLevel::default().width, LineDash::Solid), |level| {
+        (level.width, level.dash)
+    })
+}
+
+/// Gives every level of every list one thickness and line style.
+pub(super) fn set_levels_look(fib: &mut FibStyle, width: f32, dash: LineDash) {
+    for level in fib
+        .levels
+        .as_mut_slice()
+        .iter_mut()
+        .chain(fib.second.as_mut_slice())
+        .chain(fib.third.as_mut_slice())
+    {
+        level.width = width;
+        level.dash = dash;
+    }
 }
 
 impl DrawingProperties {
@@ -47,8 +71,130 @@ impl DrawingProperties {
             .unwrap_or_default()
     }
 
-    /// The switches of the Style page that belong to a Fibonacci or Gann tool: its levels' colours
-    /// and scale, its labels, and whatever else it alone has.
+    /// Whether the Style page draws the tool's trend line itself, in place of the generic line rows.
+    pub(super) fn fib_has_trend_row(&self) -> bool {
+        features(self.tool).is_some_and(|features| features.trend_line)
+    }
+
+    /// Whether the tool's extension is a row of the Fibonacci part rather than two switches.
+    pub(super) fn fib_has_extend_row(&self) -> bool {
+        features(self.tool).is_some_and(|features| features.extend)
+    }
+
+    /// The top of the Fibonacci part: the trend line, the levels' line, the extension and the lists
+    /// of levels, then the switch that gives them all one colour.
+    pub(super) fn fib_level_rows(
+        &mut self,
+        ui: &mut Ui,
+        page: &mut Page,
+        style: &mut DrawingStyle,
+    ) {
+        let Some(features) = features(self.tool) else {
+            return;
+        };
+        let mut fib = self.fib_style_of(style);
+        if features.trend_line {
+            page.section(ui, "Trend line", None);
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let start = ui.cursor().left();
+                kit::check_row(ui, "Trend line", &mut fib.trend_line, None);
+                let used = ui.cursor().left() - start;
+                ui.add_space((kit::LABEL_WIDTH - used).max(8.0));
+                color_well(ui, "Trend line color", &mut style.stroke.color);
+                ui.add_space(8.0);
+                let labels: Vec<String> =
+                    LineDash::ALL.iter().map(|d| d.label().to_owned()).collect();
+                let selected = LineDash::ALL
+                    .iter()
+                    .position(|d| *d == style.stroke.dash)
+                    .unwrap_or(0);
+                if let Some(index) = kit::menu_picker(ui, 100.0, &labels, selected, true) {
+                    style.stroke.dash = LineDash::ALL[index];
+                }
+            });
+            ui.add_space(5.0);
+        }
+        if !features.lists[0].is_empty() {
+            let (mut width, mut dash) = levels_look(&fib);
+            let before = (width, dash);
+            kit::prop_row(ui, "Levels line", None, |ui| {
+                let labels: Vec<String> =
+                    LEVEL_WIDTHS.iter().map(|(_, l)| (*l).to_owned()).collect();
+                let selected = LEVEL_WIDTHS
+                    .iter()
+                    .position(|(w, _)| (*w - width).abs() < 0.5)
+                    .unwrap_or(0);
+                if let Some(index) = kit::menu_picker(ui, 64.0, &labels, selected, true) {
+                    width = LEVEL_WIDTHS[index].0;
+                }
+                ui.add_space(8.0);
+                let labels: Vec<String> =
+                    LineDash::ALL.iter().map(|d| d.label().to_owned()).collect();
+                let selected = LineDash::ALL.iter().position(|d| *d == dash).unwrap_or(0);
+                if let Some(index) = kit::menu_picker(ui, 100.0, &labels, selected, true) {
+                    dash = LineDash::ALL[index];
+                }
+            });
+            if (width, dash) != before {
+                set_levels_look(&mut fib, width, dash);
+            }
+        }
+        if features.extend {
+            let mut choice = u8::from(style.extend_left) | (u8::from(style.extend_right) << 1);
+            let options = [
+                (0u8, "Don't extend"),
+                (1, "Extend left"),
+                (2, "Extend right"),
+                (3, "Extend both"),
+            ];
+            pick_row(ui, "Extend", None, &options, &mut choice);
+            style.extend_left = choice & 1 != 0;
+            style.extend_right = choice & 2 != 0;
+        }
+        let lists = features.lists;
+        let captions = features.captions;
+        let several = lists.iter().filter(|title| !title.is_empty()).count() > 1;
+        if !lists[0].is_empty() {
+            let list = (lists[0], captions[0]);
+            level_grid(ui, page, (0, several), list, &mut fib.levels, false);
+        }
+        if !lists[1].is_empty() {
+            let list = (lists[1], captions[1]);
+            level_grid(ui, page, (1, several), list, &mut fib.second, false);
+        }
+        if !lists[2].is_empty() {
+            let list = (lists[2], captions[2]);
+            level_grid(
+                ui,
+                page,
+                (2, several),
+                list,
+                &mut fib.third,
+                features.corners,
+            );
+        }
+        if !lists[0].is_empty() {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if kit::push_button(ui, Some(Icon::Undo), "Restore defaults", true).clicked() {
+                    fib.restore_levels(self.tool);
+                }
+            });
+        }
+        ui.add_space(6.0);
+        toggle_row(
+            ui,
+            Icon::Palette,
+            "Use one color",
+            "Draw every level in the line color.",
+            &mut style.use_one_color,
+        );
+        style.fib = Some(fib);
+    }
+
+    /// The rest of the Fibonacci part of the Style page: what the tool alone has, and its labels.
     pub(super) fn fib_style_cards(
         &mut self,
         ui: &mut Ui,
@@ -59,23 +205,6 @@ impl DrawingProperties {
             return;
         };
         let mut fib = self.fib_style_of(style);
-        page.section(ui, "Levels", None);
-        toggle_row(
-            ui,
-            Icon::Palette,
-            "Use one color",
-            "Draw every level in the line color.",
-            &mut style.use_one_color,
-        );
-        if features.trend_line {
-            toggle_row(
-                ui,
-                Icon::LineTrend,
-                "Trend line",
-                "The line joining the anchors.",
-                &mut fib.trend_line,
-            );
-        }
         if features.reverse {
             toggle_row(
                 ui,
@@ -122,16 +251,18 @@ impl DrawingProperties {
             );
         }
         if !features.grid.is_empty() {
-            card::card(ui, Icon::Hash, features.grid, None, |ui| {
-                color_well(ui, "Grid color", &mut fib.grid.color);
-                card::switch(ui, &mut fib.grid.enabled);
-            });
+            color_check_row(
+                ui,
+                features.grid,
+                "Grid color",
+                &mut fib.grid.color,
+                &mut fib.grid.enabled,
+            );
         }
         if features.scale {
             let max = f64::from(crate::model::fib::style::MAX_SCALE);
-            if let Some(scale) = card::card(
+            if let Some(scale) = kit::prop_row(
                 ui,
-                Icon::Ruler,
                 "Price per bar",
                 Some("Zero takes it from the two anchors."),
                 |ui| {
@@ -190,21 +321,13 @@ impl DrawingProperties {
                     .iter()
                     .map(|align| (*align, align.label()))
                     .collect();
-                picker_row(
-                    ui,
-                    Icon::ArrowLeftRight,
-                    "Label position",
-                    None,
-                    &horizontal,
-                    &mut fib.label_h,
-                );
+                pick_row(ui, "Label position", None, &horizontal, &mut fib.label_h);
                 let vertical: Vec<(VerticalAlign, &str)> = VerticalAlign::ALL
                     .iter()
                     .map(|align| (*align, align.label()))
                     .collect();
-                picker_row(
+                pick_row(
                     ui,
-                    Icon::ChevronUpDown,
                     "Label placement",
                     Some("Bottom puts the text on the line, top under it."),
                     &vertical,
@@ -221,7 +344,7 @@ impl DrawingProperties {
                     toggle_row(ui, Icon::Tag, title, "", value);
                 }
             }
-            if let Some(size) = card::card(ui, Icon::TextFormat, "Font size", None, |ui| {
+            if let Some(size) = kit::prop_row(ui, "Font size", None, |ui| {
                 number_field(
                     ui,
                     Id::new("fib-font-size"),
@@ -236,147 +359,107 @@ impl DrawingProperties {
         }
         style.fib = Some(fib);
     }
-
-    /// The Levels page: each list of the tool, its levels one to a row.
-    pub(super) fn fib_levels_page(&mut self, ui: &mut Ui) {
-        let Some(features) = features(self.tool) else {
-            return;
-        };
-        let mut style = self.style();
-        let before = style;
-        let mut fib = self.fib_style_of(&style);
-        let mut page = Page::new(true);
-        let lists = features.lists;
-        let captions = features.captions;
-        if !lists[0].is_empty() {
-            let list = (lists[0], captions[0]);
-            edit_list(ui, &mut page, 0, list, &mut fib.levels, false);
-        }
-        if !lists[1].is_empty() {
-            let list = (lists[1], captions[1]);
-            edit_list(ui, &mut page, 1, list, &mut fib.second, false);
-        }
-        if !lists[2].is_empty() {
-            let list = (lists[2], captions[2]);
-            edit_list(ui, &mut page, 2, list, &mut fib.third, features.corners);
-        }
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            if kit::push_button(ui, Some(Icon::Undo), "Restore defaults", true).clicked() {
-                fib.restore_levels(self.tool);
-            }
-        });
-        style.fib = Some(fib);
-        if style != before {
-            self.set_style(style);
-        }
-    }
 }
 
-/// One list of levels: a heading, a row for each level, and the button that adds another.
-fn edit_list<const N: usize>(
+/// One list of levels as a grid of two columns, each cell a switch, a ratio and a colour (and, for
+/// an arc, the corner it is centred on); a level that is off is dimmed, its switch still live.
+fn level_grid<const N: usize>(
     ui: &mut Ui,
     page: &mut Page,
-    list: usize,
+    (list, titled): (usize, bool),
     (title, caption): (&str, Caption),
     levels: &mut LevelSet<N>,
     corners: bool,
 ) {
-    page.titled_section(ui, title, None);
+    if titled {
+        page.titled_section(ui, title, None);
+    } else {
+        ui.add_space(8.0);
+    }
+    let cell = ((ui.available_width() - COLUMN_GAP) / 2.0).floor();
+    let ratio_width = if corners {
+        36.0
+    } else if caption != Caption::None {
+        44.0
+    } else {
+        64.0
+    };
     let count = levels.len();
-    let mut action: Option<(usize, RowAction)> = None;
-    for (index, level) in levels.as_mut_slice().iter_mut().enumerate() {
-        let row = Row {
-            id: (list, index),
-            position: (index, count),
-            caption,
-            corners,
+    for (row, chunk) in levels.as_mut_slice().chunks_mut(2).enumerate() {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = COLUMN_GAP;
+            for (column, level) in chunk.iter_mut().enumerate() {
+                let index = row * 2 + column;
+                let id = Id::new(("fib-level", list, index));
+                ui.allocate_ui_with_layout(
+                    vec2(cell, 30.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        level_cell(ui, id, caption, corners, ratio_width, level);
+                    },
+                );
+            }
+        });
+    }
+    debug_assert_eq!(count, levels.len());
+    if !levels.is_full() {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if kit::push_button(ui, Some(Icon::Plus), "Add level", true).clicked() {
+                levels.push(levels.next_level());
+            }
+        });
+    }
+}
+
+/// One level of the grid.
+fn level_cell(
+    ui: &mut Ui,
+    id: Id,
+    caption: Caption,
+    corners: bool,
+    ratio_width: f32,
+    level: &mut FibLevel,
+) {
+    kit::checkbox(ui, &mut level.enabled);
+    let enabled = level.enabled;
+    kit::dimmed(ui, enabled, |ui| {
+        let name = match caption {
+            Caption::None => None,
+            Caption::Angle => Some(fib::gann::angle_label(level.ratio)),
+            Caption::Arc if !corners => Some(fib::gann::arc_label(level)),
+            Caption::Arc => None,
         };
-        if let Some(asked) = level_row(ui, row, level) {
-            action = Some((index, asked));
+        if let Some(name) = name {
+            ui.add_sized(
+                [38.0, 22.0],
+                egui::Label::new(kit::text(
+                    name,
+                    11.5,
+                    kit::SEMIBOLD,
+                    theme::text_secondary(),
+                )),
+            );
         }
-    }
-    match action {
-        Some((index, RowAction::Remove)) => levels.remove(index),
-        Some((index, RowAction::Up)) => levels.shift(index, -1),
-        Some((index, RowAction::Down)) => levels.shift(index, 1),
-        None => {}
-    }
-    ui.horizontal(|ui| {
-        let add = kit::push_button(ui, Some(Icon::Plus), "Add level", !levels.is_full());
-        if add.clicked() && !levels.is_full() {
-            levels.push(levels.next_level());
+        let max = f64::from(MAX_LEVEL_RATIO);
+        if let Some(ratio) = number_field_row(ui, id, level.ratio, max, ratio_width) {
+            level.ratio = ratio;
+        }
+        color_well(ui, "Level color", &mut level.color);
+        if corners {
+            let label = if level.alt { "Far" } else { "Near" };
+            if kit::value_chip(ui, label, level.alt)
+                .on_hover_text("The corner the arc is centred on")
+                .clicked()
+            {
+                level.alt = !level.alt;
+            }
         }
     });
 }
 
-/// Where a level's row is and what it shows beside the ratio.
-#[derive(Clone, Copy)]
-struct Row {
-    id: (usize, usize),
-    /// Its place in its list, and the list's length.
-    position: (usize, usize),
-    caption: Caption,
-    /// An arc: which corner it is about is a choice of its own.
-    corners: bool,
-}
-
-/// One level on one row: shown or not, its ratio, its colour, its look and where it is in the list.
-fn level_row(ui: &mut Ui, row: Row, level: &mut FibLevel) -> Option<RowAction> {
-    let mut action = None;
-    let id = Id::new(("fib-level", row.id.0, row.id.1));
-    kit::card_frame(false)
-        .inner_margin(egui::Margin::symmetric(10, 6))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                card::switch(ui, &mut level.enabled);
-                let name = match row.caption {
-                    Caption::None => None,
-                    Caption::Angle => Some(fib::gann::angle_label(level.ratio)),
-                    Caption::Arc => Some(fib::gann::arc_label(level)),
-                };
-                if let Some(name) = name {
-                    ui.add_sized(
-                        [CAPTION_WIDTH, 22.0],
-                        egui::Label::new(kit::text(
-                            name,
-                            11.5,
-                            kit::SEMIBOLD,
-                            theme::text_secondary(),
-                        )),
-                    );
-                }
-                let max = f64::from(MAX_LEVEL_RATIO);
-                if let Some(ratio) = number_field_row(ui, id, level.ratio, max) {
-                    level.ratio = ratio;
-                }
-                color_well(ui, "Level color", &mut level.color);
-                if let Some(asked) = look_chip(ui, id, level, row.position) {
-                    action = Some(asked);
-                }
-                if row.corners {
-                    let label = if level.alt { "Far" } else { "Near" };
-                    if kit::value_chip(ui, label, level.alt)
-                        .on_hover_text("The corner the arc is centred on")
-                        .clicked()
-                    {
-                        level.alt = !level.alt;
-                    }
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let color = theme::text_secondary();
-                    if icons::button(ui, Icon::Trash, 22.0, color, "Remove level").clicked() {
-                        action = Some(RowAction::Remove);
-                    }
-                });
-            });
-        });
-    action
-}
-
-fn number_field_row(ui: &mut Ui, id: Id, ratio: f32, max: f64) -> Option<f32> {
+fn number_field_row(ui: &mut Ui, id: Id, ratio: f32, max: f64, width: f32) -> Option<f32> {
     crate::ui::chart::settings::style::number_field_sized(
         ui,
         id.with("ratio"),
@@ -384,77 +467,7 @@ fn number_field_row(ui: &mut Ui, id: Id, ratio: f32, max: f64) -> Option<f32> {
         0.05,
         -max..=max,
         3,
-        RATIO_WIDTH,
+        width,
     )
     .map(|value| value as f32)
-}
-
-/// The chip that shows a level's thickness and opens the menu where it, its line style and its
-/// place in the list are set.
-fn look_chip(
-    ui: &mut Ui,
-    id: Id,
-    level: &mut FibLevel,
-    (position, count): (usize, usize),
-) -> Option<RowAction> {
-    let dash = match level.dash {
-        LineDash::Solid => "",
-        LineDash::Dashed => " dashed",
-        LineDash::Dotted => " dotted",
-    };
-    let mut action = None;
-    let chip = kit::value_chip(ui, &format!("{}px{dash}", level.width), false);
-    egui::Popup::menu(&chip)
-        .frame(kit::menu_frame())
-        .show(|ui| {
-            kit::menu_scope(ui, 0.0);
-            kit::menu_fit_rows(
-                ui,
-                &[
-                    ("Thickness", None),
-                    ("Line style", None),
-                    ("Dashed", None),
-                    ("Dotted", None),
-                    ("Move down", None),
-                ],
-            );
-            kit::menu_heading(ui, "Thickness");
-            ui.horizontal(|ui| {
-                ui.add_space(14.0);
-                let max = f64::from(crate::model::drawings::style::MAX_STROKE_WIDTH);
-                if let Some(width) = number_field(
-                    ui,
-                    id.with("width"),
-                    f64::from(level.width),
-                    1.0,
-                    1.0..=max,
-                    0,
-                ) {
-                    level.width = width as f32;
-                }
-            });
-            kit::menu_separator(ui);
-            kit::menu_heading(ui, "Line style");
-            for dash in LineDash::ALL {
-                if kit::menu_item_marked(ui, Icon::Check, dash.label(), level.dash == dash) {
-                    level.dash = dash;
-                }
-            }
-            kit::menu_separator(ui);
-            if kit::menu_item(ui, Icon::ChevronUp, "Move up", position > 0, false) {
-                action = Some(RowAction::Up);
-                ui.close();
-            }
-            if kit::menu_item(
-                ui,
-                Icon::ChevronDown,
-                "Move down",
-                position + 1 < count,
-                false,
-            ) {
-                action = Some(RowAction::Down);
-                ui.close();
-            }
-        });
-    action
 }
