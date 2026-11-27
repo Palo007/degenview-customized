@@ -1,7 +1,7 @@
 //! How prediction events are drawn in the list: a header per event, its choices under it with a
 //! checkbox each, and the topic chips offered while the box is empty.
 
-use super::{EventHead, Tick};
+use super::EventHead;
 use crate::service::SearchResult;
 use crate::ui::chart::picker_kit::artwork::prediction_icon;
 use crate::ui::chart::picker_kit::suggestions::PREDICTION_TOPICS;
@@ -14,7 +14,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::theme;
 use eframe::egui::{
-    self, Color32, Galley, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+    self, Galley, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
 use std::sync::Arc;
 
@@ -79,7 +79,7 @@ pub fn event_header(
         },
         theme::text_secondary(),
     );
-    paint_checkbox(ui.painter(), checkbox, head.tick);
+    kit::paint_checkbox(ui.painter(), checkbox, head.tick);
 
     let art = Rect::from_center_size(
         pos2(rect.left() + ART_LEFT + HEADER_ART / 2.0, rect.center().y),
@@ -167,10 +167,10 @@ pub fn choice(
         return (response, out);
     }
     paint_background(ui, rect, state.highlighted, response.hovered());
-    paint_checkbox(
+    kit::paint_checkbox(
         ui.painter(),
         checkbox,
-        if ticked { Tick::All } else { Tick::None },
+        if ticked { kit::Tick::All } else { kit::Tick::None },
     );
     let content_right = marks(ui, rect, result, state, &mut out);
     out.pick |= response.clicked() && !out.add && !tick.clicked();
@@ -186,37 +186,6 @@ pub fn choice(
         theme::text_primary(),
     );
     (response, out)
-}
-
-/// A checkbox: an outline, a grey square with a tick, or one with a dash for some.
-fn paint_checkbox(painter: &egui::Painter, rect: Rect, tick: Tick) {
-    if tick == Tick::None {
-        painter.rect_stroke(
-            rect,
-            3.0,
-            Stroke::new(1.2, theme::with_alpha(theme::text_secondary(), 0.7)),
-            StrokeKind::Inside,
-        );
-        return;
-    }
-    painter.rect_filled(rect, 3.0, checkbox_fill());
-    let at = |x: f32, y: f32| rect.min + vec2(rect.width() * x, rect.height() * y);
-    let stroke = Stroke::new(1.6, Color32::WHITE);
-    if tick == Tick::All {
-        painter.line_segment([at(0.24, 0.52), at(0.43, 0.72)], stroke);
-        painter.line_segment([at(0.43, 0.72), at(0.78, 0.30)], stroke);
-    } else {
-        painter.line_segment([at(0.25, 0.5), at(0.75, 0.5)], stroke);
-    }
-}
-
-/// The grey of a ticked checkbox, dark enough to keep its white tick legible in both appearances.
-fn checkbox_fill() -> Color32 {
-    if theme::is_light() {
-        Color32::from_gray(118)
-    } else {
-        Color32::from_rgb(88, 98, 104)
-    }
 }
 
 const CHIP_HEIGHT: f32 = 30.0;

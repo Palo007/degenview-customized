@@ -36,6 +36,10 @@ pub enum Icon {
     EyeSlash,
     AngleBrackets,
     Check,
+    #[allow(dead_code)]
+    TextBold,
+    #[allow(dead_code)]
+    TextItalic,
     CheckCircleFill,
     XmarkOctagonFill,
     Triangle,
@@ -639,6 +643,33 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[p(10.0, 4.0), p(13.8, 8.0), p(10.0, 12.0)]);
         }
         Icon::Check => line(&[p(3.0, 8.5), p(6.5, 12.0), p(13.0, 4.5)]),
+        Icon::TextBold => {
+            let heavy = Stroke::new((2.4 * scale).max(1.0), color);
+            painter.add(Shape::Path(PathShape::line(
+                vec![p(4.5, 2.5), p(4.5, 13.5)],
+                heavy,
+            )));
+            for (top, bottom, right) in [(2.5, 7.6, 10.0), (7.6, 13.5, 11.0)] {
+                painter.add(Shape::Path(PathShape::line(
+                    vec![
+                        p(4.5, top),
+                        p(right - 1.5, top),
+                        p(right, top + 1.5),
+                        p(right, (top + bottom) / 2.0 - 0.3),
+                        p(right - 1.5, bottom - 2.0),
+                        p(4.5, bottom - 2.0),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    heavy,
+                )));
+            }
+        }
+        Icon::TextItalic => {
+            line(&[p(10.5, 2.5), p(6.0, 13.5)]);
+            line(&[p(8.0, 2.5), p(12.5, 2.5)]);
+            line(&[p(3.5, 13.5), p(8.0, 13.5)]);
+        }
         Icon::CheckCircleFill => {
             circle(p(8.0, 8.0), 7.0, true);
             let knock = Stroke::new((1.6 * scale).max(1.0), Color32::from_black_alpha(200));
@@ -2491,6 +2522,8 @@ mod tests {
             EyeSlash,
             AngleBrackets,
             Check,
+            TextBold,
+            TextItalic,
             CheckCircleFill,
             XmarkOctagonFill,
             Triangle,

@@ -117,13 +117,7 @@ pub fn event_title(result: &SearchResult) -> &str {
 
 // MARK: Ticking choices
 
-/// How many of an event's choices are ticked.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Tick {
-    None,
-    Some,
-    All,
-}
+pub use crate::ui::kit::Tick;
 
 /// Whether the pick has `result` among the choices ticked to chart together.
 pub fn is_ticked(picked: Option<&SearchResult>, result: &SearchResult) -> bool {

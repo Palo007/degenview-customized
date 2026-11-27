@@ -29,6 +29,7 @@ pub(in crate::ui) mod outline;
 mod page;
 mod palette;
 mod pill;
+mod props;
 pub mod popover;
 pub mod ruler;
 pub mod scroll;
@@ -44,6 +45,11 @@ pub mod time_text;
 pub mod timeframe_picker;
 
 pub use autosave::Autosave;
+#[allow(unused_imports)] // the settings dialogs that use the rest follow
+pub use props::{
+    BOX, LABEL_WIDTH, Tick, WRAP_INDENT, check_row, checkbox, dimmed, info_tip, inline_line,
+    paint_checkbox, prop_row, prop_section,
+};
 pub use button::{
     FooterButton, cta_button, destructive_button, destructive_sheet_button, footer_button,
     hover_button, large_button, large_prominent_button, neutral_button, open_button, push_button,
