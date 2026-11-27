@@ -6,5 +6,5 @@ pub mod inputs_form;
 pub mod logs_view;
 pub mod report;
 pub mod script_catalog;
-pub mod settings_popover;
+pub mod settings_dialog;
 pub mod style_view;

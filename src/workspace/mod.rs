@@ -21,7 +21,7 @@ use crate::ui::chart::settings::overlay_popover::OverlaySettingsPopover;
 use crate::ui::chart::settings::{self as chart_settings, ChartSettingsState};
 use crate::ui::chart::symbol_picker::SymbolPicker;
 use crate::ui::paper::chart_trading::PaperOverlayAction;
-use crate::ui::pine::settings_popover::PineSettingsPopover;
+use crate::ui::pine::settings_dialog::PineSettingsDialog;
 use crate::ui::{self, CrosshairInfo, replay::bar, workspace::tool_sidebar};
 use alerts::AlertUi;
 use chart::context::ContextState;
@@ -179,7 +179,7 @@ pub struct ChartWorkspace {
     overlay_hub: overlay::OverlayHub,
     settings_chart: Option<u64>,
     /// The Inputs and Style popover of an applied script, up beside its chip or settings row.
-    script_popover: Option<PineSettingsPopover>,
+    script_popover: Option<PineSettingsDialog>,
     /// The settings of a compared market, up beside its row on the chart's overlay card.
     overlay_popover: Option<OverlaySettingsPopover>,
     /// The armed tool, the strip's options, the selection and the dialogs about drawings.

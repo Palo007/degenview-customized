@@ -358,11 +358,22 @@ impl ChartWorkspace {
     }
 
     pub(super) fn undo(&mut self, ctx: &egui::Context) {
+        if self.settings_dialog_open() {
+            return;
+        }
         self.step_through(true, ctx);
     }
 
     pub(super) fn redo(&mut self, ctx: &egui::Context) {
+        if self.settings_dialog_open() {
+            return;
+        }
         self.step_through(false, ctx);
+    }
+
+    /// A settings dialog previews on the chart; an undo then would fight its revert.
+    fn settings_dialog_open(&self) -> bool {
+        self.script_popover.is_some() || self.tools.has_dialog()
     }
 
     /// Shows `item` on `chart_id` as one undo step: the market it had comes back, with the

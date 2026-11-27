@@ -94,6 +94,8 @@ impl ChartWorkspace {
     /// Writes a pending autosave now, before the layout changes or the app quits. False means
     /// the layout is still dirty on disk.
     pub fn flush_autosave(&mut self) -> bool {
+        // A script dialog's live preview is not part of the layout until OK.
+        self.cancel_script_dialog();
         self.layout.autosave.due = None;
         let enabled = self.autosave_enabled();
         if !(self.is_dirty() || (enabled && self.drawings_dirty())) || !enabled {

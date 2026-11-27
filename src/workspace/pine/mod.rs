@@ -6,7 +6,7 @@ use super::ChartWorkspace;
 use super::chart::Chart;
 use super::undo::Snapshot;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig, InstrumentId, Kline, Timeframe};
-use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
+use crate::ui::pine::settings_dialog::{self, PineSettingsDialog};
 use crate::ui::{self};
 use eframe::egui;
 use std::collections::HashMap;
@@ -509,16 +509,17 @@ impl ChartWorkspace {
         &mut self,
         chart_id: u64,
         instance_id: u64,
-        anchor: egui::Rect,
+        _anchor: egui::Rect,
     ) {
         if self
             .script_popover
             .as_ref()
             .is_some_and(|popover| popover.is_for(chart_id, instance_id))
         {
-            self.script_popover = None;
+            self.cancel_script_dialog();
             return;
         }
+        self.cancel_script_dialog();
         self.script_popover = self
             .charts
             .iter()
@@ -529,11 +530,10 @@ impl ChartWorkspace {
                     .pine_instances()
                     .iter()
                     .find(|instance| instance.id == instance_id)?;
-                Some(PineSettingsPopover::open(
+                Some(PineSettingsDialog::open(
                     chart_id,
                     instance,
                     chart.chart.pine_style_rows(instance_id),
-                    anchor,
                 ))
             });
     }
@@ -560,24 +560,88 @@ impl ChartWorkspace {
             ui::chart::indicator_strip::set_open_script_popover(ctx, None);
             return;
         }
-        match popover.show(ctx) {
-            settings_popover::Outcome::Open => {
+        let outcome = popover.show(ctx);
+        self.script_dialog_outcome(popover, outcome, ctx);
+    }
+
+    /// What the dialog asked for: a preview goes to the chart, Cancel puts the original back, and
+    /// OK keeps the draft as one undo step.
+    pub(super) fn script_dialog_outcome(
+        &mut self,
+        dialog: PineSettingsDialog,
+        outcome: settings_dialog::Outcome,
+        ctx: &egui::Context,
+    ) {
+        let (chart_id, instance_id) = (dialog.chart_id(), dialog.instance_id());
+        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+            ui::chart::indicator_strip::set_open_script_popover(ctx, None);
+            return;
+        };
+        match outcome {
+            settings_dialog::Outcome::Open(preview) => {
                 ui::chart::indicator_strip::set_open_script_popover(
                     ctx,
                     Some((chart_id, instance_id)),
                 );
-                self.script_popover = Some(popover);
+                if let Some(preview) = preview {
+                    if let Some(inputs) = preview.inputs {
+                        chart.chart.set_pine_instance_inputs(instance_id, &inputs);
+                    }
+                    if let Some(style) = preview.style {
+                        chart.chart.set_pine_instance_style(instance_id, style);
+                    }
+                }
+                self.script_popover = Some(dialog);
             }
-            settings_popover::Outcome::Cancel => {
+            settings_dialog::Outcome::Cancel => {
                 ui::chart::indicator_strip::set_open_script_popover(ctx, None);
+                Self::restore_script(chart, dialog.original());
             }
-            settings_popover::Outcome::Apply { inputs, style } => {
+            settings_dialog::Outcome::Ok { inputs, style } => {
                 ui::chart::indicator_strip::set_open_script_popover(ctx, None);
-                if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-                    chart.chart.set_pine_instance_inputs(instance_id, &inputs);
-                    chart.chart.set_pine_instance_style(instance_id, style);
+                let original = dialog.original();
+                // The step goes back to the chart as it is now, but with this script's settings
+                // as they were: other edits made meanwhile are not part of it.
+                let mut before = Snapshot::indicators_of(chart);
+                if let Snapshot::Indicators { scripts, .. } = &mut before
+                    && let Some(script) = scripts.iter_mut().find(|s| s.id == instance_id)
+                {
+                    script.set_input_values(&original.input_values());
+                    script.style_overrides = original.style_overrides.clone();
+                }
+                let changed =
+                    inputs != original.input_values() || style != original.style_overrides;
+                chart.chart.set_pine_instance_inputs(instance_id, &inputs);
+                chart.chart.set_pine_instance_style(instance_id, style);
+                if changed {
+                    self.history.record(chart_id, before);
                 }
             }
+        }
+    }
+
+    /// Puts back the settings the dialog may have previewed.
+    fn restore_script(chart: &mut Chart, original: &crate::model::pine::instance::PineInstance) {
+        chart
+            .chart
+            .set_pine_instance_inputs(original.id, &original.input_values());
+        chart
+            .chart
+            .set_pine_instance_style(original.id, original.style_overrides.clone());
+    }
+
+    /// Closes the script dialog without keeping what it previewed. Used by anything that takes the
+    /// dialog away (another popover, a layout switch, quitting).
+    pub(super) fn cancel_script_dialog(&mut self) {
+        let Some(dialog) = self.script_popover.take() else {
+            return;
+        };
+        if let Some(chart) = self
+            .charts
+            .iter_mut()
+            .find(|chart| chart.id == dialog.chart_id())
+        {
+            Self::restore_script(chart, dialog.original());
         }
     }
 }
@@ -587,6 +651,150 @@ mod tests {
     use super::*;
     use crate::model::DataSource;
     use crate::workspace::test_support::empty_workspace;
+
+    const SETTINGS_SOURCE: &str =
+        "//@version=5\nindicator(\"X\")\nlen = input.int(14, \"Length\")\nplot(close)";
+
+    fn settings_rig() -> (ChartWorkspace, egui::Context, u64, u64) {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(7);
+        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        let chart_id = workspace.add_chart_for(&btc, &ctx).chart_id;
+        let id = workspace
+            .add_pine_instance_to(
+                chart_id,
+                "s1".into(),
+                "X",
+                SETTINGS_SOURCE,
+                &HashMap::new(),
+                true,
+            )
+            .expect("market chart");
+        workspace.toggle_script_popover(chart_id, id, egui::Rect::NOTHING);
+        assert!(workspace.script_popover.is_some());
+        (workspace, ctx, chart_id, id)
+    }
+
+    fn settings_len(
+        workspace: &ChartWorkspace,
+        chart_id: u64,
+    ) -> Option<crate::pine::compiler::program::InputValue> {
+        let views = workspace
+            .pine_instance_views(chart_id, None, false)
+            .unwrap();
+        views[0].instance.input_values().get("len").cloned()
+    }
+
+    fn send(
+        workspace: &mut ChartWorkspace,
+        ctx: &egui::Context,
+        outcome: settings_dialog::Outcome,
+    ) {
+        let dialog = workspace.script_popover.take().expect("dialog open");
+        workspace.script_dialog_outcome(dialog, outcome, ctx);
+    }
+
+    fn len_20() -> HashMap<String, crate::pine::compiler::program::InputValue> {
+        HashMap::from([(
+            "len".to_owned(),
+            crate::pine::compiler::program::InputValue::Int(20),
+        )])
+    }
+
+    #[test]
+    fn settings_preview_applies_live_and_cancel_restores() {
+        use crate::pine::compiler::program::InputValue;
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let base = workspace.history.steps();
+        let preview = settings_dialog::Preview {
+            inputs: Some(len_20()),
+            style: None,
+        };
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Open(Some(preview)),
+        );
+        assert_eq!(
+            settings_len(&workspace, chart_id),
+            Some(InputValue::Int(20))
+        );
+        assert!(workspace.script_popover.is_some());
+        send(&mut workspace, &ctx, settings_dialog::Outcome::Cancel);
+        assert_eq!(settings_len(&workspace, chart_id), None);
+        assert!(workspace.script_popover.is_none());
+        assert_eq!(workspace.history.steps(), base);
+    }
+
+    #[test]
+    fn settings_ok_takes_one_undo_step() {
+        use crate::pine::compiler::program::InputValue;
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let base = workspace.history.steps();
+        let preview = settings_dialog::Preview {
+            inputs: Some(len_20()),
+            style: None,
+        };
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Open(Some(preview)),
+        );
+        let style = HashMap::from([("plot.0.visible".to_owned(), "false".to_owned())]);
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Ok {
+                inputs: len_20(),
+                style: style.clone(),
+            },
+        );
+        assert_eq!(workspace.history.steps(), base + 1);
+        assert_eq!(
+            settings_len(&workspace, chart_id),
+            Some(InputValue::Int(20))
+        );
+        workspace.undo(&ctx);
+        assert_eq!(settings_len(&workspace, chart_id), None);
+        let views = workspace
+            .pine_instance_views(chart_id, None, false)
+            .unwrap();
+        assert!(views[0].instance.style_overrides.is_empty());
+    }
+
+    #[test]
+    fn settings_ok_without_change_takes_no_step() {
+        let (mut workspace, ctx, _, _) = settings_rig();
+        let base = workspace.history.steps();
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Ok {
+                inputs: HashMap::new(),
+                style: HashMap::new(),
+            },
+        );
+        assert_eq!(workspace.history.steps(), base);
+    }
+
+    #[test]
+    fn undo_key_is_ignored_while_settings_are_open() {
+        let (mut workspace, ctx, chart_id, id) = settings_rig();
+        // A step exists to undo: remove the script it was added with? Use a real edit.
+        workspace.change_pine_instance(chart_id, id, Some(&len_20()), None);
+        let base = workspace.history.steps();
+        assert!(base > 0);
+        workspace.undo(&ctx);
+        workspace.redo(&ctx);
+        assert_eq!(workspace.history.steps(), base);
+        assert_eq!(
+            settings_len(&workspace, chart_id),
+            Some(crate::pine::compiler::program::InputValue::Int(20))
+        );
+        workspace.cancel_script_dialog();
+        workspace.undo(&ctx);
+        assert_eq!(settings_len(&workspace, chart_id), None);
+    }
 
     #[test]
     fn agent_script_changes_are_undoable_and_only_real_changes_take_a_step() {

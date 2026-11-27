@@ -106,7 +106,7 @@ impl ChartWorkspace {
             .is_some_and(|chart| chart.overlays.get(overlay_id).is_some());
         if exists {
             // One popover at a time: a script's would otherwise sit under this one.
-            self.script_popover = None;
+            self.cancel_script_dialog();
             self.overlay_popover = Some(OverlaySettingsPopover::open(chart_id, overlay_id, anchor));
         }
     }

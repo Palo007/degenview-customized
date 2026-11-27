@@ -1,8 +1,6 @@
 //! A script's inputs as TradingView lays them out: sections by group, a row per input, inputs
 //! sharing an `inline` id side by side, the (i) at the end of a line.
 
-#![allow(dead_code)] // until the indicator dialog (S9) shows it
-
 use crate::pine::compiler::program::{InputDefinition, InputSchema, InputValue};
 use crate::pine::inputs::layout::{self, Line};
 use crate::pine_studio::inputs::{InputEdit, InputValues, control};
