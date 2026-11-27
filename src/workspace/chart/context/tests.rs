@@ -556,12 +556,123 @@ fn a_keyboard_paste_lands_under_the_pointer_of_the_hovered_chart() {
             time_ms: 7_000,
             price: 55.0,
         }),
+        None,
     );
     rig.workspace.paste_text(&rig.ctx, &text);
     assert_eq!(rig.drawing_ids(source), [1]);
     assert_eq!(rig.drawing_ids(target).len(), 1);
     let anchors = rig.chart_mut(target).drawings[0].anchors();
     assert_eq!((anchors[0].time_ms, anchors[0].price), (7_000, 55.0));
+}
+
+/// A chart with an "RSI" script and a rectangle drawn in its pane; returns (chart, pane).
+fn pane_chart(rig: &mut Rig, symbol: &str, extra_instances: usize) -> (u64, PaneRef) {
+    let chart = rig.chart(symbol, 100.0);
+    let card = &mut rig.chart_mut(chart).chart;
+    for _ in 0..extra_instances {
+        card.add_pine_instance(None, "Other", "//@version=6");
+    }
+    let id = card.add_pine_instance(None, "RSI", "//@version=6");
+    (chart, PaneRef::new(id, "RSI"))
+}
+
+fn copy_pane_rectangle(rig: &mut Rig, source: u64, pane: &PaneRef) -> String {
+    rig.chart_mut(source).drawings = vec![rectangle(1, 1_000).in_pane(Some(pane.clone()))];
+    rig.workspace.tools.select(source, vec![1]);
+    rig.workspace.copy_selection(&rig.ctx);
+    rig.copied().remove(0)
+}
+
+#[test]
+fn a_pane_drawing_pastes_into_the_pane_under_the_pointer_at_its_value() {
+    let mut rig = Rig::new();
+    let (chart, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    let text = copy_pane_rectangle(&mut rig, chart, &pane);
+    let hover = Anchor {
+        time_ms: 7_000,
+        price: 30.0,
+    };
+    rig.workspace
+        .note_hover(chart, Some(hover), Some(pane.clone()));
+    rig.workspace.paste_text(&rig.ctx, &text);
+    let pasted = &rig.chart_mut(chart).drawings;
+    assert_eq!(pasted.len(), 2);
+    assert_eq!(pasted[1].pane(), Some(&pane));
+    assert_eq!(pasted[1].anchors()[0], hover);
+}
+
+#[test]
+fn a_pane_drawing_pastes_onto_another_chart_in_its_own_indicator() {
+    let mut rig = Rig::new();
+    let (source, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    let (target, other) = pane_chart(&mut rig, "ETHUSDT", 2);
+    assert_ne!(pane.instance, other.instance);
+    let text = copy_pane_rectangle(&mut rig, source, &pane);
+    rig.workspace.note_hover(
+        target,
+        Some(Anchor {
+            time_ms: 7_000,
+            price: 55.0,
+        }),
+        None,
+    );
+    rig.workspace.paste_text(&rig.ctx, &text);
+    let pasted = &rig.chart_mut(target).drawings;
+    assert_eq!(pasted.len(), 1);
+    assert_eq!(pasted[0].pane(), Some(&other));
+}
+
+#[test]
+fn a_pane_drawing_is_skipped_on_a_chart_without_its_indicator() {
+    let mut rig = Rig::new();
+    let (source, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    let target = rig.chart("ETHUSDT", 50.0);
+    let text = copy_pane_rectangle(&mut rig, source, &pane);
+    rig.workspace.note_hover(
+        target,
+        Some(Anchor {
+            time_ms: 7_000,
+            price: 55.0,
+        }),
+        None,
+    );
+    rig.workspace.paste_text(&rig.ctx, &text);
+    assert!(rig.drawing_ids(target).is_empty());
+    assert_eq!(
+        rig.message(),
+        Some((
+            "Pasted 0 drawings; 1 skipped: their indicator is not on this chart.".to_owned(),
+            true
+        ))
+    );
+}
+
+#[test]
+fn a_mixed_clip_over_the_price_chart_moves_the_price_drawing_only_in_value() {
+    let mut rig = Rig::new();
+    let (chart, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    rig.chart_mut(chart).drawings = vec![
+        rectangle(1, 1_000),
+        rectangle(2, 1_000).in_pane(Some(pane.clone())),
+    ];
+    rig.workspace.tools.select(chart, vec![1, 2]);
+    rig.workspace.copy_selection(&rig.ctx);
+    let text = rig.copied().remove(0);
+    rig.workspace.note_hover(
+        chart,
+        Some(Anchor {
+            time_ms: 5_000,
+            price: 200.0,
+        }),
+        None,
+    );
+    rig.workspace.paste_text(&rig.ctx, &text);
+    let drawings = &rig.chart_mut(chart).drawings;
+    assert_eq!(drawings.len(), 4);
+    assert_eq!(drawings[2].anchors()[0].price, 200.0);
+    assert_eq!(drawings[3].pane(), Some(&pane));
+    assert_eq!(drawings[3].anchors()[0].price, 100.0);
+    assert_eq!(drawings[3].anchors()[0].time_ms, 5_000);
 }
 
 #[test]
@@ -2184,7 +2295,10 @@ fn a_pane_close_removes_the_script_and_its_drawings_in_one_step() {
     let mut rig = Rig::new();
     let chart = rsi_chart(&mut rig);
     let steps = rig.workspace.history.steps();
-    assert!(rig.workspace.apply_indicator_action(chart, &Action::RemoveScript(1)));
+    assert!(
+        rig.workspace
+            .apply_indicator_action(chart, &Action::RemoveScript(1))
+    );
     assert_eq!(rig.workspace.history.steps(), steps + 1);
     assert_rsi_removed(&mut rig, chart);
     rig.workspace.undo(&rig.ctx);

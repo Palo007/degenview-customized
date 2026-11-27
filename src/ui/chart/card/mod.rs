@@ -150,6 +150,9 @@ pub struct ChartPointer {
     pub hover_price: Option<f64>,
     /// The time and price under the pointer, through the chart's own projection.
     pub hover_anchor: Option<Anchor>,
+    /// Over an indicator pane: the pane and the time and value under the pointer there (no
+    /// `hover_anchor`, which is the price chart's).
+    pub hover_pane: Option<(crate::model::drawings::pane::PaneRef, Anchor)>,
     /// The chart's plot area, once allocated.
     pub rect: Option<Rect>,
     /// What a control on the overlay card asked for.

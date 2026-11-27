@@ -665,6 +665,17 @@ impl ChartCard {
             &projection,
             time,
         );
+        if let (Some((id, _)), Some(position)) = (self.pane_hover, response.hover_pos())
+            && let Some(pane) = pane_data.iter().find(|pane| pane.pane.instance == id)
+        {
+            pointer.hover_pane = Some((
+                pane.pane.clone(),
+                crate::model::Anchor {
+                    time_ms: projection.time(position.x),
+                    price: pane.scale.price(position.y),
+                },
+            ));
+        }
 
         pointer.clicked = response.clicked();
         pointer

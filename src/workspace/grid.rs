@@ -255,7 +255,11 @@ impl ChartWorkspace {
         let multi = self.charts.len() > 1;
         let crosshair = self.crosshair;
         let mut crosshair_update: Option<CrosshairInfo> = None;
-        let mut hover_update: Option<(u64, crate::model::Anchor)> = None;
+        let mut hover_update: Option<(
+            u64,
+            crate::model::Anchor,
+            Option<crate::model::drawings::pane::PaneRef>,
+        )> = None;
         self.tools.give_pointer_to_tool();
         self.give_pointer_to_tool_over_selection();
         let selecting_portion = self.is_selecting_portion();
@@ -700,7 +704,11 @@ impl ChartWorkspace {
                                                 ));
                                             }
                                             if let Some(anchor) = pointer.hover_anchor {
-                                                hover_update = Some((chart_id, anchor));
+                                                hover_update = Some((chart_id, anchor, None));
+                                            } else if let Some((pane, anchor)) =
+                                                pointer.hover_pane.take()
+                                            {
+                                                hover_update = Some((chart_id, anchor, Some(pane)));
                                             }
                                             if let Some(request) = pointer.context.clone() {
                                                 context_request = Some((chart_id, request));
@@ -870,8 +878,8 @@ impl ChartWorkspace {
         }
 
         self.crosshair = crosshair_update;
-        if let Some((chart_id, anchor)) = hover_update {
-            self.note_hover(chart_id, Some(anchor));
+        if let Some((chart_id, anchor, pane)) = hover_update {
+            self.note_hover(chart_id, Some(anchor), pane);
         }
         if let Some((chart_id, request)) = context_request {
             self.open_context_menu(chart_id, request);
