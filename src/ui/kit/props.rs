@@ -1,8 +1,6 @@
 //! Rows for property dialogs: a checkbox that toggles from its box and its label, a label column
 //! with the control beside it, section captions, (i) tips and lines that wrap their controls.
 
-#![allow(dead_code)] // the Pine inputs form (S8) uses the rest of these
-
 use super::outline;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR};
@@ -194,9 +192,6 @@ pub fn inline_line<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     })
     .inner
 }
-
-/// The indent of a wrapped line under a checkbox and its gap.
-pub const WRAP_INDENT: f32 = BOX + 6.0;
 
 /// Runs `body` dimmed and inert when `enabled` is false.
 pub fn dimmed<R>(ui: &mut Ui, enabled: bool, body: impl FnOnce(&mut Ui) -> R) -> R {

@@ -109,7 +109,7 @@ Relevant areas may include:
     src/store/scripts/mod.rs
 
     src/ui/pine/report.rs
-    src/ui/pine/settings_popover.rs
+    src/ui/pine/settings_dialog.rs
     src/ui/pine/style_view.rs
 
     src/workspace/mod.rs

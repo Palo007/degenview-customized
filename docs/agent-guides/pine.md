@@ -514,6 +514,29 @@ The fifth Report segment (`ReportView::History`, strategies only) keeps recent r
 `src/pine/tests/corpus.rs` uses the optional cached community corpus in `tools/pine-corpus/`. Reduce
 failures with original code; never copy corpus scripts into the repository.
 
+## Indicator settings dialog
+
+`ui/pine/settings_dialog.rs` (`PineSettingsDialog`) is the one dialog for an applied script: tabs Inputs,
+Style (when the script draws styleable outputs) and Visibility, on the shared `kit::SettingsDialog`
+shell. Rules:
+
+- Inputs layout comes from the pure model in `ui/pine/inputs/layout`: inputs sit under their `group`
+  heading, inputs with the same `inline` share a line, and a `tooltip` shows as an info icon.
+- Edits reach the chart live as a `Preview` (style at once, inputs after they settle, visibility at
+  once). Cancel and the shell's X put back `original`; OK keeps the draft as one undo step, and only
+  when inputs, style or visibility differ from the original. `Workspace::script_dialog_outcome` is
+  the single handler. Autosave, a layout switch and quitting cancel an open dialog.
+- Defaults menu: "Reset settings" goes back to the saved default (else no overrides), "Save as
+  default" and "Remove my default" write the `pine.defaults` setting (`store/pine_defaults.rs`,
+  keyed by script id, portable, last writer wins; a value this build cannot read is never written
+  over). A saved default is applied only where a person adds a script (picker, Pine Studio's Add to
+  Chart: `apply_saved_default`), never inside `add_pine_instance_to`, so MCP and agent adds run with
+  exactly the inputs they pass.
+- Visibility is `PineInstance.visibility` (the drawings' `Visibility`, default every timeframe). Every
+  place that decides "this instance runs and draws" asks `PineInstance::shows_on(timeframe)`; the
+  raw `visible` flag is the legend eye. `ui/chart/visibility_form.rs` is shared with the drawing
+  Visibility page.
+
 ## iCloud Sync
 
 User scripts sync as files via `sync::record::scripts::ScriptSink` (`host::sync::scripts::StoreScriptSink` over `store::scripts::ScriptStore`).

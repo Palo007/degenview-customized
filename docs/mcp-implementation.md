@@ -92,7 +92,7 @@ src/pine/outputs/mod.rs
 src/pine/strategy/broker.rs
 src/pine_studio/
 src/ui/pine/report.rs
-src/ui/pine/settings_popover.rs
+src/ui/pine/settings_dialog.rs
 src/ui/pine/style_view.rs
 ```
 
@@ -1473,7 +1473,7 @@ pine::compiler::program
 pine::outputs::visuals
 pine::outputs::style_overrides
 ui::pine::style_view
-ui::pine::settings_popover
+ui::pine::settings_dialog
 ```
 
 Return style options actually supported by the application.

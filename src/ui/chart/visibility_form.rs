@@ -11,17 +11,29 @@ pub fn show(ui: &mut Ui, visibility: &mut Visibility) -> bool {
     let before = *visibility;
     let mut all = visibility.is_all();
     let was_all = all;
-    check_row(ui, "All timeframes", &mut all, None);
+    row(
+        ui,
+        "All timeframes",
+        Some("It is kept when you switch to a timeframe it is not shown on."),
+        &mut all,
+    );
     if all && !was_all {
         *visibility = Visibility::ALL;
     }
-    for row in VisibilityRow::ALL {
-        let mut shown = visibility.shows_row(row);
-        if check_row(ui, row.label(), &mut shown, None) {
-            *visibility = visibility.with_row(row, shown);
+    for timeframe in VisibilityRow::ALL {
+        let mut shown = visibility.shows_row(timeframe);
+        if self::row(ui, timeframe.label(), None, &mut shown) {
+            *visibility = visibility.with_row(timeframe, shown);
         }
     }
     *visibility != before
+}
+
+fn row(ui: &mut Ui, title: &str, hint: Option<&str>, value: &mut bool) -> bool {
+    ui.add_space(5.0);
+    let changed = check_row(ui, title, value, hint);
+    ui.add_space(5.0);
+    changed
 }
 
 #[cfg(test)]
