@@ -5,6 +5,7 @@
 // Remove once the later packets (R2 onward) use these.
 #![allow(dead_code, unused_imports)]
 
+pub mod record;
 pub mod store;
 
 use crate::model::DataSource;
