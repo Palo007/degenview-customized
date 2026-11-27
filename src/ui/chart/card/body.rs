@@ -30,6 +30,7 @@ pub(super) struct OverlayResults {
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
     pub scale_mode: Option<PriceScaleMode>,
+    pub invert_scale: bool,
 }
 
 /// What a script's `syminfo.*` and `chart.is_*` read for this market and chart type.
@@ -303,6 +304,7 @@ impl ChartCard {
             live,
             navigation,
             scale_mode,
+            invert_scale,
         } = results;
         let mut removed = None;
         for (id, action) in pane_actions {
@@ -323,11 +325,14 @@ impl ChartCard {
         self.live.actions.extend(live);
         self.paper.actions.extend(paper.0);
         self.paper.menu = paper.1.or(self.paper.menu.take());
-        if let Some(action) = navigation {
+        if let Some(action) = navigation.or(self.key_navigation.take()) {
             self.apply_navigation(action, bars);
         }
         if scale_mode.is_some() {
             self.scale_request = scale_mode;
+        }
+        if invert_scale {
+            self.price_inverted = !self.price_inverted;
         }
         removed
     }
@@ -577,6 +582,7 @@ impl ChartCard {
             live: Vec::new(),
             navigation: None,
             scale_mode: None,
+            invert_scale: false,
             overlay_action: None,
             on_overlay_card: false,
             indicator_hit: None,
@@ -608,6 +614,7 @@ impl ChartCard {
             live,
             navigation,
             scale_mode,
+            invert_scale,
             overlay_action,
             on_overlay_card,
             indicator_hit,
@@ -640,6 +647,7 @@ impl ChartCard {
                 live,
                 navigation,
                 scale_mode,
+                invert_scale,
             },
             bars.len(),
         );

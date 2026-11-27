@@ -378,6 +378,7 @@ impl Chart {
         chart.session = session;
         chart.fetch(timeframe, ctx);
         chart.scale_mode = scale_mode;
+        chart.chart.set_price_inverted(saved.price_inverted);
         chart.chart.set_y_zoom(saved.y_zoom);
         chart.chart.set_appearance(saved.appearance);
         chart.chart.set_pine_instances(instances);
@@ -535,6 +536,16 @@ impl Chart {
             timeframe,
             session: mode,
         });
+    }
+
+    /// Whether older candles could still arrive for a view that wants them.
+    pub(super) fn can_page_older(&self, timeframe: Timeframe) -> bool {
+        self.is_market()
+            && self.pm_series.is_empty()
+            && self.older.can_load_more(
+                self.source.supports_older_history(timeframe),
+                self.candles.len(),
+            )
     }
 
     pub(super) fn receive_older(&mut self, timeframe: Timeframe) {
@@ -924,6 +935,7 @@ mod tests {
             log_scale: false,
             scale_mode: None,
             session: Default::default(),
+            price_inverted: false,
             y_zoom: 1.0,
             indicators: IndicatorConfig::default(),
             appearance: crate::model::ChartAppearance::default(),

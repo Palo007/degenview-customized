@@ -225,6 +225,19 @@ impl ChartWorkspace {
         }
     }
 
+    /// Flips a chart's price axis, or puts it back: what Alt+I and the corner menu's "Invert
+    /// scale" row do. A view, like the mode: data, drawings and the horizontal position stay.
+    pub(crate) fn toggle_price_inverted(&mut self, chart_id: u64) {
+        if let Some(chart) = self
+            .charts
+            .iter_mut()
+            .find(|chart| chart.id == chart_id && chart.is_market())
+        {
+            let inverted = chart.chart.price_inverted();
+            chart.chart.set_price_inverted(!inverted);
+        }
+    }
+
     /// Puts a chart on Regular or Extended hours, as the settings row and the toolbar menu do. The
     /// candles are reloaded for the new hours; `false` when the chart was already there, is not a
     /// market, or does not offer the choice (no extended-hours windows, or a daily timeframe).

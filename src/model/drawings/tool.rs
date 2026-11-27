@@ -1166,7 +1166,8 @@ impl Tool {
         style
     }
 
-    /// The key that arms the tool with Alt (Option on a Mac), where TradingView has one.
+    /// The key that arms the tool with Alt (Option on a Mac), where TradingView has one; the
+    /// Rectangle's also takes Shift.
     pub const fn hotkey(self) -> Option<char> {
         match self {
             Self::TrendLine => Some('T'),
@@ -1175,8 +1176,15 @@ impl Tool {
             Self::VerticalLine => Some('V'),
             Self::Crossline => Some('C'),
             Self::FibRetracement => Some('F'),
+            Self::Rectangle => Some('R'),
             _ => None,
         }
+    }
+
+    /// Whether [`Self::hotkey`] also needs Shift: the Rectangle's Alt+Shift+R, because Alt+R is
+    /// Reset chart view.
+    pub const fn hotkey_shift(self) -> bool {
+        matches!(self, Self::Rectangle)
     }
 
     /// The tools of the Forecast tile's menu, in order.
@@ -1300,6 +1308,12 @@ mod tests {
             .into_iter()
             .filter_map(|tool| tool.hotkey().map(|key| (tool, key)))
             .collect();
+        let shifted: Vec<Tool> = keys
+            .iter()
+            .map(|(tool, _)| *tool)
+            .filter(|tool| tool.hotkey_shift())
+            .collect();
+        assert_eq!(shifted, [Tool::Rectangle]);
         assert_eq!(
             keys,
             [
@@ -1309,6 +1323,7 @@ mod tests {
                 (Tool::HorizontalRay, 'J'),
                 (Tool::VerticalLine, 'V'),
                 (Tool::Crossline, 'C'),
+                (Tool::Rectangle, 'R'),
             ]
         );
     }

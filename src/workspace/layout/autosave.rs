@@ -123,6 +123,7 @@ mod tests {
                 source: DataSource::Binance,
                 scale_mode: PriceScaleMode::from_log_flag(logarithmic),
                 session: Default::default(),
+                price_inverted: false,
                 appearance: crate::model::ChartAppearance::default(),
                 card: None,
                 overlays: Default::default(),

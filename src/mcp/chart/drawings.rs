@@ -382,7 +382,11 @@ impl McpDrawingTool {
         if patch.degree.is_some() && !self.is_wave() {
             return Err(invalid(format!("degree does not apply to {}", self.name())));
         }
-        if (patch.extend_left.is_some() || patch.extend_right.is_some()) && !self.takes_extension()
+        // A fixed range volume profile has only "extend right": its range goes on to the last bar.
+        let right_only = self == Self::FixedRangeVolumeProfile && patch.extend_left.is_none();
+        if (patch.extend_left.is_some() || patch.extend_right.is_some())
+            && !self.takes_extension()
+            && !right_only
         {
             return Err(invalid(format!(
                 "extend_left and extend_right do not apply to {}",
@@ -1265,7 +1269,7 @@ mod tests {
                         extend_right: Some(true),
                         ..StylePatch::default()
                     }),
-                    tool.takes_extension(),
+                    tool.takes_extension() || tool == McpDrawingTool::FixedRangeVolumeProfile,
                 ),
                 (
                     "color",

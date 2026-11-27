@@ -365,27 +365,28 @@ tr.hide{display:none}
   <div>
     <div class="eyebrow">Gap analysis · draft</div>
     <h1>DegenView vs TradingView — gap analysis</h1>
-    <p class="meta">Report · 25 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
+    <p class="meta">Report · 25 November 2026, updated 27 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
   </div>
   <div class="top-tools"></div>
 </header>
 <nav class="toc"><div class="in"><a href="#filters"><b>⚲</b>Filter</a><a href="#s1"><b>1</b>Verdict</a><a href="#s2"><b>2</b>Method</a><a href="#s3"><b>3</b>Markets and data</a><a href="#s4"><b>4</b>Chart</a><a href="#s5"><b>5</b>Drawing tools</a><a href="#s6"><b>6</b>Indicators and Pine Script</a><a href="#s7"><b>7</b>Alerts and trading</a><a href="#s8"><b>8</b>Keys</a><a href="#s9"><b>9</b>Top gaps</a><a href="#s10"><b>10</b>Open checks</a></div></nav>
 
 <div class="callout warn">
-  <p><b>Verdict:</b> DegenView matches TradingView on the core chart, drawings, Pine and alerts, and is ahead on Pine tooling, AI, MCP, portfolio and market-flow panels. It is behind on data breadth (no futures or perpetuals, no screener, news or fundamentals), a few navigation keys, and reach (desktop only).</p>
-  <p>Act on these first: chart keys (small), Go to date and invert scale, perpetual and futures charts.</p>
+  <p><b>Verdict:</b> DegenView matches TradingView on the core chart, drawings, Pine and alerts, and is ahead on Pine tooling, AI, MCP, portfolio and market-flow panels. It is behind on data breadth (no futures or perpetuals, no screener, news or fundamentals) and reach (desktop only).</p>
+  <p>Act on these first: perpetual and futures charts, alerts on sloped lines and Fibonacci levels, compare overlays.</p>
 </div>
 
 <div class="callout ok">
+  <p><b>Update, 27 November 2026:</b> chart keys (← → scroll, Ctrl+↑/↓ zoom, Alt+A alert, Alt+Shift+R rectangle), Go to date (Alt+G), Invert scale (Alt+I) and "Extend right" on the fixed range volume profile are built, on branch chart-keys-tier2. Not yet tried in the running app.</p>
   <p><b>Update, 25 November 2026:</b> time-axis labels and the crosshair time tag now continue into the empty space right of the newest bar, like TradingView.</p>
 </div>
 
 <section id="s1">
   <h2><span class="num">1</span> How big is the gap?</h2>
   <div class="stats">
-    <div><span class="stat">32/82 <small>parity rows</small></span></div>
+    <div><span class="stat">36/82 <small>parity rows</small></span></div>
     <div><span class="stat">23 <small>partial</small></span></div>
-    <div><span class="stat">15 <small>missing</small></span></div>
+    <div><span class="stat">11 <small>missing</small></span></div>
     <div><span class="stat">12 <small>DegenView-only (ahead)</small></span></div>
   </div>
   <table>
@@ -448,11 +449,11 @@ tr.hide{display:none}
 <tr data-s="partial"><td>Chart types</td><td>Chart type count</td><td>About 20</td><td><span class="chip warn">Partial</span></td><td>18 types incl. Heikin Ashi, Renko, Kagi, Line Break, Point and Figure (README.md; docs/chart-types.md). The TV list is from general knowledge</td></tr>
 <tr data-s="partial"><td>Chart types</td><td>Strategies on price-based types</td><td>Standard OHLC fills option</td><td><span class="chip warn">Partial</span></td><td>Fills use constructed prices; "standard OHLC fills" not implemented. docs/chart-types.md:209</td></tr>
 <tr data-s="parity"><td>Scales</td><td>Regular, Percent, Indexed to 100, Log</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>One enum, per chart, saved. docs/price-scale.md</td></tr>
-<tr data-s="missing"><td>Scales</td><td>Invert price scale</td><td>Yes (Alt+I)</td><td><span class="chip bad">Missing</span></td><td>Planned in docs/keyboard-shortcuts-roadmap.md tier 2; no feature in src</td></tr>
+<tr data-s="parity"><td>Scales</td><td>Invert price scale</td><td>Yes (Alt+I)</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-27: Alt+I and a corner-menu row, main series scale only, saved per chart. docs/price-scale.md "Invert scale"</td></tr>
 <tr data-s="partial"><td>Scales</td><td>Separate vertical scale per pane</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Pane scales autoscale; a vertical drag in a pane does nothing. docs/chart-navigation.md:263</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Drag to pan, drag scales to zoom, double-click reset</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-navigation.md (one ChartViewport)</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Time-axis labels and crosshair time tag in the empty space right of the newest bar</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Fixed 2026-11-25. Negative right_offset is empty space (chart-navigation.md). Not yet driven with a physical mouse</td></tr>
-<tr data-s="missing"><td>Navigation</td><td>Go to date</td><td>Yes (Alt+G)</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 2 only; no code found</td></tr>
+<tr data-s="parity"><td>Navigation</td><td>Go to date</td><td>Yes (Alt+G)</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-27: Alt+G sheet and time-axis menu row; loads older history. docs/chart-navigation.md "Go to date"</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Navigation buttons (zoom, scroll, reset)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md table</td></tr>
 <tr data-s="missing"><td>Navigation</td><td>Time-range buttons (1D, 5D, 1M ...)</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>No doc or key found. Unverified</td></tr>
 <tr data-s="parity"><td>Cursors</td><td>Cross, Dot, Arrow, Demonstration, Eraser; values tooltip</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-cursors.md</td></tr>
@@ -479,7 +480,7 @@ tr.hide{display:none}
 <tr data-s="parity"><td>Drawings</td><td>Lines, channels, pitchforks, brushes, shapes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>33 tools in two flyouts. docs/drawing-tools.md. Geometry inferred, not compared with TV</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Fibonacci and Gann</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Present. Typed text on a level and alerts on levels not done. docs/fibonacci-gann-tools.md:101,212</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Chart patterns, Elliott waves, cycles</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Six of fifteen Elliott degrees missing; no auto scan or targets. docs/pattern-tools.md:222+</td></tr>
-<tr data-s="partial"><td>Drawings</td><td>Position, forecast, volume profile, VWAP, measure</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>No account link, no contract specs, volume from chart bars. docs/forecast-tools.md:228+</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Position, forecast, volume profile, VWAP, measure</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>No account link, no contract specs, volume from chart bars. Fixed range profile has "Extend right" (2026-11-27). docs/forecast-tools.md:228+</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Text, note, table, image, post tools</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/annotation-tools.md</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Floating toolbar, properties dialog, lock, undo, hide by timeframe</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/drawing-tools.md (intro, :169)</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Draw in indicator panes (RSI, MACD, …)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>New 27 Nov 2026, branch feat/pane-drawings-magnet, not merged yet. Every tool works in a pane; drawings go with the indicator; Undo brings both back. docs/drawing-tools.md#panes</td></tr>
@@ -516,7 +517,7 @@ tr.hide{display:none}
 <tr data-s="parity"><td>Alerts</td><td>Pine alerts and webhooks</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>alerts-webhooks.md</td></tr>
 <tr data-s="partial"><td>Alerts</td><td>Alerts while the app is closed</td><td>Cloud, any device</td><td><span class="chip warn">Partial</span></td><td>Background agent on macOS only (README.md). Other systems: unverified</td></tr>
 <tr data-s="missing"><td>Alerts</td><td>Email, SMS and phone push</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Only in-app, desktop notifications and webhooks. README.md</td></tr>
-<tr data-s="missing"><td>Alerts</td><td>Create alert by key</td><td>Alt+A</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 2 only</td></tr>
+<tr data-s="parity"><td>Alerts</td><td>Create alert by key</td><td>Alt+A</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-27. shortcut.rs CREATE_ALERT; the Alert button names the key</td></tr>
 <tr data-s="parity"><td>Trading</td><td>Paper trading, orders on the chart</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Market, limit and stop. README.md</td></tr>
 <tr data-s="partial"><td>Trading</td><td>Live trading through brokers</td><td>Many brokers</td><td><span class="chip warn">Partial</span></td><td>Coinbase-first crate; never run on a real account by the author. Brackets, TWAP, scaled orders missing. docs/broker-trading.md:212+</td></tr>
 <tr data-s="only"><td>Portfolio</td><td>Portfolio ledger, P&amp;L, allocation, CSV import</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>docs/portfolio-page.md; docs/portfolio-cards.md</td></tr>
@@ -528,8 +529,8 @@ tr.hide{display:none}
   <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
 <tr data-s="parity"><td>Keys</td><td>Type to change symbol and interval</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/keyboard-shortcuts.md "Typing on the chart"</td></tr>
 <tr data-s="parity"><td>Keys</td><td>Shortcuts sheet (F1) and one shortcut table</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>src/ui/shortcut.rs; tests fail on clashes</td></tr>
-<tr data-s="partial"><td>Keys</td><td>Drawing tool keys</td><td>Alt+key for most tools</td><td><span class="chip warn">Partial</span></td><td>Six chords only: Alt+T/H/J/V/C/F. shortcut.rs TOOL_*</td></tr>
-<tr data-s="missing"><td>Keys</td><td>Scroll and zoom with arrow keys</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 2; NavAction exists, keys do not</td></tr>
+<tr data-s="parity"><td>Keys</td><td>Drawing tool keys</td><td>Seven chords</td><td><span class="chip ok">Parity</span></td><td>All seven of TradingView's list: Alt+T/H/J/V/C/F and Alt+Shift+R (rectangle, added 2026-11-27). shortcut.rs TOOL_*</td></tr>
+<tr data-s="partial"><td>Keys</td><td>Scroll and zoom with arrow keys</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Added 2026-11-27: ← → and Ctrl+↑/↓. ← → move a fifth of the view (the buttons' step), not one bar; Ctrl+← → and Alt+Shift+← → (first and last bar) are not bound</td></tr>
 <tr data-s="parity"><td>Keys</td><td>Undo and redo</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>shortcut.rs UNDO, REDO</td></tr>
 <tr data-s="parity"><td>Keys</td><td>Indicators on /, hide drawings, snapshot keys</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>keyboard-shortcuts.md Chart table</td></tr>
 <tr data-s="parity"><td>Platform</td><td>Desktop app on macOS, Windows, Linux</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>README.md; self-updating</td></tr>
@@ -546,8 +547,8 @@ tr.hide{display:none}
   <p class="lede">Ordered by daily use first, then effort. S = days, M = a week or two, L = a month or more.</p>
   <table>
     <tr><th>#</th><th>Gap</th><th>Effort</th><th>Why / where</th></tr>
-<tr><td class="n">1</td><td>Chart keys: arrows scroll, Ctrl+arrows zoom, Alt+A alert, more drawing-tool chords</td><td class="n"><span class="badge p5">S</span></td><td>Actions already exist (NavAction, alert editor). Tier 2 of docs/keyboard-shortcuts-roadmap.md.</td></tr>
-<tr><td class="n">2</td><td>Go to date (Alt+G) and invert price scale (Alt+I)</td><td class="n"><span class="badge p3">M</span></td><td>Both need a feature, not just a key. Roadmap tier 2.</td></tr>
+<tr><td class="n">1</td><td><s>Chart keys: arrows scroll, Ctrl+arrows zoom, Alt+A alert, more drawing-tool chords</s></td><td class="n"><span class="badge p5">S</span></td><td>Done 2026-11-27 (branch chart-keys-tier2). Left: one-bar arrow step, Ctrl+← →, Alt+Shift+← →.</td></tr>
+<tr><td class="n">2</td><td><s>Go to date (Alt+G) and invert price scale (Alt+I)</s></td><td class="n"><span class="badge p3">M</span></td><td>Done 2026-11-27 (branch chart-keys-tier2).</td></tr>
 <tr><td class="n">3</td><td>Perpetual and futures charts, then the order book for them</td><td class="n"><span class="badge p1">L</span></td><td>Charts are spot only; the market-flow panel is waiting on it.</td></tr>
 <tr><td class="n">4</td><td>Alerts on sloped drawing lines and on Fibonacci levels</td><td class="n"><span class="badge p3">M</span></td><td>Needs a time-dependent condition in the alert engine, which also runs in the background agent.</td></tr>
 <tr><td class="n">5</td><td>Compare overlays: new pane, second axis, candle and area styles</td><td class="n"><span class="badge p3">M</span></td><td>docs/chart-overlays.md:205.</td></tr>

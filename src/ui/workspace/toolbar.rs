@@ -303,7 +303,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
     replay.tint = Some(theme::REPLAY);
     items.push(Item::Button(replay));
     items.push(Item::Button(
-        Button::new("alert", "Create price alert")
+        Button::new("alert", shortcut::CREATE_ALERT.hint("Create price alert"))
             .icon(Icon::BellPlus)
             .enabled(
                 input

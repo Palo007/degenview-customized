@@ -239,6 +239,27 @@ colour, for five seconds. Its label is the date for a daily or longer timeframe 
 time below. Like the locked cursor line it is view state, drawn by `paint_frame` and never saved,
 never a drawing, never in a template. Not verified in a real window.
 
+## Go to date
+
+Alt+G (⌥G on a Mac; TradingView's key is Alt+G, the Mac chord is ours) or the time axis menu's "Go to date…"
+opens a small sheet over the focused chart (`ui/workspace/go_to_date/mod.rs`, owned by
+`workspace/go_to_date/mod.rs`): one field, Go (Enter) and Cancel (Esc). It takes `YYYY-MM-DD` or
+`YYYY-MM-DD HH:MM` (a `T` may replace the space), parsed in pure code by
+`model::chart::go_to_date::GoToDate`; a bad text shows its reason under the field and keeps the
+sheet open. The time is on the chart's clock for an intraday timeframe (its time zone setting) and
+UTC for daily and longer bars, as the time axis labels it; a date without a time is the start of
+the day. The sheet holds the keyboard (`keyboard_free` is false while it is open).
+
+Go uses `ChartCard::scroll_to_time` (see above), so the bar is centred and marked, and linked
+charts follow through the usual sync. A date after the newest bar goes to the newest. A date before
+the oldest bar held goes to the oldest and the workspace keeps the request pending: each frame it
+scrolls again while `Chart::can_page_older` says a page could still arrive (the provider pages,
+has not reached the start of its history, has not failed, under 100,000 candles), so the chart's
+usual near-the-oldest rule loads the page before it, until the bar is held. When history ends or
+fails the chart stays on its first bar and a note says so. During a replay the cut candles are what
+is shown, so nothing is paged. The time is typed in the same field, not a second one. Not verified
+in a real window; the sheet's gallery test is `go_to_date::tests::gallery_of_the_go_to_date_sheet`.
+
 ## Pine and indicators
 
 Panning re-projects cached output; indicators are computed over the full series and sliced to the

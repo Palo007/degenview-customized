@@ -66,11 +66,27 @@ the workspace keeps the text in `typed_timeframe` and the toolbar calls `timefra
 | In the Object tree: select every drawing (`SELECT_ALL`) / end a drag or clear the selection | ⌘A / Esc | Ctrl+A / Esc |
 | Timeframe | type a digit or `,` | type a digit or `,` |
 | Reset chart view (`RESET_CHART_VIEW`) | ⌥R | Alt+R |
+| Scroll back / forward (`CHART_SCROLL_LEFT`, `CHART_SCROLL_RIGHT`; TradingView's; the navigation buttons do the same) | ← / → | ← / → |
+| Zoom in / out (`CHART_ZOOM_IN`, `CHART_ZOOM_OUT`; TradingView's Ctrl+↑/↓, the ⌘ chord is ours; the navigation buttons do the same) | ⌘↑ / ⌘↓ | Ctrl+↑ / Ctrl+↓ |
+| Create an alert on the focused chart's market (`CREATE_ALERT`; TradingView's; the toolbar's Alert does the same) | ⌥A | Alt+A |
+| Go to date: a sheet over the focused chart (`GO_TO_DATE`; TradingView's Alt+G, ⌥G is ours) | ⌥G | Alt+G |
 | Percent / logarithmic scale | ⌥P / ⌥L | Alt+P / Alt+L |
-| Drawing tools | ⌥T ⌥H ⌥J ⌥V ⌥C ⌥F | Alt+T Alt+H Alt+J Alt+V Alt+C Alt+F |
+| Invert the price scale | ⌥I | Alt+I |
+| Drawing tools | ⌥T ⌥H ⌥J ⌥V ⌥C ⌥F, Rectangle ⌥⇧R | Alt+T Alt+H Alt+J Alt+V Alt+C Alt+F, Rectangle Alt+Shift+R |
 | Hide drawings | ⌃⌥H | Ctrl+Alt+H |
 | Snapshot: save, copy image, copy link | ⌥⌘S, ⇧⌘S, ⌥S | Ctrl+Alt+S, Ctrl+Shift+S, Alt+S |
 | Undo / redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z |
+
+**Scrolling and zooming by key.** A bare arrow scrolls the focused chart one step of the navigation
+buttons (a fifth of the bars in view, not one bar as on TradingView) and Ctrl+↑/↓ (⌘ on a Mac) zoom it
+by the buttons' factor. The key only queues a `ChartKey` on the card (`request_navigation`); the next
+frame's body applies it through `apply_navigation` with the buttons' own action, so the viewport
+change is published to linked charts and Tab Linking as any navigation is. It acts only while
+`ChartWorkspace::keyboard_free` holds (no text field, menu, popup, dialog, picker or studio) and not
+while a table drawing's cell is selected (it takes the arrows; `ui::table_cell_selected`). Drawings have
+no arrow-key nudge. Shift+arrows stay the replay's (the chords compare Shift exactly). The tool chords
+carry Shift through `Tool::hotkey_shift`: Alt+Shift+R arms the Rectangle, Alt+R stays Reset chart view.
+Non-Mac labels read Ctrl+Alt+Shift, as TradingView writes them.
 
 Reset chart view is the context menu's (time axis) and the navigation group's button; both name the
 key.
@@ -113,6 +129,5 @@ bar (`REPLAY_STEP_BACK`, `REPLAY_STEP_FORWARD`), read in `ui/replay/bar.rs`.
 
 The plan for these, with a prompt per tier: [Keyboard shortcuts roadmap](keyboard-shortcuts-roadmap.md).
 
-TradingView keys not bound here: ← → to scroll, ⌘↑/⌘↓ or Ctrl+↑/Ctrl+↓ to zoom, Alt+G (go to date),
-Alt+I (invert scale), Alt+A (alert) and fullscreen. The TradingView keys named here
+TradingView keys not bound here: fullscreen. The TradingView keys named here
 are as recalled, not checked against its published hotkey list.

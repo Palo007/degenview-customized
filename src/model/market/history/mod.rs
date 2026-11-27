@@ -53,6 +53,12 @@ impl OlderHistory {
             && self.retry_at.is_none_or(|at| now >= at)
     }
 
+    /// Whether a page could still arrive for a view that needs older candles: the provider can
+    /// page, has not reached the start of its history, has not just failed, and the chart has room.
+    pub fn can_load_more(&self, supported: bool, held: usize) -> bool {
+        supported && !self.exhausted && held < MAX_CANDLES && self.retry_at.is_none()
+    }
+
     /// Whether nothing has been asked of the provider yet for the candles held: the first page is
     /// worth fetching ahead of the user, so scrolling back finds it already there.
     pub fn untouched(&self) -> bool {

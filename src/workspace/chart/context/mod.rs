@@ -520,6 +520,7 @@ impl ChartWorkspace {
             Command::ResetPriceScale => self.charts[index].chart.reset_price_scale(),
             Command::SetScaleMode(mode) => self.set_scale_mode(chart_id, mode),
             Command::ResetChartView => self.charts[index].chart.reset_view(),
+            Command::GoToDate => self.open_go_to_date(chart_id),
             Command::PaneSettings(_) => {
                 self.settings_state = ChartSettingsState::default();
                 self.settings_state.tab = chart_settings::Tab::Scripts;

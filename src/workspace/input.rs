@@ -5,7 +5,7 @@ use crate::model::Tool;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::snapshot::SnapshotAction;
 use crate::model::chart::type_ahead::TypeAhead;
-use crate::ui::shortcut;
+use crate::ui::{ChartKey, shortcut};
 use eframe::egui;
 
 impl ChartWorkspace {
@@ -38,6 +38,9 @@ impl ChartWorkspace {
             self.indicator_picker.open();
             return;
         }
+        if !typing && ui.input_mut(|input| shortcut::GO_TO_DATE.consume(input)) {
+            self.open_go_to_date_for_focused();
+        }
         if !typing && ui.input_mut(|input| shortcut::TOGGLE_OBJECT_TREE.consume(input)) {
             self.toggle_focused_object_tree();
         }
@@ -66,6 +69,11 @@ impl ChartWorkspace {
         if !typing && ui.input_mut(|input| shortcut::WATCHLIST_TOGGLE.consume(input)) {
             self.watchlist_pane.toggle();
         }
+        // Alt+A starts an alert on the focused chart's market, like the toolbar's Alert.
+        if !typing && ui.input_mut(|input| shortcut::CREATE_ALERT.consume(input)) {
+            self.create_alert_for_focused_chart();
+        }
+        self.handle_navigation_keys(ui);
         // Alt (Option) and a letter arm a line tool, like the strip's tile does. Option+letter
         // types a character on a Mac, so a text field keeps it.
         if !typing {
@@ -90,6 +98,13 @@ impl ChartWorkspace {
                     self.set_scale_mode(chart_id, chart.scale_mode.toggled(target));
                 }
             }
+        }
+        // Alt+I flips the focused chart's price axis. A letter on a Mac too, so a text field keeps it.
+        if !typing
+            && let Some(chart_id) = self.resolved_focused_id()
+            && ui.input_mut(|input| shortcut::SCALE_INVERT.consume(input))
+        {
+            self.toggle_price_inverted(chart_id);
         }
         // The snapshot shortcuts act on the focused chart, the one whose frame is lit. Option+S
         // types a letter on a Mac, so they leave a text field alone.
@@ -116,6 +131,36 @@ impl ChartWorkspace {
         }
     }
 
+    /// The arrows scroll the focused chart and Ctrl+Up/Down (⌘ on a Mac) zoom it, as the buttons of
+    /// its navigation group do (one step of theirs, so linked charts follow the same way). A bare
+    /// key, so only while `keyboard_free` holds, and not while a table's cell is selected on a chart,
+    /// which takes the arrows itself.
+    fn handle_navigation_keys(&mut self, ui: &egui::Ui) {
+        let ctx = ui.ctx();
+        if !self.keyboard_free(ctx) || crate::ui::table_cell_selected(ctx) {
+            return;
+        }
+        let Some(id) = self.resolved_focused_id() else {
+            return;
+        };
+        let key = ui.input_mut(|input| {
+            [
+                (shortcut::CHART_SCROLL_LEFT, ChartKey::ScrollBack),
+                (shortcut::CHART_SCROLL_RIGHT, ChartKey::ScrollForward),
+                (shortcut::CHART_ZOOM_IN, ChartKey::ZoomIn),
+                (shortcut::CHART_ZOOM_OUT, ChartKey::ZoomOut),
+            ]
+            .into_iter()
+            .find_map(|(shortcut, key)| shortcut.consume(input).then_some(key))
+        });
+        if let Some(key) = key
+            && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == id)
+        {
+            chart.chart.request_navigation(key);
+            ctx.request_repaint();
+        }
+    }
+
     /// Whether nothing but the charts has the keyboard: no text field, menu, sheet, picker or
     /// dialog, so a bare key (a letter, Space) is the person talking to the chart.
     pub(super) fn keyboard_free(&self, ctx: &egui::Context) -> bool {
@@ -126,6 +171,7 @@ impl ChartWorkspace {
             && !self.content.sheet_open()
             && !self.context_menu_open()
             && !self.layout.is_prompting()
+            && !self.go_to.is_open()
             && !ctx.egui_wants_keyboard_input()
             && !egui::Popup::is_any_open(ctx)
             && ctx.memory(|memory| memory.top_modal_layer()).is_none()

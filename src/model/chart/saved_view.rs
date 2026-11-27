@@ -50,6 +50,7 @@ mod tests {
                 log_scale: false,
                 scale_mode: None,
                 session: Default::default(),
+                price_inverted: false,
                 y_zoom: 1.0,
                 indicators: IndicatorConfig::default(),
                 appearance: crate::model::ChartAppearance::default(),

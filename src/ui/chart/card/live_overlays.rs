@@ -24,6 +24,8 @@ pub(super) struct LiveOverlays<'a> {
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
     pub scale_mode: Option<PriceScaleMode>,
+    /// "Invert scale" was picked from the corner menu this frame.
+    pub invert_scale: bool,
     pub overlay_action: Option<indicator_strip::Action>,
     pub on_overlay_card: bool,
     /// The indicator under the pointer this frame, when it may pick one.
@@ -203,11 +205,12 @@ impl Overlays for LiveOverlays<'_> {
             let state = scale_menu::ScaleButton {
                 mode: scale.mode,
                 logarithmic_drawn: scale.logarithmic,
+                inverted: scale.inverted,
             };
-            if let Some(mode) =
-                scale_menu::show(self.ui, scale_menu::id(self.chart_id), cell, &state)
-            {
-                self.scale_mode = Some(mode);
+            match scale_menu::show(self.ui, scale_menu::id(self.chart_id), cell, &state) {
+                Some(scale_menu::Pick::Mode(mode)) => self.scale_mode = Some(mode),
+                Some(scale_menu::Pick::Invert) => self.invert_scale = true,
+                None => {}
             }
         }
     }

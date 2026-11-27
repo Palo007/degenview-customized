@@ -15,7 +15,7 @@ A right-click is answered by exactly one menu, chosen by what is under the point
 | A price alert's arrow or pill | Edit, Pause or Resume, Delete (the pause and play icons mark the toggle). |
 | A script's pane (its plot or its value axis) | Settings, Hide or Show, **Fit to visible data** (checked when on), **Reset scale** (greyed until the pane is zoomed or moved), Visual order, Pine logs, Open Pine Studio, Remove from chart. See [Script panes](price-scale.md#script-panes). |
 | The price axis | Reset price scale, then the four [price scale modes](price-scale.md) (Regular, Percent, Indexed to 100, Logarithmic; the active one checked). |
-| The time axis | Reset chart view. |
+| The time axis | Go to date… (Alt+G), Reset chart view. |
 | Empty plot | The background menu (below). |
 
 A right-click never pans, draws, changes the tool or finishes anything else: drags and clicks that

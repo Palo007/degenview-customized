@@ -1197,6 +1197,21 @@ mod tests {
     }
 
     #[test]
+    fn a_fixed_range_volume_profile_takes_extend_right_but_not_extend_left() {
+        let data = bars(10);
+        let mut profile = spec(
+            (T0 + DAY, value(100.0)),
+            (T0 + 6 * DAY, value(100.0)),
+            McpDrawingTool::FixedRangeVolumeProfile,
+        );
+        profile.patch.extend_right = Some(true);
+        let planned = plan_add(&[], &data, 1, &[profile.clone()]).unwrap();
+        assert!(planned[0].style().unwrap().extend_right);
+        profile.patch.extend_left = Some(true);
+        assert!(plan_add(&[], &data, 1, &[profile]).is_err());
+    }
+
+    #[test]
     fn a_trend_line_and_a_rectangle_are_built_in_the_requested_style() {
         let data = bars(10);
         let mut line = spec(

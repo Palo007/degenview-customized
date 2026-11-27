@@ -191,7 +191,13 @@ fn profile(
     let (first, last) = match range {
         Range::Fixed(a, b) => {
             let (a, b) = (bar_at(proj, a.time_ms), bar_at(proj, b.time_ms));
-            (a.min(b), a.max(b))
+            // "Extend right" (TradingView's) keeps the profile growing to the newest bar.
+            let end = if style.extend_right {
+                bars.len() - 1
+            } else {
+                a.max(b)
+            };
+            (a.min(b), end)
         }
         Range::Anchored(at) => (bar_at(proj, at.time_ms), bars.len() - 1),
     };

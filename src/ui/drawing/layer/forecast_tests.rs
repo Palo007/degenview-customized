@@ -916,6 +916,25 @@ fn an_anchored_profile_runs_from_its_bar_to_the_last() {
 }
 
 #[test]
+fn a_fixed_profile_with_extend_right_runs_on_to_the_last_bar() {
+    let ends = |extend_right: bool| {
+        let mut style = Tool::FixedRangeVolumeProfile.default_style();
+        style.extend_right = extend_right;
+        let screen = built_on(
+            Tool::FixedRangeVolumeProfile,
+            &[at(1, 100.0), at(4, 100.0)],
+            style,
+            &flat(),
+            false,
+        );
+        screen.styled[0].path[1].x
+    };
+    // Bars 1 to 4 end at x = 500; to the last of the 12 bars (11), at x = 1200.
+    assert!((ends(false) - 500.0).abs() < 0.05);
+    assert!((ends(true) - 1_200.0).abs() < 0.05);
+}
+
+#[test]
 fn a_profile_with_no_volume_says_so() {
     let mut silent = flat();
     for bar in &mut silent {

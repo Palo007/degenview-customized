@@ -66,7 +66,20 @@ pub struct ScaleButton {
     /// Whether the frame is drawn on a logarithmic map. A chosen Logarithmic that is not could
     /// not be: the view holds a price at or below zero, which has no logarithm.
     pub logarithmic_drawn: bool,
+    /// Whether the axis is flipped: the "Invert scale" row is checked.
+    pub inverted: bool,
 }
+
+/// What the menu picked: a mode, or the toggle that flips the axis (it is not a mode, so it
+/// combines with every one).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Pick {
+    Mode(PriceScaleMode),
+    Invert,
+}
+
+/// The toggle row that follows the modes.
+const INVERT_LABEL: &str = "Invert scale";
 
 impl ScaleButton {
     fn waiting_for_prices(&self) -> bool {
@@ -83,7 +96,7 @@ impl ScaleButton {
 }
 
 /// The button in `cell`. Returns the mode picked this frame.
-pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<PriceScaleMode> {
+pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<Pick> {
     let rect = button_rect(cell);
     if rect.width() < 12.0 {
         return None;
@@ -124,15 +137,17 @@ pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<Pric
     let mut picked = None;
     // Sized to the rows and their shortcuts, and only worked out while the menu is open.
     if open || response.clicked() {
-        let hints: Vec<Option<String>> = PriceScaleMode::ALL
+        let mut hints: Vec<Option<String>> = PriceScaleMode::ALL
             .into_iter()
             .map(|mode| shortcut::scale_mode(mode).map(|shortcut| shortcut.label()))
             .collect();
-        let rows: Vec<(&str, Option<&str>)> = PriceScaleMode::ALL
+        hints.push(Some(shortcut::SCALE_INVERT.label()));
+        let mut rows: Vec<(&str, Option<&str>)> = PriceScaleMode::ALL
             .into_iter()
-            .zip(&hints)
-            .map(|(mode, hint)| (mode.label(), hint.as_deref()))
+            .map(PriceScaleMode::label)
+            .zip(hints.iter().map(Option::as_deref))
             .collect();
+        rows.push((INVERT_LABEL, hints[PriceScaleMode::ALL.len()].as_deref()));
         let width = kit::menu_width_for_rows(ui, &rows, 0.0);
         kit::menu_popup(&response)
             .align(RectAlign::TOP_END)
@@ -146,7 +161,7 @@ pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<Pric
 /// The rows, with the keyboard's highlight: none until the arrows or the pointer set it, then the
 /// arrows move it (the first Down lands on the first row, the first Up on the last, and both
 /// wrap), Enter or Space picks it, and the pointer moves it as it moves.
-fn menu(ui: &mut Ui, focus_id: Id, state: &ScaleButton, width: f32) -> Option<PriceScaleMode> {
+fn menu(ui: &mut Ui, focus_id: Id, state: &ScaleButton, width: f32) -> Option<Pick> {
     kit::menu_scope(ui, 0.0);
     ui.set_width(width - kit::MENU_FRAME_MARGIN);
     let mut focus = ui
@@ -161,7 +176,7 @@ fn menu(ui: &mut Ui, focus_id: Id, state: &ScaleButton, width: f32) -> Option<Pr
         )
     });
     if down || up {
-        focus = Some(step(focus, PriceScaleMode::ALL.len(), down, up));
+        focus = Some(step(focus, PriceScaleMode::ALL.len() + 1, down, up));
     }
     let pointer_moved = ui.input(|input| input.pointer.delta() != Vec2::ZERO);
 
@@ -186,9 +201,27 @@ fn menu(ui: &mut Ui, focus_id: Id, state: &ScaleButton, width: f32) -> Option<Pr
             row
         };
         if row.clicked() || (confirm && focus == Some(index)) {
-            picked = Some(mode);
+            picked = Some(Pick::Mode(mode));
             ui.close();
         }
+    }
+    let invert_index = PriceScaleMode::ALL.len();
+    let hint = shortcut::SCALE_INVERT.label();
+    let row = kit::menu_row(
+        ui,
+        kit::MenuRow {
+            checked: state.inverted,
+            shortcut: Some(hint.as_str()),
+            focused: focus == Some(invert_index),
+            ..kit::MenuRow::new(INVERT_LABEL)
+        },
+    );
+    if row.hovered() && pointer_moved {
+        focus = Some(invert_index);
+    }
+    if row.clicked() || (confirm && focus == Some(invert_index)) {
+        picked = Some(Pick::Invert);
+        ui.close();
     }
     ui.data_mut(|data| data.insert_temp(focus_id, focus));
     picked
@@ -258,6 +291,7 @@ mod tests {
     #[test]
     fn a_logarithmic_choice_that_cannot_be_drawn_says_so() {
         let ok = ScaleButton {
+            inverted: false,
             mode: PriceScaleMode::Logarithmic,
             logarithmic_drawn: true,
         };
@@ -271,6 +305,7 @@ mod tests {
         assert!(blocked.tooltip().contains("linear"));
         // Only a logarithm can wait for prices.
         let percent = ScaleButton {
+            inverted: false,
             mode: PriceScaleMode::Percent,
             logarithmic_drawn: false,
         };
@@ -292,7 +327,7 @@ mod tests {
             }
         }
 
-        fn run(&mut self, events: Vec<egui::Event>, state: &ScaleButton) -> Option<PriceScaleMode> {
+        fn run(&mut self, events: Vec<egui::Event>, state: &ScaleButton) -> Option<Pick> {
             self.time += 0.2;
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
@@ -323,7 +358,7 @@ mod tests {
             self.run(Vec::new(), state);
         }
 
-        fn key(&mut self, key: Key, state: &ScaleButton) -> Option<PriceScaleMode> {
+        fn key(&mut self, key: Key, state: &ScaleButton) -> Option<Pick> {
             let event = |pressed| egui::Event::Key {
                 key,
                 physical_key: Some(key),
@@ -347,6 +382,7 @@ mod tests {
     #[test]
     fn a_click_opens_the_menu_and_the_keys_pick_a_row() {
         let state = ScaleButton {
+            inverted: false,
             mode: PriceScaleMode::Regular,
             logarithmic_drawn: false,
         };
@@ -364,15 +400,33 @@ mod tests {
         }
         assert_eq!(
             frames.key(Key::Enter, &state),
-            Some(PriceScaleMode::IndexedTo100)
+            Some(Pick::Mode(PriceScaleMode::IndexedTo100))
         );
         frames.run(Vec::new(), &state);
         assert!(!frames.menu_open(), "choosing a row closes the menu");
     }
 
     #[test]
+    fn the_last_row_flips_the_axis_and_shows_whether_it_is_flipped() {
+        let state = ScaleButton {
+            inverted: true,
+            mode: PriceScaleMode::Regular,
+            logarithmic_drawn: true,
+        };
+        let mut frames = Frames::new();
+        frames.click(button_center(), &state);
+        assert!(frames.menu_open());
+        // Up from nothing lands on the last row: the toggle, after the four modes.
+        assert_eq!(frames.key(Key::ArrowUp, &state), None);
+        assert_eq!(frames.key(Key::Enter, &state), Some(Pick::Invert));
+        // The row names its key.
+        assert!(!shortcut::SCALE_INVERT.label().is_empty());
+    }
+
+    #[test]
     fn escape_closes_the_menu_without_choosing() {
         let state = ScaleButton {
+            inverted: false,
             mode: PriceScaleMode::Percent,
             logarithmic_drawn: true,
         };
@@ -387,6 +441,7 @@ mod tests {
     #[test]
     fn a_click_outside_closes_the_menu() {
         let state = ScaleButton {
+            inverted: false,
             mode: PriceScaleMode::Regular,
             logarithmic_drawn: true,
         };

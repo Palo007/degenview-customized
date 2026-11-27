@@ -40,7 +40,7 @@ first two, a click for each more; Backspace takes the last back, Esc or a right-
 | Ghost feed | 2: start, end (**doc**: "click anywhere ... set the starting point") | hypothetical candles on the bars between them | up `#ACE5DC`, down `#FAA1A4` at 50 %, borders `#089981` / `#F23645`, wick `#808080` |
 | Sector | 3 (**doc**: an origin, a point "to the right in the future", a point "at an estimated price") | a wedge of a circle: border and background | not in the library: `#2962FF`, background 20 % (**inferred**) |
 | Anchored VWAP | one click (**doc**) | the VWAP from that bar to the latest, with bands | `#1E88E5` 1 px, source HLC3, bands at 1, 2 and 3 deviations (only the first on, **inferred**) |
-| Fixed range volume profile | 2 (**doc**) | a histogram of volume by price over the bars between them | 24 rows, Up/Down, value area 70 %, 70 % wide from the left edge |
+| Fixed range volume profile | 2 (**doc**) | a histogram of volume by price over the bars between them | 24 rows, Up/Down, value area 70 %, 70 % wide from the left edge; "Extend right" (**doc**, an Inputs option) off |
 | Anchored volume profile | one click (**doc**) | the same from that bar to the latest | as above |
 | Price range | 2 (**doc**) | a box between two prices with an arrow and a label | `#2962FF` 2 px, background 60 % transparent |
 | Date range | 2 | a box between two times over the plot's height | as above |
@@ -222,7 +222,7 @@ move a position's stop and draw another ghost run (each uploads one record), and
 (`long_position`, ...) and can delete them. Of the volume-based tools it also draws and moves the anchored VWAP,
 the fixed range volume profile and the anchored volume profile (`anchored_vwap`, `fixed_range_volume_profile`,
 `anchored_volume_profile`): one point for the VWAP and the anchored profile, two times for the fixed range. They take
-the app's own default look; a profile takes no colour, width or dash over MCP, a VWAP takes colour, width and dash.
+the app's own default look (the fixed range profile also takes `extend_right`, its "Extend right" option, not `extend_left`); a profile takes no colour, width or dash over MCP, a VWAP takes colour, width and dash.
 The positions, forecasts and measurers cannot be created or edited over MCP.
 
 ## Not done, approximate or unverified
@@ -274,7 +274,7 @@ renderer; it is not a comparison with TradingView.
 | The copy following the pointer after the second click; mode, mirrored, flipped | Bars pattern |
 | Candle size at several zoom levels; another run; drawn from the right | Ghost feed |
 | Bands on and off, the fill, a source change; a chart with no volume | Anchored VWAP |
-| Rows, up/down/delta, left and right, the point of control extended; a range before the loaded bars; scrolling back | profiles |
+| Rows, up/down/delta, left and right, the point of control extended; Extend right on a fixed range while new bars arrive; a range before the loaded bars; scrolling back | profiles |
 | Labels' readability over dense candles in both themes | measurers |
 | The Forecast menu: width, section headings, scrolling in a short window, keyboard | the tile's corner |
 

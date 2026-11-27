@@ -27,6 +27,12 @@ pub struct PersistedChart {
     /// switched is byte-for-byte what an older build writes and syncs; old rows decode as Regular.
     #[serde(default, skip_serializing_if = "is_regular")]
     pub session: SessionMode,
+    /// The price axis is flipped (TradingView's "Invert scale"). Left out of the row while off,
+    /// so a layout that never inverted is byte-for-byte what an older build writes and syncs; an
+    /// older build ignores the key when it is there (and loses it on its next save), and old rows
+    /// decode as off.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub price_inverted: bool,
     pub y_zoom: f64,
     pub indicators: IndicatorConfig,
     #[serde(default)]
@@ -63,6 +69,10 @@ pub struct PersistedChart {
     pub overlays: OverlayList,
 }
 
+fn is_off(flag: &bool) -> bool {
+    !*flag
+}
+
 fn is_regular(mode: &SessionMode) -> bool {
     *mode == SessionMode::Regular
 }
@@ -92,6 +102,7 @@ mod tests {
             log_scale: false,
             scale_mode: None,
             session: SessionMode::Regular,
+            price_inverted: false,
             y_zoom: 1.0,
             indicators: IndicatorConfig::default(),
             appearance: ChartAppearance::default(),
@@ -172,6 +183,35 @@ mod tests {
             row_with(Some(true), Some("inverted_percent")).price_scale_mode(),
             PriceScaleMode::Regular
         );
+    }
+
+    #[test]
+    fn an_inverted_axis_round_trips_and_an_older_row_or_build_still_reads() {
+        // Off: the key is not written, so the row is what an older build writes and syncs.
+        let json = serde_json::to_value(chart()).unwrap();
+        assert!(json.get("price_inverted").is_none());
+        // On: written, and read back.
+        let mut saved = chart();
+        saved.price_inverted = true;
+        let json = serde_json::to_value(&saved).unwrap();
+        assert_eq!(json["price_inverted"], true);
+        let back: PersistedChart = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(back, saved);
+        // New build, older row: no key reads as upright.
+        let mut old = json.clone();
+        old.as_object_mut().unwrap().remove("price_inverted");
+        let upright: PersistedChart = serde_json::from_value(old).unwrap();
+        assert!(!upright.price_inverted);
+        // Older build, new row: it ignores the key. Modelled by a row type that lacks the field
+        // and denies nothing: the mode and the log switch it needs are still there.
+        #[derive(serde::Deserialize)]
+        struct OlderRow {
+            log_scale: bool,
+            y_zoom: f64,
+        }
+        let older: OlderRow = serde_json::from_value(json).unwrap();
+        assert!(!older.log_scale);
+        assert_eq!(older.y_zoom, 1.0);
     }
 
     #[test]

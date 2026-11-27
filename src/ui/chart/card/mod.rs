@@ -126,7 +126,7 @@ pub struct CrosshairInfo {
     pub price: f64,
 }
 
-pub use context::ContextRequest;
+pub use context::{ChartKey, ContextRequest};
 use crosshair::{CrosshairBars, READOUT_MARGIN, READOUT_PAD, READOUT_ROW_GAP};
 use live_overlays::LiveOverlays;
 use price_scale::tick_step;
@@ -417,6 +417,13 @@ pub struct ChartCard {
     /// picked from it since the workspace last took it.
     scale_menu: bool,
     scale_request: Option<PriceScaleMode>,
+    /// The price axis is flipped (TradingView's "Invert scale", Alt+I). Saved with the chart; the
+    /// one [`price_scale::PriceScale`] a frame builds carries it into every map between a price
+    /// and a height.
+    price_inverted: bool,
+    /// A navigation asked for by a key, applied with the buttons' in the next frame's body so the
+    /// linked charts follow it the same way.
+    key_navigation: Option<buttons::NavAction>,
 }
 
 /// A saved bullish/bearish colour as an opaque `Rgba`.
@@ -506,6 +513,8 @@ impl Default for ChartCard {
             alert_deletes: Vec::new(),
             scale_menu: true,
             scale_request: None,
+            price_inverted: false,
+            key_navigation: None,
         }
     }
 }
@@ -833,6 +842,15 @@ impl ChartCard {
 /// Whether a chart on `source` can raise price alerts: markets with a price quote feed.
 pub fn supports_alerts(source: DataSource) -> bool {
     source != DataSource::CoinMarketCap && !source.is_prediction_market()
+}
+
+/// Whether a table's cell was selected on some chart in the last frame, without forgetting it: the
+/// arrow keys are the cell's then.
+pub fn table_cell_selected(ctx: &egui::Context) -> bool {
+    ctx.data(|data| {
+        data.get_temp::<bool>(egui::Id::new(crate::ui::drawing::layer::TABLE_CELL_FLAG))
+            .unwrap_or(false)
+    })
 }
 
 /// Whether a table's cell was selected on some chart in the last frame, and forgets it: while one

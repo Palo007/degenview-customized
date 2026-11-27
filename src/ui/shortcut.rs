@@ -85,11 +85,12 @@ impl Chord {
             if self.primary || self.control {
                 parts.push("Ctrl");
             }
-            if self.shift {
-                parts.push("Shift");
-            }
+            // TradingView's order: Ctrl+Alt+R, Alt+Shift+R.
             if self.alt {
                 parts.push("Alt");
+            }
+            if self.shift {
+                parts.push("Shift");
             }
             parts.push(key);
             parts.join("+")
@@ -116,6 +117,7 @@ fn key_name(key: Key) -> &'static str {
         Key::F => "F",
         Key::G => "G",
         Key::H => "H",
+        Key::I => "I",
         Key::J => "J",
         Key::K => "K",
         Key::L => "L",
@@ -475,16 +477,60 @@ pub const TOOL_CROSSLINE: Shortcut =
     Shortcut::new(&[Chord::new(Key::C).alt()], &[Chord::new(Key::C).alt()]);
 pub const TOOL_FIB_RETRACEMENT: Shortcut =
     Shortcut::new(&[Chord::new(Key::F).alt()], &[Chord::new(Key::F).alt()]);
+/// Arms the Rectangle: TradingView's Alt+Shift+R (Option+Shift on a Mac is ours by convention).
+/// Alt+R alone is Reset chart view; the Shift keeps the two apart.
+pub const TOOL_RECTANGLE: Shortcut = Shortcut::new(
+    &[Chord::new(Key::R).alt().shift()],
+    &[Chord::new(Key::R).alt().shift()],
+);
+
+/// Scrolls the focused chart back in time, as the navigation group's left button does.
+/// TradingView's Left arrow (one bar there; here the button's step, a fifth of the bars in view).
+pub const CHART_SCROLL_LEFT: Shortcut =
+    Shortcut::new(&[Chord::new(Key::ArrowLeft)], &[Chord::new(Key::ArrowLeft)]);
+
+/// Scrolls the focused chart forward, as the navigation group's right button does. TradingView's
+/// Right arrow.
+pub const CHART_SCROLL_RIGHT: Shortcut = Shortcut::new(
+    &[Chord::new(Key::ArrowRight)],
+    &[Chord::new(Key::ArrowRight)],
+);
+
+/// Zooms the focused chart in, as the navigation group's + button does. TradingView's Ctrl+Up;
+/// the Mac's Command+Up is ours by convention.
+pub const CHART_ZOOM_IN: Shortcut = Shortcut::new(
+    &[Chord::new(Key::ArrowUp).primary()],
+    &[Chord::new(Key::ArrowUp).primary()],
+);
+
+/// Zooms the focused chart out, as the navigation group's - button does. TradingView's Ctrl+Down;
+/// the Mac's Command+Down is ours by convention.
+pub const CHART_ZOOM_OUT: Shortcut = Shortcut::new(
+    &[Chord::new(Key::ArrowDown).primary()],
+    &[Chord::new(Key::ArrowDown).primary()],
+);
+
+/// Opens "Go to date" over the focused chart. TradingView's Alt+G (Option+G on a Mac is ours by
+/// convention).
+pub const GO_TO_DATE: Shortcut =
+    Shortcut::new(&[Chord::new(Key::G).alt()], &[Chord::new(Key::G).alt()]);
+
+/// Starts a price alert on the focused chart's market, as the toolbar's Alert button does.
+/// TradingView's Alt+A (Option+A on a Mac is ours by convention).
+pub const CREATE_ALERT: Shortcut =
+    Shortcut::new(&[Chord::new(Key::A).alt()], &[Chord::new(Key::A).alt()]);
 
 /// The shortcut that arms `tool`, for the tools that have one.
 pub fn tool(tool: crate::model::Tool) -> Option<Shortcut> {
-    match tool.hotkey()? {
-        'T' => Some(TOOL_TREND_LINE),
-        'H' => Some(TOOL_HORIZONTAL_LINE),
-        'J' => Some(TOOL_HORIZONTAL_RAY),
-        'V' => Some(TOOL_VERTICAL_LINE),
-        'C' => Some(TOOL_CROSSLINE),
-        'F' => Some(TOOL_FIB_RETRACEMENT),
+    match (tool.hotkey()?, tool.hotkey_shift()) {
+        ('R', true) => Some(TOOL_RECTANGLE),
+        (_, true) => None,
+        ('T', _) => Some(TOOL_TREND_LINE),
+        ('H', _) => Some(TOOL_HORIZONTAL_LINE),
+        ('J', _) => Some(TOOL_HORIZONTAL_RAY),
+        ('V', _) => Some(TOOL_VERTICAL_LINE),
+        ('C', _) => Some(TOOL_CROSSLINE),
+        ('F', _) => Some(TOOL_FIB_RETRACEMENT),
         _ => None,
     }
 }
@@ -555,6 +601,11 @@ pub const SCALE_PERCENT: Shortcut =
 /// is. TradingView's Alt+L.
 pub const SCALE_LOGARITHMIC: Shortcut =
     Shortcut::new(&[Chord::new(Key::L).alt()], &[Chord::new(Key::L).alt()]);
+
+/// Flips the focused chart's price axis (higher prices lower), and back. TradingView's Alt+I
+/// ("Invert series scale", verified on Windows); the Mac chord, ⌥I, is ours by convention.
+pub const SCALE_INVERT: Shortcut =
+    Shortcut::new(&[Chord::new(Key::I).alt()], &[Chord::new(Key::I).alt()]);
 
 /// The shortcut that switches to `mode`, for the modes that have one. TradingView documents none
 /// for Indexed to 100, so none is invented.
@@ -633,7 +684,7 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 67] = [
+    pub(crate) const ALL: [(&str, Shortcut); 75] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),
@@ -693,6 +744,7 @@ pub(crate) mod tests {
         ("snapshot copy link", SNAPSHOT_COPY_LINK),
         ("percent scale", SCALE_PERCENT),
         ("logarithmic scale", SCALE_LOGARITHMIC),
+        ("invert scale", SCALE_INVERT),
         ("undo", UNDO),
         ("redo", REDO),
         ("trend line", TOOL_TREND_LINE),
@@ -701,6 +753,13 @@ pub(crate) mod tests {
         ("vertical line", TOOL_VERTICAL_LINE),
         ("crossline", TOOL_CROSSLINE),
         ("fib retracement", TOOL_FIB_RETRACEMENT),
+        ("rectangle", TOOL_RECTANGLE),
+        ("scroll left", CHART_SCROLL_LEFT),
+        ("scroll right", CHART_SCROLL_RIGHT),
+        ("zoom in", CHART_ZOOM_IN),
+        ("zoom out", CHART_ZOOM_OUT),
+        ("create alert", CREATE_ALERT),
+        ("go to date", GO_TO_DATE),
     ];
 
     #[test]
@@ -710,16 +769,64 @@ pub(crate) mod tests {
             let shortcut = super::tool(tool);
             assert_eq!(shortcut.is_some(), tool.hotkey().is_some(), "{tool:?}");
             if let (Some(shortcut), Some(letter)) = (shortcut, tool.hotkey()) {
-                // Alt (Option) and the letter, spelled the same on both platforms.
+                // Alt (Option), Shift for the tools that need it, and the letter.
+                let shift = tool.hotkey_shift();
                 assert!(shortcut.label_for(true).ends_with(letter), "{tool:?}");
                 assert!(shortcut.label_for(true).starts_with('⌥'), "{tool:?}");
+                assert_eq!(shortcut.label_for(true).contains('⇧'), shift, "{tool:?}");
                 assert_eq!(
                     shortcut.label_for(false),
-                    format!("Alt+{letter}"),
+                    format!("Alt+{}{letter}", if shift { "Shift+" } else { "" }),
                     "{tool:?}"
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_chart_keys_match_exactly_and_keep_clear_of_their_neighbours() {
+        let none = Modifiers::default();
+        let alt = Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        };
+        let alt_shift = Modifiers {
+            alt: true,
+            shift: true,
+            ..Modifiers::default()
+        };
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        let ctrl = Modifiers {
+            ctrl: true,
+            command: true,
+            ..Modifiers::default()
+        };
+        for mac in [false, true] {
+            // Alt+R resets the view; Alt+Shift+R arms the Rectangle.
+            assert!(TOOL_RECTANGLE.matches_for(mac, Key::R, alt_shift));
+            assert!(!TOOL_RECTANGLE.matches_for(mac, Key::R, alt));
+            assert!(!RESET_CHART_VIEW.matches_for(mac, Key::R, alt_shift));
+            assert!(GO_TO_DATE.matches_for(mac, Key::G, alt));
+            assert!(!GO_TO_DATE.matches_for(mac, Key::G, none));
+            assert!(CREATE_ALERT.matches_for(mac, Key::A, alt));
+            assert!(!CREATE_ALERT.matches_for(mac, Key::A, none));
+            // A bare arrow scrolls; Shift+arrow is the replay's.
+            assert!(CHART_SCROLL_LEFT.matches_for(mac, Key::ArrowLeft, none));
+            assert!(!CHART_SCROLL_LEFT.matches_for(mac, Key::ArrowLeft, shift));
+            assert!(!CHART_SCROLL_RIGHT.matches_for(mac, Key::ArrowRight, alt));
+            assert!(REPLAY_STEP_BACK.matches_for(mac, Key::ArrowLeft, shift));
+        }
+        assert!(CHART_ZOOM_IN.matches_for(false, Key::ArrowUp, ctrl));
+        assert!(CHART_ZOOM_OUT.matches_for(false, Key::ArrowDown, ctrl));
+        assert!(!CHART_ZOOM_IN.matches_for(false, Key::ArrowUp, none));
+        assert!(CHART_ZOOM_IN.matches_for(true, Key::ArrowUp, cmd()));
+        assert_eq!(CHART_ZOOM_IN.label_for(true), "⌘↑");
+        assert_eq!(CHART_ZOOM_OUT.label_for(false), "Ctrl+↓");
+        assert_eq!(TOOL_RECTANGLE.label_for(false), "Alt+Shift+R");
+        assert_eq!(TOOL_RECTANGLE.label_for(true), "⌥⇧R");
     }
 
     /// What a Mac reports for ⌘ held (`command` mirrors `mac_cmd`).
@@ -751,7 +858,7 @@ pub(crate) mod tests {
         assert_eq!(FIND_PREVIOUS.label_for(true), "⇧⌘G");
         assert_eq!(FIND_PREVIOUS.label_for(false), "Shift+F3");
         assert_eq!(DUPLICATE_LINE_DOWN.label_for(true), "⌥⇧↓");
-        assert_eq!(DUPLICATE_LINE_DOWN.label_for(false), "Shift+Alt+↓");
+        assert_eq!(DUPLICATE_LINE_DOWN.label_for(false), "Alt+Shift+↓");
         assert_eq!(COMPLETE.label_for(true), "⌃Space");
         assert_eq!(COMPLETE.label_for(false), "Ctrl+Space");
         assert_eq!(NEXT_TAB.label_for(true), "⌃Tab");
@@ -1001,5 +1108,8 @@ pub(crate) mod tests {
         assert!(!SCALE_LOGARITHMIC.peek(&key(Key::Pipe, Key::P, alt)));
         assert!(!UNDO.peek(&key(Key::Pipe, Key::Z, ctrl())));
         assert!(!SCALE_LOGARITHMIC.peek(&key(Key::Pipe, Key::L, Modifiers::NONE)));
+        // Option+I is a dead-key accent on some Mac layouts: it goes by the key's position.
+        assert!(SCALE_INVERT.peek(&key(Key::I, Key::I, alt)));
+        assert!(!SCALE_INVERT.peek(&key(Key::I, Key::I, Modifiers::NONE)));
     }
 }

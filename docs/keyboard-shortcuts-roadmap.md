@@ -15,16 +15,22 @@ before binding it, and say in the shortcut's doc comment where a key is ours rat
 - Alt+R resets the chart view.
 - F1 opens the Keyboard Shortcuts sheet; the replay keys joined the shortcut table.
 
+## Done (tier 2, keys)
+
+- ← / → scroll the focused chart and Ctrl+↑ / Ctrl+↓ (⌘↑ / ⌘↓ on a Mac) zoom it, through the
+  navigation buttons' own `NavAction`s, so linked charts follow.
+- Alt+A starts an alert (`create_alert_for_focused_chart`); the Alert button's tooltip names it.
+- Alt+G opens Go to date (`workspace/go_to_date/mod.rs`); the time axis menu's "Go to date…" row names it.
+- Alt+Shift+R arms the Rectangle (`Tool::hotkey_shift`).
+- `/` opens the indicator picker.
+
 ## Tier 2: navigation and scale
 
 | Action | Proposed key | What exists | Work |
 | --- | --- | --- | --- |
-| Scroll the chart | ← / → | `NavAction::ScrollLeft`/`ScrollRight` (the navigation buttons, `ui/chart/card/navigation.rs`) | Key only |
-| Zoom in / out | Ctrl+↑ / Ctrl+↓ (⌘↑ / ⌘↓ on a Mac) | `NavAction::ZoomIn`/`ZoomOut` | Key only |
 | Open the indicators picker | `/` | `ChartWorkspace::indicator_picker.open()` (the toolbar's Indicators) | Key only; `/` is already refused by type-ahead, so it is free |
-| Create an alert | Alt+A | `create_alert_for_focused_chart` (the toolbar's Alert) | Key only |
-| Go to date | Alt+G | Nothing | Feature: a small sheet with a date (and time) field that scrolls the focused chart to that bar, loading older history if needed (see [Chart navigation](chart-navigation.md)) |
-| Invert the price scale | Alt+I | Nothing | Feature: an inverted flag on the price scale (drawing, hit-testing, the corner menu, persistence), see [Price scale modes](price-scale.md) |
+| Go to date | Alt+G | Done: `shortcut::GO_TO_DATE`, `workspace/go_to_date/mod.rs`, `model::chart::go_to_date`, the time axis menu's "Go to date…" row | See [Chart navigation](chart-navigation.md#go-to-date) |
+| Invert the price scale | Alt+I | Done: `shortcut::SCALE_INVERT`, `PriceScale::inverted`, the corner menu's "Invert scale" row, saved as `price_inverted` | See [Price scale modes](price-scale.md#invert-scale) |
 
 Watch for:
 

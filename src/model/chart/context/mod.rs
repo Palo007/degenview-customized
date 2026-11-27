@@ -200,6 +200,7 @@ impl Default for Facts {
 pub enum Hint {
     Paste,
     ResetChartView,
+    GoToDate,
 }
 
 /// What choosing an entry asks the workspace to do.
@@ -228,6 +229,8 @@ pub enum Command {
     ResetPriceScale,
     SetScaleMode(PriceScaleMode),
     ResetChartView,
+    /// Ask for a date to scroll the chart to.
+    GoToDate,
     PaneSettings(u64),
     PaneToggle(u64),
     PaneRemove(u64),
@@ -744,7 +747,8 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
 
 fn time_axis() -> Vec<Entry> {
     let reset = Item::new(Command::ResetChartView, "Reset chart view").hint(Hint::ResetChartView);
-    grouped(vec![vec![reset]])
+    let go_to = Item::new(Command::GoToDate, "Go to date…").hint(Hint::GoToDate);
+    grouped(vec![vec![go_to, reset]])
 }
 
 fn pane(instance: u64, facts: &Facts) -> Vec<Entry> {

@@ -399,7 +399,13 @@ impl ChartCard {
                 let pane_moved = pane
                     .as_ref()
                     .map(|pane| (pane.id, PaneScale::panned(pane.origin, dy, pane.height)));
-                let dy = if *vertical { dy } else { 0.0 };
+                // Dragging the plot moves the prices with the pointer: on a flipped axis that
+                // is the other way along the price range.
+                let dy = match (*vertical, self.price_inverted) {
+                    (false, _) => 0.0,
+                    (true, false) => dy,
+                    (true, true) => -dy,
+                };
                 drag.update(
                     &mut self.viewport,
                     (dx, dy),

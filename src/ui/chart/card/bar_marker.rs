@@ -50,6 +50,20 @@ pub fn marker_label(
 }
 
 impl ChartCard {
+    /// Seconds east of UTC the chart's clock is at `at_ms`: its zone for an intraday bar, UTC for
+    /// a daily or longer one, which keeps its provider's date.
+    pub fn utc_offset_secs(&self, at_ms: i64, intraday: bool) -> i64 {
+        if !intraday {
+            return 0;
+        }
+        self.appearance
+            .canvas
+            .scales
+            .time_zone
+            .fixed_offset_secs()
+            .unwrap_or_else(|| crate::service::system::timezone::local_utc_offset_secs(at_ms))
+    }
+
     /// Scrolls so the bar holding `time_ms` sits in the middle of the view, and marks it. A time
     /// past the newest bar means the newest. The bars are the ones the chart draws: a price-based
     /// type's constructed bars, where scripts run and write their messages, else `candles`.

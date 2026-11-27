@@ -53,6 +53,8 @@ pub struct ViewGeometry {
     pub minimum: f64,
     pub maximum: f64,
     pub logarithmic: bool,
+    /// The price axis is flipped: higher prices lie lower.
+    pub inverted: bool,
     pub plot: Rect,
     /// What the header covers of the plot's top: the price scale starts below it.
     pub top_inset: f32,
@@ -78,6 +80,7 @@ impl ViewGeometry {
             height: (self.plot.height() - self.top_inset).max(1.0),
             logarithmic: self.logarithmic,
             mode: PriceScaleMode::Regular,
+            inverted: self.inverted,
             reference: None,
         }
     }
@@ -147,6 +150,7 @@ impl View {
             minimum: self.scale.minimum,
             maximum: self.scale.maximum,
             logarithmic: self.scale.logarithmic,
+            inverted: self.scale.inverted,
             plot,
             top_inset: self.scale.top - plot.top(),
             total,
@@ -284,6 +288,7 @@ impl ChartCard {
                 height: (plot.height() - top_inset).max(1.0),
                 logarithmic,
                 mode,
+                inverted: self.price_inverted,
                 // Percent and Indexed measure from the first bar shown, so a pan moves the
                 // reference and the axis follows; the map itself does not change.
                 reference,

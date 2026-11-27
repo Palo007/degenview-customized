@@ -405,6 +405,8 @@ impl DrawingProperties {
     fn profile_inputs(&mut self, ui: &mut Ui) {
         let mut style = self.style();
         let before = style;
+        let is_fixed = matches!(self.draft.geometry(), Some(Geometry::FixedProfile { .. }));
+        let mut extend_right = style.extend_right;
         let mut page = Page::new(true);
         let options = &mut style.profile;
         page.section(
@@ -530,6 +532,16 @@ impl DrawingProperties {
             "Run it on to the edge of the chart.",
             &mut options.extend_poc,
         );
+        if is_fixed {
+            // TradingView's FRVP input: the range goes on to the newest bar, as new ones form.
+            toggle_row(
+                ui,
+                Icon::ArrowLeftRight,
+                "Extend right",
+                "Keep building the profile to the last bar, as new bars form.",
+                &mut extend_right,
+            );
+        }
         page.section(ui, "Colors", None);
         color_card(ui, Icon::Palette, "Up volume", None, &mut options.up);
         color_card(ui, Icon::Palette, "Down volume", None, &mut options.down);
@@ -547,6 +559,7 @@ impl DrawingProperties {
             &mut options.value_area_color,
             &mut options.value_area_dash,
         );
+        style.extend_right = extend_right;
         if style != before {
             self.set_style(style);
         }

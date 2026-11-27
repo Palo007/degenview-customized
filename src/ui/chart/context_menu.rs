@@ -147,6 +147,7 @@ fn hint_label(hint: Hint) -> String {
     match hint {
         Hint::Paste => shortcut::PASTE.label(),
         Hint::ResetChartView => shortcut::RESET_CHART_VIEW.label(),
+        Hint::GoToDate => shortcut::GO_TO_DATE.label(),
     }
 }
 
@@ -177,6 +178,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::SaveTemplate => Icon::Plus,
         Command::ManageTemplates => Icon::Sliders,
         Command::ResetTemplate | Command::ResetPriceScale | Command::ResetChartView => Icon::Undo,
+        Command::GoToDate => Icon::Calendar,
         Command::RemoveDrawings
         | Command::RemoveIndicators
         | Command::PaneRemove(_)

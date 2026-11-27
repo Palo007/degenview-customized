@@ -47,6 +47,7 @@ mod chart;
 mod copilot;
 mod drawing;
 mod empty_page;
+mod go_to_date;
 mod grid;
 mod input;
 mod layout;
@@ -225,6 +226,8 @@ pub struct ChartWorkspace {
     link_state: tab_link::LinkState,
     /// The open layout, what was last saved of it, its prompts and its autosave.
     layout: LayoutSession,
+    /// The "Go to date" sheet, and a scroll waiting for older candles.
+    go_to: go_to_date::GoToState,
     /// The chart drag in progress over the grid: where it would land, and the new-column preview.
     grid_drag: ui::workspace::grid_drop::GridDrag,
     /// Choosing what a content tool places: the picture that waits, the sheet, the worker.
@@ -347,6 +350,7 @@ impl ChartWorkspace {
             link: None,
             link_state: Default::default(),
             layout: LayoutSession::default(),
+            go_to: Default::default(),
             grid_drag: ui::workspace::grid_drop::GridDrag::default(),
             content: drawing::content::ContentFlow::default(),
         }
@@ -603,6 +607,7 @@ impl ChartWorkspace {
             }
         }
 
+        self.advance_go_to_date(&ctx);
         self.tick_link_probation(&ctx);
         self.tick_overlays(&ctx);
         self.update_live_feeds(&ctx);
@@ -857,6 +862,7 @@ mod tests {
                     log_scale: false,
                     scale_mode: None,
                     session: Default::default(),
+                    price_inverted: false,
                     y_zoom: 1.0,
                     indicators: IndicatorConfig::default(),
                     appearance: crate::model::ChartAppearance::default(),
@@ -877,6 +883,7 @@ mod tests {
                     log_scale: true,
                     scale_mode: None,
                     session: Default::default(),
+                    price_inverted: false,
                     y_zoom: 1.5,
                     indicators: IndicatorConfig {
                         show_rsi: true,

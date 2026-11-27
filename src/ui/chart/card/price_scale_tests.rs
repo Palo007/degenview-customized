@@ -62,6 +62,50 @@ fn every_mode_hands_back_the_real_price_under_the_pointer() {
 }
 
 #[test]
+fn an_inverted_axis_mirrors_the_heights_and_hands_back_the_same_prices_in_every_mode() {
+    let (mut card, candles) = (ChartCard::default(), series(300));
+    for mode in PriceScaleMode::ALL {
+        card.set_price_inverted(false);
+        let upright = view(&card, &candles, mode).scale;
+        card.set_price_inverted(true);
+        let flipped = view(&card, &candles, mode).scale;
+        assert!(flipped.inverted && !upright.inverted);
+        // The same prices are shown; only the heights are mirrored in the plot.
+        assert_eq!(
+            (upright.minimum, upright.maximum),
+            (flipped.minimum, flipped.maximum)
+        );
+        assert_eq!(upright.logarithmic, flipped.logarithmic, "{mode:?}");
+        assert!(
+            flipped.y(flipped.maximum) > flipped.y(flipped.minimum),
+            "{mode:?}"
+        );
+        assert!(close(
+            f64::from(flipped.y(flipped.minimum)),
+            f64::from(flipped.top)
+        ));
+        for price in [upright.minimum + 1.0, 123.4, upright.maximum - 1.0] {
+            let mirrored = 2.0 * upright.top + upright.height - upright.y(price);
+            assert!(
+                (flipped.y(price) - mirrored).abs() < 1e-2,
+                "{mode:?} {price}: {} vs {mirrored}",
+                flipped.y(price)
+            );
+            assert!(
+                close(flipped.price(flipped.y(price)), price),
+                "{mode:?} {price}"
+            );
+        }
+        // The ticks are the same prices; only where they lie differs.
+        assert_eq!(
+            upright.axis_ticks(8).prices,
+            flipped.axis_ticks(8).prices,
+            "{mode:?}"
+        );
+    }
+}
+
+#[test]
 fn a_logarithmic_scale_gives_equal_ratios_equal_heights() {
     let scale = PriceScale {
         logarithmic: true,
@@ -629,6 +673,17 @@ fn gallery_of_the_scale_modes() {
             );
         })
     };
+    {
+        let mut screen = Screen::new(size);
+        let mut card = ChartCard::default();
+        card.set_timeframe(Timeframe::HOUR_1);
+        card.set_price_inverted(true);
+        let mut last = frame(&mut screen, &mut card, PriceScaleMode::Regular, Vec::new());
+        for _ in 0..5 {
+            last = frame(&mut screen, &mut card, PriceScaleMode::Regular, Vec::new());
+        }
+        screen.save("scale-inverted", last);
+    }
     for (name, mode) in [
         ("regular", PriceScaleMode::Regular),
         ("percent", PriceScaleMode::Percent),

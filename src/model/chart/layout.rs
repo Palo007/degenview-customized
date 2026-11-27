@@ -87,6 +87,9 @@ pub struct ChartConfig {
     pub source: DataSource,
     #[serde(default)]
     pub scale_mode: crate::model::chart::price_scale::PriceScaleMode,
+    /// The price axis is flipped: a change is a change to the layout.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub price_inverted: bool,
     /// Regular or Extended hours: a change is a change to the layout.
     #[serde(default)]
     pub session: crate::model::SessionMode,
@@ -201,6 +204,7 @@ mod tests {
                     source: DataSource::Binance,
                     scale_mode: Default::default(),
                     session: Default::default(),
+                    price_inverted: false,
                     appearance: crate::model::ChartAppearance::default(),
                     card: None,
                     overlays: Default::default(),
@@ -211,6 +215,7 @@ mod tests {
                     source: DataSource::Binance,
                     scale_mode: crate::model::chart::price_scale::PriceScaleMode::Logarithmic,
                     session: Default::default(),
+                    price_inverted: false,
                     appearance: crate::model::ChartAppearance::default(),
                     card: None,
                     overlays: Default::default(),
@@ -251,6 +256,7 @@ mod tests {
                 source: DataSource::Binance,
                 scale_mode: Default::default(),
                 session: Default::default(),
+                price_inverted: false,
                 appearance: crate::model::ChartAppearance::default(),
                 card: None,
                 overlays: Default::default(),

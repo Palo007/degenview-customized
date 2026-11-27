@@ -170,6 +170,7 @@ impl ChartWorkspace {
             self.delete_saved_view(id);
         }
         self.show_layout_sheets(ctx);
+        self.show_go_to_date(ctx);
         actions
     }
 

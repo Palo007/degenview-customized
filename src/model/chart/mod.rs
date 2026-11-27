@@ -4,6 +4,7 @@ pub(in crate::model) mod appearance;
 pub mod canvas;
 pub mod clipboard;
 pub mod context;
+pub mod go_to_date;
 pub mod kind;
 pub(in crate::model) mod layout;
 pub mod look;

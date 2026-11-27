@@ -15,6 +15,15 @@ use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::drawing::layer::Projection;
 use eframe::egui::{self, Pos2, Rect};
 
+/// What a navigation key asks of a chart: what the buttons of its navigation group do.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChartKey {
+    ScrollBack,
+    ScrollForward,
+    ZoomIn,
+    ZoomOut,
+}
+
 /// A right-click that is the chart menu's to answer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContextRequest {
@@ -154,6 +163,27 @@ impl ChartCard {
     /// Shows or hides the price-scale menu in the corner of the chart.
     pub fn set_scale_menu(&mut self, shown: bool) {
         self.scale_menu = shown;
+    }
+
+    /// Asks for what a navigation button does, from a key: the next frame applies it to the one
+    /// viewport the buttons drive, so linked charts follow it the same way.
+    pub fn request_navigation(&mut self, key: ChartKey) {
+        use crate::ui::chart::buttons::NavAction;
+        self.key_navigation = Some(match key {
+            ChartKey::ScrollBack => NavAction::ScrollLeft,
+            ChartKey::ScrollForward => NavAction::ScrollRight,
+            ChartKey::ZoomIn => NavAction::ZoomIn,
+            ChartKey::ZoomOut => NavAction::ZoomOut,
+        });
+    }
+
+    /// Whether the price axis is flipped.
+    pub fn price_inverted(&self) -> bool {
+        self.price_inverted
+    }
+
+    pub fn set_price_inverted(&mut self, inverted: bool) {
+        self.price_inverted = inverted;
     }
 
     /// The mode picked from the corner menu since the last call.

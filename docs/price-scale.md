@@ -164,6 +164,30 @@ The button is live-only: `paint_snapshot` never draws it, and `snapshot_tests` c
 image is the same with or without it. It is painted from `LiveOverlays::finish`, reports through
 `OverlayResults` / `ChartCard::take_scale_request`, and the card never edits workspace state.
 
+## Invert scale
+
+TradingView's "Invert scale" (Alt+I, "Invert series scale" in its hotkey list, verified on Windows;
+the Mac chord ⌥I is ours by convention). A per-chart flag on the card (`ChartCard::price_inverted`),
+not a fifth mode: it combines with Regular, Percent, Indexed to 100 and Logarithmic.
+
+* **One place.** `PriceScale::inverted` flips `PriceScale::y` and `PriceScale::price`, which stay
+  each other's inverse; the candles, lines, ticks and grid, crosshair and axis tags, alert and order
+  lines, drawings (anchored by price, so they stay on their candles) and Select portion all go
+  through them. Ticks are the same prices; only their heights flip. `ViewGeometry::inverted` carries
+  it to the Screenshot Studio, which snapshots the card itself.
+* **Pan.** Dragging the plot moves the prices with the pointer, so the vertical drag is negated on
+  an inverted axis. Dragging the axis (stretch) and zooming are symmetric and unchanged.
+* **Scope.** The main series' scale only, as in TradingView. Script panes keep their own scales;
+  compared markets (overlays) on the main scale are drawn through the same `PriceScale`, so they
+  flip with it.
+* **Menu and key.** A checked toggle row "Invert scale" with its `Alt+I` / `⌥I` hint sits under the four
+  modes in the corner menu (`scale_menu::Pick::Invert`); `shortcut::SCALE_INVERT` acts on the
+  focused market chart (`ChartWorkspace::toggle_price_inverted`) and leaves text fields alone.
+* **Saved.** `PersistedChart::price_inverted` and `ChartConfig::price_inverted` (so a flip marks the
+  layout changed) are left out while off: an upright layout is byte-for-byte what an older build
+  writes. An older build ignores the key (no `deny_unknown_fields`) and shows the chart upright, and
+  loses the flag on its next save; a row without the key reads upright.
+
 ## Persistence and older builds
 
 `PersistedChart` stores `scale_mode` (a name; an unknown one reads as Regular, so a newer build's
