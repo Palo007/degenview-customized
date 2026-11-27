@@ -4,7 +4,8 @@
 //! chips and the chart settings sheet's script rows both open it.
 
 use super::{inputs_form, style_view};
-use crate::model::pine::instance::PineInstance;
+use crate::model::pine::defaults::ScriptDefault;
+use crate::model::pine::instance::{PineInstance, StoredInput};
 use crate::pine::compiler;
 use crate::pine::compiler::program::InputSchema;
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow};
@@ -37,10 +38,26 @@ pub struct Preview {
     pub style: Option<HashMap<String, String>>,
 }
 
+/// A change to the script's saved default that the Defaults menu asks the workspace to make.
+#[derive(Debug, PartialEq)]
+pub enum DefaultsRequest {
+    Save(ScriptDefault),
+    Remove,
+}
+
+#[derive(Clone, Copy)]
+enum MenuRequest {
+    Save,
+    Remove,
+}
+
 /// What the dialog wants after a frame.
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     Open(Option<Preview>),
+    /// Save or forget the script's default; the dialog stays open and the workspace hands the new
+    /// state back with [`PineSettingsDialog::set_saved_default`].
+    Defaults(DefaultsRequest),
     Cancel,
     /// The draft's latest values, which the workspace applies before it compares and records.
     Ok {
@@ -60,6 +77,8 @@ pub struct PineSettingsDialog {
     inputs: InputValues,
     style: HashMap<String, String>,
     state: DialogState<Tab>,
+    /// The default the user saved for this script, which "Reset settings" goes back to.
+    saved: Option<ScriptDefault>,
     /// An input edit not yet sent to the chart, and when it goes.
     inputs_pending: bool,
     settle_at: Option<Instant>,
@@ -87,10 +106,16 @@ impl PineSettingsDialog {
             inputs: instance.input_values(),
             style: instance.style_overrides.clone(),
             state: DialogState::new(Tab::Inputs),
+            saved: None,
             inputs_pending: false,
             settle_at: None,
             style_pending: false,
         }
+    }
+
+    /// Tells the dialog the script's saved default as it now is.
+    pub fn set_saved_default(&mut self, saved: Option<ScriptDefault>) {
+        self.saved = saved;
     }
 
     pub fn is_for(&self, chart_id: u64, instance_id: u64) -> bool {
@@ -133,6 +158,7 @@ impl PineSettingsDialog {
         let id = Id::new(("pine-settings-dialog", self.chart_id, self.instance_id));
         let tabs = self.tabs();
         let reset = Cell::new(false);
+        let request = Cell::new(None);
         let mut inputs = std::mem::take(&mut self.inputs);
         let mut style = std::mem::take(&mut self.style);
         let (mut inputs_edited, mut style_edited) = (false, false);
@@ -170,15 +196,24 @@ impl PineSettingsDialog {
                     }
                 }
             },
-            |ui| self.defaults_menu(ui, &reset),
+            |ui| self.defaults_menu(ui, &reset, &request),
         );
         self.state = state;
         self.inputs = inputs;
         self.style = style;
         let now = Instant::now();
         if reset.get() {
-            self.inputs.clear();
-            self.style.clear();
+            (self.inputs, self.style) = match &self.saved {
+                Some(saved) => (
+                    saved
+                        .inputs
+                        .iter()
+                        .map(|(id, value)| (id.clone(), value.clone().into()))
+                        .collect(),
+                    saved.style.clone(),
+                ),
+                None => (HashMap::new(), HashMap::new()),
+            };
             inputs_edited = true;
             style_edited = true;
             self.settle_at = Some(now);
@@ -190,6 +225,20 @@ impl PineSettingsDialog {
             }
         }
         self.style_pending |= style_edited;
+        match request.get() {
+            Some(MenuRequest::Save) => {
+                return Outcome::Defaults(DefaultsRequest::Save(ScriptDefault {
+                    inputs: self
+                        .inputs
+                        .iter()
+                        .map(|(id, value)| (id.clone(), StoredInput::from(value)))
+                        .collect(),
+                    style: self.applied_style(),
+                }));
+            }
+            Some(MenuRequest::Remove) => return Outcome::Defaults(DefaultsRequest::Remove),
+            None => {}
+        }
         match action {
             DialogAction::Cancel => Outcome::Cancel,
             DialogAction::Ok => Outcome::Ok {
@@ -223,18 +272,34 @@ impl PineSettingsDialog {
         (preview != Preview::default()).then_some(preview)
     }
 
-    /// The footer's leading slot. Saved defaults come with their own commit; for now it resets.
-    fn defaults_menu(&self, ui: &mut Ui, reset: &Cell<bool>) {
+    /// The footer's leading slot: reset to the saved default (or to none), save the draft as the
+    /// default, or forget the saved one.
+    fn defaults_menu(&self, ui: &mut Ui, reset: &Cell<bool>, request: &Cell<Option<MenuRequest>>) {
         let button = kit::push_button(ui, Some(Icon::Layers), "Defaults", true);
         kit::fitted_menu(
             ui,
             &button,
             egui::RectAlign::TOP_START,
-            &["Reset settings"],
+            &["Reset settings", "Save as default", "Remove my default"],
             |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 if kit::menu_item(ui, Icon::Undo, "Reset settings", true, false) {
                     reset.set(true);
+                    ui.close();
+                }
+                let saveable = self.original.script_id.is_some();
+                if kit::menu_item(ui, Icon::Check, "Save as default", saveable, false) {
+                    request.set(Some(MenuRequest::Save));
+                    ui.close();
+                }
+                if kit::menu_item(
+                    ui,
+                    Icon::Trash,
+                    "Remove my default",
+                    self.saved.is_some(),
+                    false,
+                ) {
+                    request.set(Some(MenuRequest::Remove));
                     ui.close();
                 }
             },
@@ -257,7 +322,6 @@ mod tests {
     use crate::pine::compiler::program::InputValue;
     use crate::pine::outputs::style_overrides::StyleKind;
     use eframe::egui::vec2;
-
     const WITH_INPUT: &str =
         "//@version=5\nindicator(\"X\")\nlen = input.int(14, \"Length\")\nplot(close)";
 

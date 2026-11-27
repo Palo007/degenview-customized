@@ -36,6 +36,7 @@ impl PineDefaults {
         self.0.remove(script_id).is_some()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

@@ -118,7 +118,6 @@ pub(crate) struct FrameCaches {
     default_chart_template: ChangeCached<DefaultTemplate>,
     /// The scripts' saved defaults, which the indicator dialog's Defaults menu reads for its
     /// enabled states.
-    #[allow(dead_code)] // S11b
     pine_defaults: ChangeCached<PineDefaults>,
 }
 
@@ -180,7 +179,6 @@ impl Store {
     }
 
     /// `pine_defaults`, read again only after a write.
-    #[allow(dead_code)] // S11b
     pub fn pine_defaults_cached(&self) -> Arc<PineDefaults> {
         self.frame_caches
             .pine_defaults

@@ -252,12 +252,42 @@ impl ChartWorkspace {
     /// Adds a Pine script to the focused chart, after the ones already there (the Pine
     /// Studio's "Add to Chart").
     pub fn add_pine_on_focused(&mut self, script_id: Option<String>, name: &str, source: &str) {
-        if let Some(id) = self.resolved_focused_id()
-            && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == id)
+        if let Some(focused) = self.resolved_focused_id()
+            && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == focused)
             && chart.takes_indicators()
         {
-            chart.chart.add_pine_instance(script_id, name, source);
+            let id = chart
+                .chart
+                .add_pine_instance(script_id.clone(), name, source);
+            if let Some(script_id) = script_id {
+                self.apply_saved_default(focused, id, &script_id);
+            }
         }
+    }
+
+    /// Gives a script just added the inputs and style its user saved as its default. Not part of
+    /// `add_pine_instance_to`, so an agent's add runs with exactly the inputs it passed.
+    fn apply_saved_default(&mut self, chart_id: u64, instance_id: u64, script_id: &str) {
+        let saved = self
+            .store
+            .lock()
+            .ok()
+            .and_then(|store| store.pine_defaults_cached().get(script_id).cloned());
+        let (Some(saved), Some(chart)) = (
+            saved,
+            self.charts.iter_mut().find(|chart| chart.id == chart_id),
+        ) else {
+            return;
+        };
+        let inputs = saved
+            .inputs
+            .into_iter()
+            .map(|(id, value)| (id, value.into()))
+            .collect();
+        chart.chart.set_pine_instance_inputs(instance_id, &inputs);
+        chart
+            .chart
+            .set_pine_instance_style(instance_id, saved.style);
     }
 
     /// Applies a saved script to a market chart for an agent, as the chart's Scripts tab does,
@@ -354,17 +384,21 @@ impl ChartWorkspace {
                     &HashMap::new(),
                     true,
                 )
+                .map(|id| self.apply_saved_default(chart_id, id, &script.id))
                 .is_some(),
-            Action::AddBundled(indicator) => self
-                .add_pine_instance_to(
+            Action::AddBundled(indicator) => {
+                let script_id = crate::model::pine::bundled::script_id(indicator);
+                self.add_pine_instance_to(
                     chart_id,
-                    crate::model::pine::bundled::script_id(indicator),
+                    script_id.clone(),
                     indicator.name,
                     indicator.source,
                     &HashMap::new(),
                     true,
                 )
-                .is_some(),
+                .map(|id| self.apply_saved_default(chart_id, id, &script_id))
+                .is_some()
+            }
             Action::RemoveScript(id) => self.remove_pine_instance_from(chart_id, *id),
             _ => false,
         }
@@ -520,7 +554,7 @@ impl ChartWorkspace {
             return;
         }
         self.cancel_script_dialog();
-        self.script_popover = self
+        let mut dialog = self
             .charts
             .iter()
             .find(|chart| chart.id == chart_id)
@@ -536,6 +570,13 @@ impl ChartWorkspace {
                     chart.chart.pine_style_rows(instance_id),
                 ))
             });
+        if let Some(dialog) = &mut dialog
+            && let Some(script_id) = dialog.original().script_id.clone()
+            && let Ok(store) = self.store.lock()
+        {
+            dialog.set_saved_default(store.pine_defaults_cached().get(&script_id).cloned());
+        }
+        self.script_popover = dialog;
     }
 
     /// Draws the script popover, if one is up, and applies what it returns.
@@ -568,7 +609,7 @@ impl ChartWorkspace {
     /// OK keeps the draft as one undo step.
     pub(super) fn script_dialog_outcome(
         &mut self,
-        dialog: PineSettingsDialog,
+        mut dialog: PineSettingsDialog,
         outcome: settings_dialog::Outcome,
         ctx: &egui::Context,
     ) {
@@ -590,6 +631,27 @@ impl ChartWorkspace {
                     if let Some(style) = preview.style {
                         chart.chart.set_pine_instance_style(instance_id, style);
                     }
+                }
+                self.script_popover = Some(dialog);
+            }
+            settings_dialog::Outcome::Defaults(request) => {
+                ui::chart::indicator_strip::set_open_script_popover(
+                    ctx,
+                    Some((chart_id, instance_id)),
+                );
+                if let Some(script_id) = dialog.original().script_id.clone()
+                    && let Ok(store) = self.store.lock()
+                {
+                    // A failed write leaves the menu showing what is really saved.
+                    let _ = match request {
+                        settings_dialog::DefaultsRequest::Save(default) => {
+                            store.save_pine_default(&script_id, default)
+                        }
+                        settings_dialog::DefaultsRequest::Remove => {
+                            store.remove_pine_default(&script_id)
+                        }
+                    };
+                    dialog.set_saved_default(store.pine_defaults().get(&script_id).cloned());
                 }
                 self.script_popover = Some(dialog);
             }
@@ -699,6 +761,67 @@ mod tests {
             "len".to_owned(),
             crate::pine::compiler::program::InputValue::Int(20),
         )])
+    }
+
+    #[test]
+    fn saved_default_is_written_applied_to_new_scripts_and_removed() {
+        use crate::model::pine::defaults::ScriptDefault;
+        use crate::model::pine::instance::StoredInput;
+        use crate::pine::compiler::program::InputValue;
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let saved = ScriptDefault {
+            inputs: HashMap::from([("len".to_owned(), StoredInput::Int(33))]),
+            style: HashMap::new(),
+        };
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Defaults(settings_dialog::DefaultsRequest::Save(
+                saved.clone(),
+            )),
+        );
+        assert!(workspace.script_popover.is_some());
+        let stored = workspace.store.lock().unwrap().pine_defaults();
+        assert_eq!(stored.get("s1"), Some(&saved));
+        // An agent's add keeps exactly the inputs it passed; a picker add takes the default.
+        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        let other = workspace.add_chart_for(&btc, &ctx).chart_id;
+        let plain = workspace
+            .add_pine_instance_to(
+                other,
+                "s1".into(),
+                "X",
+                SETTINGS_SOURCE,
+                &HashMap::new(),
+                true,
+            )
+            .unwrap();
+        let len_of = |workspace: &ChartWorkspace| {
+            let views = workspace.pine_instance_views(other, Some(plain), false);
+            views.unwrap()[0]
+                .instance
+                .input_values()
+                .get("len")
+                .cloned()
+        };
+        assert_eq!(len_of(&workspace), None);
+        workspace.apply_saved_default(other, plain, "s1");
+        assert_eq!(len_of(&workspace), Some(InputValue::Int(33)));
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Defaults(settings_dialog::DefaultsRequest::Remove),
+        );
+        assert!(
+            workspace
+                .store
+                .lock()
+                .unwrap()
+                .pine_defaults()
+                .get("s1")
+                .is_none()
+        );
+        assert_eq!(settings_len(&workspace, chart_id), None);
     }
 
     #[test]
