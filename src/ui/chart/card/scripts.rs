@@ -238,9 +238,7 @@ impl ChartCard {
     pub(super) fn apply_pane_action(&mut self, id: u64, action: PaneAction) -> Option<u64> {
         match action {
             PaneAction::MoveUp | PaneAction::MoveDown => {
-                let Some(position) = self.pane_ids.iter().position(|pane| *pane == id) else {
-                    return None;
-                };
+                let position = self.pane_ids.iter().position(|pane| *pane == id)?;
                 let neighbour = if action == PaneAction::MoveUp {
                     position.checked_sub(1)
                 } else {

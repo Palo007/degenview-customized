@@ -1607,6 +1607,7 @@ impl Drawing {
     }
 
     /// The drawing, placed in `pane` (`None`: on the price chart).
+    #[cfg(test)]
     pub fn in_pane(mut self, pane: Option<PaneRef>) -> Self {
         self.set_pane(pane);
         self

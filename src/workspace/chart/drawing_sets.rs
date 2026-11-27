@@ -33,6 +33,7 @@ impl Chart {
 
     /// The highest script instance any drawing of the chart names as its pane, the unreadable
     /// rows of a newer build included; 0 when none does.
+    #[cfg(test)]
     pub(in crate::workspace) fn highest_pane_instance(&self) -> u64 {
         highest_pane_instance(self.drawings.iter().chain(self.parked_drawings.all()))
     }

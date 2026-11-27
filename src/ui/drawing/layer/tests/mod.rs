@@ -464,7 +464,6 @@ impl Rig {
                     .show(ui.ctx(), |ui| ui.allocate_rect(cover, Sense::click()));
             }
             let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
-            let proj = projection(data, scale);
             let surfaces = match &pane {
                 None => Surfaces::main_only(projection(data, scale), PLOT),
                 Some(spec) => {

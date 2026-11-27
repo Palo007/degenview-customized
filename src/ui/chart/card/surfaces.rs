@@ -98,7 +98,7 @@ impl ChartCard {
                 continue;
             }
             let key = (
-                Arc::as_ptr(output) as *const VisualOutput as usize,
+                Arc::as_ptr(output) as usize,
                 bars.len(),
                 bars.last().map_or(0, |bar| bar.open_time),
             );
