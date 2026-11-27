@@ -48,14 +48,14 @@ use crate::model::{
     Anchor, Caps, CursorMode, Drawing, DrawingCommand, Geometry, MAX_POINTS, MagnetMode, Placement,
     PriceFormat, Timeframe, Tool,
 };
-use crate::ui::chart::card::PriceScale;
 use crate::pine::compiler::program::VisualOutput;
+use crate::ui::chart::card::PriceScale;
 use edit::{BoxHandle, Part};
-pub(in crate::ui) use surface::Surfaces;
 use eframe::egui::{self, Color32, CursorIcon, Painter, PointerButton, Pos2, Rect, Response};
 use shape::Screen;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+pub(in crate::ui) use surface::{Surface, Surfaces};
 pub(in crate::ui) use text::TextMeasure;
 
 /// Brush samples closer than this (px) to the previous one are dropped.
@@ -502,6 +502,8 @@ pub(in crate::ui) struct DrawingLayer {
     text_boxes: HashMap<u64, draw::TextBox>,
     /// The axis tags of the drawings painted this frame, for the frame's label pass.
     tags: Vec<shape::Tag>,
+    /// The ids of the drawings that exist this frame, whether painted or not: what the caches keep.
+    live: HashSet<u64>,
     /// The text being edited in place.
     text_edit: Option<text_edit::TextEditing>,
     /// The drawings whose note is open (a pin's): view state, never saved or synced.
@@ -809,9 +811,7 @@ impl DrawingLayer {
             pointer
         };
         let pinned = self.pinned_surface(frame);
-        let held = pinned
-            .as_ref()
-            .and_then(|pane| surfaces.get(pane.as_ref()));
+        let held = pinned.as_ref().and_then(|pane| surfaces.get(pane.as_ref()));
         if pinned.is_some() && held.is_none() {
             self.abandon();
         }
@@ -970,7 +970,8 @@ impl DrawingLayer {
         frame: &DrawingFrame,
         proj: &Projection,
     ) -> Anchor {
-        Self::magnet_anchor(tool, point, modifiers, frame, proj).unwrap_or_else(|| proj.anchor(point))
+        Self::magnet_anchor(tool, point, modifiers, frame, proj)
+            .unwrap_or_else(|| proj.anchor(point))
     }
 
     /// The bar price the magnet pulls `point` to, or `None` when it stays put. The one rule
@@ -1004,7 +1005,8 @@ impl DrawingLayer {
         if !proj.plot.contains(pointer) {
             return None;
         }
-        Self::magnet_anchor(frame.tool, pointer, modifiers, frame, proj).map(|anchor| proj.point(anchor))
+        Self::magnet_anchor(frame.tool, pointer, modifiers, frame, proj)
+            .map(|anchor| proj.point(anchor))
     }
 
     fn handle_keys(
@@ -1765,17 +1767,62 @@ impl DrawingLayer {
 
     // MARK: Painting
 
-    /// Paints every drawing (the ones being edited at their live position) and any draft.
+    /// Paints a whole frame on `surfaces`: what `begin_paint`, `paint_surface` for each and
+    /// `end_paint` do apart. The chart frame calls those itself, a pane's drawings going on
+    /// right after the pane.
+    #[cfg(test)]
     pub(in crate::ui) fn paint(
         &mut self,
         painter: &Painter,
         surfaces: &Surfaces,
         frame: &DrawingFrame,
     ) {
-        let Some(main) = surfaces.main() else {
-            return;
-        };
-        let proj = &main.proj;
+        self.begin_paint(frame);
+        for surface in surfaces.iter() {
+            self.paint_surface(painter, surface, frame);
+        }
+        self.end_paint();
+    }
+
+    /// Starts a frame's painting: forgets last frame's tags and news pills and notes which
+    /// drawings exist, so the caches keep what is still there, shown on a surface or not.
+    pub(in crate::ui) fn begin_paint(&mut self, frame: &DrawingFrame) {
+        self.tags.clear();
+        self.news_hits.clear();
+        self.news_levels.clear();
+        self.textures.begin();
+        self.live.clear();
+        for stored in frame.drawings {
+            self.live.insert(stored.id());
+            if !frame.shows(stored) {
+                self.text_boxes.remove(&stored.id());
+            }
+        }
+        for ghost in frame.ghost {
+            self.live.insert(ghost.id());
+        }
+    }
+
+    /// Ends a frame's painting: drops what no drawing needs any more.
+    pub(in crate::ui) fn end_paint(&mut self) {
+        let live = std::mem::take(&mut self.live);
+        self.cache.retain(|id, _| live.contains(id));
+        self.text_boxes.retain(|id, _| live.contains(id));
+        self.live = live;
+        self.textures.end();
+    }
+
+    /// Paints the drawings on one surface (the ones being edited at their live position) and
+    /// whatever is in progress there, clipped to its plot. Between `begin_paint` and
+    /// `end_paint`.
+    pub(in crate::ui) fn paint_surface(
+        &mut self,
+        painter: &Painter,
+        surface: &Surface,
+        frame: &DrawingFrame,
+    ) {
+        let proj = &surface.proj;
+        let pane = surface.pane.as_ref();
         let clipped = painter.with_clip_rect(proj.plot);
         // The gesture is borrowed while painting, so it is lifted out and put back.
         let gesture = self.gesture.take();
@@ -1789,15 +1836,9 @@ impl DrawingLayer {
         };
         let hovered = self.hover.map(|hit| hit.id);
         let single = frame.selected.len() == 1;
-        let mut live = HashSet::new();
-        self.tags.clear();
-        self.news_hits.clear();
         let mut news_shown: Vec<&Drawing> = Vec::new();
-        self.textures.begin();
         for stored in frame.drawings {
-            live.insert(stored.id());
-            if !frame.shows(stored) {
-                self.text_boxes.remove(&stored.id());
+            if !frame.shows(stored) || stored.pane() != pane {
                 continue;
             }
             let drawing = match (editing.get(&stored.id()), frame.preview) {
@@ -1831,24 +1872,25 @@ impl DrawingLayer {
                 false,
             );
         }
-        if !frame.ghost.is_empty() {
+        if pane.is_none() && !frame.ghost.is_empty() {
             let mut faint = clipped.clone();
             faint.set_opacity(GHOST_OPACITY);
             for ghost in frame.ghost {
-                live.insert(ghost.id());
                 self.paint_drawing(&faint, proj, ghost, false, false, false);
             }
         }
-        self.cache.retain(|id, _| live.contains(id));
-        self.text_boxes.retain(|id, _| live.contains(id));
         self.update_news_levels(&news_shown, proj);
         self.paint_news_cards(&clipped, proj, frame, &news_shown);
 
-        if let Some(Gesture::Draft(draft)) = &gesture {
+        if let Some(Gesture::Draft(draft)) = &gesture
+            && draft.surface.as_ref() == pane
+        {
             self.paint_draft(&clipped, proj, frame, draft);
         }
         // The selection box: a faint fill and a hairline in the text colour, never blue.
-        if let Some(rect) = self.marquee {
+        if let Some(rect) = self.marquee
+            && self.marquee_surface.as_ref() == pane
+        {
             let ink = crate::ui::theme::text_secondary();
             clipped.rect_filled(rect, 0.0, crate::ui::theme::with_alpha(ink, 0.10));
             clipped.rect_stroke(
@@ -1859,7 +1901,11 @@ impl DrawingLayer {
             );
         }
         // The quick measure goes through the same painter as a placed Date & Price range.
-        if let Some((a, b)) = self.quick.as_ref().map(|quick| (quick.a, quick.b))
+        if let Some((a, b)) = self
+            .quick
+            .as_ref()
+            .filter(|quick| quick.surface.as_ref() == pane)
+            .map(|quick| (quick.a, quick.b))
             && proj.point(a).distance(proj.point(b)) >= 1.0
         {
             let tool = Tool::DateAndPriceRange;
@@ -1884,6 +1930,7 @@ impl DrawingLayer {
         if frame.tool.caps().has(Caps::CONTENT)
             && let Some(content) = &frame.pending_content
             && let Some(point) = self.pointer
+            && self.surface.as_ref() == pane
         {
             match content {
                 crate::model::annotation::image_content::Content::Image(picture) => {
@@ -1908,12 +1955,12 @@ impl DrawingLayer {
             .text_edit
             .as_ref()
             .and_then(text_edit::TextEditing::preview)
+            .filter(|preview| preview.pane() == pane)
         {
             self.paint_drawing(&clipped, proj, &preview, true, true, true);
         }
         drop(editing);
         self.gesture = gesture;
-        self.textures.end();
     }
 
     /// Works out which row each news note's pill is on, so pills near each other in x do not
@@ -1933,7 +1980,6 @@ impl DrawingLayer {
                 ));
             }
         }
-        self.news_levels.clear();
         for row in rows {
             let spans: Vec<(f32, f32)> =
                 row.iter().map(|(_, left, right)| (*left, *right)).collect();
@@ -2009,21 +2055,31 @@ impl DrawingLayer {
         }
     }
 
-    /// Paints the tags the drawings painted this frame asked for on the price and time axes.
+    /// Paints the tags the drawings painted this frame asked for: a price on its surface's price
+    /// axis, in that surface's format; a time on the time axis, which is the main surface's.
     pub(in crate::ui) fn paint_tags(
         &self,
         painter: &Painter,
-        rect: Rect,
-        plot: Rect,
         surfaces: &Surfaces,
         style: &crate::ui::chart::canvas::CanvasStyle,
     ) {
-        let Some(main) = surfaces.main() else {
-            return;
-        };
-        let proj = &main.proj;
         for tag in &self.tags {
-            draw::paint_tag(painter, *tag, rect, plot, proj, style);
+            let surface = match tag {
+                shape::Tag::Price { pane, .. } => surfaces
+                    .iter()
+                    .find(|surface| surface.pane.as_ref().map(|pane| pane.instance) == *pane),
+                shape::Tag::Time { .. } => surfaces.main(),
+            };
+            if let Some(surface) = surface {
+                draw::paint_tag(
+                    painter,
+                    *tag,
+                    surface.axis,
+                    surface.proj.plot,
+                    &surface.proj,
+                    style,
+                );
+            }
         }
     }
 
@@ -2133,7 +2189,18 @@ impl DrawingLayer {
                     return;
                 };
                 if !draft {
-                    self.tags.extend(screen.tags.iter().copied());
+                    let pane = drawing.pane().map(|pane| pane.instance);
+                    self.tags.extend(screen.tags.iter().map(|tag| match *tag {
+                        shape::Tag::Price {
+                            y, price, color, ..
+                        } => shape::Tag::Price {
+                            y,
+                            price,
+                            color,
+                            pane,
+                        },
+                        time => time,
+                    }));
                 }
                 if let Some(news) = &screen.news {
                     let level = self.news_levels.get(&drawing.id()).copied().unwrap_or(0);

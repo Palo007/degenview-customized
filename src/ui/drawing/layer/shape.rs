@@ -139,8 +139,18 @@ pub(super) struct Band {
 /// label pass instead.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Tag {
-    Price { y: f32, price: f64, color: Rgba },
-    Time { x: f32, time_ms: i64, color: Rgba },
+    /// `pane` is the indicator instance whose axis it belongs to (None: the price axis).
+    Price {
+        y: f32,
+        price: f64,
+        color: Rgba,
+        pane: Option<u64>,
+    },
+    Time {
+        x: f32,
+        time_ms: i64,
+        color: Rgba,
+    },
 }
 
 /// A price printed beside the end of a line, pushed away from it along `outward`.

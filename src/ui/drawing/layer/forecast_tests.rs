@@ -160,7 +160,9 @@ fn the_axis_carries_the_three_prices_in_their_own_colours() {
         .tags
         .iter()
         .map(|tag| match tag {
-            Tag::Price { y, price, color } => (*y, *price, *color),
+            Tag::Price {
+                y, price, color, ..
+            } => (*y, *price, *color),
             other => panic!("{other:?}"),
         })
         .collect();

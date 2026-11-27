@@ -14,8 +14,9 @@ mod image_tests;
 mod inert_tests;
 mod marquee_tests;
 mod news_tests;
-mod pane_tests;
 mod note_tests;
+mod pane_paint_tests;
+mod pane_tests;
 mod quick_tests;
 mod table_tests;
 
@@ -468,7 +469,8 @@ impl Rig {
                 None => Surfaces::main_only(projection(data, scale), PLOT),
                 Some(spec) => {
                     let mut main = projection(data, scale);
-                    main.plot = Rect::from_min_max(PLOT.min, pos2(PLOT.max.x, spec.plot.top() - 20.0));
+                    main.plot =
+                        Rect::from_min_max(PLOT.min, pos2(PLOT.max.x, spec.plot.top() - 20.0));
                     let mut below = projection(data, &spec.scale);
                     below.plot = spec.plot;
                     let main_plot = main.plot;
@@ -1402,13 +1404,34 @@ fn the_hover_preview_is_the_point_a_click_places() {
     let hover = pos2(255.0, rig.scale.y(108.0));
     let frame = DrawingFrame::new(&rig.drawings, Tool::Arrow, None, 1)
         .with_behavior(MagnetMode::Strong, false);
-    let preview = DrawingLayer::hover_snap(hover, Modifiers::NONE, &frame, &Surfaces::main_only(rig.proj(), PLOT))
-        .expect("the magnet takes the pointer");
+    let preview = DrawingLayer::hover_snap(
+        hover,
+        Modifiers::NONE,
+        &frame,
+        &Surfaces::main_only(rig.proj(), PLOT),
+    )
+    .expect("the magnet takes the pointer");
     // Inverted, shifted, or with no tool, the crosshair stays on the pointer.
-    assert!(DrawingLayer::hover_snap(hover, Modifiers::COMMAND, &frame, &Surfaces::main_only(rig.proj(), PLOT)).is_none());
+    assert!(
+        DrawingLayer::hover_snap(
+            hover,
+            Modifiers::COMMAND,
+            &frame,
+            &Surfaces::main_only(rig.proj(), PLOT)
+        )
+        .is_none()
+    );
     let plain = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 1)
         .with_behavior(MagnetMode::Strong, false);
-    assert!(DrawingLayer::hover_snap(hover, Modifiers::NONE, &plain, &Surfaces::main_only(rig.proj(), PLOT)).is_none());
+    assert!(
+        DrawingLayer::hover_snap(
+            hover,
+            Modifiers::NONE,
+            &plain,
+            &Surfaces::main_only(rig.proj(), PLOT)
+        )
+        .is_none()
+    );
     rig.click(hover);
     rig.click(pos2(555.0, rig.scale.y(92.0)));
     let placed = rig.last().anchors()[0];

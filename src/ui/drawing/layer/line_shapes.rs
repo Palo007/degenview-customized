@@ -152,6 +152,7 @@ fn level(style: &DrawingStyle, proj: &Projection, at: Pos2, stored: Anchor, ray:
             y,
             price: stored.price,
             color: style.stroke.color,
+            pane: None,
         });
     }
     screen
@@ -206,6 +207,7 @@ fn cross(style: &DrawingStyle, proj: &Projection, at: Pos2, stored: Anchor) -> S
             y,
             price: stored.price,
             color: style.stroke.color,
+            pane: None,
         });
     }
     if style.time_label && x >= plot.left() && x <= plot.right() {

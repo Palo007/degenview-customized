@@ -481,6 +481,7 @@ impl ChartCard {
             chart_type,
             chart::price_scale::reference_from(shown[0].close),
         );
+        layer.begin_paint(drawing);
         self.paint_overlay_lines(&clipped, &overlay_frame, view, &x_for);
         if line && self.series.is_empty() {
             self.draw_line(&clipped, shown, &x_for, scale);
@@ -545,7 +546,9 @@ impl ChartCard {
             view.projection(plot, bars, self.appearance.price_format(), painter.ctx()),
             layout.rect,
         );
-        layer.paint(&clipped, &surfaces, drawing);
+        if let Some(main) = surfaces.main() {
+            layer.paint_surface(&clipped, main, drawing);
+        }
         overlays.after_drawings(layer, &surfaces, drawing, layout);
         for (pine_layer, _) in &pine_layers {
             pine_layer.draw_tables(&clipped);
@@ -599,7 +602,6 @@ impl ChartCard {
         );
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
-        layer.paint_tags(&main_painter, rect, plot, &surfaces, style);
         for (index, (pane_rect, (id, pine))) in layout
             .pane_rects
             .iter()
@@ -635,6 +637,15 @@ impl ChartCard {
                     self.pane_view(*id, tail),
                 );
                 tooltip = tooltip.or(pane_tooltip);
+                // The pane's drawings go over its plots and under its title buttons.
+                if let Some(surface) = surfaces.iter().find(|surface| {
+                    surface
+                        .pane
+                        .as_ref()
+                        .is_some_and(|pane| pane.instance == *id)
+                }) {
+                    layer.paint_surface(painter, surface, drawing);
+                }
             }
             // The price axis' edge runs on through the pane.
             canvas::vertical(
@@ -664,6 +675,9 @@ impl ChartCard {
                 );
             }
         }
+
+        layer.end_paint();
+        layer.paint_tags(&main_painter, &surfaces, style);
 
         let hit = self.paint_indicator_picks(
             &main_painter,
@@ -745,9 +759,7 @@ impl ChartCard {
         let magnet_modifiers = painter.ctx().input(|input| input.modifiers);
         let magnet_at = pointer
             .filter(|_| decor.live)
-            .and_then(|at| {
-                DrawingLayer::hover_snap(at, magnet_modifiers, drawing, &surfaces)
-            });
+            .and_then(|at| DrawingLayer::hover_snap(at, magnet_modifiers, drawing, &surfaces));
         let live_crosshair = pointer
             .filter(|at| decor.live && !frozen_here && (plot.contains(*at) || live_pane.is_some()))
             .map(|at| magnet_at.unwrap_or(at))
