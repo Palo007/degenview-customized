@@ -12,6 +12,7 @@ use super::chart::template::default_look::DefaultTemplate;
 use crate::model::Timeframe;
 use crate::model::alert::pine::PineAlertSubscription;
 use crate::model::drawings::favorites::{BarPrefs, Favorite};
+use crate::model::pine::defaults::PineDefaults;
 use crate::model::webhook::WebhookEndpoint;
 use crate::service::net::proxy::ProxyConfig;
 use std::cell::RefCell;
@@ -115,6 +116,10 @@ pub(crate) struct FrameCaches {
     favorites_bar: ChangeCached<BarPrefs>,
     /// The template new charts start from, which every added chart and the template manager read.
     default_chart_template: ChangeCached<DefaultTemplate>,
+    /// The scripts' saved defaults, which the indicator dialog's Defaults menu reads for its
+    /// enabled states.
+    #[allow(dead_code)] // S11b
+    pine_defaults: ChangeCached<PineDefaults>,
 }
 
 impl Store {
@@ -172,6 +177,14 @@ impl Store {
         self.frame_caches
             .favorites_bar
             .get(self.change_stamp(), || self.favorites_bar())
+    }
+
+    /// `pine_defaults`, read again only after a write.
+    #[allow(dead_code)] // S11b
+    pub fn pine_defaults_cached(&self) -> Arc<PineDefaults> {
+        self.frame_caches
+            .pine_defaults
+            .get(self.change_stamp(), || self.pine_defaults())
     }
 
     /// `default_chart_template`, read again only after a write.

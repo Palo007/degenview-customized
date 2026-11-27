@@ -23,6 +23,8 @@ pub mod identity;
 pub mod mcp;
 pub mod paper;
 pub mod pine;
+#[allow(dead_code)] // S11b uses it from the indicator dialog
+pub mod pine_defaults;
 pub mod pinned_timeframes;
 pub mod portfolio;
 pub mod scripts;
