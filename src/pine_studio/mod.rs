@@ -21,6 +21,7 @@ pub mod properties;
 mod preview;
 pub mod profiler;
 mod rail;
+pub mod run_history;
 mod sheets;
 pub mod theme_preview;
 mod workspace;
