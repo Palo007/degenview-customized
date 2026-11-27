@@ -16,6 +16,8 @@ const SAMPLE_STEP: f32 = 4.0;
 pub(super) struct Sweep {
     last: Pos2,
     pub(super) ids: Vec<u64>,
+    /// The surface the sweep began on.
+    pub(super) surface: Option<crate::model::drawings::pane::PaneRef>,
 }
 
 /// A primary press that began in one frame.
@@ -118,6 +120,7 @@ impl DrawingLayer {
             let mut sweep = Sweep {
                 last: press.origin,
                 ids: Vec::new(),
+                surface: self.surface.clone(),
             };
             self.sweep_to(&mut sweep, press.origin, frame, proj);
             if let Some(now) = pointer {

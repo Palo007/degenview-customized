@@ -42,6 +42,7 @@ use super::geometry as geo;
 use super::render::{
     self, HANDLE_RADIUS, HIT_TOLERANCE, RulerCorner, RulerPart, RulerReadout, TimeIndex,
 };
+use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::{
     Anchor, Caps, CursorMode, Drawing, DrawingCommand, Geometry, MAX_POINTS, MagnetMode, Placement,
@@ -427,6 +428,8 @@ struct Draft {
     dragging: bool,
     /// How many anchors there were when the current press began.
     placed_at_press: usize,
+    /// The surface the draft began on; it stays there and is clamped to it.
+    surface: Option<PaneRef>,
 }
 
 /// A placed drawing being moved or reshaped. Every drawing it touches commits together, so a
@@ -439,6 +442,8 @@ struct Edit {
     /// A news note's pill (its rectangle on screen) when it is the one thing pressed: a body
     /// drag moves the pill from there, not the note's anchor.
     pill_origin: Option<Rect>,
+    /// The surface of the drawing pressed; only the selected drawings there move with it.
+    surface: Option<PaneRef>,
 }
 
 enum Gesture {
@@ -463,6 +468,7 @@ struct Quick {
     a: Anchor,
     b: Anchor,
     phase: QuickPhase,
+    surface: Option<PaneRef>,
 }
 
 struct CacheEntry {
@@ -480,6 +486,10 @@ pub(in crate::ui) struct DrawingLayer {
     marquee: Option<Rect>,
     /// Where the marquee's press landed (the box's fixed corner).
     marquee_from: Pos2,
+    /// The surface the marquee began on.
+    marquee_surface: Option<PaneRef>,
+    /// The surface this frame's input works on (`None`: the price plot).
+    surface: Option<PaneRef>,
     /// The Eraser's sweep: what the pointer has passed over since the press.
     sweep: Option<erase::Sweep>,
     /// The Eraser is over a locked drawing, which it leaves alone.
@@ -600,6 +610,48 @@ impl DrawingLayer {
         self.open_notes = ids.iter().copied().collect();
     }
 
+    /// Whether `drawing` is shown and sits on the surface this frame's input works on.
+    fn here(&self, frame: &DrawingFrame, drawing: &Drawing) -> bool {
+        frame.shows(drawing) && drawing.pane() == self.surface.as_ref()
+    }
+
+    /// The surface something in progress is tied to, if anything is: a gesture, a measure or
+    /// box being dragged, a sweep, an inline text edit, a selected cell or the open menu.
+    fn pinned_surface(&self, frame: &DrawingFrame) -> Option<Option<PaneRef>> {
+        match &self.gesture {
+            Some(Gesture::Draft(draft)) => return Some(draft.surface.clone()),
+            Some(Gesture::Edit(edit)) => return Some(edit.surface.clone()),
+            None => {}
+        }
+        if let Some(quick) = &self.quick
+            && quick.phase != QuickPhase::Frozen
+        {
+            return Some(quick.surface.clone());
+        }
+        if self.marquee.is_some() {
+            return Some(self.marquee_surface.clone());
+        }
+        if let Some(sweep) = &self.sweep {
+            return Some(sweep.surface.clone());
+        }
+        if let Some(editing) = &self.text_edit
+            && let Some(pane) = editing.draft_pane()
+        {
+            return Some(pane);
+        }
+        let id = self
+            .text_edit
+            .as_ref()
+            .map(|editing| editing.id)
+            .or(self.table_cell.map(|(id, ..)| id))
+            .or_else(|| self.menu_drawing())?;
+        frame
+            .drawings
+            .iter()
+            .find(|drawing| drawing.id() == id)
+            .map(|drawing| drawing.pane().cloned())
+    }
+
     /// Forgets the hovered drawing (input is bypassed this frame).
     pub(in crate::ui) fn clear_hover(&mut self) {
         self.hover = None;
@@ -658,7 +710,7 @@ impl DrawingLayer {
         if handles
             && let [selected] = frame.selected[..]
             && let Some(drawing) = frame.drawings.iter().find(|d| d.id() == selected)
-            && frame.shows(drawing)
+            && self.here(frame, drawing)
             && !drawing.locked()
             && let Some(screen) = self.screen(drawing, proj)
             && let Some(part) = screen
@@ -672,7 +724,7 @@ impl DrawingLayer {
             });
         }
         for drawing in frame.drawings.iter().rev() {
-            if !frame.shows(drawing) {
+            if !self.here(frame, drawing) {
                 continue;
             }
             let part = match drawing {
@@ -740,12 +792,6 @@ impl DrawingLayer {
         surfaces: &Surfaces,
         frame: &mut DrawingFrame,
     ) -> bool {
-        let Some(main) = surfaces.main() else {
-            self.clear_hover();
-            return false;
-        };
-        let proj = &main.proj;
-        let plot = proj.plot;
         let (pointer, press, modifiers, focused) = ui.input(|input| {
             (
                 input.pointer.latest_pos(),
@@ -754,6 +800,32 @@ impl DrawingLayer {
                 input.focused,
             )
         });
+        // What is in progress keeps its surface; otherwise the one under the pointer (the press,
+        // on the frame a drag starts). Between surfaces the main one stands in, whose plot the
+        // pointer is then outside of, so pointer input does nothing there; keys still work.
+        let probe = if response.drag_started_by(PointerButton::Primary) {
+            press.or(pointer)
+        } else {
+            pointer
+        };
+        let pinned = self.pinned_surface(frame);
+        let held = pinned
+            .as_ref()
+            .and_then(|pane| surfaces.get(pane.as_ref()));
+        if pinned.is_some() && held.is_none() {
+            self.abandon();
+        }
+        let Some(surface) = held
+            .or_else(|| probe.and_then(|point| surfaces.at(point)))
+            .or_else(|| surfaces.main())
+            .or_else(|| surfaces.iter().next())
+        else {
+            self.clear_hover();
+            return false;
+        };
+        self.surface = surface.pane.clone();
+        let proj = &surface.proj;
+        let plot = proj.plot;
 
         self.pointer = pointer.filter(|point| plot.contains(*point));
         // A gesture must not outlive the conditions it began under: the card going unseen
@@ -839,10 +911,13 @@ impl DrawingLayer {
             let at = pointer.map(|point| proj.clamp(point));
             self.finish_drag(at, modifiers, frame, proj);
         }
+        // A pane's draft takes a click just outside the pane as one on its edge.
+        let clamps = self.surface.is_some() && matches!(&self.gesture, Some(Gesture::Draft(_)));
         if response.clicked()
             && let Some(point) = response
                 .interact_pointer_pos()
                 .or(pointer)
+                .map(|point| if clamps { proj.clamp(point) } else { point })
                 .filter(|point| plot.contains(*point))
         {
             // A fast third click (egui counts it as a triple) is still the second click of a double.
@@ -1056,6 +1131,7 @@ impl DrawingLayer {
             if modifiers.command {
                 if self.hit_test(frame, press, proj, false).is_none() {
                     self.marquee_from = press;
+                    self.marquee_surface = self.surface.clone();
                     self.marquee = Some(Rect::from_two_pos(press, press));
                 }
                 return;
@@ -1067,6 +1143,7 @@ impl DrawingLayer {
                     a: at,
                     b: at,
                     phase: QuickPhase::Dragging,
+                    surface: self.surface.clone(),
                 });
                 return;
             }
@@ -1090,7 +1167,9 @@ impl DrawingLayer {
                 .iter()
                 .filter(|drawing| {
                     if moving_group {
-                        selection.contains(&drawing.id()) && !drawing.locked()
+                        selection.contains(&drawing.id())
+                            && !drawing.locked()
+                            && drawing.pane() == self.surface.as_ref()
                     } else {
                         drawing.id() == hit.id
                     }
@@ -1106,6 +1185,7 @@ impl DrawingLayer {
                     pill_origin: (hit.part == Part::Body && !moving_group)
                         .then(|| self.pill_rect(frame, hit.id, proj))
                         .flatten(),
+                    surface: self.surface.clone(),
                 }));
             }
             return;
@@ -1118,6 +1198,7 @@ impl DrawingLayer {
             rubber: anchor,
             dragging: true,
             placed_at_press: 0,
+            surface: self.surface.clone(),
         }));
     }
 
@@ -1141,6 +1222,7 @@ impl DrawingLayer {
                 a: at,
                 b: at,
                 phase: QuickPhase::Following,
+                surface: self.surface.clone(),
             });
             return true;
         }
@@ -1253,7 +1335,7 @@ impl DrawingLayer {
             let rect = at.map_or(rect, |at| Rect::from_two_pos(self.marquee_from, at));
             let mut selection = frame.selected.clone();
             for drawing in frame.drawings {
-                if frame.shows(drawing)
+                if self.here(frame, drawing)
                     && !selection.contains(&drawing.id())
                     && drawing
                         .anchors()
@@ -1456,6 +1538,7 @@ impl DrawingLayer {
                     rubber: anchor,
                     dragging: false,
                     placed_at_press: 0,
+                    surface: self.surface.clone(),
                 };
                 match tool.spec().placement {
                     // One click is the whole gesture for a dot and for a marker.
@@ -1549,6 +1632,7 @@ impl DrawingLayer {
     ) {
         self.gesture = None;
         let tool = draft.tool;
+        let pane = draft.surface;
         let mut anchors = draft.placed;
         if tool.spec().placement == Placement::Freehand {
             let screen: Vec<Pos2> = anchors.iter().map(|anchor| proj.point(*anchor)).collect();
@@ -1614,6 +1698,7 @@ impl DrawingLayer {
         let Some(mut drawing) = built else {
             return;
         };
+        drawing.set_pane(pane);
         if closed && let Some(Geometry::Polyline { closed, .. }) = drawing.geometry_mut() {
             *closed = true;
         }
@@ -2160,6 +2245,7 @@ impl DrawingLayer {
             rubber: at,
             dragging: false,
             placed_at_press: 0,
+            surface: self.surface.clone(),
         };
         self.commit_draft(draft, false, frame, proj);
     }

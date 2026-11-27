@@ -15,6 +15,7 @@
 use super::shape::TextPlace;
 use super::{DrawingFrame, DrawingLayer, Projection, text};
 use crate::model::annotation::table::MAX_CELL_CHARS;
+use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::{HorizontalAlign, TextStyle};
 use crate::model::{Caps, Drawing, DrawingCommand, Geometry};
 use crate::ui::{chart::series, kit, theme};
@@ -72,6 +73,11 @@ pub(super) struct TextEditing {
 impl TextEditing {
     /// The draft as it looks with the text typed so far, so a box grows as it is typed into.
     /// `None` once the drawing is on the chart.
+    /// The pane of the drawing being added by this edit, while it is not yet on the chart.
+    pub(super) fn draft_pane(&self) -> Option<Option<PaneRef>> {
+        self.draft.as_ref().map(|drawing| drawing.pane().cloned())
+    }
+
     pub(super) fn preview(&self) -> Option<Drawing> {
         let mut drawing = self.draft.clone()?;
         drawing.set_text(&self.buffer);
@@ -113,7 +119,7 @@ impl DrawingLayer {
             .iter()
             .find(|drawing| drawing.id() == id)
             .filter(|drawing| {
-                !drawing.locked() && drawing.edits_text_in_place() && frame.shows(drawing)
+                !drawing.locked() && drawing.edits_text_in_place() && self.here(frame, drawing)
             })
         else {
             return false;
@@ -185,7 +191,7 @@ impl DrawingLayer {
             .drawings
             .iter()
             .find(|drawing| drawing.id() == id)
-            .filter(|drawing| !drawing.locked() && frame.shows(drawing))
+            .filter(|drawing| !drawing.locked() && self.here(frame, drawing))
         else {
             return false;
         };
@@ -235,7 +241,7 @@ impl DrawingLayer {
             .drawings
             .iter()
             .find(|drawing| drawing.id() == id)
-            .filter(|drawing| !drawing.locked() && frame.shows(drawing))?;
+            .filter(|drawing| !drawing.locked() && self.here(frame, drawing))?;
         if !matches!(drawing.geometry(), Some(Geometry::Table(_))) {
             return None;
         }
@@ -289,7 +295,7 @@ impl DrawingLayer {
         let Some(table) = frame
             .drawings
             .iter()
-            .find(|drawing| drawing.id() == id && !drawing.locked() && frame.shows(drawing))
+            .find(|drawing| drawing.id() == id && !drawing.locked() && self.here(frame, drawing))
             .and_then(|drawing| match drawing.geometry() {
                 Some(Geometry::Table(table)) => Some(table.clone()),
                 _ => None,
@@ -399,7 +405,7 @@ impl DrawingLayer {
         let Some(drawing) = frame
             .drawings
             .iter()
-            .find(|drawing| drawing.id() == id && !drawing.locked() && frame.shows(drawing))
+            .find(|drawing| drawing.id() == id && !drawing.locked() && self.here(frame, drawing))
         else {
             return;
         };
@@ -431,7 +437,7 @@ impl DrawingLayer {
             .iter()
             .find(|drawing| drawing.id() == id)
             .filter(|drawing| {
-                !drawing.locked() && drawing.edits_text_in_place() && frame.shows(drawing)
+                !drawing.locked() && drawing.edits_text_in_place() && self.here(frame, drawing)
             })?;
         self.text_boxes
             .get(&id)?
@@ -454,7 +460,7 @@ impl DrawingLayer {
             .drawings
             .iter()
             .find(|drawing| drawing.id() == editing.id)
-            .filter(|drawing| !drawing.locked() && frame.shows(drawing))
+            .filter(|drawing| !drawing.locked() && self.here(frame, drawing))
             .cloned();
         let on_chart = stored.is_some();
         let Some(mut drawing) = stored.or_else(|| editing.draft.clone()) else {

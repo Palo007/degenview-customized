@@ -14,6 +14,7 @@ mod image_tests;
 mod inert_tests;
 mod marquee_tests;
 mod news_tests;
+mod pane_tests;
 mod note_tests;
 mod quick_tests;
 mod table_tests;
@@ -341,6 +342,16 @@ struct Rig {
     icon: egui::CursorIcon,
     /// A floating panel over the chart, like a tool menu.
     cover: Option<Rect>,
+    /// An indicator pane under the price plot, when a test wants one.
+    pane: Option<PaneSpec>,
+}
+
+/// A second surface for the rig: the pane's plot, its value scale and what names it.
+#[derive(Clone)]
+struct PaneSpec {
+    plot: Rect,
+    scale: PriceScale,
+    pane: crate::model::drawings::pane::PaneRef,
 }
 
 /// A picture to place, as the Image tool would have it once one is chosen.
@@ -399,6 +410,7 @@ impl Rig {
             replace: None,
             icon: egui::CursorIcon::Default,
             cover: None,
+            pane: None,
         };
         // egui hit-tests against the previous frame's widgets.
         rig.settle();
@@ -442,6 +454,7 @@ impl Rig {
             .with_keys_blocked(self.keys_blocked)
             .with_cursor(self.cursor);
         let (layer, data, scale, cover) = (&mut self.layer, &self.data, &self.scale, self.cover);
+        let pane = self.pane.clone();
         let mut output = self.ctx.run_ui(input, |ui| {
             if let Some(cover) = cover {
                 egui::Area::new(egui::Id::new("cover"))
@@ -451,7 +464,28 @@ impl Rig {
             }
             let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
             let proj = projection(data, scale);
-            let surfaces = Surfaces::main_only(projection(data, scale), PLOT);
+            let surfaces = match &pane {
+                None => Surfaces::main_only(projection(data, scale), PLOT),
+                Some(spec) => {
+                    let mut main = projection(data, scale);
+                    main.plot = Rect::from_min_max(PLOT.min, pos2(PLOT.max.x, spec.plot.top() - 20.0));
+                    let mut below = projection(data, &spec.scale);
+                    below.plot = spec.plot;
+                    let main_plot = main.plot;
+                    Surfaces::new(vec![
+                        surface::Surface {
+                            pane: None,
+                            proj: main,
+                            axis: main_plot,
+                        },
+                        surface::Surface {
+                            pane: Some(spec.pane.clone()),
+                            proj: below,
+                            axis: spec.plot,
+                        },
+                    ])
+                }
+            };
             layer.update(ui, &response, &surfaces, &mut frame);
             layer.paint(&ui.painter().clone(), &surfaces, &frame);
             layer.overlay(ui, &surfaces, &mut frame);
