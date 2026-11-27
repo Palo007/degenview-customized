@@ -31,6 +31,7 @@ const TOP: usize = 10;
 /// Optimizes `source`. `args` is the call's JSON: `inputs` (input id to a range), `metric`,
 /// `search`, `samples`, `min_trades`, `in_sample_percent` and the property fields of
 /// `properties_from`. Anything that stops it is an error answer the model can read.
+#[cfg(test)]
 pub fn run(
     source: &str,
     args: &Value,
@@ -38,36 +39,54 @@ pub fn run(
     saved: &StrategyProperties,
     cancel: &AtomicBool,
 ) -> Outcome {
+    run_with(source, args, feed, saved, cancel).0
+}
+
+/// Like `run`, and hands back the request and summary of a finished search so it can be recorded.
+pub fn run_with(
+    source: &str,
+    args: &Value,
+    feed: Option<&DebugFeed>,
+    saved: &StrategyProperties,
+    cancel: &AtomicBool,
+) -> (Outcome, Option<(Request, optimize::Summary)>) {
     let Some(feed) = feed else {
-        return Outcome::error(
-            "There are no bars to run the script on: the preview chart has not loaded any. Tell the user.",
+        return (
+            Outcome::error(
+                "There are no bars to run the script on: the preview chart has not loaded any. Tell the user.",
+            ),
+            None,
         );
     };
     if source
         .lines()
         .any(|line| line.trim_start().starts_with("library("))
     {
-        return Outcome::error("A library exports functions; there is nothing to run.");
+        return (
+            Outcome::error("A library exports functions; there is nothing to run."),
+            None,
+        );
     }
     let properties = match properties_from(args) {
         Ok(properties) => saved.merged(&properties),
-        Err(message) => return Outcome::error(message),
+        Err(message) => return (Outcome::error(message), None),
     };
     let request = match request_from(source, args, feed, properties) {
         Ok(request) => request,
-        Err(message) => return Outcome::error(message),
+        Err(message) => return (Outcome::error(message), None),
     };
     if cancel.load(Ordering::Relaxed) {
-        return Outcome::error("Stopped.");
+        return (Outcome::error("Stopped."), None);
     }
     let summary = match optimize::run(&request, cancel, &|_, _| {}) {
         Ok(summary) => summary,
-        Err(error) => return Outcome::error(error.to_string()),
+        Err(error) => return (Outcome::error(error.to_string()), None),
     };
     if summary.cancelled || cancel.load(Ordering::Relaxed) {
-        return Outcome::error("Stopped.");
+        return (Outcome::error("Stopped."), None);
     }
-    answer(&request, &summary, &feed.label)
+    let outcome = answer(&request, &summary, &feed.label);
+    (outcome, Some((request, summary)))
 }
 
 fn request_from(

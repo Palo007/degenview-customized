@@ -752,7 +752,8 @@ impl PineStudio {
             .debug_feed(crate::model::pine::script::now_ms(), theme::is_light());
         let tools = ToolBox::new(mode, &source, diagnostics_of)
             .with_bars(feed)
-            .with_properties(self.preview.strategy_properties());
+            .with_properties(self.preview.strategy_properties())
+            .with_history(self.preview.history_link());
         let mut messages = prompt::build_messages(&self.ai.turns, &source, &typed, &diagnostics);
         let repaint = ctx.clone();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint.request_repaint());

@@ -132,7 +132,6 @@ impl PreviewState {
     }
 
     /// What the assistant needs to read and record runs of this script.
-    #[allow(dead_code)] // R5b: consumed by R6/R8 (History view, assistant); remove then
     pub(in crate::pine_studio) fn history_link(&self) -> Option<HistoryLink> {
         self.history.link(
             self.market.source,

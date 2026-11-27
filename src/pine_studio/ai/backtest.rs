@@ -25,6 +25,13 @@ use crate::pine_studio::debug::DebugFeed;
 const TRADES_HEAD: usize = 5;
 const TRADES_TAIL: usize = 5;
 
+/// What a backtest ran with, for the run history.
+pub struct Ran {
+    pub report: StrategyReport,
+    pub inputs: HashMap<String, InputValue>,
+    pub properties: StrategyProperties,
+}
+
 pub struct BacktestTool {
     /// The preview chart's bars as they were when the request was sent; `None` if it had none.
     feed: Option<DebugFeed>,
@@ -56,38 +63,61 @@ impl BacktestTool {
 
     /// Backtests `source`. `args` is the call's JSON: `inputs` (variable name to value) and the
     /// property fields of `properties_from`. Anything that stops it is an error answer the model can read.
+    #[cfg(test)]
     pub fn run(&self, source: &str, args: &Value, cancel: &AtomicBool) -> Outcome {
+        self.run_with(source, args, cancel).0
+    }
+
+    /// Like `run`, and hands back what a successful run used so it can be recorded.
+    pub fn run_with(
+        &self,
+        source: &str,
+        args: &Value,
+        cancel: &AtomicBool,
+    ) -> (Outcome, Option<Ran>) {
         let Some(feed) = &self.feed else {
-            return Outcome::error(
-                "There are no bars to run the script on: the preview chart has not loaded any. Tell the user.",
+            return (
+                Outcome::error(
+                    "There are no bars to run the script on: the preview chart has not loaded any. Tell the user.",
+                ),
+                None,
             );
         };
         if source
             .lines()
             .any(|line| line.trim_start().starts_with("library("))
         {
-            return Outcome::error("A library exports functions; there is nothing to run.");
+            return (
+                Outcome::error("A library exports functions; there is nothing to run."),
+                None,
+            );
         }
         let properties = match properties_from(args) {
             Ok(properties) => self.saved.merged(&properties),
-            Err(message) => return Outcome::error(message),
+            Err(message) => return (Outcome::error(message), None),
         };
         let mut inputs = feed.inputs.clone();
         inputs.extend(inputs_from(args));
         if cancel.load(Ordering::Relaxed) {
-            return Outcome::error("Stopped.");
+            return (Outcome::error("Stopped."), None);
         }
         let (output, failure) =
             run_strategy(source, &feed.bars, &feed.symbol, &inputs, &properties);
         if cancel.load(Ordering::Relaxed) {
-            return Outcome::error("Stopped.");
+            return (Outcome::error("Stopped."), None);
         }
         if let Some(error) = failure {
-            return Outcome::error(format!("The script failed: {}", error.message));
+            return (
+                Outcome::error(format!("The script failed: {}", error.message)),
+                None,
+            );
         }
         let Some(report) = output.strategy else {
-            return Outcome::error(
-                "The script is not a strategy (it has no strategy() declaration), so there is nothing to backtest.",
+            return (
+                Outcome::error(
+                    "The script is not a strategy (it has no strategy() declaration), so there is nothing to backtest.",
+                ),
+                None,
             );
         };
         let content = describe(&report, &feed.label, output.bar_count);
@@ -97,12 +127,20 @@ impl BacktestTool {
             side.trades,
             money(side.net_profit)
         );
-        Outcome {
+        let outcome = Outcome {
             content,
             is_error: false,
             summary,
             plan: None,
-        }
+        };
+        (
+            outcome,
+            Some(Ran {
+                report,
+                inputs,
+                properties,
+            }),
+        )
     }
 }
 

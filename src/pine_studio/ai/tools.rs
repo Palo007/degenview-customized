@@ -9,18 +9,27 @@
 //! match for text it copied would never succeed on a CRLF file; the file's own endings come back when
 //! the proposal is built (`ai::match_line_endings`).
 
-use super::backtest::BacktestTool;
+use super::backtest::{BacktestTool, Ran};
 use super::optimize;
 use super::outline;
 use super::plan::Plan;
 use super::profile::ProfileTool;
 use super::prompt::{INLINE_SOURCE_CHARS, Mode};
 use super::run_history;
+use crate::host::pine::optimize::{Request, Summary};
+use crate::model::pine::script::now_ms;
+use crate::pine::compiler::program::InputValue;
+use crate::pine::compiler::{self};
 use crate::pine::strategy::properties::StrategyProperties;
-use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
+use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 use crate::pine_studio::debug::DebugFeed;
 use crate::pine_studio::drawer;
+use crate::pine_studio::library::registry::LibraryRegistry;
+use crate::pine_studio::properties::to_values;
 use crate::pine_studio::run_history::HistoryLink;
+use crate::pine_studio::run_history::Origin;
+use crate::pine_studio::run_history::panel;
+use crate::pine_studio::run_history::record::{self, RunParts};
 use crate::service::llm::{ToolCall, ToolSpec};
 use serde_json::{Value, json};
 use std::sync::atomic::AtomicBool;
@@ -206,7 +215,6 @@ impl ToolBox {
     }
 
     /// Lets `run_history` read the open script's stored runs.
-    #[allow(dead_code)] // R8b: ai/host.rs passes the link
     pub fn with_history(mut self, link: Option<HistoryLink>) -> Self {
         self.history = link;
         self
@@ -489,7 +497,10 @@ impl ToolBox {
                 shown.join("\n")
             ));
         }
-        let mut outcome = self.backtest.run(&text, input, cancel);
+        let (mut outcome, ran) = self.backtest.run_with(&text, input, cancel);
+        if let Some(ran) = ran {
+            self.record_backtest(&text, &ran);
+        }
         outcome.content = cap(outcome.content);
         outcome
     }
@@ -509,15 +520,74 @@ impl ToolBox {
                 shown.join("\n")
             ));
         }
-        let mut outcome = optimize::run(
+        let (mut outcome, ran) = optimize::run_with(
             &text,
             input,
             self.backtest.feed(),
             self.backtest.saved(),
             cancel,
         );
+        if let Some((request, summary)) = ran {
+            self.record_optimizer(&text, &request, &summary);
+        }
         outcome.content = cap(outcome.content);
         outcome
+    }
+
+    /// What a draft's run is recorded with: the open script's link and the chart's bars.
+    fn run_parts(
+        &self,
+        origin: Origin,
+        text: &str,
+        inputs: &std::collections::HashMap<String, InputValue>,
+        properties: &StrategyProperties,
+    ) -> Option<(HistoryLink, RunParts)> {
+        let link = self.history.clone()?;
+        let feed = self.backtest.feed()?;
+        let schema = compiler::compile(text, Limits::default(), &LibraryRegistry).input_schema;
+        let mut stored = link.base_properties.clone();
+        stored.extend(record::properties_map(&to_values(properties)));
+        let parts = RunParts {
+            origin,
+            source_hash: record::source_hash(text),
+            symbol: feed.symbol.ticker.clone(),
+            data_source: link.data_source,
+            timeframe: link.timeframe.clone(),
+            bars: feed.bars.len(),
+            first_bar_ms: feed.bars.first()?.open_time,
+            last_bar_ms: feed.bars.last()?.open_time,
+            inputs: record::effective_inputs(&schema, inputs),
+            properties: stored,
+            now_ms: now_ms(),
+        };
+        Some((link, parts))
+    }
+
+    fn record_backtest(&self, text: &str, ran: &Ran) {
+        let Some((link, parts)) =
+            self.run_parts(Origin::Assistant, text, &ran.inputs, &ran.properties)
+        else {
+            return;
+        };
+        if let Some(entry) = record::backtest_entry(parts, &ran.report) {
+            panel::lock(&link.store).add(entry);
+            panel::flush(&link.store);
+        }
+    }
+
+    fn record_optimizer(&self, text: &str, request: &Request, summary: &Summary) {
+        let Some((link, parts)) = self.run_parts(
+            Origin::AssistantOptimizer,
+            text,
+            &request.base_inputs,
+            &request.properties,
+        ) else {
+            return;
+        };
+        if let Some(entry) = record::optimizer_entry(parts, request, summary) {
+            panel::lock(&link.store).add(entry);
+            panel::flush(&link.store);
+        }
     }
 
     fn edit(&self, input: &Value) -> Outcome {
@@ -1420,5 +1490,112 @@ mod tests {
             ToolBox::label(&call("find_in_script", json!({"query": "len"}))),
             "Searching for len"
         );
+    }
+
+    const CROSS: &str = "//@version=6\nstrategy(\"T\", overlay = true)\nlen = input.int(5, \"Len\")\nfast = ta.sma(close, len)\nslow = ta.sma(close, 12)\nif ta.crossover(fast, slow)\n    strategy.entry(\"L\", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close(\"L\")\n";
+    const FLAT: &str = "//@version=6\nstrategy(\"T\", overlay = true)\nlen = input.int(5, \"Len\")\nplot(ta.sma(close, len))\n";
+
+    fn bars_feed() -> DebugFeed {
+        use crate::model::Kline;
+        use crate::pine::compiler::program::{ChartTheme, SymbolInfo};
+        const DAY: i64 = 86_400_000;
+        let start = 1_704_067_200_000_i64;
+        let bars: Vec<Kline> = (0..200)
+            .map(|index| {
+                let base = 100.0 + (index as f64 * 0.5).sin() * 10.0;
+                Kline {
+                    open_time: start + index as i64 * DAY,
+                    close_time: start + (index as i64 + 1) * DAY - 1,
+                    open: base,
+                    high: base + 1.0,
+                    low: base - 1.0,
+                    close: base + 0.5,
+                    volume: 10.0,
+                }
+            })
+            .collect();
+        DebugFeed {
+            now_ms: start + 200 * DAY,
+            bars,
+            symbol: SymbolInfo::default(),
+            inputs: Default::default(),
+            visible_range: None,
+            theme: ChartTheme::DARK,
+            label: "TEST \u{b7} 1D".to_owned(),
+        }
+    }
+
+    fn recording_box(
+        source: &str,
+        linked: bool,
+    ) -> (
+        ToolBox,
+        Option<Arc<Mutex<crate::pine_studio::run_history::RunHistory>>>,
+    ) {
+        use crate::pine_studio::run_history::{HistoryLink, RunHistory};
+        let store = Arc::new(Mutex::new(RunHistory::open(None, "script")));
+        let link = HistoryLink {
+            store: store.clone(),
+            current_hash: None,
+            data_source: crate::model::DataSource::Binance,
+            timeframe: "1D".to_owned(),
+            base_properties: Default::default(),
+        };
+        let tools = ToolBox::new(Mode::Edit, source, clean)
+            .with_bars(Some(bars_feed()))
+            .with_history(linked.then_some(link));
+        (tools, linked.then_some(store))
+    }
+
+    fn origins(
+        store: &Arc<Mutex<crate::pine_studio::run_history::RunHistory>>,
+    ) -> Vec<crate::pine_studio::run_history::Origin> {
+        panel::lock(store)
+            .entries()
+            .iter()
+            .map(|e| e.origin)
+            .collect()
+    }
+
+    #[test]
+    fn a_backtest_adds_one_assistant_entry_and_the_same_call_again_adds_none() {
+        let (tools, store) = recording_box(CROSS, true);
+        let store = store.unwrap();
+        let out = tools.run_for_test(&call("backtest", json!({})));
+        assert!(!out.is_error, "{}", out.content);
+        assert_eq!(origins(&store), [Origin::Assistant]);
+        tools.run_for_test(&call("backtest", json!({})));
+        assert_eq!(origins(&store).len(), 1);
+        tools.run_for_test(&call("backtest", json!({"inputs": {"len": 7}})));
+        assert_eq!(origins(&store).len(), 2);
+    }
+
+    #[test]
+    fn a_backtest_with_no_trades_adds_no_entry() {
+        let (tools, store) = recording_box(FLAT, true);
+        let store = store.unwrap();
+        let out = tools.run_for_test(&call("backtest", json!({})));
+        assert!(!out.is_error, "{}", out.content);
+        assert!(origins(&store).is_empty());
+    }
+
+    #[test]
+    fn an_optimize_adds_one_assistant_optimizer_entry() {
+        let (tools, store) = recording_box(CROSS, true);
+        let store = store.unwrap();
+        let out = tools.run_for_test(&call(
+            "optimize",
+            json!({"inputs": {"len": {"from": 3, "to": 8, "step": 1}}, "min_trades": 1}),
+        ));
+        assert!(!out.is_error, "{}", out.content);
+        assert_eq!(origins(&store), [Origin::AssistantOptimizer]);
+    }
+
+    #[test]
+    fn without_a_link_nothing_is_recorded_and_the_answer_is_unchanged() {
+        let (tools, none) = recording_box(CROSS, false);
+        assert!(none.is_none());
+        let out = tools.run_for_test(&call("backtest", json!({})));
+        assert!(!out.is_error, "{}", out.content);
     }
 }
