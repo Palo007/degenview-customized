@@ -8,11 +8,11 @@ use crate::format::civil_from_days;
 use crate::mcp::bridge::McpError;
 use crate::mcp::chart::drawings::{
     AnchorSpec, DrawingEdit, MAX_DRAWINGS_PER_CHART, McpDash, McpDrawingTool, NewDrawing,
-    PriceField, PriceSpec, StylePatch,
+    PaneTarget, PriceField, PriceSpec, StylePatch,
 };
 use crate::mcp::types::{
     CandleRange, CandleRow, CandleSummary, CandlesResult, DrawingAnchorInfo, DrawingInfo,
-    DrawingStyleInfo, DrawingsResult,
+    DrawingStyleInfo, DrawingsResult, PaneInfo,
 };
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::drawings::style::DrawingStyle;
@@ -208,7 +208,13 @@ fn mcp_tool(tool: Option<Tool>) -> Option<McpDrawingTool> {
 
 /// One drawing as a client sees it. `None` for the transient ruler and for rows this version
 /// cannot read.
+#[cfg(test)]
 pub fn drawing_info(drawing: &Drawing) -> Option<DrawingInfo> {
+    drawing_info_in(drawing, &[])
+}
+
+/// [`drawing_info`], naming a pane drawing's pane from the chart's `panes`.
+pub fn drawing_info_in(drawing: &Drawing, panes: &[PaneTarget]) -> Option<DrawingInfo> {
     if drawing.is_ruler() {
         return None;
     }
@@ -242,20 +248,36 @@ pub fn drawing_info(drawing: &Drawing) -> Option<DrawingInfo> {
         hidden: drawing.hidden(),
         ai: drawing.ai(),
         editable: mcp_tool(Some(tool)).is_some() && !drawing.locked(),
+        pane: drawing.pane().map(|pane| PaneInfo {
+            instance_id: pane.instance.to_string(),
+            name: PaneTarget::name_of(panes, pane).to_owned(),
+        }),
     })
 }
 
 /// The drawings of a chart as a listing; `only_ai` keeps those an AI client drew.
+#[cfg(test)]
 pub fn drawings_result(
     workspace_id: u64,
     chart_id: u64,
     drawings: &[Drawing],
     only_ai: bool,
 ) -> DrawingsResult {
+    drawings_result_in(workspace_id, chart_id, drawings, only_ai, &[])
+}
+
+/// [`drawings_result`], naming each pane drawing's pane from the chart's `panes`.
+pub fn drawings_result_in(
+    workspace_id: u64,
+    chart_id: u64,
+    drawings: &[Drawing],
+    only_ai: bool,
+    panes: &[PaneTarget],
+) -> DrawingsResult {
     let infos: Vec<DrawingInfo> = drawings
         .iter()
         .filter(|drawing| !only_ai || drawing.ai())
-        .filter_map(drawing_info)
+        .filter_map(|drawing| drawing_info_in(drawing, panes))
         .collect();
     DrawingsResult {
         workspace_id: workspace_id.to_string(),
@@ -294,14 +316,31 @@ pub(super) fn bar_at(candles: &[Kline], time_ms: i64) -> Option<&Kline> {
 
 /// Places a checked anchor on the chart. A time inside the candles snaps to its bar's open (as
 /// the pointer's magnet does) and `price_from` reads that bar; a time outside them is kept.
+#[cfg(test)]
 pub fn resolve_anchor(
     spec: &AnchorSpec,
     candles: &[Kline],
     name: &str,
 ) -> Result<Anchor, McpError> {
+    resolve_anchor_in(spec, candles, name, false)
+}
+
+/// [`resolve_anchor`] for a drawing in a script pane (`in_pane`): the price is the indicator's
+/// value, any finite number, and `price_from` (which reads the price bars) is refused.
+pub fn resolve_anchor_in(
+    spec: &AnchorSpec,
+    candles: &[Kline],
+    name: &str,
+    in_pane: bool,
+) -> Result<Anchor, McpError> {
     let bar = bar_at(candles, spec.time_ms);
     let price = match spec.price {
         PriceSpec::Value(price) => price,
+        PriceSpec::Field(_) if in_pane => {
+            return Err(invalid(format!(
+                "Point {name}: price_from reads the price bars; give price for a pane drawing"
+            )));
+        }
         PriceSpec::Field(field) => {
             let bar = bar.ok_or_else(|| {
                 let covered = candles.first().zip(candles.last()).map_or_else(
@@ -326,7 +365,7 @@ pub fn resolve_anchor(
             }
         }
     };
-    if !price.is_finite() || price <= 0.0 {
+    if !price.is_finite() || (price <= 0.0 && !in_pane) {
         return Err(invalid(format!(
             "Point {name}: the price is not above zero"
         )));
@@ -466,12 +505,25 @@ pub fn plan_add(
 
 /// [`plan_add`], filing every drawing in the folder called `folder`: the chart's folder of that
 /// name when it has one, else a new folder (one id for the whole set).
+#[cfg(test)]
 pub fn plan_add_in(
     existing: &[Drawing],
     candles: &[Kline],
     first_id: u64,
     specs: &[NewDrawing],
     folder: Option<&str>,
+) -> Result<Vec<Drawing>, McpError> {
+    plan_add_panes(existing, candles, first_id, specs, folder, &[])
+}
+
+/// [`plan_add_in`] with the chart's script panes, for the specs that name one.
+pub fn plan_add_panes(
+    existing: &[Drawing],
+    candles: &[Kline],
+    first_id: u64,
+    specs: &[NewDrawing],
+    folder: Option<&str>,
+    panes: &[PaneTarget],
 ) -> Result<Vec<Drawing>, McpError> {
     let folder = folder
         .map(crate::model::drawings::label::clean)
@@ -509,6 +561,15 @@ pub fn plan_add_in(
                 }
                 other => other,
             };
+            let target = spec
+                .pane
+                .map(|id| {
+                    panes
+                        .iter()
+                        .find(|target| target.pane.instance == id)
+                        .ok_or_else(|| label(invalid(unknown_pane(id, panes))))
+                })
+                .transpose()?;
             let specs = spec.points();
             let mut points = Vec::with_capacity(specs.len());
             for (position, point) in specs.iter().enumerate() {
@@ -517,7 +578,9 @@ pub fn plan_add_in(
                     (0, false) => "a".to_owned(),
                     _ => "b".to_owned(),
                 };
-                points.push(resolve_anchor(point, candles, &name).map_err(label)?);
+                points.push(
+                    resolve_anchor_in(point, candles, &name, target.is_some()).map_err(label)?,
+                );
             }
             if !spec.tool.accepts(points.len()) {
                 return Err(label(invalid("The number of points does not fit the tool")));
@@ -533,6 +596,7 @@ pub fn plan_add_in(
             }
             apply_closed(&mut drawing, spec.patch.closed).map_err(label)?;
             drawing.set_ai(true);
+            drawing.set_pane(target.map(|target| target.pane.clone()));
             if let Some(folder) = &folder {
                 let mut label = drawing.label().clone();
                 label.folder = Some(folder.clone());
@@ -541,6 +605,23 @@ pub fn plan_add_in(
             Ok(drawing)
         })
         .collect()
+}
+
+/// The refusal for a `pane` that is not a script pane on the chart, listing the ones that are.
+fn unknown_pane(id: u64, panes: &[PaneTarget]) -> String {
+    if panes.is_empty() {
+        return format!(
+            "pane {id} is not a script pane on this chart; the chart has no script panes"
+        );
+    }
+    let known: Vec<String> = panes
+        .iter()
+        .map(|target| format!("{} ({})", target.pane.instance, target.name))
+        .collect();
+    format!(
+        "pane {id} is not a script pane on this chart; its panes are {}",
+        known.join(", ")
+    )
 }
 
 /// The command that applies `edit`, or `None` when it would change nothing.
@@ -587,7 +668,12 @@ pub fn plan_edit(
         }
         let mut points = Vec::with_capacity(count);
         for (index, spec) in specs.iter().enumerate() {
-            points.push(resolve_anchor(spec, candles, &format!("points[{index}]"))?);
+            points.push(resolve_anchor_in(
+                spec,
+                candles,
+                &format!("points[{index}]"),
+                current.pane().is_some(),
+            )?);
         }
         check_extent(tool, &points)?;
         if !current.geometry().is_some_and(|geometry| {
@@ -601,10 +687,10 @@ pub fn plan_edit(
     } else if edit.a.is_some() || edit.b.is_some() {
         let (a, b) = (
             edit.a
-                .map(|spec| resolve_anchor(&spec, candles, "a"))
+                .map(|spec| resolve_anchor_in(&spec, candles, "a", current.pane().is_some()))
                 .transpose()?,
             edit.b
-                .map(|spec| resolve_anchor(&spec, candles, "b"))
+                .map(|spec| resolve_anchor_in(&spec, candles, "b", current.pane().is_some()))
                 .transpose()?,
         );
         if b.is_some() && tool.points() < 2 {
@@ -886,6 +972,7 @@ mod tests {
             }),
             more: Vec::new(),
             patch: StylePatch::default(),
+            pane: None,
         }
     }
 
@@ -906,6 +993,7 @@ mod tests {
             b: points.get(1).copied(),
             more: points.iter().skip(2).copied().collect(),
             patch: StylePatch::default(),
+            pane: None,
         }
     }
 

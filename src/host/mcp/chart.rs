@@ -9,7 +9,7 @@ use crate::mcp::indicator::{IndicatorValuesResult, ReadingMeta, ReadingRequest, 
 use crate::mcp::types::{
     AddChartResult, AddChartStatus, AddIndicatorResult, CandlesResult, ChartInfo, ChartStatus,
     ChartsResult, DrawingsChangeResult, DrawingsResult, DrawingsStatus, IndicatorStatus,
-    IndicatorsInfo, PineInstanceInfo, WorkspaceInfo,
+    IndicatorsInfo, PaneInfo, PineInstanceInfo, WorkspaceInfo,
 };
 use crate::model::analysis::drawing_checks::{DrawingInput, DrawingKind};
 use crate::model::analysis::{FeatureBar, FeaturesMeta, IndicatorInput, OutputSeries};
@@ -286,6 +286,14 @@ fn chart_info(workspace: &ChartWorkspace, chart: ChartSummary) -> ChartInfo {
         }
         .to_owned(),
         indicators: indicators_info(indicators),
+        panes: chart
+            .panes
+            .into_iter()
+            .map(|(id, name)| PaneInfo {
+                instance_id: id.to_string(),
+                name,
+            })
+            .collect(),
         pine_instances: chart
             .pine_instances
             .into_iter()
@@ -574,11 +582,12 @@ pub fn chart_drawings(
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
-    Ok(data::drawings_result(
+    Ok(data::drawings_result_in(
         workspace.id(),
         chart_id,
         data.drawings,
         only_ai,
+        &data.panes,
     ))
 }
 
@@ -601,7 +610,7 @@ fn drawings_changed(
             .drawings
             .iter()
             .filter(|drawing| ids.contains(&drawing.id()))
-            .filter_map(data::drawing_info)
+            .filter_map(|drawing| data::drawing_info_in(drawing, &data.panes))
             .collect(),
         total_drawings: data::counted(data.drawings),
     })
@@ -619,7 +628,14 @@ pub fn add_drawings(
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
     let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
-    let drawings = data::plan_add_in(data.drawings, data.candles, first_id, specs, folder)?;
+    let drawings = data::plan_add_panes(
+        data.drawings,
+        data.candles,
+        first_id,
+        specs,
+        folder,
+        &data.panes,
+    )?;
     let ids: Vec<u64> = drawings.iter().map(Drawing::id).collect();
     // `plan_add` already refused a range that does not fit.
     let next_free = first_id.saturating_add(ids.len() as u64);

@@ -140,6 +140,9 @@ pub struct ChartInfo {
     pub chart_type: String,
     pub indicators: IndicatorsInfo,
     pub pine_instances: Vec<PineInstanceInfo>,
+    /// The script panes under the price chart, as drawn last: where `degenview_add_drawings` can
+    /// put a drawing (`pane` takes an `instance_id`).
+    pub panes: Vec<PaneInfo>,
     /// `loading`, `ready` or `error`.
     pub status: ChartStatus,
     pub error: Option<String>,
@@ -832,6 +835,16 @@ pub struct DrawingInfo {
     pub ai: bool,
     /// Whether this server can change it: a tool `degenview_add_drawings` draws, not locked.
     pub editable: bool,
+    /// The script pane the drawing is in; null for a drawing on the price chart.
+    pub pane: Option<PaneInfo>,
+}
+
+/// A script pane under the price chart that drawings can be placed in.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct PaneInfo {
+    /// The script's instance id: what `pane` takes in `degenview_add_drawings`.
+    pub instance_id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]

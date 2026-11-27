@@ -152,6 +152,7 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   colour too; `text_color` overrides the text colour. `degenview_update_drawing` moves points with `a`/`b` (one or two
   points) or `points` (any drawing; exactly the count it has, checked against the rebuilt geometry,
   `DrawingEdit::points`). Same gate as every drawing write (`drawings.write`).
+  Script panes: `NewDrawingArg.pane` is an instance id from the chart's `panes` (`degenview_list_charts`; `ChartData.panes`, the panes the card drew last). `plan_add_panes` files the drawing with `pane = instance.pane_ref()`; in a pane `price` is the indicator's value (any finite number) and `price_from` is refused; an unknown pane lists the chart's. `degenview_list_drawings` returns `pane: {instance_id, name}` (null on the price chart); `degenview_update_drawing` never changes a pane. The co-pilot's ghosts stay main-only.
 - AI mark: `plan_add` and `plan_add_news` set `Drawing::set_ai(true)` on everything a client adds
   (`Label::ai`, see `docs/drawing-tools.md`). `degenview_list_drawings` returns `ai` per drawing and takes
   `only_ai`. `degenview_clear_ai_drawings` (`ChartCommand::ClearAiDrawings`, `drawings.delete`) removes every

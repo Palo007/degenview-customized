@@ -467,3 +467,81 @@ fn a_polyline_can_be_closed_and_a_profile_takes_colour_and_width() {
         )
     ));
 }
+
+#[test]
+fn drawings_can_be_placed_in_and_listed_from_a_script_pane() {
+    let harness = Harness::start(&[("c", "tok", DRAW)]);
+    let url = harness.url();
+    let at = |price: Value| json!({"time": "2025-10-25T00:00:00Z", "price": price});
+
+    // (a) a level at 70 in the RSI pane (instance 4) is filed there, with the value kept.
+    let added = add(
+        &url,
+        json!([{"tool": "horizontal_line", "a": at(json!(70.0)), "pane": 4}]),
+    );
+    assert_eq!(added["isError"], json!(false), "{added}");
+    let drawing = &added["structuredContent"]["drawings"][0];
+    assert_eq!(drawing["pane"], json!({"instance_id": "4", "name": "RSI"}));
+    assert_eq!(drawing["anchors"][0]["price"], json!(70.0));
+
+    // (d) a negative value is fine in a pane, still refused on the price chart.
+    let negative = add(
+        &url,
+        json!([{"tool": "horizontal_line", "a": at(json!(-1.5)), "pane": 5}]),
+    );
+    assert_eq!(negative["isError"], json!(false), "{negative}");
+    assert!(rejected(
+        &url,
+        "degenview_add_drawings",
+        with(
+            chart(),
+            json!({"drawings": [{"tool": "horizontal_line", "a": at(json!(-1.5))}]})
+        )
+    ));
+
+    // (e) the listing names each drawing's pane; a price-chart drawing has none.
+    add(
+        &url,
+        json!([{"tool": "horizontal_line", "a": at(json!(104.0))}]),
+    );
+    let panes: Vec<Value> = listed(&url).iter().map(|d| d["pane"].clone()).collect();
+    assert_eq!(
+        panes,
+        [
+            json!({"instance_id": "4", "name": "RSI"}),
+            json!({"instance_id": "5", "name": "MACD"}),
+            Value::Null
+        ]
+    );
+}
+
+#[test]
+fn a_pane_that_is_not_there_or_price_from_in_a_pane_is_refused() {
+    let harness = Harness::start(&[("c", "tok", DRAW)]);
+    let url = harness.url();
+    let time = "2025-10-25T00:00:00Z";
+
+    // (b) pane 99: the error names the chart's panes.
+    let unknown = add(
+        &url,
+        json!([{"tool": "horizontal_line", "a": {"time": time, "price": 70.0}, "pane": 99}]),
+    );
+    assert_eq!(unknown["isError"], json!(true), "{unknown}");
+    let text = unknown.to_string();
+    assert!(
+        text.contains("4 (RSI)") && text.contains("5 (MACD)"),
+        "{text}"
+    );
+
+    // (c) price_from reads the price bars, so it is refused in a pane.
+    let from = add(
+        &url,
+        json!([{"tool": "horizontal_line", "a": {"time": time, "price_from": "close"}, "pane": 4}]),
+    );
+    assert_eq!(from["isError"], json!(true), "{from}");
+    assert!(
+        from.to_string().contains("price_from reads the price bars"),
+        "{from}"
+    );
+    assert!(listed(&url).is_empty());
+}

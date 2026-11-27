@@ -117,6 +117,8 @@ struct StubChart {
     candles: Vec<crate::model::Kline>,
     drawings: Vec<crate::model::Drawing>,
     next_id: u64,
+    /// The script panes under the price chart: an RSI (instance 4) and a MACD (instance 5).
+    panes: Vec<crate::mcp::chart::drawings::PaneTarget>,
 }
 
 impl Default for StubChart {
@@ -140,6 +142,14 @@ impl Default for StubChart {
                 .collect(),
             drawings: Vec::new(),
             next_id: 1,
+            panes: ["RSI", "MACD"]
+                .into_iter()
+                .zip([4, 5])
+                .map(|(name, instance)| crate::mcp::chart::drawings::PaneTarget {
+                    pane: crate::model::drawings::pane::PaneRef::new(instance, name),
+                    name: name.to_owned(),
+                })
+                .collect(),
         }
     }
 }
@@ -155,7 +165,9 @@ fn stub_drawings_changed(stub: &Stub, status: DrawingsStatus, ids: &[u64]) -> Mc
             .drawings
             .iter()
             .filter(|drawing| ids.contains(&drawing.id()))
-            .filter_map(crate::mcp::chart::data::drawing_info)
+            .filter_map(|drawing| {
+                crate::mcp::chart::data::drawing_info_in(drawing, &chart.panes)
+            })
             .collect(),
         total_drawings: crate::mcp::chart::data::counted(&chart.drawings),
     }))
@@ -949,11 +961,12 @@ fn stub_app(
             stub_chart_known(workspace_id, chart_id)?;
             let chart = stub.chart.lock().unwrap();
             Ok(McpReply::Drawings(Box::new(
-                crate::mcp::chart::data::drawings_result(
+                crate::mcp::chart::data::drawings_result_in(
                     workspace_id,
                     chart_id,
                     &chart.drawings,
                     only_ai,
+                    &chart.panes,
                 ),
             )))
         }
@@ -991,12 +1004,13 @@ fn stub_app(
             stub_chart_known(workspace_id, chart_id)?;
             let ids = {
                 let mut chart = stub.chart.lock().unwrap();
-                let planned = crate::mcp::chart::data::plan_add_in(
+                let planned = crate::mcp::chart::data::plan_add_panes(
                     &chart.drawings,
                     &chart.candles,
                     chart.next_id,
                     &drawings,
                     folder.as_deref(),
+                    &chart.panes,
                 )?;
                 chart.next_id += planned.len() as u64;
                 let ids: Vec<u64> = planned.iter().map(crate::model::Drawing::id).collect();

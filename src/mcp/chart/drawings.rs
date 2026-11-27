@@ -10,6 +10,7 @@ use crate::mcp::bridge::McpError;
 use crate::mcp::types::parse_color;
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::drawings::MAX_TEXT_CHARS;
+use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::MAX_STROKE_WIDTH;
 use crate::model::drawings::tool::Caps;
 use crate::model::pattern::elliott::{Degree, WaveKind};
@@ -437,10 +438,11 @@ pub struct AnchorArg {
     /// milliseconds. Inside the loaded candles it snaps to the start of the bar it falls in;
     /// before or after them it is kept as given, so a line can run into the future.
     pub time: TimeArg,
-    /// The price level, as a plain number above zero. Give this or `price_from`, not both.
+    /// The price level, as a plain number above zero (in a script pane: the indicator's value,
+    /// any number). Give this or `price_from`, not both.
     pub price: Option<f64>,
     /// Take the price from the bar at `time` instead: its `open`, `high`, `low` or `close`.
-    /// Needs a time inside the loaded candles.
+    /// Needs a time inside the loaded candles. Not allowed in a script pane.
     pub price_from: Option<PriceField>,
 }
 
@@ -495,6 +497,26 @@ pub struct NewDrawing {
     /// The points after the second, for the tools that take more than two.
     pub more: Vec<AnchorSpec>,
     pub patch: StylePatch,
+    /// The instance id of the script pane to draw in; `None` is the price chart.
+    pub pane: Option<u64>,
+}
+
+/// A script pane a drawing can be placed in: the pane's reference and the script's name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PaneTarget {
+    pub pane: PaneRef,
+    pub name: String,
+}
+
+impl PaneTarget {
+    /// The name a client sees for a drawing's pane: the pane's script when it is still on the
+    /// chart, else the key the drawing carries.
+    pub fn name_of<'a>(panes: &'a [PaneTarget], pane: &'a PaneRef) -> &'a str {
+        panes
+            .iter()
+            .find(|target| target.pane == *pane)
+            .map_or(pane.script.as_str(), |target| target.name.as_str())
+    }
 }
 
 impl NewDrawing {
@@ -575,6 +597,10 @@ pub struct NewDrawingArg {
     /// subminuette.
     #[schemars(length(max = 20))]
     pub degree: Option<String>,
+    /// A script pane to draw in: an `instance_id` from the chart's `panes`. Without it the
+    /// drawing goes on the price chart. In a pane, `price` is the indicator's value;
+    /// `price_from` is not allowed.
+    pub pane: Option<u64>,
 }
 
 /// A degree from its snake_case name.
@@ -661,7 +687,14 @@ pub fn parse_time(arg: &TimeArg) -> Result<i64, McpError> {
 
 impl AnchorArg {
     /// Checks the time and the price choice; `name` ("a" or "b") only labels errors.
+    #[cfg(test)]
     pub fn check(&self, name: &str) -> Result<AnchorSpec, McpError> {
+        self.check_in(name, false)
+    }
+
+    /// [`Self::check`]; `any_value` lets a price be any finite number (a script pane's value, or
+    /// an edit whose drawing is not known yet: the placement checks it again).
+    pub fn check_in(&self, name: &str, any_value: bool) -> Result<AnchorSpec, McpError> {
         let time_ms = parse_time(&self.time).map_err(|e| match e {
             McpError::InvalidArgument(message) => invalid(format!("Point {name}: {message}")),
             other => other,
@@ -678,9 +711,10 @@ impl AnchorArg {
                 )));
             }
             (Some(price), None) => {
-                if !price.is_finite() || price <= 0.0 {
+                if !price.is_finite() || (price <= 0.0 && !any_value) {
                     return Err(invalid(format!(
-                        "Point {name}: price must be a number above zero"
+                        "Point {name}: price must be a number{}",
+                        if any_value { "" } else { " above zero" }
                     )));
                 }
                 PriceSpec::Value(price)
@@ -804,6 +838,20 @@ impl NewDrawingArg {
             return Err(invalid("a text drawing needs text"));
         }
         let count = self.tool.points();
+        let in_pane = self.pane.is_some();
+        if in_pane
+            && self
+                .points
+                .iter()
+                .flatten()
+                .chain(self.a.iter())
+                .chain(self.b.iter())
+                .any(|point| point.price_from.is_some())
+        {
+            return Err(invalid(
+                "price_from reads the price bars; give price for a pane drawing",
+            ));
+        }
         if let Some(points) = &self.points {
             if self.a.is_some() || self.b.is_some() {
                 return Err(invalid("give `points` or `a`/`b`, not both"));
@@ -819,7 +867,7 @@ impl NewDrawingArg {
             }
             let mut specs = Vec::with_capacity(points.len());
             for (index, point) in points.iter().enumerate() {
-                specs.push(point.check(&format!("points[{index}]"))?);
+                specs.push(point.check_in(&format!("points[{index}]"), in_pane)?);
             }
             let mut specs = specs.into_iter();
             let a = specs.next().ok_or_else(|| invalid("`points` is empty"))?;
@@ -830,6 +878,7 @@ impl NewDrawingArg {
                 b,
                 more: specs.collect(),
                 patch,
+                pane: self.pane,
             });
         }
         if count > 2 {
@@ -842,9 +891,9 @@ impl NewDrawingArg {
             .a
             .as_ref()
             .ok_or_else(|| invalid(format!("{:?} needs a first point `a`", self.tool)))?
-            .check("a")?;
+            .check_in("a", in_pane)?;
         let b = match (count, &self.b) {
-            (2, Some(b)) => Some(b.check("b")?),
+            (2, Some(b)) => Some(b.check_in("b", in_pane)?),
             (2, None) => {
                 return Err(invalid(format!("{:?} needs a second point `b`", self.tool)));
             }
@@ -862,6 +911,7 @@ impl NewDrawingArg {
             b,
             more: Vec::new(),
             patch,
+            pane: self.pane,
         })
     }
 }
@@ -1040,6 +1090,7 @@ mod tests {
             text: label.map(str::to_owned),
             text_color: None,
             degree: None,
+            pane: None,
         };
         let line = arg(None, None).check().unwrap();
         assert_eq!(line.patch.extend_right, Some(true));

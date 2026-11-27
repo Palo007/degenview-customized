@@ -873,6 +873,7 @@ mod tests {
             b: Some(at(i + 1)),
             more: Vec::new(),
             patch: Default::default(),
+            pane: None,
         };
         let set = [line(0), line(2), line(4)];
         let before = workspace.history.undo.len();
@@ -902,6 +903,7 @@ mod tests {
             b: Some(at(1)),
             more,
             patch,
+            pane: None,
         };
         let set = [
             new(

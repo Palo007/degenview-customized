@@ -454,7 +454,14 @@ pub fn add_drawings(
         .chart_data(chart_id)
         .ok_or_else(|| super::chart::no_chart(workspace, chart_id))?;
     let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
-    let planned = data::plan_add_in(data.drawings, data.candles, first_id, specs, folder)?;
+    let planned = data::plan_add_panes(
+        data.drawings,
+        data.candles,
+        first_id,
+        specs,
+        folder,
+        &data.panes,
+    )?;
     Ok(Summary::new(
         "Draw on a chart",
         format!("{} on {label}", drawing_names(&planned)),

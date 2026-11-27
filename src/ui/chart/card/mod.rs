@@ -554,6 +554,11 @@ impl ChartCard {
         self.pane_ids.len()
     }
 
+    /// The instance ids of the script panes the last frame drew, top to bottom.
+    pub fn pane_ids(&self) -> &[u64] {
+        &self.pane_ids
+    }
+
     pub fn set_timeframe(&mut self, timeframe: Timeframe) {
         self.timeframe = Some(timeframe);
     }
