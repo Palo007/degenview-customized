@@ -5,8 +5,9 @@
 //! before wait in `parked_drawings` and come back when it shows them again.
 
 use super::Chart;
-use crate::model::InstrumentId;
 use crate::model::drawings::market::MarketDrawings;
+use crate::model::drawings::pane::raw_pane_instance;
+use crate::model::{Drawing, InstrumentId};
 use crate::workspace::drawing::is_ruler;
 
 impl Chart {
@@ -30,12 +31,20 @@ impl Chart {
         all
     }
 
+    /// The highest script instance any drawing of the chart names as its pane, the unreadable
+    /// rows of a newer build included; 0 when none does.
+    pub(in crate::workspace) fn highest_pane_instance(&self) -> u64 {
+        highest_pane_instance(self.drawings.iter().chain(self.parked_drawings.all()))
+    }
+
     /// Puts `stored` on the chart: the set of the market it shows becomes the drawings, the rest
     /// wait. A ruler on screen stays, and ids already used stay taken.
     pub(in crate::workspace) fn set_stored_drawings(&mut self, mut stored: MarketDrawings) {
         if let Some(highest) = stored.highest_id() {
             self.next_drawing_id = self.next_drawing_id.max(highest + 1);
         }
+        self.chart
+            .raise_instance_floor(highest_pane_instance(stored.all()));
         let rulers: Vec<_> = self
             .drawings
             .iter()
@@ -61,8 +70,20 @@ impl Chart {
     }
 }
 
+fn highest_pane_instance<'a>(drawings: impl Iterator<Item = &'a Drawing>) -> u64 {
+    drawings
+        .filter_map(|drawing| match drawing {
+            Drawing::Unreadable(raw) => raw_pane_instance(raw),
+            other => other.pane().map(|pane| pane.instance),
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::model::drawings::market::MarketDrawings;
+    use crate::model::drawings::pane::PaneRef;
     use crate::model::watchlist::WatchlistInstrument;
     use crate::model::{DataSource, Drawing};
     use crate::workspace::test_support::{
@@ -80,6 +101,49 @@ mod tests {
         let chart = workspace.charts.iter_mut().find(|c| c.id == chart).unwrap();
         chart.drawings.push(rectangle(id, id as i64 * 100));
         chart.next_drawing_id = chart.next_drawing_id.max(id + 1);
+    }
+
+    fn mint(workspace: &mut ChartWorkspace) -> u64 {
+        workspace.charts[0]
+            .chart
+            .add_pine_instance(None, "Next", "plot(close)")
+    }
+
+    #[test]
+    fn an_unreadable_row_naming_a_pane_keeps_its_instance_id_taken() {
+        let mut workspace = empty_workspace(4);
+        chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        let mut stored = MarketDrawings::default();
+        stored.put(
+            "binance:BTCUSDT",
+            vec![Drawing::Unreadable(
+                serde_json::json!({"Shape": {"id": 1, "pane": {"instance": 9, "script": "x"}}}),
+            )],
+        );
+        workspace.charts[0].set_stored_drawings(stored);
+        assert_eq!(workspace.charts[0].highest_pane_instance(), 9);
+        assert_eq!(mint(&mut workspace), 10);
+    }
+
+    #[test]
+    fn a_parked_drawing_naming_a_pane_keeps_its_instance_id_taken() {
+        let mut workspace = empty_workspace(5);
+        chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        let mut stored = MarketDrawings::default();
+        stored.put(
+            "binance:ETHUSDT",
+            vec![rectangle(1, 100).in_pane(Some(PaneRef::new(5, "rsi")))],
+        );
+        workspace.charts[0].set_stored_drawings(stored);
+        assert_eq!(mint(&mut workspace), 6);
+    }
+
+    #[test]
+    fn a_chart_without_instances_or_drawings_starts_at_one() {
+        let mut workspace = empty_workspace(6);
+        chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        assert_eq!(workspace.charts[0].highest_pane_instance(), 0);
+        assert_eq!(mint(&mut workspace), 1);
     }
 
     #[test]

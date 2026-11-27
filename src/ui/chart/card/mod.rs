@@ -312,6 +312,9 @@ pub struct ChartCard {
     /// The Pine scripts applied to this chart, in order. Overlay scripts draw over the candles;
     /// the others share a pane under them.
     instances: Vec<PineInstance>,
+    /// The highest instance id this chart has used or a drawing names; the next one is above it,
+    /// so an id is never reused while a pane drawing may still refer to it. Not saved.
+    instance_id_floor: u64,
     /// The preview's input overrides, kept here so they reach an instance made after they were set
     /// (the Pine Studio sets a script's saved inputs before its source arrives).
     preview_inputs: HashMap<String, InputValue>,
@@ -451,6 +454,7 @@ impl Default for ChartCard {
             paper: PaperCardState::default(),
             live: Default::default(),
             instances: Vec::new(),
+            instance_id_floor: 0,
             preview_inputs: HashMap::new(),
             pine: ChartRuns::default(),
             pick_kind: overlay::PickKind::default(),

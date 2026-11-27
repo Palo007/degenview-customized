@@ -10,8 +10,16 @@ impl ChartCard {
 
     /// Replaces every instance (restoring a saved chart).
     pub fn set_pine_instances(&mut self, instances: Vec<PineInstance>) {
+        if let Some(highest) = instances.iter().map(|i| i.id).max() {
+            self.raise_instance_floor(highest);
+        }
         self.instances = instances;
         self.pine.reset();
+    }
+
+    /// Keeps instance ids up to `n` from being minted again.
+    pub fn raise_instance_floor(&mut self, n: u64) {
+        self.instance_id_floor = self.instance_id_floor.max(n);
     }
 
     /// Applies a script to the chart, after the ones already there. Returns the new instance's id.
@@ -26,7 +34,10 @@ impl ChartCard {
             .iter()
             .map(|i| i.id)
             .max()
-            .map_or(1, |max| max + 1);
+            .unwrap_or(0)
+            .max(self.instance_id_floor)
+            + 1;
+        self.instance_id_floor = id;
         self.instances
             .push(PineInstance::new(id, script_id, name, source));
         id
@@ -399,4 +410,62 @@ pub(super) fn draw_script_pane(
     // The tooltip of a label or cell under the pointer, measured only while it is over the pane.
     let pointer = pointer.filter(|pointer| plot.contains(*pointer) && layer.has_tooltips())?;
     chart_render::target_at(&layer.hover_targets(painter), pointer).cloned()
+}
+
+#[cfg(test)]
+mod instance_id_tests {
+    use super::*;
+    use crate::model::drawings::pane::PaneRef;
+
+    fn card_with(ids: &[u64]) -> ChartCard {
+        let mut card = ChartCard::default();
+        card.set_pine_instances(
+            ids.iter()
+                .map(|id| PineInstance::new(*id, None, "S", "plot(close)"))
+                .collect(),
+        );
+        card
+    }
+
+    fn add(card: &mut ChartCard) -> u64 {
+        card.add_pine_instance(None, "Next", "plot(close)")
+    }
+
+    #[test]
+    fn a_raised_floor_lifts_the_next_id() {
+        let mut card = card_with(&[1, 2]);
+        card.raise_instance_floor(5);
+        assert_eq!(add(&mut card), 6);
+    }
+
+    #[test]
+    fn without_a_floor_the_next_id_follows_the_highest() {
+        let mut card = ChartCard::default();
+        assert_eq!(add(&mut card), 1);
+        let mut card = card_with(&[1, 2]);
+        assert_eq!(add(&mut card), 3);
+    }
+
+    #[test]
+    fn a_removed_instances_id_is_not_minted_again() {
+        let mut card = card_with(&[1, 2]);
+        card.remove_pine_instance(2);
+        assert_eq!(add(&mut card), 3);
+    }
+
+    #[test]
+    fn replacing_the_instances_keeps_the_highest_id_taken() {
+        let mut card = card_with(&[4]);
+        card.set_pine_instances(Vec::new());
+        assert_eq!(add(&mut card), 5);
+    }
+
+    #[test]
+    fn a_pane_key_prefers_the_script_id_and_cleans_the_name() {
+        let saved = PineInstance::new(1, Some("abc".into()), "RSI", "");
+        assert_eq!(saved.pane_key(), "abc");
+        let unsaved = PineInstance::new(2, None, "  R\u{7}SI \n", "");
+        assert_eq!(unsaved.pane_key(), "RSI");
+        assert_eq!(unsaved.pane_ref(), PaneRef::new(2, "RSI"));
+    }
 }
