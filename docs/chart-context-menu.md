@@ -108,6 +108,10 @@ drawing (the workspace's one selection, so it highlights on the chart too); doub
 settings; the row buttons hide, lock and delete; the row menu reorders and deletes. Everything goes
 through the paths the chart's own controls use, so drawing changes are undoable.
 
+A drawing in a script pane shows "In NAME" (the script) as its detail. One whose indicator is not on
+the chart says "Its indicator is not on the chart" ("In NAME (folded)" for a folded pane); it is kept
+and not drawn. Deleting a script from the tree removes its pane drawings in the same undo step.
+
 The header has two icon buttons before Close. "New folder" groups the selected drawings like Ctrl+G
 (`TreeAction::Group`); a folder exists only through its members, so with nothing selected the button is
 grey and does nothing. "Manage layout drawings" swaps the tree for a list of the drawings of every

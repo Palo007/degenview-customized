@@ -170,7 +170,7 @@ Read [chart overlays](../chart-overlays.md) first. Short rules:
   `"since": N` in the drawing body and raise `DRAWING_FORMAT` to N (`model/drawings/mod.rs`), or the
   older build strips it and syncs the stripped copy over yours. Table:
   [iCloud Sync](../icloud-sync.md#newer-versions).
-- Main pane only; use the chart's drawn bars (constructed, replay-cut), never index candles directly.
+- Main pane and script panes: a drawing's `pane` picks its surface (`ui/drawing/layer/surface.rs`); use the surface's drawn bars (constructed, replay-cut; in a pane, the indicator's series), never index candles directly.
 - Text/note/content tools ([Annotation tools](../annotation-tools.md)) add: size boxes with
   `Projection.measure` (painting context), never guess. Nothing painted at the click spot → needs
   `Screen.hit`. Screen-fixed tools (pinned table) have no anchors, move via `edit::translate`.

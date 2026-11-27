@@ -127,6 +127,10 @@ same text.
   to the sync engine. Tests run all seventeen through two Macs on `MockCloud`, edit and delete
   them, and round-trip a trend line gaining and losing text. Real CloudKit and two real Macs were
   not exercised.
+- **Pane drawings are format 4.** A drawing in a script pane carries `"pane"` and `"since": 4`
+  (`PANE_FORMAT`, `DRAWING_FORMAT` 4; only those drawings, others stay 3 or 2). Older rows have no
+  `pane` and are main-pane drawings; no migration. Builds up to format 3 keep pane drawings whole as
+  `Unreadable`.
 - A row this version cannot read (a tool from a newer build) is kept and written back untouched.
   `merge_remote_drawings` used to treat every such drawing as one drawing (their `id()` is 0); it
   now matches them by the id they were stored with.
@@ -280,7 +284,7 @@ bar over the window: a grip of dots, then one button per favorite.
 
 The strip's magnet cycles Off → Weak → Strong. Strong snaps an anchor to the open, high, low or
 close of the nearest bar; Weak only within 20 px. Holding ⌘/Ctrl turns it on when it is off and off
-when it is on (**doc**). It acts on placement and on handle drags, never on freehand samples or on
+when it is on (**doc**). In an indicator pane it snaps to the indicator's plotted values instead (see Panes). It acts on placement and on handle drags, never on freehand samples or on
 moving a whole drawing, and it reads the constructed bars the chart draws (Renko bricks…) cut at
 the replay cursor, so it cannot reach a bar replay has not shown.
 
@@ -356,11 +360,53 @@ the Minutes bit. A mask without it was saved before minutes existed (the old "ev
 `63`): its minutes follow its Hours bit, so such a drawing is still visible wherever it was and
 on minutes if it showed on hours. The last visible row cannot be hidden.
 
-Drawings are main-pane only. Indicator panes are separate coordinate spaces and a drawing is never
-reinterpreted as a pane value.
+## Panes
+
+Every tool can be drawn in an indicator pane (RSI, MACD, a script with its own pane) as well as in
+the main pane. A drawing belongs to the pane it was started in; the pane's value axis, not the
+price axis, is its vertical scale, and its price tags sit on that axis.
+
+- **Which pane.** A pane drawing stores `"pane": {"instance": N, "script": KEY}` (`model::drawings::pane::PaneRef`;
+  KEY is `PineInstance::pane_key()`: the script id, else its name). It shows only where both match,
+  so a reused id or two Macs minting one id for different scripts never show it in the wrong pane.
+  A main-pane drawing has no `pane`. Ids of instances a drawing names are never reused within a
+  session (`ChartCard::instance_id_floor`).
+- **Surfaces.** The layer has one `DrawingLayer` per card and takes `&Surfaces` (`ui/drawing/layer/surface.rs`,
+  `ui/chart/card/surfaces.rs`): the main plot (when visible) plus each drawn, unfolded script pane.
+  Input goes to the surface under the pointer (or the one a gesture, text edit or menu began in);
+  hover, hit-testing, drafts, marquee, eraser and quick measure stay on it. Selection may span
+  surfaces: Delete, lock, hide and duplicate act on all selected.
+- **Bars in a pane.** Tools that read bars (regression, VWAP, volume profiles, position, forecast,
+  measurement, arrow statistics) read the indicator's series: one bar per chart bar, with the chart
+  bar's times and volume, and open = high = low = close = the pane's first plotted value (else its
+  first candle output). Gaps take the last finite value. A pane with no finite value takes no drawings.
+- **Magnet.** In a pane the magnet snaps to the indicator's plotted values (each plot at the nearest
+  bar, honouring its offset, plus a candle output's OHLC), Weak within 20 px, Strong the nearest.
+- **Removing the indicator** (chip close, pane X, pane menu, Object tree, Settings > Scripts) removes its
+  drawings in the same undo step; undo puts them back, wherever their market's set now lives.
+- **Copy, paste, duplicate.** The clip keeps the pane (clip `version: 2` when any drawing has one;
+  an older build refuses it). Paste maps to the target chart's instance with the same script key,
+  skipping drawings whose indicator is absent (status: "Pasted N drawings; M skipped"). Drawing
+  templates never carry a pane.
+- **Orphans.** A drawing whose pane does not resolve this frame (indicator removed by a non-user path,
+  script now `overlay=true`, pane folded, key mismatch, instance not yet synced) is kept untouched,
+  neither painted nor picked, and never deleted automatically. The Object tree says "Its indicator is
+  not on the chart" (folded: "In NAME (folded)"). Pane drawings are listed as "In NAME".
+- **Properties.** The Coordinates tab says "Value" and uses automatic number formatting for them.
+- **MCP.** `degenview_add_drawings` takes `pane` (an instance id from the chart's `panes`; `price`
+  is any finite number, `price_from` is refused); `degenview_list_drawings` returns `pane`;
+  `degenview_update_drawing` cannot change it. Co-pilot ghosts stay main-only.
+- Pane drawings never change a pane's auto-fit: one far outside the plotted range is off screen until
+  the pane axis is zoomed.
 
 ## Not done, approximate or unverified
 
+- **Alerts on pane drawings.** "Add alert at this price" is not offered for a drawing in a pane: the
+  alert would watch the price, not the indicator.
+- **Dragging a selection that spans panes (inferred, not verified against TradingView).** Only the
+  selected drawings on the pressed drawing's surface move.
+- **Script panes folded into the main plot.** A script whose pane output is folded into the main plot
+  (`ui/chart/card/frame.rs`) hides its pane drawings as orphans until its pane shows again.
 - **Drawing alerts.** A horizontal line, horizontal ray or crossline offers "Add alert at this
   price" (toolbar and menu), which opens the alert editor on that price for the user to review; it
   saves nothing itself. A sloped line needs a time-dependent condition in the alert engine (which
