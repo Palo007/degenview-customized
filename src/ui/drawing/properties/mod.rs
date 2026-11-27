@@ -11,21 +11,10 @@ use crate::store::drawing_template::DrawingTemplateStore;
 use crate::ui::chart::settings::style::{number_field, picker_row};
 use crate::ui::icons::Icon;
 use crate::ui::kit::date_picker;
-use crate::ui::workspace::tool_sidebar::tool_icon;
-use crate::ui::{
-    kit::{self, sheet},
-    settings::card,
-    theme,
-};
-use eframe::egui::{self, Color32, Context, Id, Key, Stroke, Ui, pos2};
-use rows::rule;
+use crate::ui::{kit, settings::card};
+use eframe::egui::{self, Context, Id, Ui};
 
 const WIDTH: f32 = 440.0;
-const PAGE_HEIGHT: f32 = 380.0;
-/// Room kept either side of the tab bar.
-const TAB_BAR_MARGIN: f32 = 12.0;
-/// The page's inset on every side, as the other sheets.
-const PAGE_MARGIN: f32 = sheet::INSET as f32;
 /// The vertical rhythm between the cards of a page, as on the chart settings pages.
 const CARD_SPACING: f32 = 8.0;
 /// Extra room above every section heading after the first.
@@ -75,19 +64,6 @@ impl Tab {
             Self::Visibility => "Visibility",
         }
     }
-
-    fn icon(self) -> Icon {
-        match self {
-            Self::Style => Icon::Palette,
-            Self::Inputs => Icon::ChartLine,
-            Self::Levels => Icon::Layers,
-            Self::Text => Icon::TextFormat,
-            Self::Content => Icon::ImageTool,
-            Self::Link => Icon::Link,
-            Self::Coordinates => Icon::Hash,
-            Self::Visibility => Icon::Eye,
-        }
-    }
 }
 
 /// What the dialog wants done this frame.
@@ -118,6 +94,8 @@ struct Prompt {
 struct Notice {
     text: String,
     error: bool,
+    /// The frame time it was first drawn at; it clears four seconds later.
+    since: Option<f64>,
 }
 
 pub struct DrawingProperties {
@@ -130,6 +108,7 @@ pub struct DrawingProperties {
     fresh: bool,
     prompt: Option<Prompt>,
     notice: Option<Notice>,
+    rename: kit::RenameState,
     /// The tallest page content seen, so switching tabs does not resize the dialog.
     page_height: f32,
     /// The sheet's width: `WIDTH`, or wider when the tab bar needs more.
@@ -202,6 +181,7 @@ impl DrawingProperties {
             fresh: true,
             prompt: None,
             notice: None,
+            rename: kit::RenameState::default(),
             page_height: 0.0,
             width: WIDTH,
             preview: None,
@@ -278,75 +258,77 @@ impl DrawingProperties {
 
     /// Shows the dialog. Call every frame while it is open.
     pub fn show(&mut self, ctx: &Context, templates: &mut DrawingTemplateStore) -> Outcome {
-        let mut outcome = Outcome::Open;
-        let content = ctx.content_rect();
-        let typing = ctx.egui_wants_keyboard_input();
         if self.fresh {
             self.close_calendars(ctx);
-            self.fresh = false;
         }
         // Escape and Return belong to an open calendar before they reach the dialog.
         let calendar_open = self.calendar_open(ctx);
-        let window = egui::Window::new("Drawing properties")
-            .id(Id::new(("drawing-properties", self.draft.id())))
-            .title_bar(false)
-            .resizable(false)
-            .collapsible(false)
-            .movable(true)
-            .constrain(true)
-            .default_pos(pos2(
-                (content.right() - WIDTH - 28.0).max(content.left() + 8.0),
-                content.top() + 70.0,
-            ))
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::chrome())
-                    .corner_radius(12.0)
-                    .stroke(Stroke::new(1.0, theme::ink(22)))
-                    .shadow(egui::Shadow {
-                        offset: [0, 12],
-                        blur: 40,
-                        spread: 0,
-                        color: Color32::from_black_alpha(130),
-                    }),
+        let tabs: Vec<(Tab, &str)> = self
+            .tabs()
+            .into_iter()
+            .map(|tab| (tab, tab.title()))
+            .collect();
+        self.width = {
+            let measure = egui::Ui::new(
+                ctx.clone(),
+                Id::new("drawing-properties-measure"),
+                egui::UiBuilder::new()
+                    .layer_id(egui::LayerId::background())
+                    .max_rect(ctx.content_rect()),
             );
-        window.show(ctx, |ui| {
-            self.width = self.sheet_width(ui);
-            ui.set_width(self.width);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            outcome = self.body(ui, templates);
-        });
-        if matches!(outcome, Outcome::Open) && !calendar_open {
-            if ctx.input(|input| input.key_pressed(Key::Escape)) {
-                outcome = Outcome::Cancel;
-            } else if !typing && ctx.input(|input| input.key_pressed(Key::Enter)) {
-                outcome = Outcome::Apply(Box::new(self.draft.clone()));
+            kit::SettingsDialog::width_for(&measure, &tabs, WIDTH)
+        };
+        let title = match self.draft.label().name.trim() {
+            "" => self.tool.label().to_string(),
+            name => name.to_string(),
+        };
+        let mut state = kit::DialogState::new(self.tab);
+        state.page_height = self.page_height;
+        state.fresh = self.fresh;
+        let mut rename = std::mem::take(&mut self.rename);
+        let id = Id::new(("drawing-properties", self.draft.id()));
+        let width = self.width;
+        let has_style = self.draft.style().is_some();
+        let action = {
+            let this = std::cell::RefCell::new(&mut *self);
+            kit::SettingsDialog {
+                id,
+                title: &title,
+                rename: Some(&mut rename),
+                tabs: &tabs,
+                width,
+                blocked: calendar_open,
             }
-        }
+            .show(
+                ctx,
+                &mut state,
+                |ui, tab| this.borrow_mut().page(ui, tab),
+                |ui| {
+                    if has_style {
+                        this.borrow_mut().template_footer(ui, templates);
+                    }
+                },
+            )
+        };
+        self.rename = rename;
+        self.tab = state.tab;
+        self.page_height = state.page_height;
+        self.fresh = state.fresh;
+        let outcome = match action {
+            kit::DialogAction::None => Outcome::Open,
+            kit::DialogAction::Ok => Outcome::Apply(Box::new(self.draft.clone())),
+            kit::DialogAction::Cancel => Outcome::Cancel,
+            kit::DialogAction::Renamed(name) => {
+                let mut label = self.draft.label().clone();
+                label.name = name;
+                self.draft.set_label(label);
+                Outcome::Open
+            }
+        };
         if !matches!(outcome, Outcome::Open) {
             self.close_calendars(ctx);
         }
         outcome
-    }
-
-    /// The sheet is `WIDTH` wide, or wider when its tab bar (five tabs for most new tools) would
-    /// not fit: the bar, the pages and the footer then share one width, so nothing is cut.
-    fn sheet_width(&self, ui: &Ui) -> f32 {
-        let tabs = self.tabs();
-        if tabs.len() < 2 {
-            return WIDTH;
-        }
-        let items: Vec<kit::TabItem<Tab>> = tabs.iter().map(|&tab| self.tab_item(tab)).collect();
-        WIDTH.max(kit::tab_bar_regular_width(ui, &items) + 2.0 * TAB_BAR_MARGIN)
-    }
-
-    fn tab_item(&self, tab: Tab) -> kit::TabItem<Tab> {
-        kit::TabItem {
-            value: tab,
-            title: tab.title(),
-            icon: tab.icon(),
-            count: 0,
-        }
     }
 
     fn time_id(&self, index: usize) -> Id {
@@ -364,80 +346,18 @@ impl DrawingProperties {
         }
     }
 
-    fn body(&mut self, ui: &mut Ui, templates: &mut DrawingTemplateStore) -> Outcome {
-        ui.add_space(sheet::INSET as f32);
-        let subtitle = "Changes show on the chart; OK keeps them";
-        sheet::inset(ui, |ui| {
-            sheet::header(
-                ui,
-                tool_icon(self.tool),
-                self.tool.label(),
-                subtitle,
-                kit::ACCENT,
-            );
-        });
-        ui.add_space(16.0);
-        let tabs = self.tabs();
-        if !tabs.contains(&self.tab) {
-            self.tab = tabs[0];
+    fn page(&mut self, ui: &mut Ui, tab: Tab) {
+        ui.spacing_mut().item_spacing.y = CARD_SPACING;
+        match tab {
+            Tab::Style => self.style_page(ui),
+            Tab::Inputs => self.inputs_page(ui),
+            Tab::Levels => self.levels_page(ui),
+            Tab::Text => self.text_page(ui),
+            Tab::Content => self.content_page(ui),
+            Tab::Link => self.link_page(ui),
+            Tab::Coordinates => self.coordinates_page(ui),
+            Tab::Visibility => self.visibility_page(ui),
         }
-        if tabs.len() > 1 {
-            let items: Vec<kit::TabItem<Tab>> =
-                tabs.iter().map(|&tab| self.tab_item(tab)).collect();
-            ui.vertical_centered(|ui| {
-                kit::tab_bar_regular(
-                    ui,
-                    Id::new(("drawing-properties-tabs", self.draft.id())),
-                    &items,
-                    &mut self.tab,
-                );
-            });
-            ui.add_space(16.0);
-        }
-        rule(ui);
-        let margin = PAGE_MARGIN as i8;
-        let mut used = 0.0;
-        egui::ScrollArea::vertical()
-            .id_salt("drawing-properties-page")
-            .max_height(PAGE_HEIGHT)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                let page = egui::Frame::new()
-                    .inner_margin(egui::Margin::same(margin))
-                    .show(ui, |ui| {
-                        ui.set_width(self.width - 2.0 * PAGE_MARGIN);
-                        // The tallest page so far, so a tab switch does not resize the dialog.
-                        ui.set_min_height((self.page_height - 2.0 * PAGE_MARGIN).max(0.0));
-                        ui.spacing_mut().item_spacing.y = CARD_SPACING;
-                        match self.tab {
-                            Tab::Style => self.style_page(ui),
-                            Tab::Inputs => self.inputs_page(ui),
-                            Tab::Levels => self.levels_page(ui),
-                            Tab::Text => self.text_page(ui),
-                            Tab::Content => self.content_page(ui),
-                            Tab::Link => self.link_page(ui),
-                            Tab::Coordinates => self.coordinates_page(ui),
-                            Tab::Visibility => self.visibility_page(ui),
-                        }
-                    });
-                used = page.response.rect.height();
-            });
-        self.page_height = self.page_height.max(used.min(PAGE_HEIGHT));
-        // The footer draws its own hairline; the template bar needs one of its own above it.
-        if self.draft.style().is_some() {
-            rule(ui);
-            self.template_bar(ui, templates);
-        }
-        let mut outcome = Outcome::Open;
-        sheet::footer(ui, |ui| {
-            if kit::sheet_button(ui, "OK", true, true).clicked() {
-                outcome = Outcome::Apply(Box::new(self.draft.clone()));
-            }
-            if kit::sheet_button(ui, "Cancel", false, true).clicked() {
-                outcome = Outcome::Cancel;
-            }
-        });
-        outcome
     }
 
     fn style(&self) -> DrawingStyle {

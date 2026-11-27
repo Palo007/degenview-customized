@@ -320,6 +320,12 @@ a 130 px outer width. A heading restores the card spacing it tightens for its su
 (`Page::section`), a card without a hint is not given an empty one (`toggle_row`), and the page
 keeps the height of the tallest tab seen so switching tabs does not resize the dialog.
 
+The dialog sits on `kit::SettingsDialog` (TradingView's layout): a title (the drawing's own name, else
+the tool's) with a pencil that renames the draft (Enter writes `Label::name`; it only reaches the
+drawing on OK), a close button, an underline tab bar, the page, and a footer whose leading slot holds
+a "Template" menu (Save as..., saved templates, Apply default, Save as default, Remove my default).
+The name prompt replaces the button in place and a notice beside it clears after four seconds.
+
 ## Arrow statistics
 
 Price range, percent change, bars, time and distance reuse the ruler's formatting

@@ -2,15 +2,12 @@
 //! a rename pencil and a close button, an underline tab bar, a scrolling page and a footer with a
 //! caller's menu on the left and OK / Cancel on the right.
 
-#![allow(dead_code)] // the drawing dialog moves onto this in the next slice
-
 use super::{neutral_button, scroll, sheet, tab_bar_underline, tab_bar_underline_width};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, SEMIBOLD, size};
 use crate::ui::theme;
 use eframe::egui::{
-    self, Color32, Context, Id, Key, Modifiers, Rect, Sense, Stroke, TextEdit, Ui, pos2,
-    vec2,
+    self, Color32, Context, Id, Key, Modifiers, Rect, Sense, Stroke, TextEdit, Ui, pos2, vec2,
 };
 
 /// The tallest a page grows before it scrolls.
@@ -177,21 +174,18 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
                 used = framed.response.rect.height();
             });
         let viewport = area.inner_rect;
-        let beyond = scroll::Beyond::of(area.state.offset.y, area.content_size.y, viewport.height());
+        let beyond =
+            scroll::Beyond::of(area.state.offset.y, area.content_size.y, viewport.height());
         scroll::fade_edges(ui.painter(), viewport, theme::chrome(), beyond);
         state.page_height = state.page_height.max(used.min(PAGE_HEIGHT));
-        sheet::footer_split(
-            ui,
-            leading,
-            |ui| {
-                if neutral_button(ui, "OK", true, true, false, 72.0).clicked() {
-                    action = DialogAction::Ok;
-                }
-                if neutral_button(ui, "Cancel", false, true, false, 72.0).clicked() {
-                    action = DialogAction::Cancel;
-                }
-            },
-        );
+        sheet::footer_split(ui, leading, |ui| {
+            if neutral_button(ui, "OK", true, true, false, 72.0).clicked() {
+                action = DialogAction::Ok;
+            }
+            if neutral_button(ui, "Cancel", false, true, false, 72.0).clicked() {
+                action = DialogAction::Cancel;
+            }
+        });
         action
     }
 
@@ -199,7 +193,8 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
     fn title_row(&mut self, ui: &mut Ui) -> DialogAction {
         let mut action = DialogAction::None;
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
-        let close = Rect::from_center_size(pos2(row.right() - 8.0, row.center().y), vec2(16.0, 16.0));
+        let close =
+            Rect::from_center_size(pos2(row.right() - 8.0, row.center().y), vec2(16.0, 16.0));
         let response = ui.interact(close, self.close_id(), Sense::click());
         let tint = if response.hovered() {
             theme::text_primary()
@@ -212,7 +207,10 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
         }
         let editing = self.rename.as_ref().is_some_and(|rename| rename.editing);
         if editing {
-            let rename = self.rename.as_mut().expect("editing implies a rename state");
+            let rename = self
+                .rename
+                .as_mut()
+                .expect("editing implies a rename state");
             let field = Rect::from_min_size(row.min, vec2(row.width() - 40.0, row.height()));
             let id = self.id.with("rename");
             let first = !ui.memory(|m| m.has_focus(id));
@@ -244,7 +242,8 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
             let after = at.x + title.size().x + 8.0;
             ui.painter().galley(at, title, theme::text_primary());
             if let Some(rename) = self.rename.as_mut() {
-                let pencil = Rect::from_center_size(pos2(after + 8.0, row.center().y), vec2(16.0, 16.0));
+                let pencil =
+                    Rect::from_center_size(pos2(after + 8.0, row.center().y), vec2(16.0, 16.0));
                 let response = ui.interact(pencil, self.id.with("pencil"), Sense::click());
                 let tint = if response.hovered() {
                     theme::text_primary()
@@ -319,7 +318,11 @@ mod tests {
                     ui.ctx(),
                     &mut self.state,
                     |ui, tab| {
-                        let height = if tab == Tab::One && tall { 300.0 } else { 100.0 };
+                        let height = if tab == Tab::One && tall {
+                            300.0
+                        } else {
+                            100.0
+                        };
                         ui.allocate_space(vec2(50.0, height));
                     },
                     |_| {},
@@ -415,7 +418,11 @@ mod tests {
                 }));
             }
             screen.save(
-                if light { "dialog-shell-light" } else { "dialog-shell-dark" },
+                if light {
+                    "dialog-shell-light"
+                } else {
+                    "dialog-shell-dark"
+                },
                 last.expect("ran"),
             );
         }

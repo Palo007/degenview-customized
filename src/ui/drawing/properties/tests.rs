@@ -220,6 +220,25 @@ fn a_toggle_without_a_hint_is_as_tall_as_a_card_can_be_without_one() {
 }
 
 #[test]
+fn rename_from_the_title_changes_the_label_only_on_ok() {
+    let ctx = egui::Context::default();
+    let mut store = templates();
+    let mut dialog = DrawingProperties::new(3, &drawing(Tool::Rectangle)).expect("dialog");
+    frame(&ctx, &mut dialog, &mut store, Vec::new());
+    assert!(dialog.draft.label().name.is_empty());
+    // The shell reports a rename as an action; the dialog writes it to the draft only.
+    let mut label = dialog.draft.label().clone();
+    label.name = "Support".to_string();
+    dialog.draft.set_label(label);
+    let outcome = frame(&ctx, &mut dialog, &mut store, vec![key(Key::Enter)]);
+    let Outcome::Apply(applied) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(applied.label().name, "Support");
+    assert_eq!(applied.tool(), Some(Tool::Rectangle));
+}
+
+#[test]
 fn escape_cancels_and_return_applies_the_working_copy() {
     let ctx = egui::Context::default();
     let mut store = templates();
@@ -475,16 +494,16 @@ fn every_tool_s_sheet_is_as_wide_as_its_tab_bar_and_its_window() {
                 dialog.width
             );
         }
-        let items: Vec<kit::TabItem<Tab>> = dialog
+        let items: Vec<(Tab, &str)> = dialog
             .tabs()
             .iter()
-            .map(|&tab| dialog.tab_item(tab))
+            .map(|&tab| (tab, tab.title()))
             .collect();
         if items.len() > 1 {
             screen.run(Vec::new(), |ui| {
-                let bar = kit::tab_bar_regular_width(ui, &items);
+                let bar = kit::tab_bar_underline_width(ui, &items);
                 assert!(
-                    bar + 2.0 * TAB_BAR_MARGIN <= dialog.width + 0.5,
+                    bar <= dialog.width + 0.5,
                     "{tool:?}: a {bar} wide tab bar in a {} wide sheet",
                     dialog.width
                 );
@@ -492,10 +511,8 @@ fn every_tool_s_sheet_is_as_wide_as_its_tab_bar_and_its_window() {
         }
         widest = widest.max(dialog.width);
     }
-    assert!(
-        widest > WIDTH,
-        "no tool needed a wider sheet: is the check live?"
-    );
+    // Underline tabs are slim: no tool needs more than the least width, none may be narrower.
+    assert!(widest >= WIDTH, "a sheet narrower than the least width");
 }
 
 /// The new tools' pages as pictures. Run by hand with `DEGENVIEW_GALLERY_DIR` set.
@@ -507,6 +524,12 @@ fn gallery_of_the_new_pages() {
         return;
     }
     for (name, tool, tab) in [
+        ("dialog-rectangle-text", Tool::Rectangle, Tab::Text),
+        (
+            "dialog-profile-inputs-footer",
+            Tool::FixedRangeVolumeProfile,
+            Tab::Inputs,
+        ),
         ("dialog-pitchfork-style", Tool::SchiffPitchfork, Tab::Style),
         ("dialog-pitchfork-levels", Tool::Pitchfork, Tab::Levels),
         (
@@ -580,7 +603,7 @@ fn gallery_of_the_new_pages() {
         let mut dialog = DrawingProperties::new(1, &drawing(tool)).expect("dialog");
         dialog.tab = tab;
         let mut store = templates();
-        let mut screen = Screen::new(vec2(640.0, 760.0));
+        let mut screen = Screen::new(vec2(720.0, 1100.0));
         let mut last = None;
         for _ in 0..4 {
             last = Some(screen.run(Vec::new(), |ui| {

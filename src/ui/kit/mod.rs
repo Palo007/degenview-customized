@@ -89,7 +89,7 @@ pub use pill::{
     tile_chip, tile_chip_text_width, value_chip,
 };
 pub use tab_bar::{
-    TabItem, tab_bar, tab_bar_regular, tab_bar_regular_width, tab_bar_slim, tab_bar_underline,
+    TabItem, tab_bar, tab_bar_regular, tab_bar_slim, tab_bar_underline,
     tab_bar_underline_width,
 };
 pub use text::{

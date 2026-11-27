@@ -5,8 +5,8 @@ use super::{CARD_SPACING, SECTION_GAP};
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::ui::chart::settings::style::picker_row;
 use crate::ui::icons::Icon;
-use crate::ui::{chart::series, kit, settings::card, theme};
-use eframe::egui::{Color32, Sense, Ui, color_picker::Alpha, vec2};
+use crate::ui::{chart::series, kit, settings::card};
+use eframe::egui::{Color32, Ui, color_picker::Alpha, vec2};
 
 /// The headings of one page. Every card of a page sits `CARD_SPACING` apart; a heading adds
 /// `SECTION_GAP` above itself (except the first) and hands the card spacing back to the cards
@@ -49,11 +49,6 @@ pub(super) fn toggle_row(ui: &mut Ui, icon: Icon, title: &str, hint: &str, value
     card::card(ui, icon, title, hint, |ui| {
         card::switch(ui, value);
     });
-}
-
-pub(super) fn rule(ui: &mut Ui) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, theme::separator());
 }
 
 fn paint_color(color: Rgba) -> Color32 {
