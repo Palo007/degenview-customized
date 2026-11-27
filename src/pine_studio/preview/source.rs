@@ -69,6 +69,7 @@ impl PreviewState {
             self.input_schema = program.input_schema;
             self.optimizer.prune(&self.input_schema);
             self.optimizer.source_changed(&input.source);
+            self.history.source_changed(&input.source);
             self.card.set_pine_inputs(self.input_values.clone());
             self.card.set_pine_source(Some(input.source.clone()));
             self.applied_source = Some(input.source.clone());

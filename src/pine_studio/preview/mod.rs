@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 pub(super) mod chart;
 mod fetch;
+mod history;
 pub(super) mod market_picker;
 mod source;
 mod state;
@@ -190,6 +191,9 @@ pub struct PreviewState {
     /// The trade clicked in the report: its entry and exit time, drawn stronger.
     trade_focus: Option<(i64, i64)>,
     trade_cache: trades::Cache,
+    /// The run history of the open script.
+    pub(super) history: crate::pine_studio::run_history::panel::RunHistoryPanel,
+    history_checked_at: Option<Instant>,
 }
 
 fn inputs_path() -> Option<std::path::PathBuf> {

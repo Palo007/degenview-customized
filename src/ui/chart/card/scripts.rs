@@ -203,7 +203,6 @@ impl ChartCard {
 
     /// The preview run when it has finished cleanly for what it was handed (see
     /// `ChartRuns::finished`).
-    #[allow(dead_code)] // R4: consumed by R5b (run history); remove then
     pub fn pine_finished(&self) -> Option<crate::host::pine::chart::FinishedRun<'_>> {
         self.pine.finished(PREVIEW_INSTANCE)
     }

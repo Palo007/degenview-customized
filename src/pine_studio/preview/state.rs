@@ -103,6 +103,10 @@ impl PreviewState {
             trades_on_chart: trades_on_chart.unwrap_or(true),
             trade_focus: None,
             trade_cache: super::trades::Cache::default(),
+            history: crate::pine_studio::run_history::panel::RunHistoryPanel::new(
+                crate::pine_studio::run_history::store::dir(),
+            ),
+            history_checked_at: None,
         }
     }
 
@@ -278,6 +282,7 @@ impl PreviewState {
         self.flush_inputs();
         self.flush_properties();
         self.optimizer.switch_script(id);
+        self.history.switch_script(id);
         self.input_schema = InputSchema::default();
         self.input_values = self.inputs_store.inputs(id);
         self.card.set_pine_inputs(self.input_values.clone());
@@ -317,6 +322,7 @@ impl PreviewState {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
         self.optimizer.poll(ctx);
+        self.history_tick(ctx);
         self.drawn_this_frame = false;
     }
 

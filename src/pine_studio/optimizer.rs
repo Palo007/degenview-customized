@@ -568,7 +568,6 @@ impl OptimizerPanel {
     }
 
     /// The request and summary of the run that just ended, once; None when it had no rows.
-    #[allow(dead_code)] // R5a: consumed by R5b
     pub fn take_finished(&mut self) -> Option<(Request, Summary)> {
         let summary = self.finished_run.take()?;
         Some((self.request.clone()?, summary))

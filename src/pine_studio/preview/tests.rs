@@ -236,3 +236,75 @@ fn percent_uses_a_real_minus() {
     assert_eq!(signed_percent(1.5), "+1.50%");
     assert_eq!(signed_percent(-0.25), "−0.25%");
 }
+
+#[test]
+fn a_finished_run_counts_only_when_every_part_matches() {
+    use crate::host::pine::chart::FinishedRun;
+    use crate::pine::compiler::program::VisualOutput;
+    use crate::pine::strategy::properties::StrategyProperties;
+    let output = VisualOutput::default();
+    let strategy = StrategyProperties::default();
+    let inputs: HashMap<String, crate::model::pine::instance::StoredInput> = HashMap::new();
+    let run = FinishedRun {
+        output: &output,
+        source: "src",
+        inputs: &inputs,
+        strategy: &strategy,
+        candles: 7,
+    };
+    let current = |applied, fp, props: &StrategyProperties, ins: &HashMap<_, _>| {
+        history::is_current(&run, applied, fp, props, ins)
+    };
+    assert!(current(Some("src"), 7, &strategy, &inputs));
+    assert!(!current(Some("other"), 7, &strategy, &inputs));
+    assert!(!current(None, 7, &strategy, &inputs));
+    assert!(!current(Some("src"), 8, &strategy, &inputs));
+    let changed = StrategyProperties {
+        initial_capital: Some(1.0),
+        ..StrategyProperties::default()
+    };
+    assert!(!current(Some("src"), 7, &changed, &inputs));
+    let mut other = inputs.clone();
+    other.insert(
+        "len".into(),
+        crate::model::pine::instance::StoredInput::Int(3),
+    );
+    assert!(!current(Some("src"), 7, &strategy, &other));
+}
+
+#[test]
+fn applying_a_stored_run_sets_present_inputs_and_notes_a_missing_one() {
+    use crate::model::pine::instance::StoredInput;
+    use crate::pine_studio::run_history::{InputRow, panel::Apply};
+    let mut s = state();
+    s.input_schema = crate::pine::compiler::compile(
+        "//@version=6\nstrategy(\"s\")\nlen = input.int(10, \"Len\")\n",
+        crate::pine::syntax::token::Limits::default(),
+        &crate::pine_studio::library::registry::LibraryRegistry,
+    )
+    .input_schema;
+    let row = |id: &str, value| InputRow {
+        id: id.into(),
+        title: id.into(),
+        value,
+    };
+    s.apply_history(Apply::Inputs(vec![
+        row("len", StoredInput::Int(20)),
+        row("gone", StoredInput::Int(1)),
+    ]));
+    assert_eq!(s.input_values.get("len"), Some(&InputValue::Int(20)));
+    assert!(!s.input_values.contains_key("gone"));
+    assert_eq!(
+        s.history.note.as_deref(),
+        Some("1 inputs no longer exist in the script")
+    );
+}
+
+#[test]
+fn switching_script_clears_the_history_selection() {
+    let mut s = state();
+    s.script_changed("a");
+    s.history.selected = vec![1, 2];
+    s.script_changed("b");
+    assert!(s.history.selected.is_empty());
+}

@@ -112,7 +112,6 @@ impl History {
 }
 
 /// The saved values for some overrides: the inverse of [`to_properties`].
-#[cfg(test)]
 pub fn to_values(p: &StrategyProperties) -> InputValues {
     let mut v = InputValues::new();
     if let Some(x) = p.initial_capital {

@@ -123,7 +123,6 @@ pub struct InstanceStatus<'a> {
 }
 
 /// An instance's run that has finished cleanly for the configuration it was started with.
-#[allow(dead_code)] // R4: consumed by R5b (run history); remove then
 pub struct FinishedRun<'a> {
     pub output: &'a VisualOutput,
     pub source: &'a str,
@@ -289,7 +288,6 @@ impl ChartRuns {
 
     /// The instance's run when its latest request has its result in and the script did not fail:
     /// exact, unlike the slow-run `busy` flag, and `None` for an instance with no run.
-    #[allow(dead_code)] // R4: consumed by R5b (run history); remove then
     pub fn finished(&self, id: u64) -> Option<FinishedRun<'_>> {
         let run = self.runs.get(&id)?;
         if !run.placement_known || run.busy_since.is_some() || run.error.is_some() {
