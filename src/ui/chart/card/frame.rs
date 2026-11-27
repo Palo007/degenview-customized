@@ -106,7 +106,7 @@ pub(super) trait Overlays {
     fn after_drawings(
         &mut self,
         _layer: &mut DrawingLayer,
-        _projection: &Projection,
+        _surfaces: &Surfaces,
         _drawing: &mut DrawingFrame,
         _layout: &FrameLayout,
     ) {
@@ -541,8 +541,12 @@ impl ChartCard {
         }
 
         let projection = view.projection(plot, bars, self.appearance.price_format(), painter.ctx());
-        layer.paint(&clipped, &projection, drawing);
-        overlays.after_drawings(layer, &projection, drawing, layout);
+        let surfaces = Surfaces::main_only(
+            view.projection(plot, bars, self.appearance.price_format(), painter.ctx()),
+            layout.rect,
+        );
+        layer.paint(&clipped, &surfaces, drawing);
+        overlays.after_drawings(layer, &surfaces, drawing, layout);
         for (pine_layer, _) in &pine_layers {
             pine_layer.draw_tables(&clipped);
         }
@@ -595,7 +599,7 @@ impl ChartCard {
         );
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
-        layer.paint_tags(&main_painter, rect, plot, &projection, style);
+        layer.paint_tags(&main_painter, rect, plot, &surfaces, style);
         for (index, (pane_rect, (id, pine))) in layout
             .pane_rects
             .iter()
@@ -742,7 +746,7 @@ impl ChartCard {
         let magnet_at = pointer
             .filter(|_| decor.live)
             .and_then(|at| {
-                DrawingLayer::hover_snap(at, magnet_modifiers, drawing, &projection)
+                DrawingLayer::hover_snap(at, magnet_modifiers, drawing, &surfaces)
             });
         let live_crosshair = pointer
             .filter(|at| decor.live && !frozen_here && (plot.contains(*at) || live_pane.is_some()))

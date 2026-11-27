@@ -31,7 +31,7 @@ use crate::ui::chart::indicator_strip;
 use crate::ui::chart::price_text;
 use crate::ui::chart::scale_menu;
 use crate::ui::chart::series::{self, SeriesFrame};
-use crate::ui::drawing::layer::{DrawingFrame, DrawingLayer, Projection, TextMeasure};
+use crate::ui::drawing::layer::{DrawingFrame, DrawingLayer, Projection, Surfaces, TextMeasure};
 use crate::ui::drawing::render::TimeIndex;
 use crate::ui::icons::{self, Icon};
 use crate::ui::paper::chart_trading::{self, PaperCardState};

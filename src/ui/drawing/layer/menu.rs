@@ -3,7 +3,7 @@
 //! outputs); the workspace applies them through its undo stack like any other edit.
 
 use super::edit::{self, Part};
-use super::{DrawingFrame, DrawingLayer, Projection};
+use super::{DrawingFrame, DrawingLayer, Projection, Surfaces};
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::{Caps, Drawing, DrawingCommand, Geometry, Tool};
@@ -126,7 +126,11 @@ impl DrawingLayer {
     }
 
     /// Draws what floats over the chart: the toolbar and the open menu.
-    pub(in crate::ui) fn overlay(&mut self, ui: &Ui, proj: &Projection, frame: &mut DrawingFrame) {
+    pub(in crate::ui) fn overlay(&mut self, ui: &Ui, surfaces: &Surfaces, frame: &mut DrawingFrame) {
+        let Some(main) = surfaces.main() else {
+            return;
+        };
+        let proj = &main.proj;
         self.start_pending_cell(frame, proj);
         self.show_text_editor(ui, proj, frame);
         self.toolbar(ui, proj, frame);

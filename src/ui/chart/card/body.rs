@@ -199,7 +199,10 @@ impl ChartCard {
                 self.layer.update(
                     ui,
                     response,
-                    &view.projection(plot, bars, self.appearance.price_format(), ui.ctx()),
+                    &Surfaces::main_only(
+                        view.projection(plot, bars, self.appearance.price_format(), ui.ctx()),
+                        layout.rect,
+                    ),
                     drawing,
                 );
             }

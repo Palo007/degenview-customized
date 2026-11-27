@@ -37,7 +37,7 @@ impl Overlays for LiveOverlays<'_> {
     fn after_drawings(
         &mut self,
         layer: &mut DrawingLayer,
-        projection: &Projection,
+        surfaces: &Surfaces,
         drawing: &mut DrawingFrame,
         layout: &FrameLayout,
     ) {
@@ -47,7 +47,7 @@ impl Overlays for LiveOverlays<'_> {
                 .card
                 .pointer_is_held(layout.main_visible, self.replay.selecting)
         {
-            layer.overlay(self.ui, projection, drawing);
+            layer.overlay(self.ui, surfaces, drawing);
         }
     }
 

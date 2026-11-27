@@ -30,6 +30,7 @@ mod pattern_shapes;
 mod pattern_tests;
 mod shape;
 mod snap;
+mod surface;
 mod table_shapes;
 #[cfg(test)]
 mod tests;
@@ -47,7 +48,9 @@ use crate::model::{
     PriceFormat, Timeframe, Tool,
 };
 use crate::ui::chart::card::PriceScale;
+use crate::pine::compiler::program::VisualOutput;
 use edit::{BoxHandle, Part};
+pub(in crate::ui) use surface::Surfaces;
 use eframe::egui::{self, Color32, CursorIcon, Painter, PointerButton, Pos2, Rect, Response};
 use shape::Screen;
 use std::collections::{HashMap, HashSet};
@@ -302,7 +305,10 @@ pub(in crate::ui) struct Projection<'a> {
     /// How the chart writes a price: the fib labels, the ruler's readout and the arrow's
     /// price labels follow it.
     pub format: PriceFormat,
-    pub scale: &'a PriceScale,
+    pub scale: PriceScale,
+    /// The plotted values a magnet snaps to in an indicator pane; None on the main plot, where
+    /// it snaps to the bars' prices.
+    pub values: Option<&'a VisualOutput>,
     pub times: TimeIndex<'a>,
     /// Global index of the first shown candle.
     pub start: usize,
@@ -731,9 +737,14 @@ impl DrawingLayer {
         &mut self,
         ui: &egui::Ui,
         response: &Response,
-        proj: &Projection,
+        surfaces: &Surfaces,
         frame: &mut DrawingFrame,
     ) -> bool {
+        let Some(main) = surfaces.main() else {
+            self.clear_hover();
+            return false;
+        };
+        let proj = &main.proj;
         let plot = proj.plot;
         let (pointer, press, modifiers, focused) = ui.input(|input| {
             (
@@ -909,8 +920,9 @@ impl DrawingLayer {
         pointer: Pos2,
         modifiers: egui::Modifiers,
         frame: &DrawingFrame,
-        proj: &Projection,
+        surfaces: &Surfaces,
     ) -> Option<Pos2> {
+        let proj = &surfaces.main()?.proj;
         if frame.tool == Tool::Cursor || frame.erases() || frame.is_inert() {
             return None;
         }
@@ -1672,9 +1684,13 @@ impl DrawingLayer {
     pub(in crate::ui) fn paint(
         &mut self,
         painter: &Painter,
-        proj: &Projection,
+        surfaces: &Surfaces,
         frame: &DrawingFrame,
     ) {
+        let Some(main) = surfaces.main() else {
+            return;
+        };
+        let proj = &main.proj;
         let clipped = painter.with_clip_rect(proj.plot);
         // The gesture is borrowed while painting, so it is lifted out and put back.
         let gesture = self.gesture.take();
@@ -1914,9 +1930,13 @@ impl DrawingLayer {
         painter: &Painter,
         rect: Rect,
         plot: Rect,
-        proj: &Projection,
+        surfaces: &Surfaces,
         style: &crate::ui::chart::canvas::CanvasStyle,
     ) {
+        let Some(main) = surfaces.main() else {
+            return;
+        };
+        let proj = &main.proj;
         for tag in &self.tags {
             draw::paint_tag(painter, *tag, rect, plot, proj, style);
         }

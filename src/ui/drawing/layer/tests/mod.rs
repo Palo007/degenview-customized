@@ -46,7 +46,8 @@ fn projection<'a>(data: &'a [Kline], scale: &'a PriceScale) -> Projection<'a> {
         plot: PLOT,
         pixels_per_point: 2.0,
         format: PriceFormat::AUTO,
-        scale,
+        scale: *scale,
+        values: None,
         times: TimeIndex::new(data),
         start: 0,
         slot_width: 100.0,
@@ -450,9 +451,10 @@ impl Rig {
             }
             let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
             let proj = projection(data, scale);
-            layer.update(ui, &response, &proj, &mut frame);
-            layer.paint(&ui.painter().clone(), &proj, &frame);
-            layer.overlay(ui, &proj, &mut frame);
+            let surfaces = Surfaces::main_only(projection(data, scale), PLOT);
+            layer.update(ui, &response, &surfaces, &mut frame);
+            layer.paint(&ui.painter().clone(), &surfaces, &frame);
+            layer.overlay(ui, &surfaces, &mut frame);
         });
         output.textures_delta.clear();
         self.icon = output.platform_output.cursor_icon;
@@ -1366,13 +1368,13 @@ fn the_hover_preview_is_the_point_a_click_places() {
     let hover = pos2(255.0, rig.scale.y(108.0));
     let frame = DrawingFrame::new(&rig.drawings, Tool::Arrow, None, 1)
         .with_behavior(MagnetMode::Strong, false);
-    let preview = DrawingLayer::hover_snap(hover, Modifiers::NONE, &frame, &rig.proj())
+    let preview = DrawingLayer::hover_snap(hover, Modifiers::NONE, &frame, &Surfaces::main_only(rig.proj(), PLOT))
         .expect("the magnet takes the pointer");
     // Inverted, shifted, or with no tool, the crosshair stays on the pointer.
-    assert!(DrawingLayer::hover_snap(hover, Modifiers::COMMAND, &frame, &rig.proj()).is_none());
+    assert!(DrawingLayer::hover_snap(hover, Modifiers::COMMAND, &frame, &Surfaces::main_only(rig.proj(), PLOT)).is_none());
     let plain = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 1)
         .with_behavior(MagnetMode::Strong, false);
-    assert!(DrawingLayer::hover_snap(hover, Modifiers::NONE, &plain, &rig.proj()).is_none());
+    assert!(DrawingLayer::hover_snap(hover, Modifiers::NONE, &plain, &Surfaces::main_only(rig.proj(), PLOT)).is_none());
     rig.click(hover);
     rig.click(pos2(555.0, rig.scale.y(92.0)));
     let placed = rig.last().anchors()[0];
@@ -2278,13 +2280,13 @@ fn gallery_of_the_selection_and_the_editor() {
             let events = script.next().unwrap_or_default();
             last = Some(screen.run(events, |ui| {
                 let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
-                let proj = projection(&rig.data, &rig.scale);
+                let surfaces = Surfaces::main_only(projection(&rig.data, &rig.scale), PLOT);
                 let mut frame = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 99)
                     .with_selection(rig.selected.clone())
                     .with_view(Timeframe::DAY_1, false);
-                rig.layer.update(ui, &response, &proj, &mut frame);
-                rig.layer.paint(&ui.painter().clone(), &proj, &frame);
-                rig.layer.overlay(ui, &proj, &mut frame);
+                rig.layer.update(ui, &response, &surfaces, &mut frame);
+                rig.layer.paint(&ui.painter().clone(), &surfaces, &frame);
+                rig.layer.overlay(ui, &surfaces, &mut frame);
                 if let Some(select) = frame.select.take() {
                     rig.selected = select;
                 }
@@ -2374,11 +2376,11 @@ fn a_text_label_added_over_mcp_is_painted_in_its_colour() {
     for _ in 0..4 {
         last = Some(screen.run(Vec::new(), |ui| {
             let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
-            let proj = projection(&rig.data, &rig.scale);
+            let surfaces = Surfaces::main_only(projection(&rig.data, &rig.scale), PLOT);
             let mut frame = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 99)
                 .with_view(Timeframe::DAY_1, false);
-            rig.layer.update(ui, &response, &proj, &mut frame);
-            rig.layer.paint(&ui.painter().clone(), &proj, &frame);
+            rig.layer.update(ui, &response, &surfaces, &mut frame);
+            rig.layer.paint(&ui.painter().clone(), &surfaces, &frame);
         }));
     }
     let output = last.expect("a frame");
