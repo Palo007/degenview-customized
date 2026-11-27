@@ -42,6 +42,10 @@ pub struct RunHistory {
     path: Option<PathBuf>,
     file: HistoryFile,
     writable: bool,
+    /// Counts changes, so a view cache knows when to rebuild.
+    revision: u64,
+    /// Changed since the last write.
+    dirty: bool,
 }
 
 impl RunHistory {
@@ -62,6 +66,8 @@ impl RunHistory {
             path: path.clone(),
             file: Self::empty(script_id),
             writable: true,
+            revision: 0,
+            dirty: false,
         };
         let Some(path) = path else {
             return history;
@@ -112,6 +118,16 @@ impl RunHistory {
         self.writable
     }
 
+    /// Changes whenever an entry is added, changed or removed.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn touch(&mut self) {
+        self.revision += 1;
+        self.dirty = true;
+    }
+
     /// Adds an entry at the front. None, and nothing changes, when a non-optimizer entry with the
     /// same key exists. The id is assigned here.
     pub fn add(&mut self, mut entry: Entry) -> Option<u64> {
@@ -123,7 +139,7 @@ impl RunHistory {
         entry.id = id;
         self.file.entries.insert(0, entry);
         self.prune();
-        self.save();
+        self.touch();
         Some(id)
     }
 
@@ -138,7 +154,7 @@ impl RunHistory {
         }
         entry.pinned = pinned;
         self.prune();
-        self.save();
+        self.touch();
         true
     }
 
@@ -147,7 +163,7 @@ impl RunHistory {
         let label = (!label.is_empty()).then(|| label.chars().take(MAX_LABEL_CHARS).collect());
         if let Some(entry) = self.file.entries.iter_mut().find(|e| e.id == id) {
             entry.label = label;
-            self.save();
+            self.touch();
         }
     }
 
@@ -155,7 +171,7 @@ impl RunHistory {
         let before = self.file.entries.len();
         self.file.entries.retain(|e| e.id != id);
         if self.file.entries.len() != before {
-            self.save();
+            self.touch();
         }
     }
 
@@ -178,22 +194,35 @@ impl RunHistory {
 
     /// Writes the file when allowed: a temporary file, then a rename over the real one. Errors are
     /// ignored, like the inputs store.
-    pub fn save(&self) {
-        let (true, Some(path)) = (self.writable, &self.path) else {
-            return;
-        };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+    pub fn save(&mut self) {
+        if let Some((path, text)) = self.pending_write() {
+            write_file(&path, &text);
         }
-        let Ok(text) = serde_json::to_string_pretty(&self.file) else {
-            return;
+    }
+
+    /// The file and text to write when something changed since the last write. The caller writes
+    /// it with [`write_file`] after letting go of the lock.
+    pub fn pending_write(&mut self) -> Option<(PathBuf, String)> {
+        let (true, true, Some(path)) = (self.writable, self.dirty, &self.path) else {
+            return None;
         };
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".tmp");
-        let tmp = PathBuf::from(tmp);
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        }
+        let text = serde_json::to_string_pretty(&self.file).ok()?;
+        let path = path.clone();
+        self.dirty = false;
+        Some((path, text))
+    }
+}
+
+/// Writes a history file: a temporary file, then a rename over the real one.
+pub fn write_file(path: &Path, text: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
     }
 }
 
@@ -368,6 +397,7 @@ mod tests {
         h.add(entry("a", Origin::Preview));
         let id = h.add(entry("b", Origin::Optimizer)).unwrap();
         h.rename(id, "mine");
+        h.save();
         let again = RunHistory::open(Some(&t.0), "s1");
         assert_eq!(again.entries(), h.entries());
         assert_eq!(again.file.next_id, 3);
@@ -399,6 +429,7 @@ mod tests {
         let t = Tmp::new();
         let mut seed = RunHistory::open(Some(&t.0), "s1");
         seed.add(entry("a", Origin::Preview));
+        seed.save();
         let text = std::fs::read_to_string(file_of(&t))
             .unwrap()
             .replace("\"version\": 1", "\"version\": 2");

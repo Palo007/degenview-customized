@@ -6,6 +6,7 @@
 #![allow(dead_code, unused_imports)]
 
 pub mod compare;
+pub mod panel;
 pub mod record;
 pub mod store;
 
@@ -18,7 +19,40 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+pub use panel::{HistoryLink, RunHistoryPanel};
 pub use store::RunHistory;
+
+/// What the History view asks for. The panel handles most itself; `Apply` and `ApplyRow` come
+/// back as an [`panel::Apply`] for the preview.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Select(u64),
+    ToggleCompare(u64),
+    Pin(u64, bool),
+    StartRename(u64),
+    EditRename(String),
+    CommitRename,
+    CancelRename,
+    Delete(u64),
+    Apply(u64),
+    /// A row of the selected optimizer entry's table, by position in its stored rows.
+    SelectRow(usize),
+    ApplyRow(u64, usize),
+}
+
+/// Everything the History view draws, borrowed from the panel.
+pub struct View<'a> {
+    pub entries: &'a [Entry],
+    pub selected: &'a [u64],
+    /// The key of the run on screen now.
+    pub now_key: Option<&'a str>,
+    /// The hash of the script in the editor.
+    pub current_hash: Option<&'a str>,
+    pub renaming: Option<(u64, &'a str)>,
+    pub opt_selected: Option<usize>,
+    pub note: Option<&'a str>,
+    pub pinned_full: bool,
+}
 
 /// The file format version. A file with a higher version is read-only.
 pub const VERSION: u32 = 1;

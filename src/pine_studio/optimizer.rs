@@ -4,7 +4,7 @@
 //! is added around these types; nothing here starts a thread.
 use super::inputs::{InputValues, InputsStore};
 use crate::host::pine::optimize::{
-    Event, Job, PickJob, Progress, Request, Summary, start, start_pick,
+    Event, Job, OptimizeError, PickJob, Progress, Request, Summary, start, start_pick,
 };
 use crate::pine::compiler::program::{InputControl, InputDefinition, InputSchema, InputValue};
 use crate::pine::strategy::StrategyReport;
@@ -388,6 +388,8 @@ pub struct OptimizerPanel {
     pub script_id: Option<String>,
     /// The request of the last run: the pick job reuses it with a row's values.
     pub request: Option<Request>,
+    /// The last run that produced rows, until the run history takes it.
+    finished_run: Option<Summary>,
 }
 
 impl OptimizerPanel {
@@ -410,6 +412,7 @@ impl OptimizerPanel {
             stale: false,
             script_id: None,
             request: None,
+            finished_run: None,
         }
     }
 
@@ -470,6 +473,7 @@ impl OptimizerPanel {
         self.selected = None;
         self.stale = false;
         self.request = None;
+        self.finished_run = None;
     }
 
     /// Replaces the settings (an edit of the form); they are saved after a pause.
@@ -553,10 +557,28 @@ impl OptimizerPanel {
             .collect()
     }
 
+    /// A run ended: the note under the table, and the summary for the run history when it has
+    /// rows (a cancelled run with rows counts).
+    fn on_done(&mut self, result: Result<Summary, OptimizeError>) {
+        self.outcome = Some(match &result {
+            Ok(summary) => Ok(RunNote::from(summary)),
+            Err(e) => Err(e.to_string()),
+        });
+        self.finished_run = result.ok().filter(|s| !s.rows.is_empty());
+    }
+
+    /// The request and summary of the run that just ended, once; None when it had no rows.
+    #[allow(dead_code)] // R5a: consumed by R5b
+    pub fn take_finished(&mut self) -> Option<(Request, Summary)> {
+        let summary = self.finished_run.take()?;
+        Some((self.request.clone()?, summary))
+    }
+
     /// Takes what the job and the pick produced since the last frame, re-ranks, and saves settings.
     pub fn poll(&mut self, ctx: &egui::Context) {
         let mut changed = false;
         let mut finished = false;
+        let mut done = None;
         if let Some(job) = &self.job {
             for event in job.events() {
                 match event {
@@ -566,14 +588,14 @@ impl OptimizerPanel {
                         changed = true;
                     }
                     Event::Done(result) => {
-                        self.outcome = Some(match result {
-                            Ok(summary) => Ok(RunNote::from(&summary)),
-                            Err(e) => Err(e.to_string()),
-                        });
+                        done = Some(result);
                         finished = true;
                     }
                 }
             }
+        }
+        if let Some(result) = done {
+            self.on_done(result);
         }
         if finished {
             self.job = None;
@@ -1065,6 +1087,61 @@ mod tests {
         request.bars = std::sync::Arc::new(Vec::new());
         panel.start(request, &ctx);
         assert!(panel.job.is_none());
+        assert!(matches!(panel.outcome, Some(Err(_))));
+    }
+
+    fn one_run(rows: usize) -> Summary {
+        Summary {
+            rows: (0..rows)
+                .map(|index| Row {
+                    index,
+                    values: Vec::new(),
+                    in_sample: Err("x".into()),
+                    out_of_sample: None,
+                })
+                .collect(),
+            total: rows,
+            runs: rows,
+            failed: rows,
+            elapsed: Duration::from_millis(5),
+            cut_time: None,
+            cancelled: false,
+        }
+    }
+
+    fn with_request() -> OptimizerPanel {
+        let mut panel = OptimizerPanel::new(InputsStore::open(None));
+        panel.request = Some(Request {
+            source: String::new(),
+            bars: std::sync::Arc::new(Vec::new()),
+            symbol: Default::default(),
+            base_inputs: Default::default(),
+            properties: Default::default(),
+            axes: Vec::new(),
+            search: Search::Grid,
+            metric: Metric::default(),
+            min_trades: 1,
+            in_sample: 0,
+        });
+        panel
+    }
+
+    #[test]
+    fn a_finished_run_with_rows_is_taken_once() {
+        let mut panel = with_request();
+        panel.on_done(Ok(one_run(2)));
+        assert!(matches!(panel.outcome, Some(Ok(_))));
+        assert_eq!(panel.take_finished().map(|(_, s)| s.rows.len()), Some(2));
+        assert!(panel.take_finished().is_none());
+    }
+
+    #[test]
+    fn a_run_without_rows_or_with_an_error_is_not_kept() {
+        let mut panel = with_request();
+        panel.on_done(Ok(one_run(0)));
+        assert!(panel.take_finished().is_none());
+        panel.on_done(Err(OptimizeError::NoBars));
+        assert!(panel.take_finished().is_none());
         assert!(matches!(panel.outcome, Some(Err(_))));
     }
 }
