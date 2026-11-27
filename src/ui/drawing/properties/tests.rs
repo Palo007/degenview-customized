@@ -321,6 +321,29 @@ fn the_coordinates_tab_leaves_out_what_an_anchor_does_not_read() {
 }
 
 #[test]
+fn a_pane_drawing_edits_a_value_and_a_main_drawing_a_price() {
+    use super::coordinates::{field_decimals, price_label};
+    use crate::model::drawings::pane::PaneRef;
+    let main = DrawingProperties::new(1, &drawing(Tool::TrendLine)).expect("dialog");
+    assert_eq!(price_label(main.draft().pane().is_some()), "Price");
+    let mut pane = drawing(Tool::TrendLine);
+    pane.set_pane(Some(PaneRef::new(4, "RSI")));
+    let dialog = DrawingProperties::new(1, &pane).expect("dialog");
+    assert_eq!(price_label(dialog.draft().pane().is_some()), "Value");
+    // An RSI value of 67.35 keeps its two places; a price chart's 67.35 its four.
+    assert_eq!(field_decimals(true, 67.35), 2);
+    assert_eq!(field_decimals(false, 67.35), 4);
+    let ctx = egui::Context::default();
+    let mut store = templates();
+    let mut dialog = dialog;
+    dialog.tab = Tab::Coordinates;
+    assert_eq!(
+        frame(&ctx, &mut dialog, &mut store, Vec::new()),
+        Outcome::Open
+    );
+}
+
+#[test]
 fn a_trend_line_takes_text_in_the_dialog_like_any_other_line() {
     let mut dialog = DrawingProperties::new(1, &drawing(Tool::TrendLine)).expect("dialog");
     dialog.draft.set_text("support");
