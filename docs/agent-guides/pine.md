@@ -430,6 +430,17 @@ The fourth Report segment (`ReportView::Optimizer`, strategies only) tries range
 - Settings are saved per script in `script_preview_optimizer.json`, keys `opt:<id>` and friends in `pine_studio::optimizer`.
 - The assistant has an `optimize` tool: [AI assistant](../ai-assistant.md).
 
+### Strategy run history
+
+The fifth Report segment (`ReportView::History`, strategies only) keeps recent runs of the open script so a trader can compare before and after a change and apply earlier inputs. Plan: `docs/plans/pine-strategy-lab/phase4-run-history.md`.
+
+- **Model** (`pine_studio::run_history`): `Entry` (id, `Origin`, key, source hash, market, timeframe, bars, inputs, properties, `StoredFigures`, optional `OptimizerRecord`), `store::RunHistory` (one per script), `record` (builds entries, the dedupe key), `compare` (figure rows, input, Properties and context diffs), `panel::RunHistoryPanel` (shared store, pending candidate, cached view snapshot).
+- **File**: `script_preview_history/<script>.json` in the data dir, one file per script, local only (not synced), versioned. A file of a newer version is read-only and never overwritten; a damaged file of a known version is renamed to `.json.bad`.
+- **Recording rule**: a preview run is recorded only when it is finished (`ChartCard::pine_finished`), has trades, matches the source, inputs, Properties and bars on screen, and the same key held for `SETTLE` (3 s). A live tick keeps the key and adds nothing; typing restarts the wait. An Optimizer run (also a cancelled one with rows) is recorded when it ends; the assistant's `backtest` and `optimize` record too. Backtests with an equal key are not added twice.
+- **Limits**: 30 runs and 10 Optimizer entries per script (oldest unpinned go first), at most 20 pinned, labels 60 characters, 100 Optimizer rows and 2,500 heatmap cells kept. Worst case is about 4.5 MB per script (20 pinned Optimizer entries).
+- **UI**: `drawer/history.rs` (list, single-run detail, rename, pin, Apply inputs), `history_compare.rs` (two selected runs side by side). Views only return `Action`s; `PreviewState::history_action` handles them. **Delete has no undo and no confirmation**; pinning protects an entry from the limit, not from Delete.
+- The assistant has a `run_history` tool: [AI assistant](../ai-assistant.md).
+
 ## Manager lifecycle
 
 - **Scripts edited outside the app** (a person's editor, a coding agent in the Scripts folder) reach

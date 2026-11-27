@@ -15,6 +15,7 @@ own API key** or **their Claude subscription** (through the Claude Code CLI). Th
 | Agent loop, private draft, `read_script`/`compile`/`edit_script`/`write_script`, tool steps in the panel | Done (agent PR 2) |
 | `profile` tool (profile the draft on frozen bars) | Done (agent PR 3) |
 | `backtest` tool (backtest the draft on frozen bars, with Properties) | Done (Strategy Lab phase 2). Live check by the owner |
+| `run_history` tool (read the open script's stored runs and compare two) and recording of `backtest` and `optimize` runs | Done (Strategy Lab phase 4). Live check by the owner |
 | Plan mode (`submit_plan`, plan card with Approve / Revise / Discard) | Done (agent PR 4) |
 | Manual and Auto: apply a clean change without a review click | Done (agent PR 5) |
 | Compile-and-repair loop, runtime-error context, selection edits | Superseded by the agent loop |
@@ -292,6 +293,10 @@ run only.
 ### The `optimize` tool
 
 `ai::optimize::run` (`Kind::Read`), next to `backtest`: grid or random search over the draft's inputs on the frozen bars and saved Properties, through `host::pine::optimize::run`. Same options as the Optimizer tab (metric, minimum trades, in-sample percent, samples). It compiles first, returns the top 10 rows, counts, timing and the best inputs as JSON to pass to `backtest`, and changes nothing in the editor or the tab. Stop cancels it mid-run.
+
+### The `run_history` tool
+
+`ai::run_history::run` (`Kind::Read`), after `optimize`: `action: "list"` (newest runs, `limit` up to 30) or `action: "compare"` (two run ids) over the open script's stored runs (`pine_studio::run_history`), as text with the figures, inputs and what differs. It reads through the preview's `HistoryLink`; with no script it says there is no history. `backtest` and `optimize` add their runs to the same store (origins Assistant and AssistantOptimizer, source hash of the draft, so they show as edited until applied). The tool changes nothing. Runs live in `script_preview_history/<script>.json`; Delete in the History view has no undo and no confirm; worst case about 4.5 MB per script. See [Pine](agent-guides/pine.md#strategy-run-history).
 
 ### The `profile` tool
 
