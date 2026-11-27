@@ -1775,6 +1775,7 @@ impl DrawingLayer {
                 hidden: false,
                 visibility: Default::default(),
                 label: Default::default(),
+                pane: None,
             };
             self.paint_drawing(&clipped, proj, &measure, true, false, true);
         }
@@ -1938,6 +1939,7 @@ impl DrawingLayer {
                 id: 0,
                 a: draft.placed[0],
                 b: draft.rubber,
+                pane: None,
             }),
             Tool::Brush => Drawing::build(Tool::Brush, 0, &anchors, frame.style_for(tool)),
             _ => {
@@ -1961,6 +1963,7 @@ impl DrawingLayer {
                     hidden: false,
                     visibility: Default::default(),
                     label: Default::default(),
+                    pane: None,
                 })
             }
         };

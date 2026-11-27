@@ -516,6 +516,7 @@ mod tests {
                 time_ms: 1,
                 price: 2.0,
             },
+            pane: None,
         };
         // No id: not a drawing a newer version made, just something stored.
         let junk = Drawing::Unreadable(serde_json::json!("garbage"));

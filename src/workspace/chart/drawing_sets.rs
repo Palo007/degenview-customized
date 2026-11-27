@@ -148,6 +148,7 @@ mod tests {
                 time_ms: 10,
                 price: 2.0,
             },
+            pane: None,
         });
         show(&mut workspace, chart, DataSource::Binance, "ETHUSDT");
         show(&mut workspace, chart, DataSource::Binance, "BTCUSDT");

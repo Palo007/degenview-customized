@@ -210,6 +210,7 @@ mod tests {
             id: 1,
             a: anchor(0, 1.0),
             b: anchor(1, 2.0),
+            pane: None,
         };
         assert!(DrawingClip::copy("X", &[ruler]).is_none());
         assert!(DrawingClip::copy("X", &[]).is_none());

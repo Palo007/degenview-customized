@@ -1300,6 +1300,7 @@ mod tests {
                 time_ms: 2,
                 price: 2.0,
             },
+            pane: None,
         };
         assert_eq!(counted(std::slice::from_ref(&ruler)), 0);
         assert!(drawing_info(&ruler).is_none());
