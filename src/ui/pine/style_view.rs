@@ -1,5 +1,5 @@
 //! The Style page of a script's settings, ported from `PineStyleView`: one row per output the
-//! script draws, with a visibility button and, where the script uses one fixed colour or width, a
+//! script draws, with a checkbox for whether it is drawn and, where the script uses one fixed colour or width, a
 //! colour well and a width stepper. A row the user changed shows a revert button. Stateless: it
 //! reads the overrides and returns the next map when something changed.
 
@@ -85,7 +85,7 @@ fn row_view(
     let id = Id::new(("style-row", row.id()));
     let mut next = None;
 
-    // Right to left: revert, visibility, colour, width — then the title takes what is left.
+    // Right to left: revert, colour, width — then the title takes what is left.
     let mut right = rect.right() - 12.0;
     let mut slot = |width: f32| {
         let slot = Rect::from_min_max(
@@ -96,21 +96,30 @@ fn row_view(
         slot
     };
     let revert_slot = slot(BUTTON_COLUMN);
-    let eye_slot = slot(BUTTON_COLUMN);
     let color_slot = slot(COLOR_COLUMN);
     let width_slot = slot(WIDTH_COLUMN);
     let title_right = right + GAP - 8.0;
 
-    // The kind's glyph and the title.
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            egui::pos2(rect.left() + 12.0 + 9.0, rect.center().y),
-            vec2(13.0, 13.0),
-        ),
-        icon(row.kind),
-        theme::text_secondary(),
+    // The checkbox (is the output drawn) and the title.
+    let box_slot = Rect::from_center_size(
+        egui::pos2(rect.left() + 12.0 + 9.0, rect.center().y),
+        vec2(18.0, 18.0),
     );
+    ui.scope_builder(UiBuilder::new().max_rect(box_slot), |ui| {
+        let mut shown = !hidden;
+        if kit::checkbox(ui, &mut shown)
+            .on_hover_text(if hidden { "Show" } else { "Hide" })
+            .changed()
+        {
+            next = Some(StyleOverrides::setting(
+                overrides.clone(),
+                row.kind,
+                row.output_id,
+                StyleAttribute::Visible,
+                (!shown).then(|| "false".to_owned()),
+            ));
+        }
+    });
     let title = kit::galley(
         ui,
         &row.title,
@@ -202,29 +211,6 @@ fn row_view(
         );
     }
 
-    let eye_label = if hidden {
-        format!("Show {}", row.title)
-    } else {
-        format!("Hide {}", row.title)
-    };
-    place(
-        ui,
-        eye_slot,
-        Layout::centered_and_justified(egui::Direction::LeftToRight),
-        &mut |ui| {
-            let eye = if hidden { Icon::EyeSlash } else { Icon::Eye };
-            if icons::button(ui, eye, 24.0, theme::text_secondary(), &eye_label).clicked() {
-                next = Some(StyleOverrides::setting(
-                    overrides.clone(),
-                    row.kind,
-                    row.output_id,
-                    StyleAttribute::Visible,
-                    (!hidden).then(|| "false".to_owned()),
-                ));
-            }
-        },
-    );
-
     if style.has_changes(row) {
         let label = format!("Revert {} to the script's style", row.title);
         place(
@@ -232,25 +218,13 @@ fn row_view(
             revert_slot,
             Layout::centered_and_justified(egui::Direction::LeftToRight),
             &mut |ui| {
-                if icons::button(ui, Icon::Undo, 24.0, theme::text_secondary(), &label).clicked() {
+                if icons::button(ui, Icon::Undo, 16.0, theme::text_secondary(), &label).clicked() {
                     next = Some(StyleOverrides::cleared(overrides.clone(), row));
                 }
             },
         );
     }
     next
-}
-
-fn icon(kind: StyleKind) -> Icon {
-    match kind {
-        StyleKind::Plot => Icon::ChartLine,
-        StyleKind::Hline => Icon::Minus,
-        StyleKind::Fill => Icon::RectFill,
-        StyleKind::Marker => Icon::Triangle,
-        StyleKind::Candle | StyleKind::CandleWick | StyleKind::CandleBorder => Icon::BarChart,
-        StyleKind::Bgcolor => Icon::RectDashed,
-        StyleKind::Barcolor => Icon::Paintbrush,
-    }
 }
 
 #[cfg(test)]

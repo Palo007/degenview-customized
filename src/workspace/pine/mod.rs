@@ -631,6 +631,11 @@ impl ChartWorkspace {
                     if let Some(style) = preview.style {
                         chart.chart.set_pine_instance_style(instance_id, style);
                     }
+                    if let Some(visibility) = preview.visibility {
+                        chart
+                            .chart
+                            .set_pine_instance_visibility(instance_id, visibility);
+                    }
                 }
                 self.script_popover = Some(dialog);
             }
@@ -659,7 +664,11 @@ impl ChartWorkspace {
                 ui::chart::indicator_strip::set_open_script_popover(ctx, None);
                 Self::restore_script(chart, dialog.original());
             }
-            settings_dialog::Outcome::Ok { inputs, style } => {
+            settings_dialog::Outcome::Ok {
+                inputs,
+                style,
+                visibility,
+            } => {
                 ui::chart::indicator_strip::set_open_script_popover(ctx, None);
                 let original = dialog.original();
                 // The step goes back to the chart as it is now, but with this script's settings
@@ -670,11 +679,16 @@ impl ChartWorkspace {
                 {
                     script.set_input_values(&original.input_values());
                     script.style_overrides = original.style_overrides.clone();
+                    script.visibility = original.visibility;
                 }
-                let changed =
-                    inputs != original.input_values() || style != original.style_overrides;
+                let changed = inputs != original.input_values()
+                    || style != original.style_overrides
+                    || visibility != original.visibility;
                 chart.chart.set_pine_instance_inputs(instance_id, &inputs);
                 chart.chart.set_pine_instance_style(instance_id, style);
+                chart
+                    .chart
+                    .set_pine_instance_visibility(instance_id, visibility);
                 if changed {
                     self.history.record(chart_id, before);
                 }
@@ -690,6 +704,9 @@ impl ChartWorkspace {
         chart
             .chart
             .set_pine_instance_style(original.id, original.style_overrides.clone());
+        chart
+            .chart
+            .set_pine_instance_visibility(original.id, original.visibility);
     }
 
     /// Closes the script dialog without keeping what it previewed. Used by anything that takes the
@@ -711,7 +728,7 @@ impl ChartWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DataSource;
+    use crate::model::{DataSource, Visibility};
     use crate::workspace::test_support::empty_workspace;
 
     const SETTINGS_SOURCE: &str =
@@ -825,6 +842,46 @@ mod tests {
     }
 
     #[test]
+    fn unticking_days_hides_the_script_after_ok_and_cancel_restores_it() {
+        use crate::model::drawings::style::VisibilityRow;
+        let hidden = Visibility::ALL.with_row(VisibilityRow::Days, false);
+        let shown_on_days = |workspace: &ChartWorkspace, chart_id: u64| {
+            let views = workspace
+                .pine_instance_views(chart_id, None, false)
+                .unwrap();
+            views[0].instance.shows_on(Some(Timeframe::DAY_1))
+        };
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let base = workspace.history.steps();
+        let preview = settings_dialog::Preview {
+            visibility: Some(hidden),
+            ..Default::default()
+        };
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Open(Some(preview)),
+        );
+        assert!(!shown_on_days(&workspace, chart_id));
+        send(&mut workspace, &ctx, settings_dialog::Outcome::Cancel);
+        assert!(shown_on_days(&workspace, chart_id));
+        assert_eq!(workspace.history.steps(), base);
+
+        workspace.toggle_script_popover(chart_id, 1, egui::Rect::NOTHING);
+        send(
+            &mut workspace,
+            &ctx,
+            settings_dialog::Outcome::Ok {
+                inputs: HashMap::new(),
+                style: HashMap::new(),
+                visibility: hidden,
+            },
+        );
+        assert!(!shown_on_days(&workspace, chart_id));
+        assert_eq!(workspace.history.steps(), base + 1);
+    }
+
+    #[test]
     fn settings_preview_applies_live_and_cancel_restores() {
         use crate::pine::compiler::program::InputValue;
         let (mut workspace, ctx, chart_id, _) = settings_rig();
@@ -832,6 +889,7 @@ mod tests {
         let preview = settings_dialog::Preview {
             inputs: Some(len_20()),
             style: None,
+            visibility: None,
         };
         send(
             &mut workspace,
@@ -857,6 +915,7 @@ mod tests {
         let preview = settings_dialog::Preview {
             inputs: Some(len_20()),
             style: None,
+            visibility: None,
         };
         send(
             &mut workspace,
@@ -870,6 +929,7 @@ mod tests {
             settings_dialog::Outcome::Ok {
                 inputs: len_20(),
                 style: style.clone(),
+                visibility: Visibility::ALL,
             },
         );
         assert_eq!(workspace.history.steps(), base + 1);
@@ -895,6 +955,7 @@ mod tests {
             settings_dialog::Outcome::Ok {
                 inputs: HashMap::new(),
                 style: HashMap::new(),
+                visibility: Visibility::ALL,
             },
         );
         assert_eq!(workspace.history.steps(), base);

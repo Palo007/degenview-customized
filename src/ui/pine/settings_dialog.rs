@@ -4,6 +4,7 @@
 //! chips and the chart settings sheet's script rows both open it.
 
 use super::{inputs_form, style_view};
+use crate::model::Visibility;
 use crate::model::pine::defaults::ScriptDefault;
 use crate::model::pine::instance::{PineInstance, StoredInput};
 use crate::pine::compiler;
@@ -12,6 +13,7 @@ use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow};
 use crate::pine::syntax::token::Limits;
 use crate::pine_studio::inputs::{self, InputValues};
 use crate::pine_studio::library::registry::LibraryRegistry;
+use crate::ui::chart::visibility_form;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, DialogAction, DialogState, SettingsDialog};
 use crate::ui::theme;
@@ -29,6 +31,7 @@ pub const INPUT_SETTLE_MS: u64 = 400;
 enum Tab {
     Inputs,
     Style,
+    Visibility,
 }
 
 /// What the chart should show while the dialog is open.
@@ -36,6 +39,7 @@ enum Tab {
 pub struct Preview {
     pub inputs: Option<InputValues>,
     pub style: Option<HashMap<String, String>>,
+    pub visibility: Option<Visibility>,
 }
 
 /// A change to the script's saved default that the Defaults menu asks the workspace to make.
@@ -63,6 +67,7 @@ pub enum Outcome {
     Ok {
         inputs: InputValues,
         style: HashMap<String, String>,
+        visibility: Visibility,
     },
 }
 
@@ -76,6 +81,7 @@ pub struct PineSettingsDialog {
     original: PineInstance,
     inputs: InputValues,
     style: HashMap<String, String>,
+    visibility: Visibility,
     state: DialogState<Tab>,
     /// The default the user saved for this script, which "Reset settings" goes back to.
     saved: Option<ScriptDefault>,
@@ -83,6 +89,7 @@ pub struct PineSettingsDialog {
     inputs_pending: bool,
     settle_at: Option<Instant>,
     style_pending: bool,
+    visibility_pending: bool,
 }
 
 impl PineSettingsDialog {
@@ -105,11 +112,13 @@ impl PineSettingsDialog {
             original: instance.clone(),
             inputs: instance.input_values(),
             style: instance.style_overrides.clone(),
+            visibility: instance.visibility,
             state: DialogState::new(Tab::Inputs),
             saved: None,
             inputs_pending: false,
             settle_at: None,
             style_pending: false,
+            visibility_pending: false,
         }
     }
 
@@ -151,6 +160,7 @@ impl PineSettingsDialog {
         if self.has_style() {
             tabs.push((Tab::Style, "Style"));
         }
+        tabs.push((Tab::Visibility, "Visibility"));
         tabs
     }
 
@@ -161,7 +171,8 @@ impl PineSettingsDialog {
         let request = Cell::new(None);
         let mut inputs = std::mem::take(&mut self.inputs);
         let mut style = std::mem::take(&mut self.style);
-        let (mut inputs_edited, mut style_edited) = (false, false);
+        let mut visibility = self.visibility;
+        let (mut inputs_edited, mut style_edited, mut visibility_edited) = (false, false, false);
         let mut state = self.state.clone();
         let action = SettingsDialog {
             id,
@@ -180,6 +191,9 @@ impl PineSettingsDialog {
                         style = next;
                         style_edited = true;
                     }
+                }
+                Tab::Visibility => {
+                    visibility_edited |= visibility_form::show(ui, &mut visibility);
                 }
                 Tab::Inputs => {
                     if self.schema.inputs.is_empty() {
@@ -201,6 +215,7 @@ impl PineSettingsDialog {
         self.state = state;
         self.inputs = inputs;
         self.style = style;
+        self.visibility = visibility;
         let now = Instant::now();
         if reset.get() {
             (self.inputs, self.style) = match &self.saved {
@@ -225,6 +240,7 @@ impl PineSettingsDialog {
             }
         }
         self.style_pending |= style_edited;
+        self.visibility_pending |= visibility_edited;
         match request.get() {
             Some(MenuRequest::Save) => {
                 return Outcome::Defaults(DefaultsRequest::Save(ScriptDefault {
@@ -244,6 +260,7 @@ impl PineSettingsDialog {
             DialogAction::Ok => Outcome::Ok {
                 inputs: self.inputs.clone(),
                 style: self.applied_style(),
+                visibility: self.visibility,
             },
             DialogAction::None | DialogAction::Renamed(_) => {
                 Outcome::Open(self.take_preview(ctx, now))
@@ -258,6 +275,10 @@ impl PineSettingsDialog {
         if self.style_pending {
             self.style_pending = false;
             preview.style = Some(self.style.clone());
+        }
+        if self.visibility_pending {
+            self.visibility_pending = false;
+            preview.visibility = Some(self.visibility);
         }
         if self.inputs_pending {
             let settled = self.settle_at.is_none_or(|at| now >= at);
@@ -369,10 +390,17 @@ mod tests {
                 .map(|(tab, _)| tab)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(tabs(WITH_INPUT, vec![row()]), [Tab::Inputs, Tab::Style]);
-        assert_eq!(tabs(WITH_INPUT, Vec::new()), [Tab::Inputs]);
-        assert_eq!(tabs("plot(close)", vec![row()]), [Tab::Style]);
-        assert_eq!(tabs("plot(close)", Vec::new()), [Tab::Inputs]);
+        let all = [Tab::Inputs, Tab::Style, Tab::Visibility];
+        assert_eq!(tabs(WITH_INPUT, vec![row()]), all);
+        assert_eq!(tabs(WITH_INPUT, Vec::new()), [Tab::Inputs, Tab::Visibility]);
+        assert_eq!(
+            tabs("plot(close)", vec![row()]),
+            [Tab::Style, Tab::Visibility]
+        );
+        assert_eq!(
+            tabs("plot(close)", Vec::new()),
+            [Tab::Inputs, Tab::Visibility]
+        );
     }
 
     #[test]
@@ -425,10 +453,14 @@ mod tests {
         }
         let _restore = theme::RestoreDefaultTheme;
         let source = "//@version=5\nindicator(\"Squeeze Momentum\")\nlen = input.int(20, \"Length\", group = \"CHART OPTIONS TOP\", inline = \"a\")\nmult = input.float(2.0, \"Multiplier\", group = \"CHART OPTIONS TOP\")\nplot(close)";
-        for (name, tab) in [("dialog-inputs", Tab::Inputs), ("dialog-style", Tab::Style)] {
+        for (name, tab) in [
+            ("dialog-inputs", Tab::Inputs),
+            ("dialog-style", Tab::Style),
+            ("dialog-visibility", Tab::Visibility),
+        ] {
             let mut dialog = PineSettingsDialog::open(1, &instance(source), vec![row()]);
             dialog.state.tab = tab;
-            let mut screen = Screen::new(vec2(560.0, 520.0));
+            let mut screen = Screen::new(vec2(560.0, 760.0));
             let mut last = None;
             for _ in 0..5 {
                 last = Some(screen.run(Vec::new(), |ui| {

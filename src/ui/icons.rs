@@ -170,8 +170,6 @@ pub enum Icon {
     DocText,
     ShareUp,
     Minus,
-    RectFill,
-    RectDashed,
     /// Four corner brackets: an area to select.
     SelectArea,
     Undo,
@@ -483,23 +481,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Star => closed(&star_points(6.6, 3.0)),
         Icon::StarFill => fill_poly(star_points(6.9, 3.2)),
         Icon::Minus => line(&[p(3.0, 8.0), p(13.0, 8.0)]),
-        Icon::RectFill => {
-            painter.rect_filled(rect_of(p(2.0, 3.5), p(14.0, 12.5)), round(1.8), color);
-        }
-        Icon::RectDashed => {
-            for (a, b) in [
-                ((2.0, 3.5), (5.6, 3.5)),
-                ((7.0, 3.5), (9.0, 3.5)),
-                ((10.4, 3.5), (14.0, 3.5)),
-                ((2.0, 12.5), (5.6, 12.5)),
-                ((7.0, 12.5), (9.0, 12.5)),
-                ((10.4, 12.5), (14.0, 12.5)),
-                ((2.0, 5.2), (2.0, 10.8)),
-                ((14.0, 5.2), (14.0, 10.8)),
-            ] {
-                line(&[p(a.0, a.1), p(b.0, b.1)]);
-            }
-        }
         Icon::SelectArea => {
             for (corner, along, down) in [
                 ((2.0, 3.0), 1.0, 1.0),
@@ -2634,8 +2615,6 @@ mod tests {
             DocText,
             ShareUp,
             Minus,
-            RectFill,
-            RectDashed,
             SelectArea,
             Undo,
             Redo,

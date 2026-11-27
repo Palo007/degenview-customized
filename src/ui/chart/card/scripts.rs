@@ -93,7 +93,6 @@ impl ChartCard {
     }
 
     /// Sets the timeframes an instance shows on; the next frame runs or drops it.
-    #[allow(dead_code)] // S12 calls it from the indicator dialog
     pub fn set_pine_instance_visibility(
         &mut self,
         id: u64,
