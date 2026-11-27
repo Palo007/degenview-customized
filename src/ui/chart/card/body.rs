@@ -190,7 +190,11 @@ impl ChartCard {
         // or picked.
         let held = self.pointer_is_held(layout.main_visible, replay.selecting);
         let zooming = self.zoom_is_live(layout.main_visible, replay.selecting);
-        if layout.main_visible
+        let pane_data = view
+            .as_ref()
+            .map(|view| self.pane_surface_data(layout, bars, view))
+            .unwrap_or_default();
+        if (layout.main_visible || !pane_data.is_empty())
             && let Some(view) = &view
         {
             if replay.selecting || held {
@@ -199,7 +203,12 @@ impl ChartCard {
                 self.layer.update(
                     ui,
                     response,
-                    &view.projection(plot, bars, self.appearance.price_format(), ui.ctx()),
+                    &surfaces::surfaces(
+                        view.projection(plot, bars, self.appearance.price_format(), ui.ctx()),
+                        layout.main_visible,
+                        layout.rect,
+                        &pane_data,
+                    ),
                     drawing,
                 );
             }
@@ -277,8 +286,13 @@ impl ChartCard {
         regions
     }
 
-    /// What the overlays asked for while painting.
-    pub(super) fn apply_overlay_results(&mut self, results: OverlayResults, bars: usize) {
+    /// What the overlays asked for while painting. Returns the first script a pane's close button
+    /// asked to remove: the workspace removes it, with its drawings.
+    pub(super) fn apply_overlay_results(
+        &mut self,
+        results: OverlayResults,
+        bars: usize,
+    ) -> Option<u64> {
         let OverlayResults {
             pane_actions,
             alert_menu,
@@ -290,8 +304,11 @@ impl ChartCard {
             navigation,
             scale_mode,
         } = results;
+        let mut removed = None;
         for (id, action) in pane_actions {
-            self.apply_pane_action(id, action);
+            if let Some(id) = self.apply_pane_action(id, action) {
+                removed = removed.or(Some(id));
+            }
         }
         if alert_menu.is_some() {
             self.alert_menu = alert_menu;
@@ -312,6 +329,7 @@ impl ChartCard {
         if scale_mode.is_some() {
             self.scale_request = scale_mode;
         }
+        removed
     }
 }
 
@@ -541,6 +559,7 @@ impl ChartCard {
             &view.scale,
             drawing,
         );
+        let pane_data = self.pane_surface_data(&layout, bars, &view);
         let mut layer = std::mem::take(&mut self.layer);
         let mut overlays = LiveOverlays {
             ui,
@@ -577,6 +596,7 @@ impl ChartCard {
                 crosshair,
             },
             &mut overlays,
+            &pane_data,
         );
         let LiveOverlays {
             pane_actions,
@@ -609,7 +629,7 @@ impl ChartCard {
             let now = ui.input(|input| input.time);
             self.paint_demonstration(&painter, plot, &projection, now);
         }
-        self.apply_overlay_results(
+        let removed = self.apply_overlay_results(
             OverlayResults {
                 pane_actions,
                 alert_menu,
@@ -623,6 +643,10 @@ impl ChartCard {
             },
             bars.len(),
         );
+        pointer.overlay_action = pointer
+            .overlay_action
+            .take()
+            .or(removed.map(crate::ui::chart::indicator_strip::Action::RemoveScript));
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
         let open_panes: Vec<(u64, Rect)> = layout
             .pane_outputs
@@ -641,6 +665,17 @@ impl ChartCard {
             &projection,
             time,
         );
+        if let (Some((id, _)), Some(position)) = (self.pane_hover, response.hover_pos())
+            && let Some(pane) = pane_data.iter().find(|pane| pane.pane.instance == id)
+        {
+            pointer.hover_pane = Some((
+                pane.pane.clone(),
+                crate::model::Anchor {
+                    time_ms: projection.time(position.x),
+                    price: pane.scale.price(position.y),
+                },
+            ));
+        }
 
         pointer.clicked = response.clicked();
         pointer

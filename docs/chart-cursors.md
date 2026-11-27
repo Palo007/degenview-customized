@@ -29,7 +29,7 @@ an anchor needs the lines and the tags), and Esc or the tile brings it back.
   unchanged, so linked charts, replay and compared markets behave as before. Other charts' shared
   column follows the same caps, since the mode is the tab's.
 - **Script panes.** Over an open script pane (MACD, RSI) the pointer still names a column, as on
-  TradingView: `body::report_hover` reports it (no price-chart price line, no drawing anchor) and
+  TradingView: `body::report_hover` reports it (no price-chart price line; a drawing anchor lands in that pane, see [Drawing tools](drawing-tools.md#panes)) and
   keeps the pane and the pointer's height in `ChartCard::pane_hover`. The vertical line and the
   time tag follow it; `draw_pane_crosshair` draws the pane's own horizontal line and a value tag
   on its axis, read on the pane's scale, from the same caps.
@@ -37,6 +37,10 @@ an anchor needs the lines and the tags), and Esc or the tile brings it back.
   `CrosshairInfo` is a frame old. The chart under the pointer therefore paints its own crosshair
   (lines, tags, pane line) from this frame's pointer and leaves the readout for the header (`crosshair::remember_readout`, read by `readout_for_header`; there is no OHLC box in the plot) (`paint_frame`, `live_crosshair`);
   other charts' shared column, the overlay card's frozen crosshair and snapshots use the reported one.
+- **Magnet preview.** With a drawing tool armed and the magnet on, `live_crosshair` moves the
+  crosshair to the point a click would place (`DrawingLayer::hover_snap`, the same `magnet_anchor`
+  as placement): a bar's open, high, low or close on the price chart, an indicator's plotted value
+  in a pane. The tags read the snapped point, as on TradingView.
 - **Pointer.** `ChartCard::set_cursor` (`navigation.rs`) maps the caps' `PointerShape` to the system
   pointer over the plot, only when nothing else chose one (a drawing's Move or Grab, an alert tag):
   Cross the system crosshair, Arrow the platform arrow, Dot hides the system pointer

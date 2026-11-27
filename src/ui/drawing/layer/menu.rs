@@ -3,7 +3,7 @@
 //! outputs); the workspace applies them through its undo stack like any other edit.
 
 use super::edit::{self, Part};
-use super::{DrawingFrame, DrawingLayer, Projection};
+use super::{DrawingFrame, DrawingLayer, Projection, Surfaces};
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::{Caps, Drawing, DrawingCommand, Geometry, Tool};
@@ -125,12 +125,38 @@ impl DrawingLayer {
         self.run(Action::Duplicate, &ids, None, frame, proj);
     }
 
-    /// Draws what floats over the chart: the toolbar and the open menu.
-    pub(in crate::ui) fn overlay(&mut self, ui: &Ui, proj: &Projection, frame: &mut DrawingFrame) {
-        self.start_pending_cell(frame, proj);
-        self.show_text_editor(ui, proj, frame);
-        self.toolbar(ui, proj, frame);
-        self.show_menu(ui, proj, frame);
+    /// The drawing the open menu is about.
+    pub(super) fn menu_drawing(&self) -> Option<u64> {
+        self.menu.as_ref().map(|state| state.target.id)
+    }
+
+    /// Draws what floats over the chart: the toolbar and the open menu. Each works on the surface
+    /// of the drawing it is about.
+    pub(in crate::ui) fn overlay(&mut self, ui: &Ui, surfaces: &Surfaces, frame: &mut DrawingFrame) {
+        let Some(fallback) = surfaces.main().or_else(|| surfaces.iter().next()) else {
+            return;
+        };
+        let of = |id: Option<u64>| {
+            id.and_then(|id| frame.drawings.iter().find(|drawing| drawing.id() == id))
+                .and_then(|drawing| surfaces.of(drawing))
+                .unwrap_or(fallback)
+        };
+        let cell = of(self.pending_cell.map(|(id, _)| id));
+        let editor = of(self.text_edit.as_ref().map(|editing| editing.id));
+        let selected = of(frame
+            .drawings
+            .iter()
+            .find(|drawing| frame.is_selected(drawing.id()) && frame.shows(drawing))
+            .map(|drawing| drawing.id()));
+        let menu = of(self.menu_drawing());
+        self.surface = cell.pane.clone();
+        self.start_pending_cell(frame, &cell.proj);
+        self.surface = editor.pane.clone();
+        self.show_text_editor(ui, &editor.proj, frame);
+        self.surface = selected.pane.clone();
+        self.toolbar(ui, &selected.proj, frame);
+        self.surface = menu.pane.clone();
+        self.show_menu(ui, &menu.proj, frame);
     }
 
     // MARK: Toolbar
@@ -1039,12 +1065,14 @@ impl DrawingLayer {
 
 /// The vertex limits of a path or polyline: its minimum and its current count.
 /// Whether the drawing marks one price: a horizontal line or ray, or a crossline. An alert needs
-/// a price that does not change with time, so a sloped line offers none.
+/// a price that does not change with time, so a sloped line offers none. A line in an indicator
+/// pane marks a value of the indicator, not a price: no alert there.
 pub(super) fn is_price_line(drawing: &Drawing) -> bool {
-    matches!(
-        drawing.tool(),
-        Some(Tool::HorizontalLine | Tool::HorizontalRay | Tool::Crossline)
-    )
+    drawing.pane().is_none()
+        && matches!(
+            drawing.tool(),
+            Some(Tool::HorizontalLine | Tool::HorizontalRay | Tool::Crossline)
+        )
 }
 
 fn vertex_kind(drawing: &Drawing) -> Option<(usize, usize)> {

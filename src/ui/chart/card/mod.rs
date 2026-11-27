@@ -31,7 +31,7 @@ use crate::ui::chart::indicator_strip;
 use crate::ui::chart::price_text;
 use crate::ui::chart::scale_menu;
 use crate::ui::chart::series::{self, SeriesFrame};
-use crate::ui::drawing::layer::{DrawingFrame, DrawingLayer, Projection, TextMeasure};
+use crate::ui::drawing::layer::{DrawingFrame, DrawingLayer, Projection, Surfaces, TextMeasure};
 use crate::ui::drawing::render::TimeIndex;
 use crate::ui::icons::{self, Icon};
 use crate::ui::paper::chart_trading::{self, PaperCardState};
@@ -150,6 +150,9 @@ pub struct ChartPointer {
     pub hover_price: Option<f64>,
     /// The time and price under the pointer, through the chart's own projection.
     pub hover_anchor: Option<Anchor>,
+    /// Over an indicator pane: the pane and the time and value under the pointer there (no
+    /// `hover_anchor`, which is the price chart's).
+    pub hover_pane: Option<(crate::model::drawings::pane::PaneRef, Anchor)>,
     /// The chart's plot area, once allocated.
     pub rect: Option<Rect>,
     /// What a control on the overlay card asked for.
@@ -312,6 +315,9 @@ pub struct ChartCard {
     /// The Pine scripts applied to this chart, in order. Overlay scripts draw over the candles;
     /// the others share a pane under them.
     instances: Vec<PineInstance>,
+    /// The highest instance id this chart has used or a drawing names; the next one is above it,
+    /// so an id is never reused while a pane drawing may still refer to it. Not saved.
+    instance_id_floor: u64,
     /// The preview's input overrides, kept here so they reach an instance made after they were set
     /// (the Pine Studio sets a script's saved inputs before its source arrives).
     preview_inputs: HashMap<String, InputValue>,
@@ -341,6 +347,9 @@ pub struct ChartCard {
     hovered_indicator: Option<indicator_strip::Kind>,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
+    /// The bars the drawings in each script pane read, kept while the script's output and the
+    /// chart's bars stay as they are. Not saved.
+    pane_bars: surfaces::PaneBarsCache,
     /// Each script pane's vertical zoom, where the user changed it. View state, not saved.
     pane_scales: HashMap<u64, pane_scale::PaneScale>,
     /// The script pane under the pointer at the last frame, and the pointer's height on screen:
@@ -453,6 +462,7 @@ impl Default for ChartCard {
             paper: PaperCardState::default(),
             live: Default::default(),
             instances: Vec::new(),
+            instance_id_floor: 0,
             preview_inputs: HashMap::new(),
             pine_strategy: Default::default(),
             pine: ChartRuns::default(),
@@ -465,6 +475,7 @@ impl Default for ChartCard {
             selected_indicator: None,
             hovered_indicator: None,
             pane_ids: Vec::new(),
+            pane_bars: Default::default(),
             pane_scales: HashMap::new(),
             pane_hover: None,
             pane_drag: None,
@@ -544,6 +555,11 @@ impl ChartCard {
     /// pane until its compiled declaration says it needs one.
     pub fn pane_count(&self) -> usize {
         self.pane_ids.len()
+    }
+
+    /// The instance ids of the script panes the last frame drew, top to bottom.
+    pub fn pane_ids(&self) -> &[u64] {
+        &self.pane_ids
     }
 
     pub fn set_timeframe(&mut self, timeframe: Timeframe) {
@@ -852,6 +868,7 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
+pub(in crate::ui) mod surfaces;
 mod price_scale;
 mod scripts;
 mod session;
@@ -877,6 +894,8 @@ mod indicator_pick_tests;
 mod news_tests;
 #[cfg(test)]
 mod overlay_tests;
+#[cfg(test)]
+mod surfaces_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

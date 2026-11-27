@@ -234,8 +234,9 @@ fn switching_a_script_on_applies_it_and_off_keeps_its_settings() {
     assert_eq!(card.pine_instances().len(), 2);
     assert!(card.pine_instances()[1].inputs.is_empty());
     let instances = card.pine_instances().to_vec();
-    apply_events(&mut card, &instances, vec![RowEvent::Remove(id)]);
-    assert_eq!(card.pine_instances().len(), 1);
+    let asked = apply_events(&mut card, &instances, vec![RowEvent::Remove(id)]);
+    assert_eq!(asked, Some(ChartSettingsAction::RemoveScript(id)));
+    assert_eq!(card.pine_instances().len(), 2, "the workspace removes it");
 }
 
 #[test]

@@ -134,7 +134,8 @@ fn filed(market: &str, drawing: &Drawing) -> Result<Value, serde_json::Error> {
 mod tests {
     use super::*;
     use crate::model::drawings::label::{Folder, Label};
-    use crate::model::drawings::{Anchor, DRAWING_FORMAT, MARKET_FORMAT, Tool};
+    use crate::model::drawings::pane::PaneRef;
+    use crate::model::drawings::{Anchor, LABEL_FORMAT, MARKET_FORMAT, PANE_FORMAT, Tool};
     use serde_json::json;
 
     fn line(id: u64) -> Drawing {
@@ -241,7 +242,7 @@ mod tests {
         let values = stored(&drawings);
         let since =
             |value: &Value| value.as_object().unwrap().values().next().unwrap()["since"].clone();
-        assert_eq!(since(&values[0]), DRAWING_FORMAT);
+        assert_eq!(since(&values[0]), LABEL_FORMAT);
         assert_eq!(
             since(&values[1]),
             MARKET_FORMAT,
@@ -250,6 +251,41 @@ mod tests {
         let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
         assert_eq!(back, drawings);
         assert_eq!(back.get("BINANCE:BTCUSDT")[0].label().name, "Entry");
+    }
+
+    #[test]
+    fn a_main_pane_drawing_stores_no_pane_and_a_pane_drawing_says_format_4() {
+        let mut pane = line(1);
+        pane.set_pane(Some(PaneRef::new(3, "RSI")));
+        let mut drawings = MarketDrawings::default();
+        drawings.put("BINANCE:BTCUSDT", vec![pane.clone(), line(2)]);
+        let values = stored(&drawings);
+        let body = |value: &Value| value.as_object().unwrap().values().next().unwrap().clone();
+        assert_eq!(body(&values[0])["since"], PANE_FORMAT);
+        assert_eq!(body(&values[0])["pane"], json!({"instance": 3, "script": "RSI"}));
+        assert_eq!(body(&values[1])["since"], MARKET_FORMAT);
+        assert!(body(&values[1]).get("pane").is_none());
+        let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
+        assert_eq!(back, drawings);
+        assert_eq!(
+            back.get("BINANCE:BTCUSDT")[0].pane(),
+            Some(&PaneRef::new(3, "RSI"))
+        );
+    }
+
+    #[test]
+    fn a_named_pane_drawing_still_says_format_4_and_a_newer_one_is_kept_unreadable() {
+        let mut named = line(1).in_pane(Some(PaneRef::new(3, "RSI")));
+        named.set_label(Label {
+            name: "Entry".into(),
+            ..Label::default()
+        });
+        assert_eq!(named.format(), PANE_FORMAT);
+        let newer = json!({"Shape": {"id": 9, "since": 5, "market": "BINANCE:BTCUSDT",
+            "pane": {"instance": 7, "script": "rsi"}}});
+        let back: MarketDrawings = serde_json::from_value(json!([newer.clone()])).unwrap();
+        assert!(matches!(back.get("BINANCE:BTCUSDT")[0], Drawing::Unreadable(_)));
+        assert_eq!(stored(&back), [newer]);
     }
 
     #[test]

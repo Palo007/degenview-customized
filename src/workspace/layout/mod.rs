@@ -803,4 +803,36 @@ mod tests {
         assert_eq!(reopened.charts[0].drawings.count(), 3);
         assert!(reopened.charts[0].drawings.get(&market)[1].locked());
     }
+
+    #[test]
+    fn undoing_an_indicator_removal_keeps_a_drawing_that_arrived_since() {
+        use crate::model::drawings::pane::PaneRef;
+        let mut workspace = empty_workspace(9);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        {
+            let card = workspace.charts.iter_mut().find(|c| c.id == chart).unwrap();
+            card.chart.add_pine_instance(None, "RSI", "//@version=6");
+            card.drawings
+                .push(rectangle(2, 200).in_pane(Some(PaneRef::new(1, "RSI"))));
+        }
+        assert!(workspace.save_named("Nico".to_owned(), Some(true)));
+        assert!(workspace.remove_pine_instance_from(chart, 1));
+        assert_eq!(live_ids(&workspace, chart), [1]);
+        store_remote_drawings(
+            &workspace,
+            chart,
+            vec![rectangle(1, 100), rectangle(50, 5000)],
+        );
+        workspace.adopt_remote_layout();
+        assert_eq!(live_ids(&workspace, chart), [1, 50]);
+
+        workspace.undo(&egui::Context::default());
+        let mut ids = live_ids(&workspace, chart);
+        ids.sort_unstable();
+        assert_eq!(
+            ids,
+            [1, 2, 50],
+            "the remote drawing stays, the RSI one is back"
+        );
+    }
 }

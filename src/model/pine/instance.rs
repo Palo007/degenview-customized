@@ -3,6 +3,7 @@
 //! `ChartScriptInstance`; the source is stored with the instance (as `PineAlertSubscription` does),
 //! so a restored chart needs no script store to run it.
 
+use crate::model::drawings::pane::{PaneRef, clean_key};
 use crate::pine::compiler::program::InputValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -132,6 +133,17 @@ impl PineInstance {
             pane: PaneLayout::default(),
             pane_fit_visible: false,
         }
+    }
+
+    /// What a drawing in this script's pane is filed under: the script's id, else its name,
+    /// cleaned as a stored pane key is.
+    pub fn pane_key(&self) -> String {
+        clean_key(self.script_id.as_deref().unwrap_or(&self.name))
+    }
+
+    /// The reference a drawing in this instance's pane carries.
+    pub fn pane_ref(&self) -> PaneRef {
+        PaneRef::new(self.id, self.pane_key())
     }
 
     /// The overrides in the engine's own type.

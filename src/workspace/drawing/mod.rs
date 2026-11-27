@@ -366,6 +366,7 @@ mod tests {
             b: Some(anchor(15, PriceSpec::Field(PriceField::High))),
             more: Vec::new(),
             patch: Default::default(),
+            pane: None,
         };
         line.patch.dash = Some(LineDash::Dotted);
         line.patch.extend_right = Some(true);
@@ -376,6 +377,7 @@ mod tests {
             b: Some(anchor(9, PriceSpec::Value(108.0))),
             more: Vec::new(),
             patch: Default::default(),
+            pane: None,
         };
         let planned =
             crate::mcp::chart::data::plan_add(data.drawings, data.candles, first_id, &[line, zone])
@@ -437,6 +439,7 @@ mod tests {
                 b: points.get(1).copied(),
                 more: points.iter().skip(2).copied().collect(),
                 patch: Default::default(),
+                pane: None,
             }
         };
         let specs = [

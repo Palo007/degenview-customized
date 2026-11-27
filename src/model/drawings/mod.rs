@@ -13,6 +13,7 @@ pub mod ghost;
 pub mod label;
 pub mod layout;
 pub mod market;
+pub mod pane;
 pub mod regression;
 pub mod style;
 pub mod template;
@@ -24,6 +25,7 @@ use crate::model::annotation::link_card::LinkCard;
 use crate::model::annotation::news_note::NewsNote;
 use crate::model::annotation::table::TableData;
 use crate::model::drawings::label::Label;
+use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::{DrawingStyle, Visibility};
 use crate::model::drawings::tool::Tool;
 use crate::model::fib::FibKind;
@@ -1271,11 +1273,15 @@ pub enum Drawing {
         visibility: Visibility,
         #[serde(default, skip_serializing_if = "Label::is_empty")]
         label: Label,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pane: Option<PaneRef>,
     },
     Ruler {
         id: u64,
         a: Anchor,
         b: Anchor,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pane: Option<PaneRef>,
     },
     /// Every other tool.
     Shape {
@@ -1293,6 +1299,8 @@ pub enum Drawing {
         visibility: Visibility,
         #[serde(default, skip_serializing_if = "Label::is_empty")]
         label: Label,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pane: Option<PaneRef>,
     },
     /// A stored drawing this version cannot decode (a newer tool, or damage). It is kept and
     /// written back byte for byte, never drawn, edited or counted, so nothing a newer build
@@ -1398,6 +1406,7 @@ impl Drawing {
             hidden: false,
             visibility: Visibility::ALL,
             label: Label::default(),
+            pane: None,
         })
     }
 
@@ -1426,6 +1435,7 @@ impl Drawing {
             hidden: false,
             visibility: Visibility::ALL,
             label: Label::default(),
+            pane: None,
         })
     }
 
@@ -1440,6 +1450,7 @@ impl Drawing {
                 id,
                 a: at(0)?,
                 b: at(1)?,
+                pane: None,
             },
             Tool::Brush => {
                 if anchors.is_empty()
@@ -1457,6 +1468,7 @@ impl Drawing {
                     hidden: false,
                     visibility: Visibility::ALL,
                     label: Label::default(),
+                    pane: None,
                 }
             }
             tool => Self::Shape {
@@ -1468,6 +1480,7 @@ impl Drawing {
                 hidden: false,
                 visibility: Visibility::ALL,
                 label: Label::default(),
+                pane: None,
             },
         })
     }
@@ -1573,14 +1586,43 @@ impl Drawing {
         }
     }
 
-    /// The format a build needs to read this drawing: [`DRAWING_FORMAT`] when it has a name or a
-    /// folder, the older one every drawing carried before otherwise, so a layout without any keeps
-    /// loading in the builds that predate them.
+    /// The indicator pane the drawing belongs to; `None` on the price chart, for the ruler's
+    /// older rows and for a row this build cannot read.
+    pub fn pane(&self) -> Option<&PaneRef> {
+        match self {
+            Self::Brush { pane, .. } | Self::Ruler { pane, .. } | Self::Shape { pane, .. } => {
+                pane.as_ref()
+            }
+            Self::Unreadable(_) => None,
+        }
+    }
+
+    pub fn set_pane(&mut self, value: Option<PaneRef>) {
+        match self {
+            Self::Brush { pane, .. } | Self::Ruler { pane, .. } | Self::Shape { pane, .. } => {
+                *pane = value;
+            }
+            Self::Unreadable(_) => {}
+        }
+    }
+
+    /// The drawing, placed in `pane` (`None`: on the price chart).
+    pub fn in_pane(mut self, pane: Option<PaneRef>) -> Self {
+        self.set_pane(pane);
+        self
+    }
+
+    /// The format a build needs to read this drawing: [`PANE_FORMAT`] when it belongs to an
+    /// indicator pane, [`LABEL_FORMAT`] when it has a name or a folder, the older one every
+    /// drawing carried before otherwise, so a layout without any keeps loading in the builds that
+    /// predate them.
     pub fn format(&self) -> u32 {
-        if self.label().is_plain() {
+        if self.pane().is_some() {
+            PANE_FORMAT
+        } else if self.label().is_plain() {
             MARKET_FORMAT
         } else {
-            DRAWING_FORMAT
+            LABEL_FORMAT
         }
     }
 
@@ -1812,7 +1854,14 @@ pub fn apply_commands_at(
 /// 2: every drawing carries the market it was drawn on ([`market::MarketDrawings`]).
 /// 3: a drawing may carry a name and a folder ([`label::Label`]); only such a drawing says 3
 /// ([`Drawing::format`]), the rest still say 2 and stay readable by the builds that wrote 2.
-pub const DRAWING_FORMAT: u32 = 3;
+/// 4: a drawing may belong to a script pane ([`pane::PaneRef`]); only such a drawing says 4.
+pub const DRAWING_FORMAT: u32 = PANE_FORMAT;
+
+/// The format a drawing with a name or a folder needs.
+pub const LABEL_FORMAT: u32 = 3;
+
+/// The format a drawing that belongs to a script pane needs.
+pub const PANE_FORMAT: u32 = 4;
 
 /// The format every drawing carried once it named its market.
 pub const MARKET_FORMAT: u32 = 2;
@@ -2854,6 +2903,7 @@ mod tests {
             id: 9,
             a: anchor(0, 1.0),
             b: anchor(5, 2.0),
+            pane: None,
         };
         let mut drawings = vec![rect(1)];
         assert!(!apply_commands(

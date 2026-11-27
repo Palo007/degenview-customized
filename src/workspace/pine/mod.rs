@@ -4,6 +4,7 @@ pub(in crate::workspace) mod logs;
 
 use super::ChartWorkspace;
 use super::chart::Chart;
+use super::undo::Snapshot;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig, InstrumentId, Kline, Timeframe};
 use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
 use crate::ui::{self};
@@ -402,21 +403,49 @@ impl ChartWorkspace {
     /// Takes an applied script off a chart (its saved source and alerts are left alone). Undo
     /// brings it back. Returns whether the instance existed.
     pub fn remove_pine_instance_from(&mut self, chart_id: u64, instance_id: u64) -> bool {
-        let exists = self.charts.iter().any(|chart| {
-            chart.id == chart_id
-                && chart
-                    .chart
-                    .pine_instances()
-                    .iter()
-                    .any(|instance| instance.id == instance_id)
-        });
-        if exists {
-            self.remember_indicators(chart_id);
-            if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-                chart.chart.remove_pine_instance(instance_id);
+        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+            return false;
+        };
+        let Some(pane) = chart
+            .chart
+            .pine_instances()
+            .iter()
+            .find(|instance| instance.id == instance_id)
+            .map(|instance| instance.pane_ref())
+        else {
+            return false;
+        };
+        // The drawings in the instance's pane go with it, in the same undo step.
+        let indicators = Snapshot::indicators_of(chart);
+        let removed = if chart.names_pane(&pane) {
+            chart.take_pane_drawings(&pane)
+        } else {
+            Vec::new()
+        };
+        chart.chart.remove_pine_instance(instance_id);
+        let gone: Vec<u64> = removed
+            .iter()
+            .map(|(_, _, drawing)| drawing.stored_id())
+            .collect();
+        let before = if removed.is_empty() {
+            indicators
+        } else {
+            Snapshot::All(vec![
+                indicators,
+                Snapshot::PaneDrawings {
+                    removed,
+                    put_back: true,
+                },
+            ])
+        };
+        self.history.record(chart_id, before);
+        if !gone.is_empty() {
+            for id in gone {
+                self.tools.deselect(id);
             }
+            self.layout.drawings_edited();
         }
-        exists
+        true
     }
 
     /// The focused chart's identity for the Pine integration (alert subscription creation).

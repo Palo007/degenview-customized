@@ -15,6 +15,8 @@ mod inert_tests;
 mod marquee_tests;
 mod news_tests;
 mod note_tests;
+mod pane_paint_tests;
+mod pane_tests;
 mod quick_tests;
 mod table_tests;
 
@@ -46,7 +48,8 @@ fn projection<'a>(data: &'a [Kline], scale: &'a PriceScale) -> Projection<'a> {
         plot: PLOT,
         pixels_per_point: 2.0,
         format: PriceFormat::AUTO,
-        scale,
+        scale: *scale,
+        values: None,
         times: TimeIndex::new(data),
         start: 0,
         slot_width: 100.0,
@@ -340,6 +343,16 @@ struct Rig {
     icon: egui::CursorIcon,
     /// A floating panel over the chart, like a tool menu.
     cover: Option<Rect>,
+    /// An indicator pane under the price plot, when a test wants one.
+    pane: Option<PaneSpec>,
+}
+
+/// A second surface for the rig: the pane's plot, its value scale and what names it.
+#[derive(Clone)]
+struct PaneSpec {
+    plot: Rect,
+    scale: PriceScale,
+    pane: crate::model::drawings::pane::PaneRef,
 }
 
 /// A picture to place, as the Image tool would have it once one is chosen.
@@ -398,6 +411,7 @@ impl Rig {
             replace: None,
             icon: egui::CursorIcon::Default,
             cover: None,
+            pane: None,
         };
         // egui hit-tests against the previous frame's widgets.
         rig.settle();
@@ -441,6 +455,7 @@ impl Rig {
             .with_keys_blocked(self.keys_blocked)
             .with_cursor(self.cursor);
         let (layer, data, scale, cover) = (&mut self.layer, &self.data, &self.scale, self.cover);
+        let pane = self.pane.clone();
         let mut output = self.ctx.run_ui(input, |ui| {
             if let Some(cover) = cover {
                 egui::Area::new(egui::Id::new("cover"))
@@ -450,9 +465,32 @@ impl Rig {
             }
             let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
             let proj = projection(data, scale);
-            layer.update(ui, &response, &proj, &mut frame);
-            layer.paint(&ui.painter().clone(), &proj, &frame);
-            layer.overlay(ui, &proj, &mut frame);
+            let surfaces = match &pane {
+                None => Surfaces::main_only(projection(data, scale), PLOT),
+                Some(spec) => {
+                    let mut main = projection(data, scale);
+                    main.plot =
+                        Rect::from_min_max(PLOT.min, pos2(PLOT.max.x, spec.plot.top() - 20.0));
+                    let mut below = projection(data, &spec.scale);
+                    below.plot = spec.plot;
+                    let main_plot = main.plot;
+                    Surfaces::new(vec![
+                        surface::Surface {
+                            pane: None,
+                            proj: main,
+                            axis: main_plot,
+                        },
+                        surface::Surface {
+                            pane: Some(spec.pane.clone()),
+                            proj: below,
+                            axis: spec.plot,
+                        },
+                    ])
+                }
+            };
+            layer.update(ui, &response, &surfaces, &mut frame);
+            layer.paint(&ui.painter().clone(), &surfaces, &frame);
+            layer.overlay(ui, &surfaces, &mut frame);
         });
         output.textures_delta.clear();
         self.icon = output.platform_output.cursor_icon;
@@ -1360,6 +1398,51 @@ fn the_magnet_snaps_placed_anchors_but_not_brush_samples() {
 }
 
 #[test]
+fn the_hover_preview_is_the_point_a_click_places() {
+    let mut rig = Rig::with_tool(Tool::Arrow);
+    rig.magnet = MagnetMode::Strong;
+    let hover = pos2(255.0, rig.scale.y(108.0));
+    let frame = DrawingFrame::new(&rig.drawings, Tool::Arrow, None, 1)
+        .with_behavior(MagnetMode::Strong, false);
+    let preview = DrawingLayer::hover_snap(
+        hover,
+        Modifiers::NONE,
+        &frame,
+        &Surfaces::main_only(rig.proj(), PLOT),
+    )
+    .expect("the magnet takes the pointer");
+    // Inverted, shifted, or with no tool, the crosshair stays on the pointer.
+    assert!(
+        DrawingLayer::hover_snap(
+            hover,
+            Modifiers::COMMAND,
+            &frame,
+            &Surfaces::main_only(rig.proj(), PLOT)
+        )
+        .is_none()
+    );
+    let plain = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 1)
+        .with_behavior(MagnetMode::Strong, false);
+    assert!(
+        DrawingLayer::hover_snap(
+            hover,
+            Modifiers::NONE,
+            &plain,
+            &Surfaces::main_only(rig.proj(), PLOT)
+        )
+        .is_none()
+    );
+    rig.click(hover);
+    rig.click(pos2(555.0, rig.scale.y(92.0)));
+    let placed = rig.last().anchors()[0];
+    let shown = rig.px(placed);
+    assert!(
+        (shown - preview).length() < 0.01,
+        "preview {preview:?} vs placed {shown:?}"
+    );
+}
+
+#[test]
 fn a_brush_stroke_is_one_drawing_simplified_but_faithful() {
     let mut rig = Rig::with_tool(Tool::Brush);
     // A long, nearly straight wobbling stroke has many samples.
@@ -1445,6 +1528,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
             hidden: false,
             visibility: Visibility::ALL,
             label: Default::default(),
+            pane: None,
         };
         rig.drawings = vec![drawing];
         // Painting and hit-testing must neither panic nor hang.
@@ -1464,6 +1548,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
         hidden: false,
         visibility: Visibility::ALL,
         label: Default::default(),
+        pane: None,
     };
     rig.drawings = vec![nan, Drawing::Unreadable(serde_json::Value::Null)];
     rig.click(POINTS[2]);
@@ -2252,13 +2337,13 @@ fn gallery_of_the_selection_and_the_editor() {
             let events = script.next().unwrap_or_default();
             last = Some(screen.run(events, |ui| {
                 let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
-                let proj = projection(&rig.data, &rig.scale);
+                let surfaces = Surfaces::main_only(projection(&rig.data, &rig.scale), PLOT);
                 let mut frame = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 99)
                     .with_selection(rig.selected.clone())
                     .with_view(Timeframe::DAY_1, false);
-                rig.layer.update(ui, &response, &proj, &mut frame);
-                rig.layer.paint(&ui.painter().clone(), &proj, &frame);
-                rig.layer.overlay(ui, &proj, &mut frame);
+                rig.layer.update(ui, &response, &surfaces, &mut frame);
+                rig.layer.paint(&ui.painter().clone(), &surfaces, &frame);
+                rig.layer.overlay(ui, &surfaces, &mut frame);
                 if let Some(select) = frame.select.take() {
                     rig.selected = select;
                 }
@@ -2348,11 +2433,11 @@ fn a_text_label_added_over_mcp_is_painted_in_its_colour() {
     for _ in 0..4 {
         last = Some(screen.run(Vec::new(), |ui| {
             let response = ui.allocate_rect(PLOT, Sense::click_and_drag());
-            let proj = projection(&rig.data, &rig.scale);
+            let surfaces = Surfaces::main_only(projection(&rig.data, &rig.scale), PLOT);
             let mut frame = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 99)
                 .with_view(Timeframe::DAY_1, false);
-            rig.layer.update(ui, &response, &proj, &mut frame);
-            rig.layer.paint(&ui.painter().clone(), &proj, &frame);
+            rig.layer.update(ui, &response, &surfaces, &mut frame);
+            rig.layer.paint(&ui.painter().clone(), &surfaces, &frame);
         }));
     }
     let output = last.expect("a frame");

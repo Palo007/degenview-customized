@@ -3,7 +3,7 @@
 use super::rows::Page;
 use super::{CONTROL_WIDTH, CoordinateText, DrawingProperties, MAX_LISTED};
 use crate::format;
-use crate::model::{Anchor, Geometry, Tool};
+use crate::model::{Anchor, Geometry, PriceFormat, Tool};
 use crate::ui::chart::settings::style::{number_field, number_field_sized};
 use crate::ui::icons::Icon;
 use crate::ui::kit::date_picker;
@@ -170,11 +170,12 @@ impl DrawingProperties {
                 .draft
                 .geometry()
                 .map_or((true, true), |geometry| geometry.reads(index));
-            let decimals = price_decimals(anchor.price);
+            let pane = self.draft.pane().is_some();
+            let decimals = field_decimals(pane, anchor.price);
             let step = 10f64.powi(-(decimals as i32));
             let price_id = Id::new(("drawing-price", self.draft.id(), index));
             if reads_price
-                && let Some(price) = card::card(ui, Icon::Tag, "Price", None, |ui| {
+                && let Some(price) = card::card(ui, Icon::Tag, price_label(pane), None, |ui| {
                     number_field_sized(
                         ui,
                         price_id,
@@ -220,6 +221,23 @@ impl DrawingProperties {
             text.time = format::timestamp(anchor.time_ms);
         }
     }
+}
+
+/// The coordinate card's title: an indicator's value is not a price.
+pub(super) fn price_label(pane: bool) -> &'static str {
+    if pane { "Value" } else { "Price" }
+}
+
+/// The decimals the price or value field is edited with: a pane's value reads as the pane's axis
+/// does (automatic places), a price chart's as the dialog always did.
+pub(super) fn field_decimals(pane: bool, value: f64) -> usize {
+    if !pane {
+        return price_decimals(value);
+    }
+    PriceFormat::AUTO
+        .plain(value)
+        .split_once('.')
+        .map_or(0, |(_, places)| places.len())
 }
 
 /// The decimals a price is edited with: enough that a typical tick is visible.

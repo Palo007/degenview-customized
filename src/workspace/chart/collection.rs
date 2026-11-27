@@ -37,6 +37,8 @@ pub struct ChartSummary {
     pub indicators: IndicatorConfig,
     /// `(instance id, script name)` of each applied Pine script.
     pub pine_instances: Vec<(u64, String)>,
+    /// `(instance id, script name)` of each script pane the chart drew last.
+    pub panes: Vec<(u64, String)>,
 }
 
 /// What the MCP candle and drawing tools read off one market chart. Borrowed from the workspace,
@@ -51,6 +53,8 @@ pub struct ChartData<'a> {
     pub drawings: &'a [Drawing],
     /// The id the chart's next new drawing takes.
     pub next_drawing_id: u64,
+    /// The script panes the chart drew last: where a drawing can be placed besides the price chart.
+    pub panes: Vec<crate::mcp::chart::drawings::PaneTarget>,
 }
 
 /// The result of [`ChartWorkspace::add_chart_for`].
@@ -59,6 +63,22 @@ pub struct AddChartOutcome {
     pub chart_id: u64,
     /// False when the market was already charted here and that chart was reused.
     pub created: bool,
+}
+
+/// The script panes a card drew last, in pane order, as drawings can name them.
+fn pane_targets(card: &crate::ui::ChartCard) -> Vec<crate::mcp::chart::drawings::PaneTarget> {
+    card.pane_ids()
+        .iter()
+        .filter_map(|id| {
+            card.pine_instances()
+                .iter()
+                .find(|instance| instance.id == *id)
+        })
+        .map(|instance| crate::mcp::chart::drawings::PaneTarget {
+            pane: instance.pane_ref(),
+            name: instance.name.clone(),
+        })
+        .collect()
 }
 
 impl ChartWorkspace {
@@ -97,6 +117,10 @@ impl ChartWorkspace {
                     .iter()
                     .map(|instance| (instance.id, instance.name.clone()))
                     .collect(),
+                panes: pane_targets(&chart.chart)
+                    .into_iter()
+                    .map(|target| (target.pane.instance, target.name))
+                    .collect(),
             })
             .collect()
     }
@@ -116,6 +140,7 @@ impl ChartWorkspace {
             replay_ms,
             drawings: &chart.drawings,
             next_drawing_id: chart.next_drawing_id,
+            panes: pane_targets(&chart.chart),
         })
     }
 

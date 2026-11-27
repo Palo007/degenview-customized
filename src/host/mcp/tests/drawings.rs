@@ -31,6 +31,7 @@ fn spec(tool: McpDrawingTool, count: usize) -> NewDrawing {
         b: points.get(1).copied(),
         more: points.iter().skip(2).copied().collect(),
         patch: Default::default(),
+        pane: None,
     }
 }
 

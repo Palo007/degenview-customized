@@ -400,7 +400,12 @@ fn position(
             (at_stop.y, stop.price, solid(options.stop)),
         ] {
             if y >= proj.plot.top() && y <= proj.plot.bottom() {
-                screen.tags.push(Tag::Price { y, price, color });
+                screen.tags.push(Tag::Price {
+                    y,
+                    price,
+                    color,
+                    pane: None,
+                });
             }
         }
     }

@@ -18,6 +18,7 @@ use crate::model::chart::context::{
 use crate::model::chart::object_tree::{IndicatorKey, Key as TreeKey};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
+use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::{arrange, folders, layout};
 use crate::model::overlay::OverlayCommand;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
@@ -73,7 +74,7 @@ pub(in crate::workspace) struct ContextState {
     /// The price alerts the app holds, for the chart's alert lines and their menu.
     pub(in crate::workspace) alerts: Vec<PriceAlert>,
     /// The last time and price the pointer was over a chart's plot, where a pasted copy lands.
-    hover: Option<(u64, crate::model::Anchor)>,
+    hover: Option<(u64, crate::model::Anchor, Option<PaneRef>)>,
     table: TableViewState,
     tree: TreeState,
     stats: StatsViewState,
@@ -164,9 +165,10 @@ impl ChartWorkspace {
         &mut self,
         chart_id: u64,
         anchor: Option<crate::model::Anchor>,
+        pane: Option<PaneRef>,
     ) {
         if let Some(anchor) = anchor {
-            self.context.hover = Some((chart_id, anchor));
+            self.context.hover = Some((chart_id, anchor, pane));
         }
     }
 
@@ -533,8 +535,7 @@ impl ChartWorkspace {
                 card.set_pine_visible(instance, !visible);
             }
             Command::PaneRemove(instance) => {
-                self.remember_indicators(chart_id);
-                self.charts[index].chart.remove_pine_instance(instance);
+                self.remove_pine_instance_from(chart_id, instance);
             }
             Command::PaneOrder(instance, order) => {
                 self.charts[index]
@@ -768,18 +769,23 @@ impl ChartWorkspace {
         let Some(chart_id) = self
             .context
             .hover
-            .map(|(chart, _)| chart)
+            .as_ref()
+            .map(|(chart, _, _)| *chart)
             .filter(|id| self.chart_index(*id).is_some())
             .or_else(|| self.resolved_focused_id())
         else {
             return;
         };
-        let at = self
+        let (at, at_pane) = match self
             .context
             .hover
-            .filter(|(chart, _)| *chart == chart_id)
-            .map(|(_, anchor)| anchor);
-        self.place_clip(&clip, chart_id, at);
+            .clone()
+            .filter(|(chart, _, _)| *chart == chart_id)
+        {
+            Some((_, anchor, pane)) => (Some(anchor), pane),
+            None => (None, None),
+        };
+        self.place_clip(&clip, chart_id, at, at_pane.as_ref());
     }
 
     /// Paste from the menu: the copy waiting in the app clipboard, at the clicked point.
@@ -792,12 +798,18 @@ impl ChartWorkspace {
             .time_ms
             .zip(context.price())
             .map(|(time_ms, price)| crate::model::Anchor { time_ms, price });
-        self.place_clip(&clip, context.chart_id, at);
+        self.place_clip(&clip, context.chart_id, at, None);
     }
 
     /// Adds a copy of `clip` to a chart as one undoable step, its first point at `at` (or where
     /// it was copied from, when there is no point to put it at).
-    fn place_clip(&mut self, clip: &DrawingClip, chart_id: u64, at: Option<crate::model::Anchor>) {
+    fn place_clip(
+        &mut self,
+        clip: &DrawingClip,
+        chart_id: u64,
+        at: Option<crate::model::Anchor>,
+        at_pane: Option<&PaneRef>,
+    ) {
         let Some(index) = self.chart_index(chart_id) else {
             return;
         };
@@ -809,12 +821,28 @@ impl ChartWorkspace {
             return;
         };
         let target = at.unwrap_or(origin);
-        let drawings = match clip.placed(
+        // A pane drawing goes to the instance with the same script key: the one it was drawn in
+        // when that is still here, else the first in list order.
+        let instances = chart.chart.pine_instances();
+        let map = |pane: &PaneRef| {
+            instances
+                .iter()
+                .find(|instance| instance.id == pane.instance && instance.pane_key() == pane.script)
+                .or_else(|| {
+                    instances
+                        .iter()
+                        .find(|instance| instance.pane_key() == pane.script)
+                })
+                .map(|instance| instance.pane_ref())
+        };
+        let (drawings, skipped) = match clip.placed(
             target,
+            at_pane,
             chart.scale_mode.is_logarithmic(),
             chart.next_drawing_id,
+            map,
         ) {
-            Ok(drawings) => drawings,
+            Ok(placed) => (placed.drawings, placed.skipped),
             Err(error) => {
                 self.say(error.to_string(), true);
                 return;
@@ -822,6 +850,15 @@ impl ChartWorkspace {
         };
         let ids: Vec<u64> = drawings.iter().map(Drawing::id).collect();
         let count = ids.len();
+        if count == 0 {
+            self.say(
+                format!(
+                    "Pasted 0 drawings; {skipped} skipped: their indicator is not on this chart."
+                ),
+                true,
+            );
+            return;
+        }
         let chart = &mut self.charts[index];
         chart.next_drawing_id += count as u64;
         let commands = drawings.into_iter().map(DrawingCommand::Add).collect();
@@ -829,9 +866,14 @@ impl ChartWorkspace {
         // A paste while drawings are hidden would vanish; show them again.
         self.tools.reveal_all();
         self.tools.select(chart_id, ids);
+        let left_out = if skipped > 0 {
+            format!("; {skipped} skipped: their indicator is not on this chart")
+        } else {
+            String::new()
+        };
         self.say(
             format!(
-                "Pasted {count} drawing{}.",
+                "Pasted {count} drawing{}{left_out}.",
                 if count == 1 { "" } else { "s" }
             ),
             false,
@@ -1289,8 +1331,7 @@ impl ChartWorkspace {
                 indicator.set_applied(&mut self.charts[index].indicators, false);
             }
             TreeAction::Delete(TreeKey::Indicator(IndicatorKey::Script(id))) => {
-                self.remember_indicators(chart_id);
-                self.charts[index].chart.remove_pine_instance(id);
+                self.remove_pine_instance_from(chart_id, id);
             }
             TreeAction::Delete(TreeKey::Overlay(id)) => {
                 self.apply_overlay_command(chart_id, OverlayCommand::Remove(id));
@@ -1340,12 +1381,32 @@ impl ChartWorkspace {
 
     /// Removes the chart's built-in indicators, scripts and compared markets as one undo step.
     fn remove_all_indicators(&mut self, chart_id: u64) {
-        let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
+        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
             return;
         };
-        let indicators = Snapshot::Indicators {
-            config: chart.indicators,
-            scripts: chart.chart.pine_instances().to_vec(),
+        let indicators = Snapshot::indicators_of(chart);
+        // The drawings in the scripts' panes go with them, in the same step.
+        let panes: Vec<_> = chart
+            .chart
+            .pine_instances()
+            .iter()
+            .map(|instance| instance.pane_ref())
+            .collect();
+        let removed = chart.take_panes_drawings(&panes);
+        let gone: Vec<u64> = removed
+            .iter()
+            .map(|(_, _, drawing)| drawing.stored_id())
+            .collect();
+        let indicators = if removed.is_empty() {
+            indicators
+        } else {
+            Snapshot::All(vec![
+                indicators,
+                Snapshot::PaneDrawings {
+                    removed,
+                    put_back: true,
+                },
+            ])
         };
         // With no compared markets left the axis goes back to Regular, and undo puts it back.
         let reverts = reverts_to_regular(chart.scale_mode);
@@ -1361,6 +1422,12 @@ impl ChartWorkspace {
             ])
         };
         self.history.record(chart_id, before);
+        if !gone.is_empty() {
+            for id in gone {
+                self.tools.deselect(id);
+            }
+            self.layout.drawings_edited();
+        }
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             for indicator in BuiltIn::ALL {
                 indicator.set_applied(&mut chart.indicators, false);

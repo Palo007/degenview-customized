@@ -50,7 +50,7 @@ fn painted(drawings: &[Drawing], ghost: &[Drawing]) -> Vec<egui::epaint::Clipped
     };
     let mut output = ctx.run_ui(input, |ui| {
         ui.allocate_rect(PLOT, Sense::hover());
-        layer.paint(&ui.painter().clone(), &projection(&data, &scale), &frame);
+        layer.paint(&ui.painter().clone(), &Surfaces::main_only(projection(&data, &scale), PLOT), &frame);
     });
     output.textures_delta.clear();
     output.shapes
@@ -161,7 +161,7 @@ fn gallery_the_ghost_of_a_question_to_draw() {
                     crate::ui::theme::text_tertiary(),
                 );
             }
-            layer.paint(&painter, &proj, &frame);
+            layer.paint(&painter, &Surfaces::main_only(proj, PLOT), &frame);
         }));
     }
     screen.save("ghost-preview", output.expect("a frame was run"));

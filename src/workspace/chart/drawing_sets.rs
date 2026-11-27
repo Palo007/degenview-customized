@@ -5,8 +5,9 @@
 //! before wait in `parked_drawings` and come back when it shows them again.
 
 use super::Chart;
-use crate::model::InstrumentId;
 use crate::model::drawings::market::MarketDrawings;
+use crate::model::drawings::pane::{PaneRef, raw_pane_instance, raw_pane_ref};
+use crate::model::{Drawing, InstrumentId};
 use crate::workspace::drawing::is_ruler;
 
 impl Chart {
@@ -30,12 +31,99 @@ impl Chart {
         all
     }
 
+    /// The highest script instance any drawing of the chart names as its pane, the unreadable
+    /// rows of a newer build included; 0 when none does.
+    pub(in crate::workspace) fn highest_pane_instance(&self) -> u64 {
+        highest_pane_instance(self.drawings.iter().chain(self.parked_drawings.all()))
+    }
+
+    /// Whether any drawing of the chart, shown or parked, names exactly `pane` (instance and
+    /// script key), the unreadable rows of a newer build included.
+    pub(in crate::workspace) fn names_pane(&self, pane: &PaneRef) -> bool {
+        self.drawings
+            .iter()
+            .chain(self.parked_drawings.all())
+            .any(|drawing| names(drawing, pane))
+    }
+
+    /// Takes every drawing that names exactly `pane` out of the chart: the shown set and every
+    /// parked one. Each entry is the market it was filed under and its position in that market's
+    /// set before the removal, ascending per market.
+    pub(in crate::workspace) fn take_pane_drawings(
+        &mut self,
+        pane: &PaneRef,
+    ) -> Vec<(String, usize, Drawing)> {
+        self.take_panes_drawings(std::slice::from_ref(pane))
+    }
+
+    /// [`Chart::take_pane_drawings`] for several panes in one pass, so the positions are all
+    /// those before any removal.
+    pub(in crate::workspace) fn take_panes_drawings(
+        &mut self,
+        panes: &[PaneRef],
+    ) -> Vec<(String, usize, Drawing)> {
+        self.take_drawings_where(|drawing| panes.iter().any(|pane| names(drawing, pane)))
+    }
+
+    /// Takes the drawings with these ids out wherever they are filed, with the positions found.
+    pub(in crate::workspace) fn take_drawings_by_id(
+        &mut self,
+        removed: &[(String, usize, Drawing)],
+    ) -> Vec<(String, usize, Drawing)> {
+        self.take_drawings_where(|drawing| {
+            let id = drawing.stored_id();
+            id != 0 && removed.iter().any(|(_, _, gone)| gone.stored_id() == id)
+        })
+    }
+
+    fn take_drawings_where(
+        &mut self,
+        wanted: impl Fn(&Drawing) -> bool,
+    ) -> Vec<(String, usize, Drawing)> {
+        let mut taken = Vec::new();
+        let shown = self.drawing_market();
+        take_matching(&mut self.drawings, &shown, &wanted, &mut taken);
+        let parked: Vec<String> = self
+            .parked_drawings
+            .sets()
+            .filter(|(_, set)| set.iter().any(&wanted))
+            .map(|(market, _)| market.to_owned())
+            .collect();
+        for market in parked {
+            let mut set = self.parked_drawings.take(&market);
+            take_matching(&mut set, &market, &wanted, &mut taken);
+            self.parked_drawings.put(&market, set);
+        }
+        taken
+    }
+
+    /// Puts drawings taken by [`Chart::take_pane_drawings`] back into the set filed under their
+    /// market, in ascending index order with the index clamped; a drawing whose id is already in
+    /// that set is skipped. Nothing else in any set moves.
+    pub(in crate::workspace) fn put_back_pane_drawings(
+        &mut self,
+        removed: &[(String, usize, Drawing)],
+    ) {
+        let shown = self.drawing_market();
+        for (market, index, drawing) in removed {
+            if *market == shown {
+                insert_at(&mut self.drawings, *index, drawing);
+            } else {
+                let mut set = self.parked_drawings.take(market);
+                insert_at(&mut set, *index, drawing);
+                self.parked_drawings.put(market, set);
+            }
+        }
+    }
+
     /// Puts `stored` on the chart: the set of the market it shows becomes the drawings, the rest
     /// wait. A ruler on screen stays, and ids already used stay taken.
     pub(in crate::workspace) fn set_stored_drawings(&mut self, mut stored: MarketDrawings) {
         if let Some(highest) = stored.highest_id() {
             self.next_drawing_id = self.next_drawing_id.max(highest + 1);
         }
+        self.chart
+            .raise_instance_floor(highest_pane_instance(stored.all()));
         let rulers: Vec<_> = self
             .drawings
             .iter()
@@ -61,8 +149,52 @@ impl Chart {
     }
 }
 
+/// Whether `drawing` names exactly `pane`; a row this build cannot read is judged by its raw body.
+fn names(drawing: &Drawing, pane: &PaneRef) -> bool {
+    match drawing {
+        Drawing::Unreadable(raw) => raw_pane_ref(raw).as_ref() == Some(pane),
+        other => other.pane() == Some(pane),
+    }
+}
+
+fn take_matching(
+    set: &mut Vec<Drawing>,
+    market: &str,
+    wanted: &impl Fn(&Drawing) -> bool,
+    taken: &mut Vec<(String, usize, Drawing)>,
+) {
+    let before = std::mem::take(set);
+    for (index, drawing) in before.into_iter().enumerate() {
+        if wanted(&drawing) {
+            taken.push((market.to_owned(), index, drawing));
+        } else {
+            set.push(drawing);
+        }
+    }
+}
+
+fn insert_at(set: &mut Vec<Drawing>, index: usize, drawing: &Drawing) {
+    let id = drawing.stored_id();
+    if id != 0 && set.iter().any(|present| present.stored_id() == id) {
+        return;
+    }
+    set.insert(index.min(set.len()), drawing.clone());
+}
+
+fn highest_pane_instance<'a>(drawings: impl Iterator<Item = &'a Drawing>) -> u64 {
+    drawings
+        .filter_map(|drawing| match drawing {
+            Drawing::Unreadable(raw) => raw_pane_instance(raw),
+            other => other.pane().map(|pane| pane.instance),
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::model::drawings::market::MarketDrawings;
+    use crate::model::drawings::pane::PaneRef;
     use crate::model::watchlist::WatchlistInstrument;
     use crate::model::{DataSource, Drawing};
     use crate::workspace::test_support::{
@@ -80,6 +212,49 @@ mod tests {
         let chart = workspace.charts.iter_mut().find(|c| c.id == chart).unwrap();
         chart.drawings.push(rectangle(id, id as i64 * 100));
         chart.next_drawing_id = chart.next_drawing_id.max(id + 1);
+    }
+
+    fn mint(workspace: &mut ChartWorkspace) -> u64 {
+        workspace.charts[0]
+            .chart
+            .add_pine_instance(None, "Next", "plot(close)")
+    }
+
+    #[test]
+    fn an_unreadable_row_naming_a_pane_keeps_its_instance_id_taken() {
+        let mut workspace = empty_workspace(4);
+        chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        let mut stored = MarketDrawings::default();
+        stored.put(
+            "binance:BTCUSDT",
+            vec![Drawing::Unreadable(
+                serde_json::json!({"Shape": {"id": 1, "pane": {"instance": 9, "script": "x"}}}),
+            )],
+        );
+        workspace.charts[0].set_stored_drawings(stored);
+        assert_eq!(workspace.charts[0].highest_pane_instance(), 9);
+        assert_eq!(mint(&mut workspace), 10);
+    }
+
+    #[test]
+    fn a_parked_drawing_naming_a_pane_keeps_its_instance_id_taken() {
+        let mut workspace = empty_workspace(5);
+        chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        let mut stored = MarketDrawings::default();
+        stored.put(
+            "binance:ETHUSDT",
+            vec![rectangle(1, 100).in_pane(Some(PaneRef::new(5, "rsi")))],
+        );
+        workspace.charts[0].set_stored_drawings(stored);
+        assert_eq!(mint(&mut workspace), 6);
+    }
+
+    #[test]
+    fn a_chart_without_instances_or_drawings_starts_at_one() {
+        let mut workspace = empty_workspace(6);
+        chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        assert_eq!(workspace.charts[0].highest_pane_instance(), 0);
+        assert_eq!(mint(&mut workspace), 1);
     }
 
     #[test]
@@ -148,6 +323,7 @@ mod tests {
                 time_ms: 10,
                 price: 2.0,
             },
+            pane: None,
         });
         show(&mut workspace, chart, DataSource::Binance, "ETHUSDT");
         show(&mut workspace, chart, DataSource::Binance, "BTCUSDT");

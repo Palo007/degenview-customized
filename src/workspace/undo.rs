@@ -40,6 +40,13 @@ pub(super) enum Snapshot {
     /// What part of the chart was on screen before a Zoom In or Zoom out, and which way applying it
     /// takes Zoom out's history (a zoom is undone by going back; its inverse goes forward).
     View { step: ViewStep, direction: ViewMove },
+    /// Drawings that went with an indicator's pane, filed by market and position. Undo puts them
+    /// back one by one (`put_back`), so a drawing added, merged or filed elsewhere since stays;
+    /// redo takes exactly these out again.
+    PaneDrawings {
+        removed: Vec<(String, usize, Drawing)>,
+        put_back: bool,
+    },
     /// Several of the above restored together: one step for a change that touched them all
     /// (Remove indicators takes the compared markets with it).
     All(Vec<Snapshot>),
@@ -101,6 +108,20 @@ impl Snapshot {
                 chart.indicators = config;
                 chart.chart.set_pine_instances(scripts);
                 current
+            }
+            Self::PaneDrawings { removed, put_back } => {
+                if put_back {
+                    chart.put_back_pane_drawings(&removed);
+                    Self::PaneDrawings {
+                        removed,
+                        put_back: false,
+                    }
+                } else {
+                    Self::PaneDrawings {
+                        removed: chart.take_drawings_by_id(&removed),
+                        put_back: true,
+                    }
+                }
             }
             Self::Market(state) => Self::Market(chart.swap_market(state)),
             Self::Overlays { list, scale_mode } => Self::Overlays {
@@ -451,6 +472,7 @@ mod tests {
                 time_ms: 1,
                 price: 2.0,
             },
+            pane: None,
         };
         let style = DrawingCommand::Style {
             id: 3,
@@ -527,6 +549,7 @@ mod tests {
                 time_ms: 9,
                 price: 2.0,
             },
+            pane: None,
         };
         workspace.apply_drawing_commands(chart, vec![DrawingCommand::Add(ruler)]);
         workspace.apply_drawing_commands(
@@ -850,6 +873,7 @@ mod tests {
             b: Some(at(i + 1)),
             more: Vec::new(),
             patch: Default::default(),
+            pane: None,
         };
         let set = [line(0), line(2), line(4)];
         let before = workspace.history.undo.len();
@@ -879,6 +903,7 @@ mod tests {
             b: Some(at(1)),
             more,
             patch,
+            pane: None,
         };
         let set = [
             new(

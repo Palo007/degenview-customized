@@ -1100,7 +1100,9 @@ pub(super) fn paint_tag(
     style: &CanvasStyle,
 ) {
     match tag {
-        Tag::Price { y, price, color } => {
+        Tag::Price {
+            y, price, color, ..
+        } => {
             let half = style.tag_half_height();
             let area = Rect::from_min_max(
                 Pos2::new(plot.right() + 3.0, y - half),

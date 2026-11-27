@@ -556,12 +556,123 @@ fn a_keyboard_paste_lands_under_the_pointer_of_the_hovered_chart() {
             time_ms: 7_000,
             price: 55.0,
         }),
+        None,
     );
     rig.workspace.paste_text(&rig.ctx, &text);
     assert_eq!(rig.drawing_ids(source), [1]);
     assert_eq!(rig.drawing_ids(target).len(), 1);
     let anchors = rig.chart_mut(target).drawings[0].anchors();
     assert_eq!((anchors[0].time_ms, anchors[0].price), (7_000, 55.0));
+}
+
+/// A chart with an "RSI" script and a rectangle drawn in its pane; returns (chart, pane).
+fn pane_chart(rig: &mut Rig, symbol: &str, extra_instances: usize) -> (u64, PaneRef) {
+    let chart = rig.chart(symbol, 100.0);
+    let card = &mut rig.chart_mut(chart).chart;
+    for _ in 0..extra_instances {
+        card.add_pine_instance(None, "Other", "//@version=6");
+    }
+    let id = card.add_pine_instance(None, "RSI", "//@version=6");
+    (chart, PaneRef::new(id, "RSI"))
+}
+
+fn copy_pane_rectangle(rig: &mut Rig, source: u64, pane: &PaneRef) -> String {
+    rig.chart_mut(source).drawings = vec![rectangle(1, 1_000).in_pane(Some(pane.clone()))];
+    rig.workspace.tools.select(source, vec![1]);
+    rig.workspace.copy_selection(&rig.ctx);
+    rig.copied().remove(0)
+}
+
+#[test]
+fn a_pane_drawing_pastes_into_the_pane_under_the_pointer_at_its_value() {
+    let mut rig = Rig::new();
+    let (chart, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    let text = copy_pane_rectangle(&mut rig, chart, &pane);
+    let hover = Anchor {
+        time_ms: 7_000,
+        price: 30.0,
+    };
+    rig.workspace
+        .note_hover(chart, Some(hover), Some(pane.clone()));
+    rig.workspace.paste_text(&rig.ctx, &text);
+    let pasted = &rig.chart_mut(chart).drawings;
+    assert_eq!(pasted.len(), 2);
+    assert_eq!(pasted[1].pane(), Some(&pane));
+    assert_eq!(pasted[1].anchors()[0], hover);
+}
+
+#[test]
+fn a_pane_drawing_pastes_onto_another_chart_in_its_own_indicator() {
+    let mut rig = Rig::new();
+    let (source, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    let (target, other) = pane_chart(&mut rig, "ETHUSDT", 2);
+    assert_ne!(pane.instance, other.instance);
+    let text = copy_pane_rectangle(&mut rig, source, &pane);
+    rig.workspace.note_hover(
+        target,
+        Some(Anchor {
+            time_ms: 7_000,
+            price: 55.0,
+        }),
+        None,
+    );
+    rig.workspace.paste_text(&rig.ctx, &text);
+    let pasted = &rig.chart_mut(target).drawings;
+    assert_eq!(pasted.len(), 1);
+    assert_eq!(pasted[0].pane(), Some(&other));
+}
+
+#[test]
+fn a_pane_drawing_is_skipped_on_a_chart_without_its_indicator() {
+    let mut rig = Rig::new();
+    let (source, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    let target = rig.chart("ETHUSDT", 50.0);
+    let text = copy_pane_rectangle(&mut rig, source, &pane);
+    rig.workspace.note_hover(
+        target,
+        Some(Anchor {
+            time_ms: 7_000,
+            price: 55.0,
+        }),
+        None,
+    );
+    rig.workspace.paste_text(&rig.ctx, &text);
+    assert!(rig.drawing_ids(target).is_empty());
+    assert_eq!(
+        rig.message(),
+        Some((
+            "Pasted 0 drawings; 1 skipped: their indicator is not on this chart.".to_owned(),
+            true
+        ))
+    );
+}
+
+#[test]
+fn a_mixed_clip_over_the_price_chart_moves_the_price_drawing_only_in_value() {
+    let mut rig = Rig::new();
+    let (chart, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
+    rig.chart_mut(chart).drawings = vec![
+        rectangle(1, 1_000),
+        rectangle(2, 1_000).in_pane(Some(pane.clone())),
+    ];
+    rig.workspace.tools.select(chart, vec![1, 2]);
+    rig.workspace.copy_selection(&rig.ctx);
+    let text = rig.copied().remove(0);
+    rig.workspace.note_hover(
+        chart,
+        Some(Anchor {
+            time_ms: 5_000,
+            price: 200.0,
+        }),
+        None,
+    );
+    rig.workspace.paste_text(&rig.ctx, &text);
+    let drawings = &rig.chart_mut(chart).drawings;
+    assert_eq!(drawings.len(), 4);
+    assert_eq!(drawings[2].anchors()[0].price, 200.0);
+    assert_eq!(drawings[3].pane(), Some(&pane));
+    assert_eq!(drawings[3].anchors()[0].price, 100.0);
+    assert_eq!(drawings[3].anchors()[0].time_ms, 5_000);
 }
 
 #[test]
@@ -736,6 +847,7 @@ fn facts_count_what_the_menu_will_remove() {
                     time_ms: 1,
                     price: 2.0,
                 },
+                pane: None,
             },
         ];
         BuiltIn::Ema.set_applied(&mut chart.indicators, true);
@@ -2052,4 +2164,187 @@ fn a_new_link_waits_for_a_click_and_arms_its_tool() {
     ));
     assert!(!rig.workspace.content.place_now, "a click places it");
     assert_eq!(rig.workspace.tools.active_tool(), Tool::Post);
+}
+
+// MARK: Pane drawings go with their indicator
+
+fn in_rsi(drawing: Drawing) -> Drawing {
+    drawing.in_pane(Some(crate::model::drawings::pane::PaneRef::new(1, "RSI")))
+}
+
+/// BTCUSDT with an RSI (instance 1), a main drawing (1), a pane drawing (2) and, parked under
+/// ETHUSDT, a main drawing (10) and a pane drawing (3) at index 1.
+fn rsi_chart(rig: &mut Rig) -> u64 {
+    let chart = rig.chart("BTCUSDT", 100.0);
+    let card = rig.chart_mut(chart);
+    card.chart.add_pine_instance(None, "RSI", "//@version=6");
+    card.drawings = vec![rectangle(1, 0), in_rsi(rectangle(2, 100))];
+    card.parked_drawings.put(
+        "binance:ETHUSDT",
+        vec![rectangle(10, 0), in_rsi(rectangle(3, 200))],
+    );
+    chart
+}
+
+fn parked_ids(rig: &mut Rig, chart: u64, market: &str) -> Vec<u64> {
+    rig.chart_mut(chart)
+        .parked_drawings
+        .get(market)
+        .iter()
+        .map(Drawing::id)
+        .collect()
+}
+
+fn assert_rsi_removed(rig: &mut Rig, chart: u64) {
+    assert!(rig.chart_mut(chart).chart.pine_instances().is_empty());
+    assert_eq!(rig.drawing_ids(chart), [1]);
+    assert_eq!(parked_ids(rig, chart, "binance:ETHUSDT"), [10]);
+}
+
+fn assert_rsi_back(rig: &mut Rig, chart: u64) {
+    assert_eq!(rig.chart_mut(chart).chart.pine_instances().len(), 1);
+    assert_eq!(rig.drawing_ids(chart), [1, 2]);
+    assert_eq!(parked_ids(rig, chart, "binance:ETHUSDT"), [10, 3]);
+}
+
+#[test]
+fn removing_an_indicator_removes_its_pane_drawings_in_one_undo_step() {
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    rig.workspace.tools.select(chart, vec![2]);
+    let steps = rig.workspace.history.steps();
+    assert!(rig.workspace.remove_pine_instance_from(chart, 1));
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert_rsi_removed(&mut rig, chart);
+    assert!(rig.workspace.tools.selected_on(chart).is_empty());
+    rig.workspace.undo(&rig.ctx);
+    assert_rsi_back(&mut rig, chart);
+    rig.workspace.redo(&rig.ctx);
+    assert_rsi_removed(&mut rig, chart);
+    rig.workspace.undo(&rig.ctx);
+    assert_rsi_back(&mut rig, chart);
+}
+
+#[test]
+fn the_pane_menu_remove_takes_the_pane_drawings_too() {
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    let mut pane = rig.open(chart, 100.0);
+    pane.target = Target::Pane { instance: 1 };
+    rig.run(pane, Command::PaneRemove(1));
+    assert_rsi_removed(&mut rig, chart);
+    rig.workspace.undo(&rig.ctx);
+    assert_rsi_back(&mut rig, chart);
+    rig.workspace.redo(&rig.ctx);
+    assert_rsi_removed(&mut rig, chart);
+}
+
+#[test]
+fn deleting_a_script_in_the_object_tree_takes_the_pane_drawings_too() {
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    rig.workspace.apply_tree_action(
+        chart,
+        TreeAction::Delete(TreeKey::Indicator(IndicatorKey::Script(1))),
+    );
+    assert_rsi_removed(&mut rig, chart);
+    rig.workspace.undo(&rig.ctx);
+    assert_rsi_back(&mut rig, chart);
+}
+
+#[test]
+fn removing_all_indicators_takes_the_pane_drawings_of_every_script_in_one_step() {
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    let card = rig.chart_mut(chart);
+    card.chart.add_pine_instance(None, "MACD", "//@version=6");
+    card.drawings.push(
+        rectangle(4, 300).in_pane(Some(crate::model::drawings::pane::PaneRef::new(2, "MACD"))),
+    );
+    let steps = rig.workspace.history.steps();
+    rig.workspace.remove_all_indicators(chart);
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert_eq!(rig.drawing_ids(chart), [1]);
+    assert_eq!(parked_ids(&mut rig, chart, "binance:ETHUSDT"), [10]);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.chart_mut(chart).chart.pine_instances().len(), 2);
+    assert_eq!(rig.drawing_ids(chart), [1, 2, 4]);
+    assert_eq!(parked_ids(&mut rig, chart, "binance:ETHUSDT"), [10, 3]);
+    rig.workspace.redo(&rig.ctx);
+    assert_eq!(rig.drawing_ids(chart), [1]);
+}
+
+#[test]
+fn removing_an_indicator_without_pane_drawings_records_the_plain_step() {
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    let card = rig.chart_mut(chart);
+    card.drawings = vec![rectangle(1, 0)];
+    card.parked_drawings = Default::default();
+    let steps = rig.workspace.history.steps();
+    assert!(rig.workspace.remove_pine_instance_from(chart, 1));
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.chart_mut(chart).chart.pine_instances().len(), 1);
+    assert_eq!(rig.drawing_ids(chart), [1]);
+}
+
+#[test]
+fn a_pane_close_removes_the_script_and_its_drawings_in_one_step() {
+    use crate::ui::chart::indicator_strip::Action;
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    let steps = rig.workspace.history.steps();
+    assert!(
+        rig.workspace
+            .apply_indicator_action(chart, &Action::RemoveScript(1))
+    );
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert_rsi_removed(&mut rig, chart);
+    rig.workspace.undo(&rig.ctx);
+    assert_rsi_back(&mut rig, chart);
+}
+
+#[test]
+fn removing_an_instance_that_is_not_on_the_chart_changes_nothing() {
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    let steps = rig.workspace.history.steps();
+    assert!(!rig.workspace.remove_pine_instance_from(chart, 9));
+    assert!(!rig.workspace.remove_pine_instance_from(chart + 100, 1));
+    assert_eq!(rig.workspace.history.steps(), steps);
+    assert_rsi_back(&mut rig, chart);
+}
+
+#[test]
+fn a_market_without_indicators_keeps_the_pane_drawings() {
+    use crate::model::watchlist::WatchlistInstrument;
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    let item = WatchlistInstrument::from_market(DataSource::CoinMarketCap, "BTC", "BTC");
+    rig.chart_mut(chart).replace_market(&item);
+    let card = rig.chart_mut(chart);
+    assert!(card.chart.pine_instances().is_empty());
+    let panes = card
+        .stored_drawings()
+        .all()
+        .filter(|drawing| drawing.pane().is_some())
+        .count();
+    assert_eq!(panes, 2, "both pane drawings are kept, now orphans");
+}
+
+#[test]
+fn an_orphan_with_the_same_instance_id_but_another_script_is_kept() {
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    let card = rig.chart_mut(chart);
+    card.chart.add_pine_instance(None, "MACD", "//@version=6");
+    card.drawings = vec![
+        in_rsi(rectangle(1, 0)),
+        rectangle(2, 100).in_pane(Some(crate::model::drawings::pane::PaneRef::new(1, "MACD"))),
+    ];
+    assert!(rig.workspace.remove_pine_instance_from(chart, 1));
+    assert_eq!(rig.drawing_ids(chart), [1]);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.drawing_ids(chart), [1, 2]);
 }

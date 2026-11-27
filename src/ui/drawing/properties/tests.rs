@@ -75,6 +75,7 @@ fn a_ruler_and_an_unreadable_row_have_no_properties() {
             time_ms: 1,
             price: 2.0,
         },
+        pane: None,
     };
     assert!(DrawingProperties::new(1, &ruler).is_none());
     assert!(DrawingProperties::new(1, &Drawing::Unreadable(serde_json::Value::Null)).is_none());
@@ -317,6 +318,29 @@ fn the_coordinates_tab_leaves_out_what_an_anchor_does_not_read() {
     assert_eq!(anchor_label(Tool::DisjointChannel, 3), "End of second edge");
     assert_eq!(anchor_label(Tool::ParallelChannel, 2), "Offset point");
     assert_eq!(anchor_label(Tool::SchiffPitchfork, 2), "Point 3");
+}
+
+#[test]
+fn a_pane_drawing_edits_a_value_and_a_main_drawing_a_price() {
+    use super::coordinates::{field_decimals, price_label};
+    use crate::model::drawings::pane::PaneRef;
+    let main = DrawingProperties::new(1, &drawing(Tool::TrendLine)).expect("dialog");
+    assert_eq!(price_label(main.draft().pane().is_some()), "Price");
+    let mut pane = drawing(Tool::TrendLine);
+    pane.set_pane(Some(PaneRef::new(4, "RSI")));
+    let dialog = DrawingProperties::new(1, &pane).expect("dialog");
+    assert_eq!(price_label(dialog.draft().pane().is_some()), "Value");
+    // An RSI value of 67.35 keeps its two places; a price chart's 67.35 its four.
+    assert_eq!(field_decimals(true, 67.35), 2);
+    assert_eq!(field_decimals(false, 67.35), 4);
+    let ctx = egui::Context::default();
+    let mut store = templates();
+    let mut dialog = dialog;
+    dialog.tab = Tab::Coordinates;
+    assert_eq!(
+        frame(&ctx, &mut dialog, &mut store, Vec::new()),
+        Outcome::Open
+    );
 }
 
 #[test]

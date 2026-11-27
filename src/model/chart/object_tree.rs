@@ -9,6 +9,7 @@
 use crate::model::drawings::Drawing;
 use crate::model::drawings::folders::folders;
 use crate::model::drawings::label::Folder;
+use crate::model::drawings::pane::PaneRef;
 use crate::model::overlay::{OverlayId, OverlayList};
 use crate::model::pine::instance::PineInstance;
 use crate::model::{BuiltIn, IndicatorConfig, Tool};
@@ -102,6 +103,18 @@ pub struct Inputs<'a> {
     /// The markets compared on the chart, in the order they are drawn.
     pub overlays: &'a OverlayList,
     pub drawings: &'a [Drawing],
+}
+
+/// Where a pane drawing lives: its script's name (folded or not), or that the script is gone.
+fn pane_detail(scripts: &[PineInstance], pane: &PaneRef) -> String {
+    match scripts
+        .iter()
+        .find(|script| script.id == pane.instance && script.pane_key() == pane.script)
+    {
+        Some(script) if script.pane.collapsed => format!("In {} (folded)", script.name),
+        Some(script) => format!("In {}", script.name),
+        None => "Its indicator is not on the chart".to_owned(),
+    }
 }
 
 /// What a drawing this version cannot read is called.
@@ -201,6 +214,11 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
                 .unwrap_or_else(|| drawing.text().to_owned());
             let label = drawing.label();
             let named = !label.name.is_empty();
+            let summary = match drawing.pane() {
+                Some(pane) if summary.is_empty() => pane_detail(inputs.scripts, pane),
+                Some(pane) => format!("{summary} · {}", pane_detail(inputs.scripts, pane)),
+                None => summary,
+            };
             Some(Row {
                 detail: match (named, summary.is_empty()) {
                     (false, _) => summary,
@@ -347,6 +365,60 @@ mod tests {
 
     fn labels(rows: &[Row]) -> Vec<&str> {
         rows.iter().map(|row| row.label.as_str()).collect()
+    }
+
+    fn pane_line(id: u64, instance: u64, key: &str) -> Drawing {
+        let mut drawing = line(id);
+        drawing.set_pane(Some(PaneRef::new(instance, key)));
+        drawing
+    }
+
+    fn detail_of(rows: &[Row], id: u64) -> String {
+        rows.iter()
+            .find(|row| row.key == Key::Drawing(id))
+            .expect("the drawing is listed")
+            .detail
+            .clone()
+    }
+
+    #[test]
+    fn a_pane_drawing_names_its_indicator_and_an_orphan_says_so() {
+        let config = IndicatorConfig::default();
+        let mut rsi = PineInstance::new(4, None, "RSI", "//@version=6");
+        let drawings = [
+            line(1),
+            pane_line(2, 4, "RSI"),
+            pane_line(3, 4, "Other"),
+            pane_line(4, 9, "RSI"),
+        ];
+        let scripts = [rsi.clone()];
+        let all = rows(&inputs(&config, &scripts, &drawings), "");
+        assert_eq!(detail_of(&all, 1), "", "a main drawing is unchanged");
+        assert_eq!(detail_of(&all, 2), "In RSI");
+        let orphan = "Its indicator is not on the chart";
+        assert_eq!(detail_of(&all, 3), orphan, "same id, another script");
+        assert_eq!(detail_of(&all, 4), orphan, "no such instance");
+
+        rsi.pane.collapsed = true;
+        let scripts = [rsi];
+        let folded = rows(&inputs(&config, &scripts, &drawings), "");
+        assert_eq!(detail_of(&folded, 2), "In RSI (folded)");
+    }
+
+    #[test]
+    fn the_filter_finds_a_pane_drawing_by_its_indicator() {
+        let config = IndicatorConfig::default();
+        let scripts = [PineInstance::new(4, None, "RSI", "//@version=6")];
+        let drawings = [line(1), pane_line(2, 4, "RSI")];
+        let found = rows(&inputs(&config, &scripts, &drawings), "rsi");
+        let mut kept: Vec<Key> = found.iter().map(|row| row.key).collect();
+        kept.retain(|key| matches!(key, Key::Drawing(_)));
+        assert_eq!(kept, [Key::Drawing(2)]);
+        assert!(
+            found
+                .iter()
+                .any(|row| matches!(row.key, Key::Heading(Section::Drawings)))
+        );
     }
 
     #[test]
@@ -516,6 +588,7 @@ mod tests {
                 time_ms: 1,
                 price: 2.0,
             },
+            pane: None,
         };
         // No id: not a drawing a newer version made, just something stored.
         let junk = Drawing::Unreadable(serde_json::json!("garbage"));
