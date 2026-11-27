@@ -182,7 +182,7 @@ fn the_report_figures_are_named_for_a_screen_reader() {
             ..Default::default()
         };
         nodes.absorb(ctx.run_ui(raw, |ui| {
-            drawer::report(ui, Some(&visual), &Default::default(), None, true);
+            drawer::report(ui, Some(&visual), &Default::default(), None, None, true);
         }));
     }
     for label in &wanted {
@@ -411,7 +411,7 @@ fn report_fits_the_drawer() {
     for (state, visual) in &cases {
         for size in SIZES {
             fits("report", state, size, |ui| {
-                drawer::report(ui, visual.as_ref(), &Default::default(), None, true);
+                drawer::report(ui, visual.as_ref(), &Default::default(), None, None, true);
             });
         }
     }
@@ -437,7 +437,14 @@ fn the_optimizer_view_fits_the_drawer() {
                 ui.data_mut(|d| {
                     d.insert_temp(Id::new("script-report-view"), ReportView::Optimizer);
                 });
-                drawer::report(ui, Some(&visual), &Default::default(), Some(&sample.view()), true);
+                drawer::report(
+                    ui,
+                    Some(&visual),
+                    &Default::default(),
+                    Some(&sample.view()),
+                    None,
+                    true,
+                );
             });
         }
     }
@@ -462,7 +469,15 @@ fn clicking_run_asks_for_a_run() {
                 d.insert_temp(Id::new("script-report-view"), ReportView::Optimizer);
             });
             let view = sample.view();
-            actions = drawer::report(ui, Some(&visual), &Default::default(), Some(&view), true).optimizer;
+            actions = drawer::report(
+                ui,
+                Some(&visual),
+                &Default::default(),
+                Some(&view),
+                None,
+                true,
+            )
+            .optimizer;
         });
         actions
     };
@@ -489,6 +504,162 @@ fn clicking_run_asks_for_a_run() {
         }
     }
     assert!(seen.contains(&Action::Run), "no Run among {seen:?}");
+}
+
+fn history_entry(id: u64, at_ms: i64, net: f64) -> crate::pine_studio::run_history::Entry {
+    use crate::model::DataSource;
+    use crate::model::pine::instance::StoredInput;
+    use crate::pine_studio::run_history::{Entry, InputRow, Origin, StoredFigures};
+    Entry {
+        id,
+        at_ms,
+        origin: Origin::Preview,
+        label: None,
+        pinned: false,
+        key: format!("k{id}"),
+        source_hash: "h".into(),
+        symbol: "BTCUSDT".into(),
+        data_source: DataSource::Binance,
+        timeframe: "1h".into(),
+        bars: 500,
+        first_bar_ms: 1_700_000_000_000,
+        last_bar_ms: 1_705_000_000_000,
+        inputs: vec![InputRow {
+            id: "len".into(),
+            title: "Length".into(),
+            value: StoredInput::Int(20),
+        }],
+        properties: Default::default(),
+        figures: Some(StoredFigures {
+            trades: 42,
+            net_profit: net,
+            net_percent: net / 100.0,
+            profit_factor: Some(1.4),
+            max_drawdown: 900.0,
+            max_drawdown_fraction: 0.12,
+            win_rate: Some(0.55),
+            sharpe: Some(1.1),
+            sortino: None,
+        }),
+        optimizer: None,
+    }
+}
+
+/// The Report tab's History view fits a narrow and a wide drawer: empty, a list, and one run open.
+#[test]
+fn the_history_view_fits_the_drawer() {
+    use super::ReportView;
+    use crate::pine_studio::run_history::View;
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    let mut entries = vec![
+        history_entry(3, 3_000, 1234.5),
+        history_entry(2, 2_000, -80.0),
+        history_entry(1, 1_000, 0.0),
+    ];
+    entries[1].pinned = true;
+    entries[0].label = Some("A rather long label that cannot fit a narrow row".into());
+    for (name, list, selected) in [
+        ("empty", Vec::new(), vec![]),
+        ("list", entries.clone(), vec![]),
+        ("one", entries.clone(), vec![3]),
+    ] {
+        for size in [(380.0, 900.0), (1000.0, 900.0)] {
+            fits("report-history", name, size, |ui| {
+                ui.data_mut(|d| {
+                    d.insert_temp(Id::new("script-report-view"), ReportView::History);
+                });
+                let view = View {
+                    entries: &list,
+                    selected: &selected,
+                    now_key: Some("k3"),
+                    current_hash: Some("other"),
+                    renaming: None,
+                    opt_selected: None,
+                    note: None,
+                    pinned_full: false,
+                };
+                drawer::report(
+                    ui,
+                    Some(&visual),
+                    &Default::default(),
+                    None,
+                    Some(&view),
+                    true,
+                );
+            });
+        }
+    }
+}
+
+/// A click on the first row of the History list selects that run (the pinned one is first).
+#[test]
+fn clicking_a_history_row_selects_it() {
+    use super::ReportView;
+    use crate::pine_studio::run_history::{Action, View};
+    use eframe::egui::{Event, Modifiers, PointerButton, pos2};
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    let mut entries = vec![
+        history_entry(3, 3_000, 10.0),
+        history_entry(2, 2_000, 20.0),
+        history_entry(1, 1_000, 30.0),
+    ];
+    entries[1].pinned = true;
+    let mut screen = Screen::new(vec2(380.0, 900.0));
+    let frame = |screen: &mut Screen, events: Vec<Event>| {
+        let mut actions = Vec::new();
+        screen.run(events, |ui| {
+            ui.data_mut(|d| {
+                d.insert_temp(Id::new("script-report-view"), ReportView::History);
+            });
+            let view = View {
+                entries: &entries,
+                selected: &[],
+                now_key: None,
+                current_hash: None,
+                renaming: None,
+                opt_selected: None,
+                note: None,
+                pinned_full: false,
+            };
+            actions = drawer::report(
+                ui,
+                Some(&visual),
+                &Default::default(),
+                None,
+                Some(&view),
+                true,
+            )
+            .history;
+        });
+        actions
+    };
+    frame(&mut screen, Vec::new());
+    let mut seen = Vec::new();
+    'scan: for y in (40..400).step_by(4) {
+        let at = pos2(150.0, y as f32);
+        frame(&mut screen, vec![Event::PointerMoved(at)]);
+        for pressed in [true, false] {
+            seen.extend(frame(
+                &mut screen,
+                vec![Event::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            ));
+        }
+        if !seen.is_empty() {
+            break 'scan;
+        }
+    }
+    assert_eq!(seen.first(), Some(&Action::Select(2)), "saw {seen:?}");
 }
 
 /// The Report tab in both themes, narrow and wide, with a strategy that wins, one that loses, one
@@ -534,7 +705,14 @@ fn gallery_of_the_report() {
                         last = Some(screen.run(events, |ui| {
                             ui.painter()
                                 .rect_filled(ui.max_rect(), 0.0, theme::background());
-                            drawer::report(ui, Some(&visual), &Default::default(), None, true);
+                            drawer::report(
+                                ui,
+                                Some(&visual),
+                                &Default::default(),
+                                None,
+                                None,
+                                true,
+                            );
                         }));
                     }
                     screen.save(
@@ -591,7 +769,7 @@ fn the_report_views_fit_the_drawer() {
         for size in SIZES {
             fits(&format!("report-{name}"), "dated", size, |ui| {
                 ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
-                drawer::report(ui, Some(&visual), &values, None, true);
+                drawer::report(ui, Some(&visual), &values, None, None, true);
             });
         }
     }
@@ -648,6 +826,7 @@ fn gallery_of_the_strategy_optimizer() {
                             Some(&visual),
                             &Default::default(),
                             Some(&sample.view()),
+                            None,
                             true,
                         );
                     }));
@@ -706,7 +885,7 @@ fn strategy_view_gallery(
                     ui.painter()
                         .rect_filled(ui.max_rect(), 0.0, theme::background());
                     ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
-                    drawer::report(ui, Some(&visual), &values, None, true);
+                    drawer::report(ui, Some(&visual), &values, None, None, true);
                 }));
             }
             screen.save(

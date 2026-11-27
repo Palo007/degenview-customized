@@ -139,13 +139,16 @@ impl PreviewState {
     }
 
     /// What the History view draws.
-    #[allow(dead_code)] // R5b: consumed by R6/R8 (History view, assistant); remove then
-    pub(in crate::pine_studio) fn history_view(&mut self) -> View<'_> {
-        self.history.view()
+    pub(in crate::pine_studio) fn history_view(&self) -> View<'_> {
+        self.history.view_ref()
+    }
+
+    /// Brings the History view up to date; call before [`history_view`](Self::history_view).
+    pub(in crate::pine_studio) fn history_refresh(&mut self) {
+        self.history.refresh();
     }
 
     /// Handles a History action; a stored run's inputs go on the chart.
-    #[allow(dead_code)] // R5b: consumed by R6/R8 (History view, assistant); remove then
     pub(in crate::pine_studio) fn history_action(&mut self, action: Action) {
         if let Some(apply) = self.history.apply(action) {
             self.apply_history(apply);

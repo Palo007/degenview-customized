@@ -4,6 +4,7 @@
 
 pub(in crate::pine_studio) mod bottom_bar;
 mod figures;
+mod history;
 pub(in crate::pine_studio) mod intro;
 pub(in crate::pine_studio) mod logs;
 mod optimizer;
@@ -608,6 +609,7 @@ enum ReportView {
     Performance,
     Properties,
     Optimizer,
+    History,
 }
 
 /// What the Report tab asks for: new Properties values and the Optimizer's actions.
@@ -615,6 +617,7 @@ enum ReportView {
 pub struct ReportOutput {
     pub properties: Option<InputValues>,
     pub optimizer: Vec<crate::pine_studio::optimizer::Action>,
+    pub history: Vec<crate::pine_studio::run_history::Action>,
     /// A trade clicked in the list: its entry and exit time in ms (exit 0 while open), for the
     /// preview chart to centre.
     pub focus: Option<(i64, i64)>,
@@ -627,12 +630,13 @@ pub struct ReportOutput {
 /// allows, the trades stand beside the figures. A strategy's tab has a switch for Performance (the
 /// trade statistics by side) and Properties (the form that overrides the script's strategy
 /// settings); `properties` are the overrides now in force, and the result is their new value after
-/// an edit. The Optimizer segment is listed when `optimizer` is given.
+/// an edit. The Optimizer segment is listed when `optimizer` is given, History when `history` is.
 pub fn report(
     ui: &mut Ui,
     visual: Option<&VisualOutput>,
     properties: &InputValues,
     optimizer: Option<&crate::pine_studio::optimizer::View>,
+    history: Option<&crate::pine_studio::run_history::View>,
     trades_on_chart: bool,
 ) -> ReportOutput {
     let mut out = ReportOutput::default();
@@ -676,7 +680,9 @@ pub fn report(
         let mut view = ui
             .data(|d| d.get_temp::<ReportView>(view_id))
             .unwrap_or_default();
-        if view == ReportView::Optimizer && optimizer.is_none() {
+        if (view == ReportView::Optimizer && optimizer.is_none())
+            || (view == ReportView::History && history.is_none())
+        {
             view = ReportView::Overview;
         }
         let mut segments = vec![
@@ -686,6 +692,9 @@ pub fn report(
         ];
         if optimizer.is_some() {
             segments.push(kit::Segment::new(ReportView::Optimizer, "Optimizer"));
+        }
+        if history.is_some() {
+            segments.push(kit::Segment::new(ReportView::History, "History"));
         }
         if let Some(picked) = kit::segments(ui, view_id.with("switch"), &segments, view, true) {
             view = picked;
@@ -709,6 +718,12 @@ pub fn report(
             ReportView::Optimizer => {
                 if let Some(view) = optimizer {
                     out.optimizer = optimizer::show(ui, view);
+                }
+                return;
+            }
+            ReportView::History => {
+                if let Some(view) = history {
+                    out.history = history::show(ui, view);
                 }
                 return;
             }

@@ -441,14 +441,17 @@ fn preview_pane(
                     }
                 }
                 DrawerTab::Report => {
+                    preview.borrow_mut().history_refresh();
                     let output = {
                         let preview = preview.borrow();
                         let view = preview.optimizer_view();
+                        let history = preview.history_view();
                         drawer::report(
                             ui,
                             preview.visual(),
                             &preview.property_values,
                             Some(&view),
+                            Some(&history),
                             preview.trades_on_chart,
                         )
                     };
@@ -460,6 +463,9 @@ fn preview_pane(
                     }
                     if let Some((entry, exit)) = output.focus {
                         preview.borrow_mut().scroll_to_span(entry, exit);
+                    }
+                    for action in output.history {
+                        preview.borrow_mut().history_action(action);
                     }
                     for action in output.optimizer {
                         let mut preview = preview.borrow_mut();

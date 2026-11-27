@@ -248,6 +248,12 @@ impl RunHistoryPanel {
 
     /// The view of the shown script. The entries are copied only when the store changed.
     pub fn view(&mut self) -> View<'_> {
+        self.refresh();
+        self.view_ref()
+    }
+
+    /// Copies the entries when the store changed since the last call.
+    pub fn refresh(&mut self) {
         let revision = self.store().map(|s| {
             let guard = lock(&s);
             let revision = guard.revision();
@@ -260,6 +266,10 @@ impl RunHistoryPanel {
         if revision.is_none() {
             self.snapshot = None;
         }
+    }
+
+    /// The view as of the last [`refresh`](Self::refresh).
+    pub fn view_ref(&self) -> View<'_> {
         let entries: &[Entry] = self.snapshot.as_ref().map_or(&[], |(_, e)| e);
         View {
             entries,
