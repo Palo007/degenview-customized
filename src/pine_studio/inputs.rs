@@ -139,14 +139,13 @@ pub fn apply_edit(values: &mut InputValues, schema: &InputSchema, edit: InputEdi
 
 /// Inputs sectioned by their `group`, in the order each group first appears.
 pub fn groups(schema: &InputSchema) -> Vec<(Option<String>, Vec<&InputDefinition>)> {
-    let mut groups: Vec<(Option<String>, Vec<&InputDefinition>)> = Vec::new();
-    for input in &schema.inputs {
-        match groups.iter_mut().find(|g| g.0 == input.group) {
-            Some(group) => group.1.push(input),
-            None => groups.push((input.group.clone(), vec![input])),
-        }
-    }
-    groups
+    crate::pine::inputs::layout::sections(schema)
+        .into_iter()
+        .map(|section| {
+            let inputs = section.lines.into_iter().flat_map(|line| line.inputs).collect();
+            (section.title.map(str::to_owned), inputs)
+        })
+        .collect()
 }
 
 /// An options input's choices: the stored value and the title the menu shows for it.
