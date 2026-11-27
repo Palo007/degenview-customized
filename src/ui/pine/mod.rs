@@ -2,6 +2,7 @@
 
 pub mod chart_render;
 pub mod geometry;
+pub mod inputs_form;
 pub mod logs_view;
 pub mod report;
 pub mod script_catalog;

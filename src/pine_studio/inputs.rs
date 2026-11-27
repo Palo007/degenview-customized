@@ -307,7 +307,7 @@ fn card(
     .inner
 }
 
-fn control(
+pub(crate) fn control(
     ui: &mut Ui,
     input: &InputDefinition,
     title: &str,
