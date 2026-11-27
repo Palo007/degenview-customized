@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 /// What the assistant needs to read and record runs of the script on screen.
+// R8: the assistant tool reads the fields.
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct HistoryLink {
     pub store: Arc<Mutex<RunHistory>>,
@@ -94,6 +96,7 @@ impl RunHistoryPanel {
     }
 
     /// Forgets the script (none open).
+    #[allow(dead_code)] // R8
     pub fn clear_script(&mut self) {
         self.script_id = None;
         self.reset_candidate();
@@ -247,6 +250,7 @@ impl RunHistoryPanel {
     }
 
     /// The view of the shown script. The entries are copied only when the store changed.
+    #[allow(dead_code)] // the History tab uses refresh + view_ref; R8 and tests use this
     pub fn view(&mut self) -> View<'_> {
         self.refresh();
         self.view_ref()

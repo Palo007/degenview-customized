@@ -5,6 +5,7 @@
 pub(in crate::pine_studio) mod bottom_bar;
 mod figures;
 mod history;
+mod history_compare;
 pub(in crate::pine_studio) mod intro;
 pub(in crate::pine_studio) mod logs;
 mod optimizer;

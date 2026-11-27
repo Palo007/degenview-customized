@@ -114,6 +114,7 @@ impl RunHistory {
             .map(|e| e.id)
     }
 
+    #[allow(dead_code)] // R8
     pub fn writable(&self) -> bool {
         self.writable
     }
@@ -194,6 +195,7 @@ impl RunHistory {
 
     /// Writes the file when allowed: a temporary file, then a rename over the real one. Errors are
     /// ignored, like the inputs store.
+    #[allow(dead_code)] // tests; the app writes through pending_write
     pub fn save(&mut self) {
         if let Some((path, text)) = self.pending_write() {
             write_file(&path, &text);

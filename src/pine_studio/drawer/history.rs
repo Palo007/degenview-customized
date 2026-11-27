@@ -3,10 +3,18 @@
 //! is borrowed from `run_history::View`; clicks come back as `Action`s.
 
 use super::figures::{self, Emphasis, Figure};
+use super::history_compare;
+use super::optimizer::thousands;
 use super::tab_chrome::{self as chrome, SECTION, hairline};
+use super::{optimizer_heatmap, optimizer_results};
+use crate::pine::compiler::program::InputSchema;
+use crate::pine_studio::inputs::InputValues;
 use crate::pine_studio::inputs::format_time;
+use crate::pine_studio::optimizer::{self as optimizer_panel, PickView};
 use crate::pine_studio::run_history::compare::value_text;
-use crate::pine_studio::run_history::{Action, Entry, StoredFigures, View};
+use crate::pine_studio::run_history::{
+    Action, Entry, MAX_ROWS_KEPT, OptimizerRecord, StoredFigures, StoredSearch, View,
+};
 use crate::ui::icons::{self, Icon};
 use crate::ui::pine::report::{self, PineReportFormat};
 use crate::ui::{kit, theme};
@@ -109,7 +117,7 @@ fn header_text(kind: Kind) -> &'static str {
 }
 
 /// The run's name: its label, else where it came from.
-fn run_name(entry: &Entry) -> String {
+pub(super) fn run_name(entry: &Entry) -> String {
     match (&entry.label, &entry.optimizer) {
         (Some(label), _) if !label.is_empty() => label.clone(),
         (_, Some(record)) => format!("Optimizer \u{b7} {} runs", record.runs),
@@ -117,7 +125,7 @@ fn run_name(entry: &Entry) -> String {
     }
 }
 
-fn market_text(entry: &Entry) -> String {
+pub(super) fn market_text(entry: &Entry) -> String {
     format!("{} \u{b7} {}", entry.symbol, entry.timeframe)
 }
 
@@ -186,11 +194,24 @@ pub(super) fn show(ui: &mut Ui, view: &View) -> Vec<Action> {
     if let Some(note) = view.note {
         chrome::footnote(ui, note);
     }
-    if let [id] = view.selected
-        && let Some(entry) = view.entries.iter().find(|e| e.id == *id)
-    {
-        ui.add_space(SECTION);
-        detail(ui, view, entry, &mut actions);
+    match view.selected {
+        [id] => {
+            if let Some(entry) = view.entries.iter().find(|e| e.id == *id) {
+                ui.add_space(SECTION);
+                detail(ui, view, entry, &mut actions);
+                if let Some(record) = &entry.optimizer {
+                    optimizer_detail(ui, view, entry, record, &mut actions);
+                }
+            }
+        }
+        [a, b] => {
+            let find = |id: &u64| view.entries.iter().find(|e| e.id == *id);
+            if let (Some(a), Some(b)) = (find(a), find(b)) {
+                ui.add_space(SECTION);
+                actions.extend(history_compare::show(ui, a, b));
+            }
+        }
+        _ => {}
     }
     actions
 }
@@ -328,12 +349,12 @@ fn icon_button(ui: &mut Ui, icon: Icon, enabled: bool, tooltip: &str) -> bool {
     false
 }
 
-fn small(ui: &mut Ui, text: impl Into<String>, color: Color32) {
+pub(super) fn small(ui: &mut Ui, text: impl Into<String>, color: Color32) {
     ui.add(egui::Label::new(kit::text(text, kit::size::CAPTION, kit::REGULAR, color)).wrap());
 }
 
 /// The first ten characters of a `format_time` stamp: the date.
-fn date_of(ms: i64) -> String {
+pub(super) fn date_of(ms: i64) -> String {
     format_time(ms).chars().take(10).collect()
 }
 
@@ -467,6 +488,93 @@ fn title_row(ui: &mut Ui, view: &View, entry: &Entry, actions: &mut Vec<Action>)
             );
         }
     }
+}
+
+/// An optimizer run's settings, its ranked table and its heatmap, drawn by the Optimizer's own
+/// cards from the stored record. Clicks come back as `SelectRow` and `ApplyRow`.
+fn optimizer_detail(
+    ui: &mut Ui,
+    view: &View,
+    entry: &Entry,
+    record: &OptimizerRecord,
+    actions: &mut Vec<Action>,
+) {
+    let rows = record.rows();
+    let order: Vec<usize> = (0..rows.len()).collect();
+    let axes = record.axes();
+    let metric = record.metric();
+    ui.add_space(SECTION);
+    chrome::caption(ui, "Optimizer");
+    chrome::footnote(ui, &settings_line(record));
+    let values = InputValues::new();
+    let results = optimizer_panel::View {
+        schema: InputSchema::default(),
+        values: &values,
+        estimate: Ok((0, 0)),
+        running: None,
+        outcome: None,
+        rows: &rows,
+        order: &order,
+        axes: &axes,
+        metric,
+        min_trades: record.min_trades,
+        heatmap: None,
+        selected: view.opt_selected,
+        pick: PickView::None,
+        stale: false,
+        can_run: Err(""),
+    };
+    for action in optimizer_results::show(ui, &results) {
+        match action {
+            optimizer_panel::Action::Select(pos) => actions.push(Action::SelectRow(pos)),
+            optimizer_panel::Action::Apply(pos) => actions.push(Action::ApplyRow(entry.id, pos)),
+            _ => {}
+        }
+    }
+    if record.runs > MAX_ROWS_KEPT {
+        chrome::footnote(
+            ui,
+            &format!(
+                "Top {} of {} kept",
+                thousands(rows.len()),
+                thousands(record.runs)
+            ),
+        );
+    }
+    if let Some(heatmap) = record.heatmap()
+        && let Some(optimizer_panel::Action::Select(pos)) =
+            optimizer_heatmap::show(ui, &heatmap, &axes, metric, view.opt_selected)
+        && pos < rows.len()
+    {
+        actions.push(Action::SelectRow(pos));
+    }
+}
+
+/// "Net profit · Grid · 2,500 combinations · 2,480 runs, 3 failed · 42 s", plus "cancelled".
+fn settings_line(record: &OptimizerRecord) -> String {
+    let search = match record.search {
+        StoredSearch::Grid => "Grid".to_owned(),
+        StoredSearch::Random { samples } => format!("Random, {} samples", thousands(samples)),
+    };
+    let mut runs = format!("{} runs", thousands(record.runs));
+    if record.failed > 0 {
+        runs.push_str(&format!(", {} failed", thousands(record.failed)));
+    }
+    let seconds = record.elapsed_ms / 1000;
+    let elapsed = match seconds {
+        0 => "under 1 s".to_owned(),
+        1..=59 => format!("{seconds} s"),
+        _ => format!("{} min {} s", seconds / 60, seconds % 60),
+    };
+    let mut line = format!(
+        "{} \u{b7} {search} \u{b7} {} combinations \u{b7} {runs} \u{b7} {elapsed}",
+        record.metric().title(),
+        thousands(record.total),
+    );
+    if record.cancelled {
+        line.push_str(" \u{b7} cancelled");
+    }
+    line
 }
 
 fn figure_grid(ui: &mut Ui, f: &StoredFigures) {

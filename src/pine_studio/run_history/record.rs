@@ -3,12 +3,12 @@
 
 use super::{
     Entry, InputRow, MAX_HEATMAP_CELLS, MAX_ROWS_KEPT, OptimizerRecord, Origin, StoredAxis,
-    StoredCell, StoredFigures, StoredHeatmap, StoredResult, StoredRow, StoredSearch,
+    StoredCell, StoredFigures, StoredHeatmap, StoredRow, StoredSearch,
 };
 use crate::host::pine::optimize::{Request, Summary};
 use crate::model::DataSource;
 use crate::model::pine::instance::StoredInput;
-use crate::pine::compiler::program::{InputSchema, InputValue};
+use crate::pine::compiler::program::InputSchema;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::optimizer::{Figures, Search, heatmap, is_eligible, rank};
 use crate::pine_studio::inputs::InputValues;
@@ -211,12 +211,13 @@ mod tests {
     use super::*;
     use crate::host::pine::optimize::Request;
     use crate::pine::compiler;
-    use crate::pine::compiler::program::SymbolInfo;
+    use crate::pine::compiler::program::{InputValue, SymbolInfo};
     use crate::pine::strategy::optimizer::space::Axis;
     use crate::pine::strategy::optimizer::{Metric, Range, Row};
     use crate::pine::strategy::{StrategySettings, Trade};
     use crate::pine::syntax::token::Limits;
     use crate::pine_studio::library::registry::LibraryRegistry;
+    use crate::pine_studio::run_history::StoredResult;
     use std::sync::Arc;
 
     const SRC: &str = "//@version=6\nstrategy(\"t\")\na = input.int(5, \"Alpha\")\nb = input.float(2.5)\nc = input.bool(true, \"Gamma\")\nplot(close + a + b)\n";

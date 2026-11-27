@@ -3,7 +3,6 @@
 //! per-script file. See docs/plans/pine-strategy-lab/phase4-run-history.md.
 
 // Remove once the later packets (R2 onward) use these.
-#![allow(dead_code, unused_imports)]
 
 pub mod compare;
 pub mod panel;
@@ -19,7 +18,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+// R8 reads these through the assistant tool.
+#[allow(unused_imports)]
 pub use panel::{HistoryLink, RunHistoryPanel};
+#[allow(unused_imports)]
 pub use store::RunHistory;
 
 /// What the History view asks for. The panel handles most itself; `Apply` and `ApplyRow` come

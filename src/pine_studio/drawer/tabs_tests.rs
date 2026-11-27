@@ -662,6 +662,158 @@ fn clicking_a_history_row_selects_it() {
     assert_eq!(seen.first(), Some(&Action::Select(2)), "saw {seen:?}");
 }
 
+/// Two picked runs side by side fit the drawer, narrow and wide.
+#[test]
+fn the_history_compare_view_fits_the_drawer() {
+    use super::ReportView;
+    use crate::model::pine::instance::StoredInput;
+    use crate::pine_studio::run_history::View;
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    let before = history_entry(1, 1_000, 100.0);
+    let mut after = history_entry(2, 2_000, 1234.5);
+    after.inputs[0].value = StoredInput::Int(30);
+    after.source_hash = "changed".into();
+    after.bars = 700;
+    let entries = vec![after, before];
+    for (name, figures) in [("figures", true), ("no-figures", false)] {
+        let mut list = entries.clone();
+        if !figures {
+            list[0].figures = None;
+        }
+        for size in [(380.0, 1100.0), (1000.0, 1100.0)] {
+            fits("report-history-compare", name, size, |ui| {
+                ui.data_mut(|d| {
+                    d.insert_temp(Id::new("script-report-view"), ReportView::History);
+                });
+                let view = View {
+                    entries: &list,
+                    selected: &[1, 2],
+                    now_key: None,
+                    current_hash: Some("changed"),
+                    renaming: None,
+                    opt_selected: None,
+                    note: None,
+                    pinned_full: false,
+                };
+                drawer::report(
+                    ui,
+                    Some(&visual),
+                    &Default::default(),
+                    None,
+                    Some(&view),
+                    true,
+                );
+            });
+        }
+    }
+}
+
+/// An optimizer run with two axes and a heatmap shows its table and squares inside the drawer.
+#[test]
+fn an_optimizer_history_entry_fits_the_drawer() {
+    use super::ReportView;
+    use crate::model::pine::instance::StoredInput;
+    use crate::pine_studio::run_history::{
+        OptimizerRecord, Origin, StoredAxis, StoredCell, StoredHeatmap, StoredResult, StoredRow,
+        StoredSearch, View,
+    };
+    let visual = VisualOutput {
+        strategy: Some(dated_strategy()),
+        ..Default::default()
+    };
+    let mut entry = history_entry(5, 5_000, 900.0);
+    entry.origin = Origin::Optimizer;
+    let figures = entry.figures.clone().expect("figures");
+    let axis = |id: &str, title: &str, from: i64| StoredAxis {
+        id: id.into(),
+        title: title.into(),
+        values: (0..2).map(|i| StoredInput::Int(from + i)).collect(),
+    };
+    let mut rows = Vec::new();
+    for x in 0..2 {
+        for y in 0..2 {
+            rows.push(StoredRow {
+                index: rows.len(),
+                values: vec![StoredInput::Int(10 + x), StoredInput::Int(20 + y)],
+                in_sample: StoredResult::Ok(figures.clone()),
+                out_of_sample: None,
+            });
+        }
+    }
+    let cell = |kept: usize| {
+        Some(StoredCell {
+            score: 900.0 - kept as f64,
+            net_profit: 900.0 - kept as f64,
+            kept: Some(kept),
+        })
+    };
+    entry.optimizer = Some(OptimizerRecord {
+        metric: "net_profit".into(),
+        search: StoredSearch::Grid,
+        min_trades: 1,
+        in_sample: 100,
+        axes: vec![
+            axis("fast", "Fast length", 10),
+            axis("slow", "Slow length", 20),
+        ],
+        total: 4,
+        runs: 250,
+        failed: 3,
+        elapsed_ms: 42_000,
+        cut_time: None,
+        cancelled: true,
+        rows,
+        heatmap: Some(StoredHeatmap {
+            xs: vec![StoredInput::Int(10), StoredInput::Int(11)],
+            ys: vec![StoredInput::Int(20), StoredInput::Int(21)],
+            cells: vec![cell(0), cell(1), cell(2), cell(3)],
+        }),
+    });
+    let list = vec![entry];
+    for (name, selected_row) in [("none", None), ("row", Some(1))] {
+        for size in [(380.0, 1600.0), (1000.0, 1600.0)] {
+            fits("report-history-optimizer", name, size, |ui| {
+                ui.data_mut(|d| {
+                    d.insert_temp(Id::new("script-report-view"), ReportView::History);
+                });
+                let view = View {
+                    entries: &list,
+                    selected: &[5],
+                    now_key: None,
+                    current_hash: None,
+                    renaming: None,
+                    opt_selected: selected_row,
+                    note: None,
+                    pinned_full: false,
+                };
+                drawer::report(
+                    ui,
+                    Some(&visual),
+                    &Default::default(),
+                    None,
+                    Some(&view),
+                    true,
+                );
+            });
+        }
+    }
+}
+
+/// A change reads green when better, red when worse and quiet otherwise.
+#[test]
+fn a_change_is_toned_by_whether_it_helped() {
+    use super::history_compare::tone_color;
+    use crate::pine_studio::run_history::compare::Tone;
+    use crate::ui::theme;
+    assert_eq!(tone_color(Tone::Better), theme::UP);
+    assert_eq!(tone_color(Tone::Worse), theme::DOWN);
+    assert_eq!(tone_color(Tone::Same), theme::text_secondary());
+    assert_eq!(tone_color(Tone::Unknown), theme::text_secondary());
+}
+
 /// The Report tab in both themes, narrow and wide, with a strategy that wins, one that loses, one
 /// with too few trades to simulate and one with none, and the pointer on a chart.
 #[test]
