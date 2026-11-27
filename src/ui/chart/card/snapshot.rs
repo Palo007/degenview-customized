@@ -197,7 +197,7 @@ impl ChartCard {
     /// The scripts' last runs, in the order the chart draws them. Unlike [`Self::pine_outputs`]
     /// it starts and requests nothing.
     pub(super) fn last_pine_outputs(&self) -> Vec<Placed> {
-        self.pine.last_outputs(&self.instances)
+        self.pine.last_outputs(&self.instances, self.timeframe)
     }
 
     /// The scripts' last runs, frozen for a snapshot to draw whatever happens to them next.

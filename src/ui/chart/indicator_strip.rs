@@ -91,7 +91,7 @@ fn items(config: &IndicatorConfig, card: &ChartCard) -> Vec<Item> {
     let scripts = card.pine_instances().iter().rev().map(|instance| Item {
         kind: Kind::Script(instance.id),
         title: instance.name.clone(),
-        visible: instance.visible,
+        visible: instance.shows_on(card.pine_timeframe()),
         error: card
             .pine_status(instance.id)
             .is_some_and(|status| status.error.is_some()),

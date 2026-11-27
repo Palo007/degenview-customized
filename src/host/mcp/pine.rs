@@ -251,6 +251,7 @@ pub(super) fn applied_info(view: &PineInstanceView) -> AppliedPineInfo {
         instance_id: instance.id.to_string(),
         script_id: instance.script_id.clone(),
         script_name: instance.name.clone(),
+        // The raw flag; whether the script shows on a timeframe is the instance's `visibility`.
         visible: instance.visible,
         source_hash: crate::store::scripts::hash_source(&instance.source),
         run_status,

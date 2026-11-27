@@ -92,6 +92,23 @@ impl ChartCard {
         }
     }
 
+    /// Sets the timeframes an instance shows on; the next frame runs or drops it.
+    #[allow(dead_code)] // S12 calls it from the indicator dialog
+    pub fn set_pine_instance_visibility(
+        &mut self,
+        id: u64,
+        visibility: crate::model::drawings::style::Visibility,
+    ) {
+        if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
+            instance.visibility = visibility;
+        }
+    }
+
+    /// The chart's timeframe, when it has one, for the scripts' visibility.
+    pub fn pine_timeframe(&self) -> Option<crate::model::Timeframe> {
+        self.timeframe
+    }
+
     /// Sets an instance's style overrides; the next frame draws with them.
     pub fn set_pine_instance_style(&mut self, id: u64, overrides: HashMap<String, String>) {
         if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
@@ -135,7 +152,9 @@ impl ChartCard {
     /// Whether a script on this chart is visible, so it runs: the chart is asked for the history
     /// scripts are meant to run over.
     pub fn runs_scripts(&self) -> bool {
-        self.instances.iter().any(|instance| instance.visible)
+        self.instances
+            .iter()
+            .any(|instance| instance.shows_on(self.timeframe))
     }
 
     pub fn pine_status(&self, id: u64) -> Option<InstanceStatus<'_>> {
@@ -228,6 +247,7 @@ impl ChartCard {
             },
             visible_range: self.visible_open_range(bars),
             strategy: &self.pine_strategy,
+            timeframe: self.timeframe,
         };
         self.pine.update(ctx, &chart, &self.instances)
     }

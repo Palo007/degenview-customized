@@ -8,8 +8,8 @@
 mod tests;
 mod worker;
 
-use crate::model::Kline;
 use crate::model::pine::instance::{PineInstance, StoredInput, VisualOrder};
+use crate::model::{Kline, Timeframe};
 use crate::pine::compiler::program::{ChartTheme, SymbolInfo, VisualOutput};
 use crate::pine::logs::LogHistory;
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow, style_rows};
@@ -107,6 +107,8 @@ pub struct ChartFrame<'a> {
     pub visible_range: Option<(i64, i64)>,
     /// The strategy property overrides the runs apply on top of the script's `strategy()` call.
     pub strategy: &'a StrategyProperties,
+    /// The chart's timeframe, when it has one: an instance hidden on it neither runs nor draws.
+    pub timeframe: Option<Timeframe>,
 }
 
 /// One run's `log.*()` messages. The epoch tells a restarted run from the one before it, which
@@ -308,10 +310,11 @@ impl ChartRuns {
     pub fn last_outputs(
         &self,
         instances: &[PineInstance],
+        timeframe: Option<Timeframe>,
     ) -> Vec<(Arc<VisualOutput>, VisualOrder, u64)> {
         instances
             .iter()
-            .filter(|instance| instance.visible)
+            .filter(|instance| instance.shows_on(timeframe))
             .filter_map(|instance| {
                 let run = self
                     .runs
@@ -330,7 +333,10 @@ impl ChartRuns {
         chart: &ChartFrame<'_>,
         instances: &[PineInstance],
     ) -> Vec<(Arc<VisualOutput>, VisualOrder, u64)> {
-        if instances.iter().all(|instance| !instance.visible) {
+        if instances
+            .iter()
+            .all(|instance| !instance.shows_on(chart.timeframe))
+        {
             self.runs.clear();
             self.handed = None;
             return Vec::new();
@@ -346,12 +352,12 @@ impl ChartRuns {
         let bar_seconds = chart.bar_seconds.map(f64::to_bits);
         let visible_ids: HashSet<u64> = instances
             .iter()
-            .filter(|instance| instance.visible)
+            .filter(|instance| instance.shows_on(chart.timeframe))
             .map(|instance| instance.id)
             .collect();
         self.runs.retain(|id, _| visible_ids.contains(id));
         let mut outputs = Vec::new();
-        for instance in instances.iter().filter(|i| i.visible) {
+        for instance in instances.iter().filter(|i| i.shows_on(chart.timeframe)) {
             let configured = self.runs.get(&instance.id).is_some_and(|run| {
                 run.source == instance.source
                     && run.inputs == instance.inputs

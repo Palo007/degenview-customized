@@ -3,7 +3,9 @@
 //! `ChartScriptInstance`; the source is stored with the instance (as `PineAlertSubscription` does),
 //! so a restored chart needs no script store to run it.
 
+use crate::model::Timeframe;
 use crate::model::drawings::pane::{PaneRef, clean_key};
+use crate::model::drawings::style::Visibility;
 use crate::pine::compiler::program::InputValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -89,6 +91,9 @@ pub struct PineInstance {
     pub inputs: HashMap<String, StoredInput>,
     #[serde(default = "visible_by_default")]
     pub visible: bool,
+    /// The timeframes the script runs and draws on; the default is every one.
+    #[serde(default)]
+    pub visibility: Visibility,
     /// The user's style choices (`kind.id.attribute` → value) for the script's outputs; an output
     /// with no entry is drawn as the script has it.
     #[serde(default)]
@@ -128,11 +133,18 @@ impl PineInstance {
             source: source.to_owned(),
             inputs: HashMap::new(),
             visible: true,
+            visibility: Visibility::ALL,
             style_overrides: HashMap::new(),
             visual_order: VisualOrder::Script,
             pane: PaneLayout::default(),
             pane_fit_visible: false,
         }
+    }
+
+    /// Whether the script runs and draws on a chart of `timeframe` (any, when it is not known):
+    /// the one predicate every place deciding that asks.
+    pub fn shows_on(&self, timeframe: Option<Timeframe>) -> bool {
+        self.visible && timeframe.is_none_or(|timeframe| self.visibility.shows(timeframe))
     }
 
     /// What a drawing in this script's pane is filed under: the script's id, else its name,
@@ -238,6 +250,22 @@ mod tests {
             serde_json::from_value::<PineInstance>(json).unwrap(),
             instance
         );
+    }
+
+    #[test]
+    fn visibility_defaults_to_every_timeframe_and_hides_by_row() {
+        let minimal: PineInstance =
+            serde_json::from_str(r#"{"id":1,"name":"A","source":"x"}"#).unwrap();
+        assert!(minimal.visibility.is_all());
+        assert!(minimal.shows_on(None) && minimal.shows_on(Some(Timeframe::DAY_1)));
+        let mut instance = PineInstance::new(1, None, "A", "x");
+        instance.visibility = instance
+            .visibility
+            .with_row(crate::model::drawings::style::VisibilityRow::Days, false);
+        assert!(!instance.shows_on(Some(Timeframe::DAY_1)));
+        assert!(instance.shows_on(Some(Timeframe::HOUR_1)) && instance.shows_on(None));
+        instance.visible = false;
+        assert!(!instance.shows_on(Some(Timeframe::HOUR_1)));
     }
 
     #[test]

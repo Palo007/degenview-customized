@@ -49,6 +49,7 @@ fn frame<'a>(bars: &'a [Kline], symbol: &'a SymbolInfo) -> ChartFrame<'a> {
         theme: ChartTheme::DARK,
         visible_range: None,
         strategy: &StrategyProperties::NONE,
+        timeframe: None,
     }
 }
 
@@ -159,6 +160,29 @@ fn a_chart_with_no_visible_script_keeps_no_runs_and_no_bars() {
     );
     assert!(runs.handed.is_none() && runs.generation_for_tests(1).is_none());
     assert!(!runs.busy(1, Instant::now()));
+}
+
+#[test]
+fn an_instance_hidden_on_days_runs_on_hours_only() {
+    use crate::model::drawings::style::VisibilityRow;
+    let ctx = egui::Context::default();
+    let symbol = symbol();
+    let bars = hourly(10);
+    let mut instances = vec![
+        PineInstance::new(1, None, "A", PLAIN),
+        PineInstance::new(2, None, "B", PLAIN),
+    ];
+    instances[1].visibility = instances[1].visibility.with_row(VisibilityRow::Days, false);
+    let mut runs = ChartRuns::default();
+    let mut chart = frame(&bars, &symbol);
+    chart.timeframe = Some(Timeframe::DAY_1);
+    runs.update(&ctx, &chart, &instances);
+    assert!(runs.generation_for_tests(1).is_some());
+    assert!(runs.generation_for_tests(2).is_none());
+    chart.timeframe = Some(Timeframe::HOUR_1);
+    runs.update(&ctx, &chart, &instances);
+    assert!(runs.generation_for_tests(1).is_some());
+    assert!(runs.generation_for_tests(2).is_some());
 }
 
 #[test]
