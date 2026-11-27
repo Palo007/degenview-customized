@@ -1,0 +1,1 @@
+new: The Pine Studio assistant keeps several chats per script that you can reopen, rename and delete, and gains the co-pilot's usage row, message queue, /compact, model and effort per chat, and questions from Claude.

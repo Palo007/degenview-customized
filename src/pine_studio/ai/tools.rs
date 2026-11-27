@@ -9,9 +9,13 @@
 //! match for text it copied would never succeed on a CRLF file; the file's own endings come back when
 //! the proposal is built (`ai::match_line_endings`).
 
+use super::backtest::BacktestTool;
+use super::optimize;
+use super::outline;
 use super::plan::Plan;
 use super::profile::ProfileTool;
-use super::prompt::Mode;
+use super::prompt::{INLINE_SOURCE_CHARS, Mode};
+use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use crate::pine_studio::debug::DebugFeed;
 use crate::pine_studio::drawer;
@@ -22,6 +26,11 @@ use std::sync::{Arc, Mutex};
 
 /// What a tool's answer may hold. The model gets a cut one with a note saying so.
 const MAX_RESULT_CHARS: usize = 8_000;
+/// Lines `find_in_script` lists unless the call asks for fewer or more, and the most it will list.
+const DEFAULT_FIND_LINES: usize = 40;
+const MAX_FIND_LINES: usize = 80;
+/// A found line is cut here: one minified line must not fill the answer.
+const MAX_FOUND_LINE_CHARS: usize = 200;
 /// Lines `read_script` returns for one call.
 const MAX_READ_LINES: usize = 400;
 const MAX_DIAGNOSTIC_LINES: usize = 20;
@@ -78,6 +87,16 @@ impl Outcome {
         }
     }
 
+    /// An answer that is already bounded, so it is not cut at `MAX_RESULT_CHARS`.
+    fn bounded(content: String, summary: String) -> Self {
+        Self {
+            content,
+            is_error: false,
+            summary,
+            plan: None,
+        }
+    }
+
     pub(in crate::pine_studio) fn error(message: impl Into<String>) -> Self {
         let message = message.into();
         Self {
@@ -105,9 +124,17 @@ struct Tool {
     kind: Kind,
 }
 
-const TOOLS: [Tool; 6] = [
+const TOOLS: [Tool; 10] = [
     Tool {
         name: "read_script",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "outline_script",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "find_in_script",
         kind: Kind::Read,
     },
     Tool {
@@ -116,6 +143,14 @@ const TOOLS: [Tool; 6] = [
     },
     Tool {
         name: "profile",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "backtest",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "optimize",
         kind: Kind::Read,
     },
     Tool {
@@ -147,6 +182,7 @@ pub struct ToolBox {
     draft: Draft,
     compile: Compiler,
     profile: Arc<ProfileTool>,
+    backtest: Arc<BacktestTool>,
 }
 
 impl ToolBox {
@@ -156,13 +192,24 @@ impl ToolBox {
             draft: Draft::new(source),
             compile,
             profile: Arc::new(ProfileTool::new(None)),
+            backtest: Arc::new(BacktestTool::new(None)),
         }
     }
 
-    /// Gives `profile` the preview chart's bars to run the draft on. Without them it answers that
+    /// Gives `profile` and `backtest` the preview chart's bars to run the draft on. Without them they answer that
     /// there is nothing to run on.
     pub fn with_bars(mut self, feed: Option<DebugFeed>) -> Self {
-        self.profile = Arc::new(ProfileTool::new(feed));
+        self.profile = Arc::new(ProfileTool::new(feed.clone()));
+        let saved = self.backtest.saved().clone();
+        self.backtest = Arc::new(BacktestTool::new(feed).with_saved(saved));
+        self
+    }
+
+    /// Makes `backtest` start from the Properties the user saved in the preview; a call's own
+    /// arguments win.
+    pub fn with_properties(mut self, saved: StrategyProperties) -> Self {
+        let feed = self.backtest.feed().cloned();
+        self.backtest = Arc::new(BacktestTool::new(feed).with_saved(saved));
         self
     }
 
@@ -187,8 +234,19 @@ impl ToolBox {
                 (Some(start), None) => format!("Reading from line {start}"),
                 _ => "Reading the script".to_owned(),
             },
+            "outline_script" => "Outlining the script".to_owned(),
+            "find_in_script" => match string_arg(&call.input, "query") {
+                Some(query) => format!("Searching for {}", shortened(query)),
+                None => "Searching the script".to_owned(),
+            },
             "compile" => "Compiling the draft".to_owned(),
             "profile" => "Profiling the draft".to_owned(),
+            "backtest" => "Backtesting the draft".to_owned(),
+            "optimize" => match optimize::input_count(&call.input) {
+                0 => "Optimizing the draft".to_owned(),
+                1 => "Optimizing 1 input".to_owned(),
+                count => format!("Optimizing {count} inputs"),
+            },
             "submit_plan" => "Writing up the plan".to_owned(),
             "edit_script" => "Editing the script".to_owned(),
             "write_script" => "Rewriting the script".to_owned(),
@@ -226,8 +284,12 @@ impl ToolBox {
         }
         match tool.name {
             "read_script" => self.read(&call.input),
+            "outline_script" => self.outline_draft(),
+            "find_in_script" => self.find(&call.input),
             "compile" => self.compile_draft(),
             "profile" => self.profile_draft(cancel),
+            "backtest" => self.backtest_draft(&call.input, cancel),
+            "optimize" => self.optimize_draft(&call.input, cancel),
             "submit_plan" => Self::submit(&call.input),
             "edit_script" => self.edit(&call.input),
             _ => self.write(&call.input),
@@ -273,6 +335,61 @@ impl ToolBox {
         } else {
             format!("Read lines {start}\u{2013}{end}")
         };
+        Outcome::ok(out, summary)
+    }
+
+    fn outline_draft(&self) -> Outcome {
+        let text = self.draft.text();
+        let lines = text.lines().count();
+        Outcome::bounded(
+            outline::outline(&text),
+            format!("Outlined the script \u{b7} {lines} lines"),
+        )
+    }
+
+    /// The lines of the draft that hold `query`, as `read_script` would number them.
+    fn find(&self, input: &Value) -> Outcome {
+        let Some(query) = string_arg(input, "query") else {
+            return Outcome::error("`find_in_script` needs `query`, a string.");
+        };
+        if query.is_empty() || query.contains('\n') {
+            return Outcome::error("`query` must be some text on a single line.");
+        }
+        let shown = line_arg(input, "max")
+            .unwrap_or(DEFAULT_FIND_LINES)
+            .clamp(1, MAX_FIND_LINES);
+        let text = self.draft.text();
+        let found: Vec<(usize, &str)> = text
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.contains(query))
+            .map(|(index, line)| (index + 1, line))
+            .collect();
+        let summary = format!(
+            "Searched for {} \u{b7} {} match{}",
+            shortened(query),
+            found.len(),
+            if found.len() == 1 { "" } else { "es" }
+        );
+        if found.is_empty() {
+            return Outcome::ok(format!("No line of the draft contains `{query}`."), summary);
+        }
+        let mut out = format!(
+            "{} line{} contain `{query}`:\n",
+            found.len(),
+            if found.len() == 1 { "" } else { "s" }
+        );
+        for (number, line) in found.iter().take(shown) {
+            out.push_str(&format!(
+                "{number}: {}\n",
+                shortened_to(line.trim_end(), MAX_FOUND_LINE_CHARS)
+            ));
+        }
+        if found.len() > shown {
+            out.push_str(&format!(
+                "(Showing the first {shown}; narrow the query, or pass a larger `max` up to {MAX_FIND_LINES}.)\n"
+            ));
+        }
         Outcome::ok(out, summary)
     }
 
@@ -336,6 +453,52 @@ impl ToolBox {
         outcome
     }
 
+    /// Backtests the draft, which has to compile first: a script with errors has nothing to run.
+    fn backtest_draft(&self, input: &Value, cancel: &AtomicBool) -> Outcome {
+        let text = self.draft.text();
+        let diagnostics = (self.compile)(&text);
+        if diagnostics
+            .iter()
+            .any(|d| d.severity == DiagnosticSeverity::Error)
+        {
+            let all = drawer::copy_text(&diagnostics);
+            let shown: Vec<&str> = all.lines().take(MAX_PROBLEMS_AFTER_EDIT).collect();
+            return Outcome::error(format!(
+                "The draft has errors, so it cannot be backtested. Fix them first:\n{}",
+                shown.join("\n")
+            ));
+        }
+        let mut outcome = self.backtest.run(&text, input, cancel);
+        outcome.content = cap(outcome.content);
+        outcome
+    }
+
+    /// Optimizes the draft's inputs; like `backtest`, the draft has to compile first.
+    fn optimize_draft(&self, input: &Value, cancel: &AtomicBool) -> Outcome {
+        let text = self.draft.text();
+        let diagnostics = (self.compile)(&text);
+        if diagnostics
+            .iter()
+            .any(|d| d.severity == DiagnosticSeverity::Error)
+        {
+            let all = drawer::copy_text(&diagnostics);
+            let shown: Vec<&str> = all.lines().take(MAX_PROBLEMS_AFTER_EDIT).collect();
+            return Outcome::error(format!(
+                "The draft has errors, so it cannot be optimized. Fix them first:\n{}",
+                shown.join("\n")
+            ));
+        }
+        let mut outcome = optimize::run(
+            &text,
+            input,
+            self.backtest.feed(),
+            self.backtest.saved(),
+            cancel,
+        );
+        outcome.content = cap(outcome.content);
+        outcome
+    }
+
     fn edit(&self, input: &Value) -> Outcome {
         let (Some(old), Some(new)) = (string_arg(input, "old"), string_arg(input, "new")) else {
             return Outcome::error("`edit_script` needs `old` and `new`, both strings.");
@@ -386,6 +549,11 @@ impl ToolBox {
         };
         if text.trim().is_empty() {
             return Outcome::error("`text` is empty. Give the whole script.");
+        }
+        if self.draft.text().chars().count() > INLINE_SOURCE_CHARS {
+            return Outcome::error(
+                "The script is long: sending all of it back costs as much as reading it. Change it with `edit_script`, a piece at a time.",
+            );
         }
         let text = normalize(text);
         let lines = text.lines().count().max(1);
@@ -447,6 +615,19 @@ fn line_arg(input: &Value, name: &str) -> Option<usize> {
         .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
 }
 
+fn shortened(text: &str) -> String {
+    shortened_to(text, 40)
+}
+
+fn shortened_to(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let mut kept: String = text.chars().take(max.saturating_sub(1)).collect();
+    kept.push('\u{2026}');
+    kept
+}
+
 /// Cuts a long answer on a character boundary and says so.
 fn cap(text: String) -> String {
     if text.chars().count() <= MAX_RESULT_CHARS {
@@ -468,6 +649,20 @@ arguments it reads from line 1 (at most 400 lines at a time).",
                 "end": {"type": "integer", "description": "Last line, inclusive."},
             }}),
         ),
+        "outline_script" => (
+            "A map of the draft: its declaration, size, order and plot calls, its functions, methods and \
+types with their line ranges, and its inputs. Use it first on a long script. Takes no arguments.",
+            json!({"type": "object", "properties": {}}),
+        ),
+        "find_in_script" => (
+            "Lists the lines of the draft that contain some text (exact, case-sensitive), with their line \
+numbers and how many lines match in all. Use it to find where a name is defined or used, then \
+`read_script` around the hits.",
+            json!({"type": "object", "properties": {
+                "query": {"type": "string", "description": "The text to look for, on one line."},
+                "max": {"type": "integer", "description": "Most lines to list. Default 40, at most 80."},
+            }, "required": ["query"]}),
+        ),
         "compile" => (
             "Compiles the draft and lists its errors and warnings. Takes no arguments.",
             json!({"type": "object", "properties": {}}),
@@ -478,6 +673,51 @@ the hottest lines with their share, time and number of executions, the hottest b
 Use it to find what is slow before changing anything, and again after a change to check it. The \
 draft must compile. Takes no arguments.",
             json!({"type": "object", "properties": {}}),
+        ),
+        "backtest" => (
+            "Runs the draft, a strategy, on the preview chart's bars and returns its key figures \
+(net profit, win rate, profit factor, drawdown, Sharpe, Sortino, buy and hold) and a short trade \
+summary. Every argument is optional. `inputs` overrides script inputs by variable name; the other \
+arguments override the strategy's Properties for this run only and change nothing in the editor. \
+The draft must compile and call `strategy()`.",
+            json!({"type": "object", "properties": {
+                "inputs": {"type": "object", "description": "Input overrides: variable name to value."},
+                "initial_capital": {"type": "number", "description": "Starting capital."},
+                "order_size": {"type": "number", "description": "Default order size, in the unit of order_size_type."},
+                "order_size_type": {"type": "string", "enum": ["fixed", "cash", "percent_of_equity"]},
+                "commission": {"type": "number", "description": "Commission, in the unit of commission_type."},
+                "commission_type": {"type": "string", "enum": ["percent", "cash_per_order", "cash_per_contract"]},
+                "slippage": {"type": "number", "description": "Slippage in ticks."},
+                "pyramiding": {"type": "integer", "description": "Most entries in one direction."},
+                "from": {"type": "string", "description": "First day that may open trades, YYYY-MM-DD (UTC)."},
+                "to": {"type": "string", "description": "Day trading stops, YYYY-MM-DD (UTC), exclusive."},
+            }}),
+        ),
+        "optimize" => (
+            "Tries many values of a strategy's inputs on the preview chart's bars and returns the best \
+combinations, ranked by a metric on the first part of the bars (in-sample), with the score on the rest \
+(out-of-sample) beside it, and the best inputs ready to pass to `backtest`. `inputs` is required: an \
+input id to `{\"from\": n, \"to\": n, \"step\": n}` or `{\"values\": [..]}`; `{}` means the input's \
+default range. A grid over 2,000 combinations is refused: use wider steps, fewer inputs or \
+`search: \"random\"`. The other arguments override the strategy's Properties for these runs only, as in \
+`backtest`. The draft must compile and call `strategy()`; nothing in the editor changes.",
+            json!({"type": "object", "properties": {
+                "inputs": {"type": "object", "description": "Inputs to vary: input id to {from, to, step}, {values: [..]} or {} for its default range."},
+                "metric": {"type": "string", "enum": ["net_profit", "net_percent", "profit_factor", "sharpe", "sortino", "win_rate", "max_drawdown", "return_over_drawdown"], "description": "What to maximise. Default net_profit."},
+                "search": {"type": "string", "enum": ["grid", "random"], "description": "Every combination (default) or a random sample."},
+                "samples": {"type": "integer", "description": "Random search only: combinations to try. Default 100, at most 2000."},
+                "min_trades": {"type": "integer", "description": "Rows with fewer trades are not ranked. Default 10."},
+                "in_sample_percent": {"type": "integer", "description": "Percent of the bars used to rank; the rest checks it. 0 for no split, else 50 to 90. Default 70."},
+                "initial_capital": {"type": "number", "description": "Starting capital."},
+                "order_size": {"type": "number", "description": "Default order size, in the unit of order_size_type."},
+                "order_size_type": {"type": "string", "enum": ["fixed", "cash", "percent_of_equity"]},
+                "commission": {"type": "number", "description": "Commission, in the unit of commission_type."},
+                "commission_type": {"type": "string", "enum": ["percent", "cash_per_order", "cash_per_contract"]},
+                "slippage": {"type": "number", "description": "Slippage in ticks."},
+                "pyramiding": {"type": "integer", "description": "Most entries in one direction."},
+                "from": {"type": "string", "description": "First day that may open trades, YYYY-MM-DD (UTC)."},
+                "to": {"type": "string", "description": "Day trading stops, YYYY-MM-DD (UTC), exclusive."},
+            }, "required": ["inputs"]}),
         ),
         "submit_plan" => (
             "Gives the user your plan to approve, revise or discard. Call it once, when you have looked \
@@ -569,20 +809,20 @@ mod tests {
                 .map(|spec| spec.name)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names(Mode::Ask), ["read_script", "compile", "profile"]);
-        assert_eq!(
-            names(Mode::Plan),
-            ["read_script", "compile", "profile", "submit_plan"]
-        );
+        let reading = [
+            "read_script",
+            "outline_script",
+            "find_in_script",
+            "compile",
+            "profile",
+            "backtest",
+            "optimize",
+        ];
+        assert_eq!(names(Mode::Ask), reading);
+        assert_eq!(names(Mode::Plan), [&reading[..], &["submit_plan"]].concat());
         assert_eq!(
             names(Mode::Edit),
-            [
-                "read_script",
-                "compile",
-                "profile",
-                "edit_script",
-                "write_script"
-            ]
+            [&reading[..], &["edit_script", "write_script"]].concat()
         );
     }
 
@@ -839,6 +1079,28 @@ mod tests {
     }
 
     #[test]
+    fn optimizing_a_draft_with_errors_is_refused() {
+        let tools = ToolBox::new(Mode::Ask, "oops", failing);
+        let outcome = tools.run_for_test(&call("optimize", json!({"inputs": {"len": {}}})));
+        assert!(outcome.is_error);
+        assert!(
+            outcome.content.contains("cannot be optimized"),
+            "{}",
+            outcome.content
+        );
+    }
+
+    #[test]
+    fn optimize_is_labelled_by_its_inputs() {
+        let label = |input| ToolBox::label(&call("optimize", input));
+        assert_eq!(label(json!({})), "Optimizing the draft");
+        assert_eq!(
+            label(json!({"inputs": {"a": {}, "b": {}}})),
+            "Optimizing 2 inputs"
+        );
+    }
+
+    #[test]
     fn a_call_the_model_got_wrong_is_an_error_result_not_a_failure() {
         let tools = edit_box();
         let mut bad = call("read_script", json!({}));
@@ -848,11 +1110,9 @@ mod tests {
         assert!(outcome.content.contains("not valid JSON"));
         let unknown = tools.run_for_test(&call("run_the_markets", json!({})));
         assert!(unknown.is_error);
-        assert!(
-            unknown
-                .content
-                .contains("read_script, compile, profile, edit_script, write_script")
-        );
+        assert!(unknown.content.contains(
+            "read_script, outline_script, find_in_script, compile, profile, backtest, optimize, edit_script"
+        ));
     }
 
     #[test]
@@ -873,5 +1133,138 @@ mod tests {
         );
         assert_eq!(label("compile", json!({})), "Compiling the draft");
         assert_eq!(label("edit_script", json!({})), "Editing the script");
+    }
+
+    fn long_script() -> String {
+        let mut source = String::from("//@version=6\nindicator(\"long\")\n");
+        for n in 0..2_000 {
+            source.push_str(&format!("f{n}(x) =>\n    x + {n}\n"));
+        }
+        assert!(source.chars().count() > INLINE_SOURCE_CHARS);
+        source
+    }
+
+    #[test]
+    fn find_lists_matching_lines_with_their_numbers_and_the_total() {
+        let found = edit_box().run_for_test(&call("find_in_script", json!({"query": "plot("})));
+        assert!(!found.is_error);
+        assert_eq!(
+            found.content,
+            "2 lines contain `plot(`:\n4: plot(close)\n5: plot(open)\n"
+        );
+        assert_eq!(found.summary, "Searched for plot( \u{b7} 2 matches");
+    }
+
+    #[test]
+    fn find_with_no_hit_says_so_and_matches_case_exactly() {
+        let none = edit_box().run_for_test(&call("find_in_script", json!({"query": "PLOT"})));
+        assert!(!none.is_error);
+        assert_eq!(none.content, "No line of the draft contains `PLOT`.");
+    }
+
+    #[test]
+    fn find_stops_at_the_asked_for_count_and_at_the_cap_but_counts_every_match() {
+        let tools = ToolBox::new(Mode::Ask, &long_script(), clean);
+        let few = tools.run_for_test(&call("find_in_script", json!({"query": "x + ", "max": 3})));
+        assert!(
+            few.content.starts_with("2000 lines contain"),
+            "{}",
+            few.content
+        );
+        assert_eq!(
+            few.content
+                .lines()
+                .filter(|l| l.contains(":     x + "))
+                .count(),
+            3
+        );
+        assert!(few.content.contains("Showing the first 3"));
+        let default = tools.run_for_test(&call("find_in_script", json!({"query": "x + "})));
+        assert_eq!(
+            default
+                .content
+                .lines()
+                .filter(|l| l.contains(":     x + "))
+                .count(),
+            40
+        );
+        let capped = tools.run_for_test(&call(
+            "find_in_script",
+            json!({"query": "x + ", "max": 5000}),
+        ));
+        assert_eq!(
+            capped
+                .content
+                .lines()
+                .filter(|l| l.contains(":     x + "))
+                .count(),
+            80
+        );
+    }
+
+    #[test]
+    fn find_numbers_lines_from_one_on_a_crlf_script() {
+        let tools = ToolBox::new(Mode::Ask, "a\r\nb\r\nneedle\r\n", clean);
+        let found = tools.run_for_test(&call("find_in_script", json!({"query": "needle"})));
+        assert_eq!(found.content, "1 line contain `needle`:\n3: needle\n");
+    }
+
+    #[test]
+    fn find_needs_a_one_line_query() {
+        for input in [json!({}), json!({"query": ""}), json!({"query": "a\nb"})] {
+            assert!(
+                edit_box()
+                    .run_for_test(&call("find_in_script", input))
+                    .is_error
+            );
+        }
+    }
+
+    #[test]
+    fn outline_script_describes_the_current_draft_after_edits() {
+        let tools = edit_box();
+        let before = tools.run_for_test(&call("outline_script", json!({})));
+        assert!(
+            before.content.contains("plot: 2 calls"),
+            "{}",
+            before.content
+        );
+        tools.run_for_test(&call(
+            "edit_script",
+            json!({"old": "plot(open)\n", "new": ""}),
+        ));
+        let after = tools.run_for_test(&call("outline_script", json!({})));
+        assert!(after.content.contains("plot: 1 call,"), "{}", after.content);
+    }
+
+    #[test]
+    fn write_script_is_refused_on_a_long_draft_but_edit_script_still_works() {
+        let tools = ToolBox::new(Mode::Edit, &long_script(), clean);
+        let refused = tools.run_for_test(&call("write_script", json!({"text": "x = 1"})));
+        assert!(refused.is_error);
+        assert!(
+            refused.content.contains("edit_script"),
+            "{}",
+            refused.content
+        );
+        assert_eq!(tools.draft().text(), normalize(&long_script()));
+        let edited = tools.run_for_test(&call(
+            "edit_script",
+            json!({"old": "f7(x) =>\n    x + 7\n", "new": "f7(x) =>\n    x + 70\n"}),
+        ));
+        assert!(!edited.is_error, "{}", edited.content);
+        assert!(tools.draft().text().contains("x + 70"));
+    }
+
+    #[test]
+    fn the_new_tools_are_labelled() {
+        assert_eq!(
+            ToolBox::label(&call("outline_script", json!({}))),
+            "Outlining the script"
+        );
+        assert_eq!(
+            ToolBox::label(&call("find_in_script", json!({"query": "len"}))),
+            "Searching for len"
+        );
     }
 }

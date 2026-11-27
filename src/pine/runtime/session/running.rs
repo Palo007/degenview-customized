@@ -365,6 +365,9 @@ impl Session {
             );
         }
         let bar_index = self.working.bar_index as usize;
+        self.working
+            .broker
+            .record_bar(candle_for_risk.open_time, close);
         self.working.broker.record_equity(close);
         self.working
             .broker

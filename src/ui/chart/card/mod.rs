@@ -315,6 +315,8 @@ pub struct ChartCard {
     /// The preview's input overrides, kept here so they reach an instance made after they were set
     /// (the Pine Studio sets a script's saved inputs before its source arrives).
     preview_inputs: HashMap<String, InputValue>,
+    /// Strategy property overrides the chart's scripts run with.
+    pine_strategy: crate::pine::strategy::properties::StrategyProperties,
     /// The instances' runs: the latest output, failure and logs of each, run in the background.
     pine: ChartRuns,
     /// What a click on a candle is for while the chart is in "click a candle" mode.
@@ -452,6 +454,7 @@ impl Default for ChartCard {
             live: Default::default(),
             instances: Vec::new(),
             preview_inputs: HashMap::new(),
+            pine_strategy: Default::default(),
             pine: ChartRuns::default(),
             pick_kind: overlay::PickKind::default(),
             constructed: None,
@@ -560,6 +563,18 @@ impl ChartCard {
             self.viewport.horizontal.right_offset,
             self.reserved_slots(),
         )
+    }
+
+    /// The open times of the first and last candle on screen, by the same window the plot draws.
+    pub fn visible_time_span(&self, candles: &[Kline]) -> Option<(i64, i64)> {
+        let window = chart::canvas::visible_window(
+            candles.len(),
+            self.viewport.horizontal.visible,
+            self.viewport.horizontal.right_offset,
+            self.reserved_slots(),
+        );
+        let shown = candles.get(window.start..window.end)?;
+        Some((shown.first()?.open_time, shown.last()?.open_time))
     }
 
     /// The slots past the newest bar the plot keeps free: the right margin, or more where an

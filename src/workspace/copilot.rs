@@ -18,8 +18,8 @@ use crate::model::analysis::FeatureBar;
 use crate::model::analysis::range::{RangeSource, summarize_range};
 use crate::model::copilot::commands;
 use crate::model::copilot::{
-    CliSession, Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding, Role,
-    SessionSummary, Step, Transcript, parse_command,
+    COMPACT_SYSTEM, CliSession, Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding,
+    Role, SessionSummary, Step, Transcript, parse_command,
 };
 use crate::model::watchlist::now_ms;
 use crate::service::llm::LlmError;
@@ -347,13 +347,14 @@ impl CopilotPane {
         let Ok(exe) = locate::locate(prefs.claude_code_path.as_deref()) else {
             return;
         };
+        let shared = store.clone();
         title::spawn(
             ctx,
             Box::new(ClaudeCodeBackend::new(exe)),
-            store.clone(),
-            id,
             user,
             reply,
+            None,
+            move |title| history::set_generated_title(&shared, &id, title),
         );
     }
 
@@ -549,7 +550,7 @@ impl CopilotPane {
             }
         };
         let earlier = copilot::replay(&self.transcript.messages()[..point]);
-        match Compaction::start(ctx, backend, &model, earlier, point) {
+        match Compaction::start(ctx, backend, &model, COMPACT_SYSTEM, earlier, point) {
             Ok(job) => {
                 self.notice = None;
                 self.compaction = Some(job);

@@ -6,14 +6,20 @@ pub(in crate::pine_studio) mod bottom_bar;
 mod figures;
 pub(in crate::pine_studio) mod intro;
 pub(in crate::pine_studio) mod logs;
+mod optimizer;
+mod optimizer_heatmap;
+mod optimizer_results;
+mod performance;
 mod plot;
 pub(in crate::pine_studio) mod problems;
+mod properties;
 mod simulation;
 pub(in crate::pine_studio) mod tab_chrome;
 #[cfg(test)]
 pub(in crate::pine_studio) mod tabs_tests;
 mod trades;
 
+use super::inputs::InputValues;
 use super::library::prefs::DrawerTab;
 use crate::model::alert::pine::frequency_name;
 use crate::pine::compiler::program::VisualOutput;
@@ -594,10 +600,42 @@ pub fn report_summary(strategy: Option<&StrategyReport>, alerts: usize) -> Strin
     }
 }
 
+/// The views of a strategy's Report tab.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ReportView {
+    #[default]
+    Overview,
+    Performance,
+    Properties,
+    Optimizer,
+}
+
+/// What the Report tab asks for: new Properties values and the Optimizer's actions.
+#[derive(Default)]
+pub struct ReportOutput {
+    pub properties: Option<InputValues>,
+    pub optimizer: Vec<crate::pine_studio::optimizer::Action>,
+    /// A trade clicked in the list: its entry and exit time in ms (exit 0 while open), for the
+    /// preview chart to centre.
+    pub focus: Option<(i64, i64)>,
+    /// The "Trades on chart" switch was flipped to this.
+    pub trades_on_chart: Option<bool>,
+}
+
 /// The Report tab: a toolbar with what the script reported, and under it the strategy's figures,
 /// equity curve, simulation and trades, and the alerts the script raised, as cards. Where the width
-/// allows, the trades stand beside the figures.
-pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
+/// allows, the trades stand beside the figures. A strategy's tab has a switch for Performance (the
+/// trade statistics by side) and Properties (the form that overrides the script's strategy
+/// settings); `properties` are the overrides now in force, and the result is their new value after
+/// an edit. The Optimizer segment is listed when `optimizer` is given.
+pub fn report(
+    ui: &mut Ui,
+    visual: Option<&VisualOutput>,
+    properties: &InputValues,
+    optimizer: Option<&crate::pine_studio::optimizer::View>,
+    trades_on_chart: bool,
+) -> ReportOutput {
+    let mut out = ReportOutput::default();
     let strategy = visual.and_then(|v| v.strategy.as_ref());
     let alerts: &[AlertEvent] = visual.map_or(&[], |v| v.alerts.as_slice());
     chrome::toolbar(ui, |ui, width| {
@@ -626,7 +664,7 @@ pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
     });
     if strategy.is_none() && alerts.is_empty() {
         intro::report(ui);
-        return;
+        return out;
     }
     chrome::scroll(ui, "script-report-scroll", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -634,6 +672,47 @@ pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
             alerts_card(ui, alerts);
             return;
         };
+        let view_id = Id::new("script-report-view");
+        let mut view = ui
+            .data(|d| d.get_temp::<ReportView>(view_id))
+            .unwrap_or_default();
+        if view == ReportView::Optimizer && optimizer.is_none() {
+            view = ReportView::Overview;
+        }
+        let mut segments = vec![
+            kit::Segment::new(ReportView::Overview, "Overview"),
+            kit::Segment::new(ReportView::Performance, "Performance"),
+            kit::Segment::new(ReportView::Properties, "Properties"),
+        ];
+        if optimizer.is_some() {
+            segments.push(kit::Segment::new(ReportView::Optimizer, "Optimizer"));
+        }
+        if let Some(picked) = kit::segments(ui, view_id.with("switch"), &segments, view, true) {
+            view = picked;
+            ui.data_mut(|d| d.insert_temp(view_id, view));
+        }
+        ui.add_space(chrome::SECTION);
+        match view {
+            ReportView::Overview => {}
+            ReportView::Performance => {
+                performance::performance(ui, report);
+                return;
+            }
+            ReportView::Properties => {
+                out.properties = properties::show(ui, &report.declared, properties);
+                ui.add_space(chrome::SECTION);
+                out.trades_on_chart = properties::chart_section(ui, trades_on_chart);
+                ui.add_space(6.0);
+                properties::range_caption(ui, report);
+                return;
+            }
+            ReportView::Optimizer => {
+                if let Some(view) = optimizer {
+                    out.optimizer = optimizer::show(ui, view);
+                }
+                return;
+            }
+        }
         let alerts_below = |ui: &mut Ui| {
             if !alerts.is_empty() {
                 ui.add_space(chrome::SECTION);
@@ -648,15 +727,16 @@ pub fn report(ui: &mut Ui, visual: Option<&VisualOutput>) {
                     figures::strategy(ui, report);
                     alerts_below(ui);
                 },
-                |ui| trades::trades_card(ui, report),
+                |ui| out.focus = trades::trades_card(ui, report),
             );
         } else {
             figures::strategy(ui, report);
             ui.add_space(chrome::SECTION);
-            trades::trades_card(ui, report);
+            out.focus = trades::trades_card(ui, report);
             alerts_below(ui);
         }
     });
+    out
 }
 
 /// The alerts the script raised, newest first, with how many were live.

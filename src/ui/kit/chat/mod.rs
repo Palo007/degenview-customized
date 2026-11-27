@@ -1,5 +1,26 @@
 //! Pieces of a chat transcript that the Pine Studio assistant and the chart co-pilot share.
 
+mod ask;
+mod chats;
+mod slash;
+mod usage;
+mod working;
+
+#[cfg(test)]
+pub use ask::{ASK_OTHER, ASK_SEND, ASK_SKIP, ask_rect_id};
+pub use ask::{ask_answered, ask_card};
+pub use chats::{ChatsAction, ChatsMenu, chats_title};
+pub use slash::{slash_complete, slash_keys, slash_lock, slash_popup};
+pub use usage::usage_strip;
+#[cfg(test)]
+pub use usage::{usage_banner_text, usage_table};
+#[cfg(test)]
+pub use working::working_label;
+pub use working::{
+    CHAT_INDICATOR, CHAT_ROW_HEIGHT, CHAT_TRACE_INDENT, chat_note, queued_bubble, summary_divider,
+    working_header,
+};
+
 use crate::ui::{kit, theme};
 use eframe::egui::{self, Margin, Ui};
 

@@ -12,18 +12,24 @@ pub struct SlashCommand {
     pub takes_arguments: bool,
 }
 
+/// `/compact`: summarise the older messages of a chat.
+pub const COMPACT_COMMAND: SlashCommand = SlashCommand {
+    name: "/compact",
+    description: "Summarise older messages to save context",
+    takes_arguments: false,
+};
+
+/// `/new`: start a new chat.
+pub const NEW_COMMAND: SlashCommand = SlashCommand {
+    name: "/new",
+    description: "Start a new chat",
+    takes_arguments: false,
+};
+
 /// Every command, in the order the pop-up lists them.
 pub const SLASH_COMMANDS: [SlashCommand; 10] = [
-    SlashCommand {
-        name: "/compact",
-        description: "Summarise older messages to save context",
-        takes_arguments: false,
-    },
-    SlashCommand {
-        name: "/new",
-        description: "Start a new chat",
-        takes_arguments: false,
-    },
+    COMPACT_COMMAND,
+    NEW_COMMAND,
     SlashCommand {
         name: "/dispatch",
         description: "Cheap helpers gather facts in parallel, then the model answers",
@@ -68,20 +74,21 @@ pub const SLASH_COMMANDS: [SlashCommand; 10] = [
 
 /// The commands the pop-up offers for what is in the box: only while the text is a "/" and a
 /// first word still being typed (no space yet), those whose name starts with it, ignoring case.
-pub fn slash_matches(text: &str) -> Vec<SlashCommand> {
+pub fn slash_matches(commands: &[SlashCommand], text: &str) -> Vec<SlashCommand> {
     if !text.starts_with('/') || text.chars().any(char::is_whitespace) {
         return Vec::new();
     }
     let typed = text.to_ascii_lowercase();
-    SLASH_COMMANDS
-        .into_iter()
+    commands
+        .iter()
         .filter(|command| command.name.starts_with(&typed))
+        .copied()
         .collect()
 }
 
 /// Whether Enter should run `text` as it stands: it is exactly one command's name.
-pub fn is_exact_command(text: &str) -> bool {
-    SLASH_COMMANDS
+pub fn is_exact_command(commands: &[SlashCommand], text: &str) -> bool {
+    commands
         .iter()
         .any(|command| !command.takes_arguments && command.name.eq_ignore_ascii_case(text))
 }
@@ -192,7 +199,10 @@ mod tests {
     use super::*;
 
     fn names(text: &str) -> Vec<&'static str> {
-        slash_matches(text).iter().map(|c| c.name).collect()
+        slash_matches(&SLASH_COMMANDS, text)
+            .iter()
+            .map(|c| c.name)
+            .collect()
     }
 
     #[test]
@@ -218,12 +228,23 @@ mod tests {
 
     #[test]
     fn enter_runs_only_an_exact_command_and_completion_adds_a_space() {
-        assert!(is_exact_command("/new"));
-        assert!(is_exact_command("/COMPACT"));
-        assert!(!is_exact_command("/ne"));
-        assert!(!is_exact_command("/"));
-        assert!(!is_exact_command("/best-of-n"));
+        let all = &SLASH_COMMANDS;
+        assert!(is_exact_command(all, "/new"));
+        assert!(is_exact_command(all, "/COMPACT"));
+        assert!(!is_exact_command(all, "/ne"));
+        assert!(!is_exact_command(all, "/"));
+        assert!(!is_exact_command(all, "/best-of-n"));
         assert_eq!(completion(&SLASH_COMMANDS[1]), "/new ");
+    }
+
+    #[test]
+    fn a_shorter_list_offers_only_its_commands() {
+        let names: Vec<_> = slash_matches(&[NEW_COMMAND], "/")
+            .iter()
+            .map(|c| c.name)
+            .collect();
+        assert_eq!(names, ["/new"]);
+        assert!(!is_exact_command(&[NEW_COMMAND], "/compact"));
     }
 
     #[test]

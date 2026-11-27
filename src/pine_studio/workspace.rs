@@ -440,7 +440,48 @@ fn preview_pane(
                         preview.borrow_mut().apply_input_edit(edit);
                     }
                 }
-                DrawerTab::Report => drawer::report(ui, preview.borrow().visual()),
+                DrawerTab::Report => {
+                    let output = {
+                        let preview = preview.borrow();
+                        let view = preview.optimizer_view();
+                        drawer::report(
+                            ui,
+                            preview.visual(),
+                            &preview.property_values,
+                            Some(&view),
+                            preview.trades_on_chart,
+                        )
+                    };
+                    if let Some(values) = output.properties {
+                        preview.borrow_mut().set_property_values(values);
+                    }
+                    if let Some(on) = output.trades_on_chart {
+                        preview.borrow_mut().set_trades_on_chart(on);
+                    }
+                    if let Some((entry, exit)) = output.focus {
+                        preview.borrow_mut().scroll_to_span(entry, exit);
+                    }
+                    for action in output.optimizer {
+                        let mut preview = preview.borrow_mut();
+                        match action {
+                            crate::pine_studio::optimizer::Action::Edit(values) => {
+                                preview.set_optimizer_values(values)
+                            }
+                            crate::pine_studio::optimizer::Action::Run => {
+                                preview.start_optimizer(ui.ctx())
+                            }
+                            crate::pine_studio::optimizer::Action::Cancel => {
+                                preview.cancel_optimizer()
+                            }
+                            crate::pine_studio::optimizer::Action::Select(pos) => {
+                                preview.select_optimizer_row(pos, ui.ctx());
+                            }
+                            crate::pine_studio::optimizer::Action::Apply(pos) => {
+                                preview.apply_optimizer_row(pos)
+                            }
+                        }
+                    }
+                }
                 DrawerTab::Problems => {
                     let mut at = copied.borrow_mut();
                     if let Some(diagnostic) = drawer::problems(ui, &problems, &mut at) {

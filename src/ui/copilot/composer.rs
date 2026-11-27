@@ -3,37 +3,24 @@
 
 use super::{Action, Picker, View};
 use crate::model::copilot::{
-    Effort, ModelOption, SlashCommand, completion, is_exact_command, main_models, model_label,
-    slash_matches,
+    Effort, ModelOption, SLASH_COMMANDS, is_exact_command, main_models, model_label,
 };
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
-use eframe::egui::{self, Align, Align2, FontId, Id, Layout, Margin, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align, FontId, Id, Layout, Margin, Rect, Sense, Ui, pos2, vec2};
 
 const INPUT_ID: &str = "copilot-input";
-/// The row the pop-up highlights, with the text it was chosen for.
-const SELECTED: &str = "copilot-slash-selected";
-/// The text the pop-up was closed with Esc for: it stays closed until the text changes.
-const DISMISSED: &str = "copilot-slash-dismissed";
-
-/// The pop-up as it is drawn this frame.
-struct Slash {
-    matches: Vec<SlashCommand>,
-    selected: usize,
-}
-
 pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &mut Vec<Action>) {
     let running = view.running;
     let id = Id::new(INPUT_ID);
-    let focused = ui.memory(|m| m.has_focus(id));
     // The pop-up's keys are taken before the text box can see them.
-    let mut slash = slash_keys(ui, draft, id, focused);
+    let mut slash = kit::slash_keys(ui, draft, id, &SLASH_COMMANDS);
     // Enter sends; Shift+Enter adds a line. With the pop-up open and a half-typed command, Enter
     // completes the highlighted one instead.
     if kit::take_send_key(ui, id) {
         match &slash {
-            Some(open) if !is_exact_command(draft) => {
-                complete(ui.ctx(), draft, id, &open.matches[open.selected]);
+            Some(open) if !is_exact_command(&SLASH_COMMANDS, draft) => {
+                kit::slash_complete(ui.ctx(), draft, id, &open.matches[open.selected]);
                 slash = None;
             }
             _ => {
@@ -104,23 +91,12 @@ pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &m
             });
         });
     if slash.is_some() {
-        // Tab and Esc are the pop-up's while it is open: egui must not use them to leave the box.
-        ui.memory_mut(|memory| {
-            memory.set_focus_lock_filter(
-                id,
-                egui::EventFilter {
-                    tab: true,
-                    escape: true,
-                    horizontal_arrows: true,
-                    vertical_arrows: true,
-                },
-            );
-        });
+        kit::slash_lock(ui, id);
     }
     if let Some(open) = slash
-        && let Some(picked) = slash_popup(ui, frame.response.rect, &open)
+        && let Some(picked) = kit::slash_popup(ui, id, frame.response.rect, &open)
     {
-        complete(ui.ctx(), draft, id, &open.matches[picked]);
+        kit::slash_complete(ui.ctx(), draft, id, &open.matches[picked]);
     }
     ui.add_space(4.0);
     ui.add(
@@ -136,94 +112,6 @@ pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &m
 
 fn can_send(draft: &str, view: &View<'_>) -> bool {
     !draft.trim().is_empty() || (!view.running && !view.queue.is_empty())
-}
-
-/// Puts a command in the box, the cursor after it, and keeps the focus there.
-fn complete(ctx: &egui::Context, draft: &mut String, id: Id, command: &SlashCommand) {
-    *draft = completion(command);
-    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
-    state
-        .cursor
-        .set_char_range(Some(egui::text::CCursorRange::one(
-            egui::text::CCursor::new(draft.chars().count()),
-        )));
-    state.store(ctx, id);
-    ctx.memory_mut(|memory| memory.request_focus(id));
-}
-
-/// Up and Down move the highlight, Tab completes it, Esc closes the pop-up. None when it is not
-/// open: nothing to offer, the box is not focused, or Esc closed it for this text.
-fn slash_keys(ui: &mut Ui, draft: &mut String, id: Id, focused: bool) -> Option<Slash> {
-    let matches = slash_matches(draft);
-    let dismissed = ui
-        .data(|data| data.get_temp::<String>(Id::new(DISMISSED)))
-        .unwrap_or_default();
-    if !focused || matches.is_empty() || dismissed == *draft {
-        return None;
-    }
-    let none = egui::Modifiers::NONE;
-    let (down, up, tab, esc) = ui.input_mut(|input| {
-        (
-            input.consume_key(none, egui::Key::ArrowDown),
-            input.consume_key(none, egui::Key::ArrowUp),
-            input.consume_key(none, egui::Key::Tab),
-            input.consume_key(none, egui::Key::Escape),
-        )
-    });
-    if esc {
-        let closed = draft.clone();
-        ui.data_mut(|data| data.insert_temp(Id::new(DISMISSED), closed));
-        return None;
-    }
-    let count = matches.len();
-    let mut selected = ui
-        .data(|data| data.get_temp::<(String, usize)>(Id::new(SELECTED)))
-        .filter(|(text, _)| text == draft)
-        .map_or(0, |(_, row)| row.min(count - 1));
-    if down {
-        selected = (selected + 1) % count;
-    }
-    if up {
-        selected = (selected + count - 1) % count;
-    }
-    let remembered = (draft.clone(), selected);
-    ui.data_mut(|data| data.insert_temp(Id::new(SELECTED), remembered));
-    if tab {
-        complete(ui.ctx(), draft, id, &matches[selected]);
-        return None;
-    }
-    Some(Slash { matches, selected })
-}
-
-/// The pop-up above the box: each command with its description in gray. The row clicked, if any.
-fn slash_popup(ui: &Ui, above: Rect, open: &Slash) -> Option<usize> {
-    let rows: Vec<(&str, Option<&str>)> = open
-        .matches
-        .iter()
-        .map(|command| (command.name, Some(command.description)))
-        .collect();
-    let width = kit::menu_width_for_rows(ui, &rows, 0.0).min(above.width());
-    let mut clicked = None;
-    egui::Area::new(Id::new("copilot-slash-popup"))
-        .order(egui::Order::Foreground)
-        .fixed_pos(pos2(above.left(), above.top() - 4.0))
-        .pivot(Align2::LEFT_BOTTOM)
-        .show(ui.ctx(), |ui| {
-            kit::menu_frame().show(ui, |ui| {
-                ui.set_width(width - kit::MENU_FRAME_MARGIN);
-                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                for (index, command) in open.matches.iter().enumerate() {
-                    let mut row = kit::MenuRow::new(command.name);
-                    row.shortcut = Some(command.description);
-                    row.focused = index == open.selected;
-                    row.reserve_icon = false;
-                    if kit::menu_row(ui, row).clicked() {
-                        clicked = Some(index);
-                    }
-                }
-            });
-        });
-    clicked
 }
 
 /// The model and effort buttons at the left of the bottom bar. Both are for a chat that is not

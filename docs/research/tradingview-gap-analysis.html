@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en" data-design-default="console">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DegenView vs TradingView — gap analysis</title>
+<script data-cp="theme.js">
+/* clear-pages theme.js — inlined in <head> by scripts/assemble.py.
+   Two designs: "clear" (Vulnerability Priority Guide) and "console" (FlashJira Feature Set).
+   Three skins: light, dusk (warm, low-blue), dark. No skin chosen = follow the viewer / OS.
+   Choices are kept per viewer in localStorage. A page can set its default design with <html data-design-default="console">. */
+(function () {
+  var root = document.documentElement, SKINS = ['light', 'dusk', 'dark'], DESIGNS = ['clear', 'console'];
+  var FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap';
+  function get(k, list) { try { var v = localStorage.getItem(k); return list.indexOf(v) >= 0 ? v : ''; } catch (e) { return ''; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function fonts() {
+    if (document.getElementById('cp-fonts')) return;
+    var l = document.createElement('link'); l.id = 'cp-fonts'; l.rel = 'stylesheet'; l.href = FONTS; document.head.appendChild(l);
+  }
+  function setDesign(d) { root.setAttribute('data-design', d); if (d === 'console') fonts(); }
+  var s = get('cp-skin', SKINS); if (s) root.setAttribute('data-skin', s);
+  setDesign(get('cp-design', DESIGNS) || (DESIGNS.indexOf(root.dataset.designDefault) >= 0 ? root.dataset.designDefault : 'clear'));
+
+  function skinNow() {
+    var k = root.getAttribute('data-skin'); if (k) return k;
+    var t = root.getAttribute('data-theme'); if (t === 'light' || t === 'dark') return t;
+    return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function group(label, items, now, pick) {
+    var box = document.createElement('div'); box.className = 'skin'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', label);
+    items.forEach(function (it) {
+      var b = document.createElement('button'); b.type = 'button'; b.dataset.v = it[0]; b.textContent = it[1];
+      b.addEventListener('click', function () { pick(it[0]); mark(); });
+      box.appendChild(b);
+    });
+    function mark() { var c = now(); box.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === c)); }); }
+    mark(); box._mark = mark; return box;
+  }
+  function build() {
+    var head = document.querySelector('header.top'); if (!head) return;
+    var tools = head.querySelector('.top-tools');
+    if (!tools) { tools = document.createElement('div'); tools.className = 'top-tools'; head.appendChild(tools); }
+    var d = group('Design', [['clear', 'Clear'], ['console', 'Console']], function () { return root.getAttribute('data-design'); },
+      function (v) { setDesign(v); put('cp-design', v); });
+    var k = group('Colour theme', [['light', '☀ Light'], ['dusk', '◐ Dusk'], ['dark', '☾ Dark']], skinNow,
+      function (v) { root.setAttribute('data-skin', v); put('cp-skin', v); });
+    tools.appendChild(d); tools.appendChild(k);
+    if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', k._mark);
+    new MutationObserver(k._mark).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+})();
+
+</script>
+<style data-cp="theme.css">
+/* clear-pages theme.css — inlined by scripts/assemble.py. Do not edit per page; add page CSS in a separate <style>.
+   Theme order: no choice → follows viewer (data-theme) or OS; a choice (data-skin) always wins. */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f9; --surface: #ffffff; --text: #18202a; --muted: #5b6573; --border: #dde2e8; --border-strong: #c3cad6;
+  --accent: #2457d6; --accent-ink: #ffffff; --head: #eef2f7;
+  --p1: #c62828; --p2: #d9480f; --p3: #a86b00; --p4: #1c64b4; --p5: #6b7280;
+  --up: #c62828; --down: #2e7d32; --ok: #2e7d32; --warn: #a86b00; --bad: #c62828; --info: #1c64b4;
+  --j-new: #5b6573; --j-prog: #1c64b4; --j-done: #2e7d32;
+  --shadow: 0 1px 3px rgba(16,24,40,.08); --shadow-pop: 0 10px 40px rgba(16,24,40,.18);
+  --font: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --mono: Consolas, "SFMono-Regular", Menlo, "Courier New", monospace;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e1116; --surface: #171b22; --text: #e7eaef; --muted: #9aa4b1; --border: #2a313b; --border-strong: #3a4454;
+    --accent: #7aa2ff; --accent-ink: #0e1116; --head: #1e242d;
+    --p1: #ff6b6b; --p2: #ff944d; --p3: #f2c14e; --p4: #5aa9ff; --p5: #a0a7b2;
+    --up: #ff6b6b; --down: #6fcf7a; --ok: #6fcf7a; --warn: #f2c14e; --bad: #ff6b6b; --info: #5aa9ff;
+    --j-new: #a0a7b2; --j-prog: #7aa2ff; --j-done: #6fcf7a;
+    --shadow: none; --shadow-pop: 0 10px 40px rgba(0,0,0,.5);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1116; --surface: #171b22; --text: #e7eaef; --muted: #9aa4b1; --border: #2a313b; --border-strong: #3a4454;
+  --accent: #7aa2ff; --accent-ink: #0e1116; --head: #1e242d;
+  --p1: #ff6b6b; --p2: #ff944d; --p3: #f2c14e; --p4: #5aa9ff; --p5: #a0a7b2;
+  --up: #ff6b6b; --down: #6fcf7a; --ok: #6fcf7a; --warn: #f2c14e; --bad: #ff6b6b; --info: #5aa9ff;
+  --j-new: #a0a7b2; --j-prog: #7aa2ff; --j-done: #6fcf7a;
+  --shadow: none; --shadow-pop: 0 10px 40px rgba(0,0,0,.5);
+}
+/* Explicit choice (theme switch). html[..]:root outranks the rules above. */
+html[data-skin="light"]:root {
+  color-scheme: light;
+  --bg: #f4f6f9; --surface: #ffffff; --text: #18202a; --muted: #5b6573; --border: #dde2e8; --border-strong: #c3cad6;
+  --accent: #2457d6; --accent-ink: #ffffff; --head: #eef2f7;
+  --p1: #c62828; --p2: #d9480f; --p3: #a86b00; --p4: #1c64b4; --p5: #6b7280;
+  --up: #c62828; --down: #2e7d32; --ok: #2e7d32; --warn: #a86b00; --bad: #c62828; --info: #1c64b4;
+  --j-new: #5b6573; --j-prog: #1c64b4; --j-done: #2e7d32;
+  --shadow: 0 1px 3px rgba(16,24,40,.08); --shadow-pop: 0 10px 40px rgba(16,24,40,.18);
+}
+html[data-skin="dusk"]:root {
+  /* warm, low-blue evening palette: amber accent, sepia surfaces, cream text, no blue hues */
+  color-scheme: dark;
+  --bg: #2a2420; --surface: #332c26; --text: #e9dcc8; --muted: #b5a38c; --border: #4a3f35; --border-strong: #5e5043;
+  --accent: #e0a458; --accent-ink: #2a2420; --head: #3b332b;
+  --p1: #e8876c; --p2: #e9a15c; --p3: #d6bf6a; --p4: #a8b886; --p5: #ad9f8c;
+  --up: #e8876c; --down: #a9c27e; --ok: #a9c27e; --warn: #d6bf6a; --bad: #e8876c; --info: #a8b886;
+  --j-new: #ad9f8c; --j-prog: #e0a458; --j-done: #a9c27e;
+  --shadow: 0 1px 3px rgba(0,0,0,.3); --shadow-pop: 0 10px 40px rgba(0,0,0,.5);
+}
+html[data-skin="dark"]:root {
+  color-scheme: dark;
+  --bg: #0e1116; --surface: #171b22; --text: #e7eaef; --muted: #9aa4b1; --border: #2a313b; --border-strong: #3a4454;
+  --accent: #7aa2ff; --accent-ink: #0e1116; --head: #1e242d;
+  --p1: #ff6b6b; --p2: #ff944d; --p3: #f2c14e; --p4: #5aa9ff; --p5: #a0a7b2;
+  --up: #ff6b6b; --down: #6fcf7a; --ok: #6fcf7a; --warn: #f2c14e; --bad: #ff6b6b; --info: #5aa9ff;
+  --j-new: #a0a7b2; --j-prog: #7aa2ff; --j-done: #6fcf7a;
+  --shadow: none; --shadow-pop: 0 10px 40px rgba(0,0,0,.5);
+}
+
+/* ---------- base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--font); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+img, svg, video { max-width: 100%; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { background: var(--head); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; word-break: break-word; }
+[hidden] { display: none !important; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+.wrap.wide { max-width: 1180px; }
+.scroll-x { overflow-x: auto; }
+
+/* ---------- header + theme switch ---------- */
+header.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 4px; letter-spacing: -.01em; text-wrap: balance; }
+.meta { margin: 0; color: var(--muted); font-size: 13px; }
+.top-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.skin { display: inline-flex; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 2px; flex: none; }
+.skin button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+.skin button:hover { color: var(--text); }
+.skin button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+/* ---------- blocks ---------- */
+.callout { background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--accent);
+           border-radius: 10px; padding: 14px 18px; margin: 0 0 24px; box-shadow: var(--shadow); font-size: 16px; }
+.callout b { color: var(--accent); }
+.callout.warn { border-left-color: var(--warn); } .callout.warn b { color: var(--warn); }
+.callout.bad  { border-left-color: var(--bad); }  .callout.bad b  { color: var(--bad); }
+.callout.ok   { border-left-color: var(--ok); }   .callout.ok b   { color: var(--ok); }
+section, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+                 padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
+h2 { font-size: 18px; margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+h3 { font-size: 15.5px; margin: 14px 0 6px; }
+.num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
+       border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 700; }
+.tag { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+.tag.down { color: var(--down); background: color-mix(in srgb, var(--down) 14%, transparent); }
+.tag.up   { color: var(--up);   background: color-mix(in srgb, var(--up) 14%, transparent); }
+p { margin: 6px 0; }
+ul, ol { margin: 6px 0 4px 20px; padding: 0; }
+li { margin: 3px 0; }
+.rule { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: var(--head); font-weight: 600; }
+.note { color: var(--muted); font-size: 13.5px; }
+section.example, .card.example { border-left: 4px solid var(--p2); }
+details { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
+details > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0; }
+dl.kv dt { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+dl.kv dd { margin: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.stat { font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat small { font-size: 13px; font-weight: 400; color: var(--muted); }
+
+/* ---------- tables ---------- */
+table { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+th { background: var(--head); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+tr:last-child td { border-bottom: none; }
+td.p { width: 1%; white-space: nowrap; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- badges + chips ---------- */
+.badge { display: inline-block; font-weight: 700; font-size: 13px; padding: 3px 10px; border-radius: 6px; white-space: nowrap; }
+.p1 { color: var(--p1); background: color-mix(in srgb, var(--p1) 14%, transparent); }
+.p2 { color: var(--p2); background: color-mix(in srgb, var(--p2) 14%, transparent); }
+.p3 { color: var(--p3); background: color-mix(in srgb, var(--p3) 16%, transparent); }
+.p4 { color: var(--p4); background: color-mix(in srgb, var(--p4) 14%, transparent); }
+.p5 { color: var(--p5); background: color-mix(in srgb, var(--p5) 16%, transparent); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
+        border: 1px solid var(--border); background: var(--surface); color: var(--muted); white-space: nowrap; }
+.chip.ok   { color: var(--ok);   border-color: color-mix(in srgb, var(--ok) 45%, transparent);   background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.chip.bad  { color: var(--bad);  border-color: color-mix(in srgb, var(--bad) 45%, transparent);  background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.chip.info { color: var(--info); border-color: color-mix(in srgb, var(--info) 45%, transparent); background: color-mix(in srgb, var(--info) 10%, transparent); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
+.dot.live { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+.days { font-size: 20px; font-weight: 700; }
+.days small { font-size: 13px; font-weight: 400; color: var(--muted); }
+
+/* ---------- controls ---------- */
+button, input, select, textarea { font: inherit; color: inherit; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+       border-radius: 8px; padding: 6px 13px; cursor: pointer; white-space: nowrap; font-size: 14px; text-decoration: none; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.small { padding: 2px 9px; font-size: 12.5px; border-radius: 6px; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+input[type=text], input:not([type]), select, textarea { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+       border-radius: 8px; padding: 7px 10px; min-width: 0; }
+textarea { width: 100%; resize: vertical; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 50;
+         background: var(--text); color: var(--bg); border-radius: 8px; padding: 8px 14px; font-size: 14px; box-shadow: var(--shadow-pop); }
+dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); padding: 20px; width: min(640px, calc(100vw - 24px)); box-shadow: var(--shadow-pop); }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+dialog h2 { margin-bottom: 12px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
+
+
+/* ---------- shared extras (both designs) ---------- */
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.lede { color: var(--muted); font-size: 16px; margin-top: 4px; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 7; background: var(--bg); border-bottom: 1px solid var(--border); margin: -8px 0 20px; }
+nav.toc .in { display: flex; gap: 4px; overflow-x: auto; padding: 8px 0; }
+nav.toc a { flex: none; color: var(--muted); text-decoration: none; font-size: 13px; padding: 5px 10px; border-radius: 6px; white-space: nowrap; }
+nav.toc a:hover { background: var(--head); color: var(--text); }
+nav.toc a b { color: var(--accent); margin-right: 5px; }
+section[id] { scroll-margin-top: 56px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.stats > div { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; }
+.stats .stat small { display: block; margin-top: 2px; }
+
+@media (max-width: 560px) {
+  header.top { flex-direction: column; }
+  .top-tools { justify-content: flex-start; }
+  h1 { font-size: 23px; }
+  th, td { padding: 8px 6px; }
+  dl.kv { grid-template-columns: 1fr; }
+}
+@media print {
+  .skin, .no-print, .toast { display: none !important; }
+  section, .callout, .card { box-shadow: none; break-inside: avoid; }
+  html:root, html[data-theme]:root, html[data-skin]:root { color-scheme: light; --bg: #fff; --surface: #fff; --text: #000; --muted: #444; --border: #ccc; --head: #f1f1f1; }
+}
+
+</style>
+<style data-cp="design-console.css">
+/* clear-pages design-console.css — the "Console" design (FlashJira Feature Set look). Inlined after theme.css.
+   Active when <html data-design="console">. Same class names as the Clear design; only tokens, type and shapes change.
+   Theme order as in theme.css: no choice → viewer / OS; data-skin wins. */
+html[data-design="console"]:root {
+  color-scheme: light;
+  --bg: #F5F7FA; --surface: #FFFFFF; --head: #F0F3F7; --text: #131A24; --muted: #5B6676; --border: #DCE1E8; --border-strong: #C5CCD6;
+  --accent: #A35F00; --accent-ink: #FFFFFF;
+  --p1: #B3261E; --p2: #C2560F; --p3: #A35F00; --p4: #1D5FBF; --p5: #6B7482;
+  --up: #B3261E; --down: #1B7F4B; --ok: #1B7F4B; --warn: #A35F00; --bad: #B3261E; --info: #1D5FBF;
+  --j-new: #6B7482; --j-prog: #1D5FBF; --j-done: #1B7F4B;
+  --shadow: none; --shadow-pop: 0 10px 40px rgba(16,24,40,.18);
+  --font: "Inter", "Segoe UI", system-ui, sans-serif; --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-design="console"]:root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0F141B; --surface: #171E28; --head: #1D2633; --text: #E8ECF2; --muted: #9AA6B6; --border: #2A3442; --border-strong: #3A4658;
+    --accent: #FFC24A; --accent-ink: #0F141B;
+    --p1: #FF8A80; --p2: #FFAB6B; --p3: #FFC24A; --p4: #7FB0FF; --p5: #9AA6B6;
+    --up: #FF8A80; --down: #5FD295; --ok: #5FD295; --warn: #FFC24A; --bad: #FF8A80; --info: #7FB0FF;
+    --j-new: #9AA6B6; --j-prog: #7FB0FF; --j-done: #5FD295; --shadow-pop: 0 10px 40px rgba(0,0,0,.5);
+  }
+}
+html[data-design="console"][data-theme="dark"]:root,
+html[data-design="console"][data-skin="dark"]:root {
+  color-scheme: dark;
+  --bg: #0F141B; --surface: #171E28; --head: #1D2633; --text: #E8ECF2; --muted: #9AA6B6; --border: #2A3442; --border-strong: #3A4658;
+  --accent: #FFC24A; --accent-ink: #0F141B;
+  --p1: #FF8A80; --p2: #FFAB6B; --p3: #FFC24A; --p4: #7FB0FF; --p5: #9AA6B6;
+  --up: #FF8A80; --down: #5FD295; --ok: #5FD295; --warn: #FFC24A; --bad: #FF8A80; --info: #7FB0FF;
+  --j-new: #9AA6B6; --j-prog: #7FB0FF; --j-done: #5FD295; --shadow-pop: 0 10px 40px rgba(0,0,0,.5);
+}
+html[data-design="console"][data-skin="light"]:root {
+  color-scheme: light;
+  --bg: #F5F7FA; --surface: #FFFFFF; --head: #F0F3F7; --text: #131A24; --muted: #5B6676; --border: #DCE1E8; --border-strong: #C5CCD6;
+  --accent: #A35F00; --accent-ink: #FFFFFF;
+  --p1: #B3261E; --p2: #C2560F; --p3: #A35F00; --p4: #1D5FBF; --p5: #6B7482;
+  --up: #B3261E; --down: #1B7F4B; --ok: #1B7F4B; --warn: #A35F00; --bad: #B3261E; --info: #1D5FBF;
+  --j-new: #6B7482; --j-prog: #1D5FBF; --j-done: #1B7F4B; --shadow-pop: 0 10px 40px rgba(16,24,40,.18);
+}
+/* Dusk: warm, low-blue, same rule as the Clear design's Dusk */
+html[data-design="console"][data-skin="dusk"]:root {
+  color-scheme: dark;
+  --bg: #241F1B; --surface: #2E2823; --head: #383029; --text: #E9DCC8; --muted: #B5A38C; --border: #463B31; --border-strong: #5A4C3F;
+  --accent: #E8A64A; --accent-ink: #241F1B;
+  --p1: #E8876C; --p2: #E9A15C; --p3: #D6BF6A; --p4: #A8B886; --p5: #AD9F8C;
+  --up: #E8876C; --down: #A9C27E; --ok: #A9C27E; --warn: #D6BF6A; --bad: #E8876C; --info: #A8B886;
+  --j-new: #AD9F8C; --j-prog: #E8A64A; --j-done: #A9C27E; --shadow-pop: 0 10px 40px rgba(0,0,0,.5);
+}
+
+/* ---------- shapes and type ---------- */
+html[data-design="console"] .wrap { max-width: 980px; }
+html[data-design="console"] .wrap.wide { max-width: 1240px; }
+html[data-design="console"] h1 { font: 700 38px/1.08 var(--display); letter-spacing: 0; }
+html[data-design="console"] h2 { font: 700 22px/1.2 var(--display); }
+html[data-design="console"] h3 { font: 600 15px/1.3 var(--font); }
+html[data-design="console"] .meta { font: 12px var(--mono); }
+html[data-design="console"] header.top { margin-bottom: 32px; }
+/* sections are open blocks with air between them; inner cards carry the boxes */
+html[data-design="console"] section { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; margin-bottom: 44px; }
+html[data-design="console"] .card, html[data-design="console"] .q-card { border-radius: 6px; box-shadow: none; }
+html[data-design="console"] section.example { border-left: 3px solid var(--p2); padding-left: 16px; }
+html[data-design="console"] .num { background: none; color: var(--accent); width: auto; height: auto; border-radius: 0; font: 500 13px var(--mono); }
+html[data-design="console"] section .num::before { content: "§"; margin-right: 2px; opacity: .7; }
+html[data-design="console"] .q-card .num::before { content: none; }
+html[data-design="console"] .callout { background: var(--head); border: 1px solid var(--border); border-left-width: 1px; border-radius: 6px; box-shadow: none; font-size: 15px; }
+html[data-design="console"] .callout b:first-child { display: block; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+html[data-design="console"] .callout.warn { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-color: transparent; }
+html[data-design="console"] .callout.ok   { background: color-mix(in srgb, var(--ok) 14%, var(--surface));   border-color: transparent; }
+html[data-design="console"] .callout.bad  { background: color-mix(in srgb, var(--bad) 14%, var(--surface));  border-color: transparent; }
+html[data-design="console"] .callout.info { background: color-mix(in srgb, var(--info) 14%, var(--surface)); border-color: transparent; }
+html[data-design="console"] .badge, html[data-design="console"] .tag, html[data-design="console"] .chip {
+  font: 500 11px var(--mono); letter-spacing: .04em; text-transform: uppercase; border-radius: 3px; padding: 3px 8px; }
+html[data-design="console"] .chip { border-color: transparent; }
+html[data-design="console"] th { font: 500 11px var(--mono); letter-spacing: .06em; background: var(--head); }
+html[data-design="console"] table { border: 1px solid var(--border); border-radius: 6px; border-collapse: separate; border-spacing: 0; overflow: hidden; background: var(--surface); }
+html[data-design="console"] .rule { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-radius: 6px; font-weight: 500; }
+html[data-design="console"] .stat { font: 700 32px/1.1 var(--display); }
+html[data-design="console"] .stat small, html[data-design="console"] dl.kv dt { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+html[data-design="console"] .btn { border-radius: 4px; }
+html[data-design="console"] .skin, html[data-design="console"] .skin button { border-radius: 4px; }
+html[data-design="console"] .skin button { font: 500 11.5px var(--mono); letter-spacing: .03em; }
+html[data-design="console"] details > summary { font: 500 12px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+html[data-design="console"] .q-grp > h2 { font: 500 12px var(--mono); color: var(--accent); }
+html[data-design="console"] .q-rec { font-family: var(--mono); border-radius: 3px; }
+html[data-design="console"] .q-opt { border-radius: 6px; }
+html[data-design="console"] .jira-chip { border-radius: 3px; }
+
+html[data-design="console"] .eyebrow { font: 500 12px var(--mono); letter-spacing: .08em; color: var(--accent); }
+html[data-design="console"] nav.toc a { font: 500 12px var(--mono); letter-spacing: .03em; border-radius: 4px; }
+html[data-design="console"] .stats > div { border-radius: 6px; }
+@media (max-width: 560px) { html[data-design="console"] h1 { font-size: 30px; } }
+@media print {
+  html[data-design]:root, html[data-design][data-skin]:root, html[data-design][data-theme]:root {
+    color-scheme: light; --bg: #fff; --surface: #fff; --text: #000; --muted: #444; --border: #ccc; --head: #f1f1f1; }
+}
+
+</style>
+<style>td code{white-space:nowrap}
+a{color:var(--muted);text-decoration:underline}
+.frow{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.35rem 0}
+.flab{min-width:6.5rem;color:var(--muted);font-family:var(--mono);font-size:.8rem}
+.fbtn{cursor:pointer;font:inherit}
+.fbtn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent-ink);background:var(--accent)}
+.chip.only{background:color-mix(in srgb,var(--accent) 20%,var(--surface));color:var(--text)}
+#f-q{min-width:16rem}
+tr.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap wide">
+<header class="top">
+  <div>
+    <div class="eyebrow">Gap analysis · draft</div>
+    <h1>DegenView vs TradingView — gap analysis</h1>
+    <p class="meta">Report · 25 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
+  </div>
+  <div class="top-tools"></div>
+</header>
+<nav class="toc"><div class="in"><a href="#filters"><b>⚲</b>Filter</a><a href="#s1"><b>1</b>Verdict</a><a href="#s2"><b>2</b>Method</a><a href="#s3"><b>3</b>Markets and data</a><a href="#s4"><b>4</b>Chart</a><a href="#s5"><b>5</b>Drawing tools</a><a href="#s6"><b>6</b>Indicators and Pine Script</a><a href="#s7"><b>7</b>Alerts and trading</a><a href="#s8"><b>8</b>Keys</a><a href="#s9"><b>9</b>Top gaps</a><a href="#s10"><b>10</b>Open checks</a></div></nav>
+
+<div class="callout warn">
+  <p><b>Verdict:</b> DegenView matches TradingView on the core chart, drawings, Pine and alerts, and is ahead on Pine tooling, AI, MCP, portfolio and market-flow panels. It is behind on data breadth (no futures or perpetuals, no screener, news or fundamentals), a few navigation keys, and reach (desktop only).</p>
+  <p>Act on these first: chart keys (small), Go to date and invert scale, perpetual and futures charts.</p>
+</div>
+
+<div class="callout ok">
+  <p><b>Update, 25 November 2026:</b> time-axis labels and the crosshair time tag now continue into the empty space right of the newest bar, like TradingView.</p>
+</div>
+
+<section id="s1">
+  <h2><span class="num">1</span> How big is the gap?</h2>
+  <div class="stats">
+    <div><span class="stat">32/82 <small>parity rows</small></span></div>
+    <div><span class="stat">23 <small>partial</small></span></div>
+    <div><span class="stat">15 <small>missing</small></span></div>
+    <div><span class="stat">12 <small>DegenView-only (ahead)</small></span></div>
+  </div>
+  <table>
+    <tr><th>Area</th><th>Parity</th><th>Partial</th><th>Missing</th><th>DegenView-only</th></tr>
+<tr><td>Markets and data</td><td class="n">3</td><td class="n">4</td><td class="n">4</td><td class="n">4</td></tr>
+<tr><td>Chart, scales and navigation</td><td class="n">13</td><td class="n">6</td><td class="n">4</td><td class="n">1</td></tr>
+<tr><td>Drawing tools</td><td class="n">3</td><td class="n">6</td><td class="n">0</td><td class="n">1</td></tr>
+<tr><td>Indicators and Pine Script</td><td class="n">4</td><td class="n">3</td><td class="n">2</td><td class="n">4</td></tr>
+<tr><td>Alerts and trading</td><td class="n">3</td><td class="n">2</td><td class="n">2</td><td class="n">1</td></tr>
+<tr><td>Keys, app and platform</td><td class="n">6</td><td class="n">2</td><td class="n">3</td><td class="n">1</td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>32</b></td><td class="n"><b>23</b></td><td class="n"><b>15</b></td><td class="n"><b>12</b></td></tr>
+  </table>
+</section>
+
+<section id="filters" class="no-print">
+  <h2>Filter</h2>
+  <div class="frow"><span class="flab">DegenView</span><button type="button" class="chip fbtn" data-v="parity" aria-pressed="false">Parity</button><button type="button" class="chip fbtn" data-v="partial" aria-pressed="false">Partial</button><button type="button" class="chip fbtn" data-v="missing" aria-pressed="false">Missing</button><button type="button" class="chip fbtn" data-v="only" aria-pressed="false">DegenView-only</button></div>
+  <div class="frow"><input id="f-q" type="search" placeholder="Search feature, note, file…"> <button type="button" class="btn small" id="f-reset">Clear filters</button></div>
+  <p class="note" id="f-sum"></p>
+</section>
+
+<section id="s2">
+  <h2><span class="num">2</span> How was this made?</h2>
+  <dl class="kv">
+    <dt>DegenView status</dt><dd>From the repo on branch main (README.md, AGENTS.md, docs/*.md, changes/, a few greps of src/). <b>The app was not run</b> for this page.</dd>
+    <dt>TradingView side</dt><dd>From general knowledge. <b>Not checked</b> against the live product. Treat as "likely".</dd>
+    <dt>Parity</dt><dd>The feature exists and works the same way, as far as the docs say.</dd>
+    <dt>Partial</dt><dd>Some of it exists, or it is narrower than TradingView.</dd>
+    <dt>Missing</dt><dd>Nothing found in the repo. "Unverified" in a note means the docs are silent.</dd>
+    <dt>DegenView-only</dt><dd>Something TradingView does not have, or only in another form.</dd>
+    <dt>Evidence</dt><dd>Each note names the doc or source file. Many docs say their own geometry and visuals are inferred, not compared with TradingView.</dd>
+  </dl>
+</section>
+
+<section id="s3">
+  <h2><span class="num">3</span> Markets and data</h2>
+  <p class="lede">Where the prices come from and what the app shows next to them.</p>
+  <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
+<tr data-s="parity"><td>Markets</td><td>Crypto spot, many venues</td><td>Many feeds</td><td><span class="chip ok">Parity</span></td><td>Binance, Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, CoinGecko, DEX pairs. README.md; docs/agent-guides/market-data.md</td></tr>
+<tr data-s="missing"><td>Markets</td><td>Crypto perpetuals and futures</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Charts are spot only. docs/market-flow.md "Not done"; market-data.md (Bybit "spot only")</td></tr>
+<tr data-s="partial"><td>Markets</td><td>US stocks and ETFs</td><td>Real-time, paid tiers</td><td><span class="chip warn">Partial</span></td><td>Alpaca. Free key gives IEX only (2-4% of volume), SIP is delayed. market-data.md "Alpaca feeds"</td></tr>
+<tr data-s="partial"><td>Markets</td><td>Forex, futures, global stocks, indices</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>A TradingView source is listed in market-data.md:90 and planned in docs/degenview-tradingview-source.md. Whether it ships and works: unverified</td></tr>
+<tr data-s="only"><td>Markets</td><td>Prediction markets (Polymarket, Kalshi)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Charted as probabilities. README.md</td></tr>
+<tr data-s="only"><td>Markets</td><td>Market gauges (Fear and Greed, Altcoin Season)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>README.md</td></tr>
+<tr data-s="partial"><td>Markets</td><td>Timeframes</td><td>Seconds, ticks, ranges, custom</td><td><span class="chip warn">Partial</span></td><td>Custom count+unit minutes to months, via a picker (market-data.md:37-46). Second and tick units not seen in the repo: unverified</td></tr>
+<tr data-s="parity"><td>Markets</td><td>Quick symbol search (Ctrl+K)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/symbol-picker.md; shortcut.rs SYMBOL_SEARCH</td></tr>
+<tr data-s="parity"><td>Markets</td><td>Watchlists with live prices</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>README.md; docs/keyboard-shortcuts.md (Space steps the list). Column and flag depth vs TV: unverified</td></tr>
+<tr data-s="missing"><td>Markets</td><td>Screener (stocks, crypto)</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Nothing in README, AGENTS.md or docs. Absent</td></tr>
+<tr data-s="missing"><td>Markets</td><td>News, economic calendar, earnings</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Nothing in README or docs. Absent</td></tr>
+<tr data-s="missing"><td>Markets</td><td>Fundamentals and financial statements</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>No request.financial-style data found in docs/agent-guides/pine.md. Unverified</td></tr>
+<tr data-s="partial"><td>Markets</td><td>Order book (DOM)</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Binance spot only, no click-to-trade. docs/market-flow.md:199+</td></tr>
+<tr data-s="only"><td>Markets</td><td>Liquidations and taker flow panel</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Several exchanges. docs/market-flow.md</td></tr>
+<tr data-s="only"><td>Markets</td><td>Session statistics (gap fills, weekday effects)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>With sample sizes; also an MCP tool. docs/session-stats.md</td></tr>
+</table></div>
+</section>
+<section id="s4">
+  <h2><span class="num">4</span> Chart, scales and navigation</h2>
+  <p class="lede">The plot, its axes and how you move around it.</p>
+  <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
+<tr data-s="partial"><td>Chart types</td><td>Chart type count</td><td>About 20</td><td><span class="chip warn">Partial</span></td><td>18 types incl. Heikin Ashi, Renko, Kagi, Line Break, Point and Figure (README.md; docs/chart-types.md). The TV list is from general knowledge</td></tr>
+<tr data-s="partial"><td>Chart types</td><td>Strategies on price-based types</td><td>Standard OHLC fills option</td><td><span class="chip warn">Partial</span></td><td>Fills use constructed prices; "standard OHLC fills" not implemented. docs/chart-types.md:209</td></tr>
+<tr data-s="parity"><td>Scales</td><td>Regular, Percent, Indexed to 100, Log</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>One enum, per chart, saved. docs/price-scale.md</td></tr>
+<tr data-s="missing"><td>Scales</td><td>Invert price scale</td><td>Yes (Alt+I)</td><td><span class="chip bad">Missing</span></td><td>Planned in docs/keyboard-shortcuts-roadmap.md tier 2; no feature in src</td></tr>
+<tr data-s="partial"><td>Scales</td><td>Separate vertical scale per pane</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Pane scales autoscale; a vertical drag in a pane does nothing. docs/chart-navigation.md:263</td></tr>
+<tr data-s="parity"><td>Navigation</td><td>Drag to pan, drag scales to zoom, double-click reset</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-navigation.md (one ChartViewport)</td></tr>
+<tr data-s="parity"><td>Navigation</td><td>Time-axis labels and crosshair time tag in the empty space right of the newest bar</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Fixed 2026-11-25. Negative right_offset is empty space (chart-navigation.md). Not yet driven with a physical mouse</td></tr>
+<tr data-s="missing"><td>Navigation</td><td>Go to date</td><td>Yes (Alt+G)</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 2 only; no code found</td></tr>
+<tr data-s="parity"><td>Navigation</td><td>Navigation buttons (zoom, scroll, reset)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md table</td></tr>
+<tr data-s="missing"><td>Navigation</td><td>Time-range buttons (1D, 5D, 1M ...)</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>No doc or key found. Unverified</td></tr>
+<tr data-s="parity"><td>Cursors</td><td>Cross, Dot, Arrow, Demonstration, Eraser; values tooltip</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-cursors.md</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Grid of charts and saved layouts</td><td>Up to 8 on paid plans</td><td><span class="chip ok">Parity</span></td><td>README.md; docs/agent-guides/tabs-state.md. Chart limit: unverified</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Link zoom and position between charts</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-sync.md. Weekend drift across gaps noted at :201</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Link symbol, interval, time between tabs and windows</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/tab-linking.md (colour-tagged tabs)</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Pane buttons and drag-to-resize panes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md; changes/pane-drag-resize.md</td></tr>
+<tr data-s="missing"><td>Layout</td><td>Maximize one chart in the grid</td><td>Yes (Alt+Enter)</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 3 only</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Chart settings, canvas, templates, apply to all</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md (checked against TV pages)</td></tr>
+<tr data-s="partial"><td>Layout</td><td>Compare and overlay markets</td><td>New pane, own axis, any series style</td><td><span class="chip warn">Partial</span></td><td>Lines only, no new pane, no second axis column. docs/chart-overlays.md:205</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Right-click menus, Object tree, Table view</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-context-menu.md</td></tr>
+<tr data-s="partial"><td>Replay</td><td>Bar replay</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Exists, no lookahead (README.md). Untested end to end; alerts and paper orders disabled during replay. chart-navigation.md:265; chart-context-menu.md:255</td></tr>
+<tr data-s="parity"><td>Replay</td><td>Replay keys (step, play)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>shortcut.rs REPLAY_*</td></tr>
+<tr data-s="only"><td>Sharing</td><td>Chart snapshot with share link</td><td>Yes</td><td><span class="chip only">DegenView-only</span></td><td>Screenshot Studio: Select portion, compositions, backdrops, hosted providers. docs/snapshots.md</td></tr>
+<tr data-s="partial"><td>Window</td><td>Fullscreen and chart-only key</td><td>F11-style</td><td><span class="chip warn">Partial</span></td><td>Window can go fullscreen (OS); no key yet. Roadmap tier 3</td></tr>
+<tr data-s="parity"><td>Window</td><td>Light and dark themes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>README.md</td></tr>
+</table></div>
+</section>
+<section id="s5">
+  <h2><span class="num">5</span> Drawing tools</h2>
+  <p class="lede">What you can draw and how you edit it.</p>
+  <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
+<tr data-s="partial"><td>Drawings</td><td>Tool count</td><td>110+ (general knowledge)</td><td><span class="chip warn">Partial</span></td><td>80+ tools. README.md; docs/drawing-tools.md</td></tr>
+<tr data-s="parity"><td>Drawings</td><td>Lines, channels, pitchforks, brushes, shapes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>33 tools in two flyouts. docs/drawing-tools.md. Geometry inferred, not compared with TV</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Fibonacci and Gann</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Present. Typed text on a level and alerts on levels not done. docs/fibonacci-gann-tools.md:101,212</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Chart patterns, Elliott waves, cycles</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Six of fifteen Elliott degrees missing; no auto scan or targets. docs/pattern-tools.md:222+</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Position, forecast, volume profile, VWAP, measure</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>No account link, no contract specs, volume from chart bars. docs/forecast-tools.md:228+</td></tr>
+<tr data-s="parity"><td>Drawings</td><td>Text, note, table, image, post tools</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/annotation-tools.md</td></tr>
+<tr data-s="parity"><td>Drawings</td><td>Floating toolbar, properties dialog, lock, undo, hide by timeframe</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/drawing-tools.md (intro, :169)</td></tr>
+<tr data-s="parity"><td>Drawings</td><td>Draw in indicator panes (RSI, MACD, …)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>New 27 Nov 2026, branch feat/pane-drawings-magnet, not merged yet. Every tool works in a pane; drawings go with the indicator; Undo brings both back. docs/drawing-tools.md#panes</td></tr>
+<tr data-s="parity"><td>Drawings</td><td>Magnet shows the snap point before the click</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>New 27 Nov 2026, same branch. The crosshair jumps to the bar's OHLC (or the indicator value in a pane). docs/drawing-tools.md (Magnet and Keep drawing); docs/chart-cursors.md</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Names, folders, multi-select</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Names and folders in Object tree; multi-selection is not grouped on the chart. drawing-tools.md:356+</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Alert on a drawing</td><td>Any line</td><td><span class="chip warn">Partial</span></td><td>Horizontal line only, opens the editor. Sloped lines need a time-based condition. drawing-tools.md:356</td></tr>
+<tr data-s="only"><td>Drawings</td><td>Draw and edit through MCP</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Partly: some tools can be created, others only listed or deleted. drawing-tools.md</td></tr>
+</table></div>
+</section>
+<section id="s6">
+  <h2><span class="num">6</span> Indicators and Pine Script</h2>
+  <p class="lede">Built-in studies and the scripting runtime.</p>
+  <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
+<tr data-s="partial"><td>Indicators</td><td>Built-in catalog</td><td>100+ built-in</td><td><span class="chip warn">Partial</span></td><td>25+ native plus 20 bundled Pine indicators, searchable picker. README.md; docs/indicator-picker.md</td></tr>
+<tr data-s="missing"><td>Indicators</td><td>Community script library</td><td>Tens of thousands</td><td><span class="chip bad">Missing</span></td><td>None, by design (no account). LuxAlgo scripts cannot ship under GPL (indicator-picker.md:97)</td></tr>
+<tr data-s="partial"><td>Pine</td><td>Pine Script v6 runtime</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Runs locally; ~295 community scripts in the corpus test (AGENTS.md). Unsupported items warn, never silently. pine.md:7</td></tr>
+<tr data-s="parity"><td>Pine</td><td>request.security</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/agent-guides/pine.md:185</td></tr>
+<tr data-s="parity"><td>Pine</td><td>request.footprint and volume rows</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/pine-footprint.md; not inside request.security (PINE4034)</td></tr>
+<tr data-s="missing"><td>Pine</td><td>request.financial, earnings, economic</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Not found in docs. Unverified</td></tr>
+<tr data-s="parity"><td>Pine</td><td>Editor with themes, library, live preview chart</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Pine Studio. README.md; docs/editor-themes.md</td></tr>
+<tr data-s="parity"><td>Pine</td><td>Profiler</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/pine-profiler.md (TV side from general knowledge)</td></tr>
+<tr data-s="only"><td>Pine</td><td>Step debugger: breakpoints, stepping, watches, call stack</td><td>Console and log based</td><td><span class="chip only">DegenView-only</span></td><td>docs/pine-debugger.md. TV debugger comparison: unverified</td></tr>
+<tr data-s="partial"><td>Pine</td><td>Strategy report and statistics</td><td>Strategy tester</td><td><span class="chip warn">Partial</span></td><td>strategy.* stats, report drawer. Standard OHLC fills missing. pine.md:142; chart-types.md:209</td></tr>
+<tr data-s="only"><td>Pine</td><td>Monte Carlo simulation of a strategy</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>pine.md:377</td></tr>
+<tr data-s="only"><td>AI</td><td>AI assistant writes and fixes Pine; chart co-pilot</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Your own API key. docs/ai-assistant.md; docs/copilot.md. TV: none known</td></tr>
+<tr data-s="only"><td>AI</td><td>MCP server (read, change charts, alerts, paper trades)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Off by default, local, permission based. docs/agent-guides/mcp.md</td></tr>
+</table></div>
+</section>
+<section id="s7">
+  <h2><span class="num">7</span> Alerts and trading</h2>
+  <p class="lede">Notifications, orders and money.</p>
+  <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
+<tr data-s="parity"><td>Alerts</td><td>Price alerts (cross, once or repeating)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>README.md; docs/agent-guides/alerts-webhooks.md</td></tr>
+<tr data-s="parity"><td>Alerts</td><td>Pine alerts and webhooks</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>alerts-webhooks.md</td></tr>
+<tr data-s="partial"><td>Alerts</td><td>Alerts while the app is closed</td><td>Cloud, any device</td><td><span class="chip warn">Partial</span></td><td>Background agent on macOS only (README.md). Other systems: unverified</td></tr>
+<tr data-s="missing"><td>Alerts</td><td>Email, SMS and phone push</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Only in-app, desktop notifications and webhooks. README.md</td></tr>
+<tr data-s="missing"><td>Alerts</td><td>Create alert by key</td><td>Alt+A</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 2 only</td></tr>
+<tr data-s="parity"><td>Trading</td><td>Paper trading, orders on the chart</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Market, limit and stop. README.md</td></tr>
+<tr data-s="partial"><td>Trading</td><td>Live trading through brokers</td><td>Many brokers</td><td><span class="chip warn">Partial</span></td><td>Coinbase-first crate; never run on a real account by the author. Brackets, TWAP, scaled orders missing. docs/broker-trading.md:212+</td></tr>
+<tr data-s="only"><td>Portfolio</td><td>Portfolio ledger, P&amp;L, allocation, CSV import</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>docs/portfolio-page.md; docs/portfolio-cards.md</td></tr>
+</table></div>
+</section>
+<section id="s8">
+  <h2><span class="num">8</span> Keys, app and platform</h2>
+  <p class="lede">How it feels to work in, and where it runs.</p>
+  <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
+<tr data-s="parity"><td>Keys</td><td>Type to change symbol and interval</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/keyboard-shortcuts.md "Typing on the chart"</td></tr>
+<tr data-s="parity"><td>Keys</td><td>Shortcuts sheet (F1) and one shortcut table</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>src/ui/shortcut.rs; tests fail on clashes</td></tr>
+<tr data-s="partial"><td>Keys</td><td>Drawing tool keys</td><td>Alt+key for most tools</td><td><span class="chip warn">Partial</span></td><td>Six chords only: Alt+T/H/J/V/C/F. shortcut.rs TOOL_*</td></tr>
+<tr data-s="missing"><td>Keys</td><td>Scroll and zoom with arrow keys</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 2; NavAction exists, keys do not</td></tr>
+<tr data-s="parity"><td>Keys</td><td>Undo and redo</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>shortcut.rs UNDO, REDO</td></tr>
+<tr data-s="parity"><td>Keys</td><td>Indicators on /, hide drawings, snapshot keys</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>keyboard-shortcuts.md Chart table</td></tr>
+<tr data-s="parity"><td>Platform</td><td>Desktop app on macOS, Windows, Linux</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>README.md; self-updating</td></tr>
+<tr data-s="missing"><td>Platform</td><td>Web and mobile apps</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Desktop only. README.md platforms</td></tr>
+<tr data-s="parity"><td>Platform</td><td>Tabs and detached windows, saved session</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/agent-guides/tabs-state.md</td></tr>
+<tr data-s="partial"><td>Platform</td><td>Settings sync between devices</td><td>Cloud account</td><td><span class="chip warn">Partial</span></td><td>iCloud Sync (docs/icloud-sync.md). Reach beyond Apple devices: unverified</td></tr>
+<tr data-s="only"><td>Platform</td><td>No account, free, open source (GPL-3.0)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>README.md</td></tr>
+<tr data-s="missing"><td>Platform</td><td>Social: publish ideas, chat, streams</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Absent, by design (private, no account)</td></tr>
+</table></div>
+</section>
+
+<section id="s9">
+  <h2><span class="num">9</span> Top gaps to close</h2>
+  <p class="lede">Ordered by daily use first, then effort. S = days, M = a week or two, L = a month or more.</p>
+  <table>
+    <tr><th>#</th><th>Gap</th><th>Effort</th><th>Why / where</th></tr>
+<tr><td class="n">1</td><td>Chart keys: arrows scroll, Ctrl+arrows zoom, Alt+A alert, more drawing-tool chords</td><td class="n"><span class="badge p5">S</span></td><td>Actions already exist (NavAction, alert editor). Tier 2 of docs/keyboard-shortcuts-roadmap.md.</td></tr>
+<tr><td class="n">2</td><td>Go to date (Alt+G) and invert price scale (Alt+I)</td><td class="n"><span class="badge p3">M</span></td><td>Both need a feature, not just a key. Roadmap tier 2.</td></tr>
+<tr><td class="n">3</td><td>Perpetual and futures charts, then the order book for them</td><td class="n"><span class="badge p1">L</span></td><td>Charts are spot only; the market-flow panel is waiting on it.</td></tr>
+<tr><td class="n">4</td><td>Alerts on sloped drawing lines and on Fibonacci levels</td><td class="n"><span class="badge p3">M</span></td><td>Needs a time-dependent condition in the alert engine, which also runs in the background agent.</td></tr>
+<tr><td class="n">5</td><td>Compare overlays: new pane, second axis, candle and area styles</td><td class="n"><span class="badge p3">M</span></td><td>docs/chart-overlays.md:205.</td></tr>
+<tr><td class="n">6</td><td>Time-range buttons and maximize-one-chart-in-grid</td><td class="n"><span class="badge p5">S</span></td><td>Small UI work; roadmap tier 3 covers the maximize.</td></tr>
+<tr><td class="n">7</td><td>Screener and a news / economic calendar panel</td><td class="n"><span class="badge p1">L</span></td><td>Absent today. Needs data sources and a table UI.</td></tr>
+<tr><td class="n">8</td><td>Fundamentals data and Pine request.financial family</td><td class="n"><span class="badge p1">L</span></td><td>Needs a provider first. Unverified whether any is planned.</td></tr>
+<tr><td class="n">9</td><td>Per-pane vertical scales and "standard OHLC fills" for strategies</td><td class="n"><span class="badge p3">M</span></td><td>chart-navigation.md:263; chart-types.md:209.</td></tr>
+<tr><td class="n">10</td><td>Remaining chart types, Elliott degrees, Fibonacci level text, more drawing tools</td><td class="n"><span class="badge p3">M</span></td><td>Closes the long tail of the 80+ vs 110+ tools gap.</td></tr>
+  </table>
+</section>
+
+<section id="s10">
+  <h2><span class="num">10</span> What is still not known?</h2>
+  <ul>
+    <li>the TradingView side of every row: not checked against the live app,</li>
+    <li>whether the TradingView market source (forex, futures, global stocks) ships and works: the docs list it, a plan file also exists,</li>
+    <li>the new right-of-last-bar labels and most navigation: tested through egui's input pipeline, not with a physical mouse (docs/chart-navigation.md),</li>
+    <li>replay end to end, live broker trading on a real account, and most drawing visuals: not compared or not run (see the "Not done" parts of each doc),</li>
+    <li>counts such as "18 chart types" and "80+ drawing tools" come from README.md; they were not recounted in code.</li>
+  </ul>
+</section>
+
+<p class="note">Facts as of 25 November 2026; pane drawings and the magnet preview added 27 November 2026. The scope and the priorities are yours to change.</p>
+</div>
+<script>
+(function(){
+  var sel=new Set(), q=document.getElementById('f-q');
+  function apply(){
+    var term=q.value.trim().toLowerCase(), rows=document.querySelectorAll('tr[data-s]'), n=0;
+    rows.forEach(function(r){
+      var ok=(!sel.size||sel.has(r.dataset.s))&&(!term||r.textContent.toLowerCase().indexOf(term)>-1);
+      r.classList.toggle('hide',!ok); if(ok)n++;
+    });
+    document.getElementById('f-sum').textContent=n+' of '+rows.length+' rows match.';
+  }
+  document.querySelectorAll('.fbtn').forEach(function(b){
+    b.addEventListener('click',function(){
+      var v=b.dataset.v;
+      if(sel.has(v)){sel.delete(v);b.setAttribute('aria-pressed','false');}else{sel.add(v);b.setAttribute('aria-pressed','true');}
+      apply();
+    });
+  });
+  q.addEventListener('input',apply);
+  document.getElementById('f-reset').addEventListener('click',function(){
+    sel.clear();document.querySelectorAll('.fbtn').forEach(function(b){b.setAttribute('aria-pressed','false');});q.value='';apply();
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

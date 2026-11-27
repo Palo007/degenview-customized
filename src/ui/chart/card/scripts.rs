@@ -157,6 +157,15 @@ impl ChartCard {
         }
     }
 
+    /// Sets the strategy property overrides the chart's scripts run with (the Properties form's
+    /// values); a change restarts the runs.
+    pub fn set_pine_strategy(
+        &mut self,
+        strategy: crate::pine::strategy::properties::StrategyProperties,
+    ) {
+        self.pine_strategy = strategy;
+    }
+
     /// Sets the input overrides the preview script runs with.
     pub fn set_pine_inputs(&mut self, inputs: HashMap<String, InputValue>) {
         self.set_pine_instance_inputs(PREVIEW_INSTANCE, &inputs);
@@ -198,6 +207,7 @@ impl ChartCard {
                 ChartTheme::DARK
             },
             visible_range: self.visible_open_range(bars),
+            strategy: &self.pine_strategy,
         };
         self.pine.update(ctx, &chart, &self.instances)
     }

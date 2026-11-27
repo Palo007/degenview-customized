@@ -13,6 +13,7 @@ use crate::model::pine::instance::{PineInstance, StoredInput, VisualOrder};
 use crate::pine::compiler::program::{ChartTheme, SymbolInfo, VisualOutput};
 use crate::pine::logs::LogHistory;
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow, style_rows};
+use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::Diagnostic;
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
@@ -104,6 +105,8 @@ pub struct ChartFrame<'a> {
     pub theme: ChartTheme,
     /// The open times of the first and last bar on screen, for a script that reads them.
     pub visible_range: Option<(i64, i64)>,
+    /// The strategy property overrides the runs apply on top of the script's `strategy()` call.
+    pub strategy: &'a StrategyProperties,
 }
 
 /// One run's `log.*()` messages. The epoch tells a restarted run from the one before it, which
@@ -127,6 +130,8 @@ struct Run {
     bar_seconds: Option<u64>,
     /// The chart colours the script ran against; a change of app theme runs it again.
     theme: ChartTheme,
+    /// The strategy overrides the run was built with; a change starts a new run.
+    strategy: StrategyProperties,
     worker: PineWorker,
     requested: Option<RunRevision>,
     generation: u64,
@@ -326,6 +331,7 @@ impl ChartRuns {
                     && run.symbol == *chart.symbol
                     && run.bar_seconds == bar_seconds
                     && run.theme == chart.theme
+                    && run.strategy == *chart.strategy
             });
             if !configured {
                 self.start(repaint, chart, instance);
@@ -419,6 +425,7 @@ impl ChartRuns {
                 inputs: instance.input_values(),
                 symbol: chart.symbol.clone(),
                 bar_seconds: chart.bar_seconds,
+                strategy: chart.strategy.clone(),
             },
             repaint.clone(),
         );
@@ -430,6 +437,7 @@ impl ChartRuns {
                 symbol: chart.symbol.clone(),
                 bar_seconds: chart.bar_seconds.map(f64::to_bits),
                 theme: chart.theme,
+                strategy: chart.strategy.clone(),
                 worker,
                 requested: None,
                 generation: 0,

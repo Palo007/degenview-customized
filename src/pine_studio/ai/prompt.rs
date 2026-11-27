@@ -6,6 +6,8 @@
 //! wrong often enough that applying one blindly would corrupt the user's code, whereas a whole
 //! script can be compiled and diffed against the buffer before anything changes.
 
+use super::outline;
+use crate::model::copilot::SUMMARY_PREFIX;
 use crate::pine::compiler::symbol_catalog;
 use crate::pine::syntax::token::Diagnostic;
 use crate::pine_studio::drawer;
@@ -13,13 +15,16 @@ use crate::pine_studio::library::demo::BUNDLED;
 use crate::service::llm::ChatMessage;
 use serde::{Deserialize, Serialize};
 
-/// Same cap as the MCP server's script edits: a bigger script is a runaway, not a script.
-pub const MAX_SOURCE_CHARS: usize = 200_000;
+/// The most the assistant takes: the MCP server's cap on script edits. A bigger script is a runaway,
+/// not a script.
+pub const MAX_SOURCE_CHARS: usize = crate::mcp::pine::MAX_SOURCE_CHARS;
+/// A script up to this long is pasted into the request whole. A longer one is sent as an overview,
+/// and the model reads the parts it needs: pasting it every time would cost more than the work.
+pub const INLINE_SOURCE_CHARS: usize = 40_000;
 /// The exchanges kept in a request. Older ones are dropped: the script itself is always resent.
 const HISTORY_TURNS: usize = 6;
 const MAX_DIAGNOSTIC_LINES: usize = 20;
-const OMITTED: &str =
-    "[The script that was proposed here is omitted. The current script is in the last message.]";
+const OMITTED: &str = "[The script that was proposed here is omitted. The current script, or an overview of it, is in the last message.]";
 
 /// What a request may do. In Ask the assistant only talks: the script is never offered for
 /// applying, whatever the model writes. In Edit it may propose a whole new script.
@@ -57,6 +62,46 @@ pub enum Turn {
     User(String),
     /// The model's whole reply, code block included, and the mode the request was made in.
     Assistant { text: String, mode: Mode },
+    /// The app closed before the reply to the message above finished.
+    Interrupted { mode: Mode },
+    /// Where the conversation was compacted: what the model reads in place of every turn above.
+    Summary(String),
+}
+
+/// What the summary job is told to be.
+pub const PINE_COMPACT_SYSTEM: &str = "You write a compact, factual summary of a conversation between a Pine Script author and a coding assistant, so that the conversation can continue from the summary alone. Output only the summary, as short plain paragraphs or bullets, no preamble. Keep the script's name, every function, variable, input and plot name, line number, setting, value and constraint the user stated, the changes that were made or proposed and whether they were applied, compile errors still open, the decisions taken and the questions still open. Say what was done, what is in progress and what comes next. Do not invent anything and do not call tools.";
+
+/// A turn as the model reads it, if it reads it: an edit's script is dropped (the current one is
+/// resent), a plan's snippets stay, and an interrupted reply says so to keep the roles alternating.
+fn replayed(turn: &Turn) -> Option<ChatMessage> {
+    Some(match turn {
+        Turn::User(text) => ChatMessage::user(text.clone()),
+        Turn::Assistant {
+            text,
+            mode: Mode::Edit,
+        } => ChatMessage::assistant(without_script(text)),
+        Turn::Assistant {
+            text,
+            mode: Mode::Ask | Mode::Plan,
+        } => ChatMessage::assistant(text.clone()),
+        Turn::Interrupted { .. } => {
+            ChatMessage::assistant(crate::model::copilot::session::INTERRUPTED.to_owned())
+        }
+        Turn::Summary(_) => return None,
+    })
+}
+
+/// The turns the summary job is given: every turn as the model would read it, a summary from an
+/// earlier compaction as a message of its own.
+pub fn summary_source(turns: &[Turn]) -> Vec<ChatMessage> {
+    turns
+        .iter()
+        .filter_map(|turn| match turn {
+            Turn::Interrupted { .. } => None,
+            Turn::Summary(text) => Some(ChatMessage::user(format!("{SUMMARY_PREFIX}\n{text}"))),
+            _ => replayed(turn),
+        })
+        .collect()
 }
 
 pub fn system_prompt(mode: Mode) -> String {
@@ -102,10 +147,11 @@ pub fn agent_system_prompt(mode: Mode) -> String {
 interpreter. You work on a private copy of the user's script, the draft, with tools. Nothing reaches \
 their editor until they review your changes and apply them.\n\n\
 How to work:\n\
-- The current script, its compiler diagnostics and the request are in the last message. Use \
-`read_script` for a part of a long script you need to see again.\n\
+- The current script, its compiler diagnostics and the request are in the last message; for a long \
+script, an overview in place of the script. Use `outline_script`, `find_in_script` and `read_script` \
+to see the parts of a long script you need.\n\
 - Change the draft with `edit_script`: small exact replacements, with `old` copied from the script \
-and long enough to match once. Use `write_script` only when most of the script changes. Never put \
+and long enough to match once. Use `write_script` only when most of a short script changes. Never put \
 the `12: ` line numbers that `read_script` prints into `old`, `new` or `text`.\n\
 - Each change tells you whether the draft still compiles. Fix errors you caused; call `compile` for \
 the full list. Stop when the draft compiles and does what was asked.\n\
@@ -113,6 +159,11 @@ the full list. Stop when the draft compiles and does what was asked.\n\
 hottest lines, then `profile` again and compare. The executions are exact; the times vary a little \
 between runs, so do not claim an improvement the executions do not back. If it is already fast, or \
 nothing in it is worth changing, say so.\n\
+- For a strategy, `backtest` runs it on the preview chart's bars with optional input and Properties \
+overrides (capital, order size, commission, slippage, pyramiding, dates); quote its figures and do not \
+claim results it did not show. To tune inputs, `optimize` tries ranges of them and ranks the \
+results, then confirm the best with `backtest`; the best of many tries is partly luck, so check its \
+out-of-sample score.\n\
 - Keep everything the user did not ask you to change: names, inputs, comments, formatting. Start \
 with //@version=6 and keep the existing indicator(), strategy() or library() declaration unless asked.\n\
 - If the user asks a question or no change is needed, answer in prose and change nothing.\n\
@@ -124,11 +175,15 @@ reviews the changes as a diff. Write plain Markdown and `code` for names.\n\n",
         Mode::Plan => String::from(
             "You plan changes to Pine Script v6 for DegenView, a desktop charting app with its own Pine \
 interpreter. You are in PLAN mode: you cannot change the script, and nothing you do is applied. The \
-user's current script, its compiler diagnostics and their request are in the last message.\n\n\
+user's current script (for a long script, an overview of it), its compiler diagnostics and their request \
+are in the last message.\n\n\
 How to work:\n\
 - Look before you plan, with the tools that only look: `read_script` (a part of the script, with line \
-numbers), `compile` (the problems) and `profile` (runs the script on the preview chart's bars and says \
-where the time goes). For a request about speed, profile first and plan from what you measured.\n\
+numbers), `outline_script` (a map of a long script), `find_in_script` (the lines that contain some \
+text), `compile` (the problems), `profile` (runs the script on the preview chart's bars and says \
+where the time goes) `backtest` (runs a strategy on those bars and gives its key figures) and `optimize` (tries ranges of its \
+inputs and ranks them). For a \
+request about speed, profile first; for a strategy's results, backtest; to tune inputs, optimize; plan from what you measured.\n\
 - Then call `submit_plan` exactly once: a `summary` of what you found (with the figures you measured), \
 `steps` (each a `title`, a `detail` saying what to change and why, and the `lines` it applies to), and \
 the `expected_effect`, saying whether it is measured or a guess. After it you are done; add nothing.\n\
@@ -140,11 +195,13 @@ the code, which the next stage does. Keep to what this Pine implementation can d
         Mode::Ask => String::from(
             "You help with Pine Script v6 for DegenView, a desktop charting app with its own Pine \
 interpreter. You are in ASK mode: you cannot change the script, and nothing you write is applied to \
-it. The user's current script, its compiler diagnostics and their question are in the last message.\n\n\
-You have tools that only look: `read_script` (a part of the script, with line numbers), `compile` \
-(the problems) and `profile` (runs the script on the preview chart's bars and says where the time \
-goes). The script is already in front of you, so use them only when they help; for \"why is this slow?\" \
-call `profile` and answer from what it measured. Put the figures you rely on in your answer: only \
+it. The user's current script (for a long script, an overview of it), its compiler diagnostics and \
+their question are in the last message.\n\n\
+You have tools that only look: `read_script` (a part of the script, with line numbers), \
+`outline_script` (a map of a long script), `find_in_script` (the lines that contain some text), `compile` \
+(the problems), `profile` (runs the script on the preview chart's bars and says where the time \
+goes) and `backtest` (runs a strategy on those bars and gives net profit, drawdown, Sharpe and more). A short script is already in front of you, so use them only when they help; for \"why is this slow?\" \
+call `profile` and answer from what it measured; for \"how does it perform?\" call `backtest`; to tune inputs, call `optimize`, then confirm the best with `backtest`. Put the figures you rely on in your answer: only \
 your final message is kept, not what the tools returned.\n\n\
 How to answer:\n\
 - Answer the question directly and concisely, referring to names and lines in their script.\n\
@@ -201,10 +258,23 @@ fn fence_for(text: &str) -> String {
     "`".repeat((longest + 1).max(3))
 }
 
-/// The last message: the script as it is now, what the compiler says about it, and the request.
+/// Whether `source` is too long to paste into a request.
+pub fn is_long(source: &str) -> bool {
+    source.chars().count() > INLINE_SOURCE_CHARS
+}
+
+/// The last message: the script as it is now (or, when it is long, an overview of it), what the
+/// compiler says about it, and the request.
 pub fn user_turn(source: &str, request: &str, diagnostics: &[Diagnostic]) -> String {
-    let fence = fence_for(source);
-    let mut text = format!("Current script:\n{fence}pine\n{source}\n{fence}\n\n");
+    let mut text = if is_long(source) {
+        format!(
+            "Script overview:\n{}\nThe script is long, so it is not pasted: use outline_script, find_in_script and read_script to see the parts you need.\n\n",
+            outline::outline(source)
+        )
+    } else {
+        let fence = fence_for(source);
+        format!("Current script:\n{fence}pine\n{source}\n{fence}\n\n")
+    };
     let problems = drawer::copy_text(diagnostics);
     if problems.is_empty() {
         text.push_str("Compiler diagnostics for it: none.\n\n");
@@ -224,6 +294,16 @@ pub fn user_turn(source: &str, request: &str, diagnostics: &[Diagnostic]) -> Str
     text
 }
 
+/// The last message of a request that continues the CLI conversation over a script that has not
+/// changed since the model's last answer: the request, without the script or its diagnostics, which
+/// are unchanged too.
+pub fn unchanged_turn(request: &str) -> String {
+    format!(
+        "The script has not changed since your last answer. Use read_script, outline_script or find_in_script if you need to see it again.\n\nRequest: {}",
+        request.trim()
+    )
+}
+
 /// The messages for the next request: recent turns as typed, with earlier scripts left out, then
 /// the current script and the new request.
 pub fn build_messages(
@@ -232,23 +312,21 @@ pub fn build_messages(
     request: &str,
     diagnostics: &[Diagnostic],
 ) -> Vec<ChatMessage> {
-    let start = history.len().saturating_sub(HISTORY_TURNS);
-    let mut messages: Vec<ChatMessage> = history[start..]
+    // After a compaction the model reads its summary, then only the turns that came after it.
+    let summary = history
         .iter()
-        .map(|turn| match turn {
-            Turn::User(text) => ChatMessage::user(text.clone()),
-            // An edit's script is dropped from history (the current one is resent); a plan's
-            // snippets are part of what was said, so they stay.
-            Turn::Assistant {
-                text,
-                mode: Mode::Edit,
-            } => ChatMessage::assistant(without_script(text)),
-            Turn::Assistant {
-                text,
-                mode: Mode::Ask | Mode::Plan,
-            } => ChatMessage::assistant(text.clone()),
-        })
-        .collect();
+        .enumerate()
+        .rev()
+        .find_map(|(index, turn)| match turn {
+            Turn::Summary(text) => Some((index, text.as_str())),
+            _ => None,
+        });
+    let (summary, replay) = match summary {
+        Some((index, text)) => (Some(text), &history[index + 1..]),
+        None => (None, history),
+    };
+    let start = replay.len().saturating_sub(HISTORY_TURNS);
+    let mut messages: Vec<ChatMessage> = replay[start..].iter().filter_map(replayed).collect();
     // Providers want the conversation to open with the user and to alternate.
     while messages
         .first()
@@ -257,6 +335,10 @@ pub fn build_messages(
         messages.remove(0);
     }
     messages.push(ChatMessage::user(user_turn(source, request, diagnostics)));
+    // The conversation opens with a user message, the new request when nothing else is left.
+    if let (Some(summary), Some(first)) = (summary, messages.first_mut()) {
+        first.content = format!("{SUMMARY_PREFIX}\n{summary}\n\n{}", first.content);
+    }
     messages
 }
 
@@ -445,6 +527,89 @@ mod tests {
         assert!(text.contains("problem 19"));
         assert!(!text.contains("problem 20"));
         assert!(text.contains("… and 10 more."));
+    }
+
+    #[test]
+    fn an_interrupted_turn_is_replayed_as_a_short_assistant_message() {
+        let history = vec![
+            Turn::User("first".into()),
+            Turn::Interrupted { mode: Mode::Edit },
+        ];
+        let messages = build_messages(&history, "src", "again", &[]);
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[1].role, Role::Assistant);
+        assert_eq!(
+            messages[1].content,
+            crate::model::copilot::session::INTERRUPTED
+        );
+        assert_eq!(messages[2].role, Role::User);
+    }
+
+    fn exchange(n: usize) -> [Turn; 2] {
+        [
+            Turn::User(format!("u{n}")),
+            Turn::Assistant {
+                text: format!("a{n}"),
+                mode: Mode::Ask,
+            },
+        ]
+    }
+
+    #[test]
+    fn the_summary_leads_the_first_replayed_user_message() {
+        let mut history: Vec<Turn> = (0..2).flat_map(exchange).collect();
+        history.push(Turn::Summary("Gist.".to_owned()));
+        history.extend(exchange(2));
+        let messages = build_messages(&history, "src", "next", &[]);
+        // Only what follows the marker is replayed, with the summary in front of its first message.
+        assert_eq!(messages.len(), 3);
+        assert_eq!(
+            messages[0].content,
+            "Summary of the earlier conversation (from degenview):\nGist.\n\nu2"
+        );
+        assert_eq!(messages[1], ChatMessage::assistant("a2"));
+        assert!(!messages.iter().any(|m| m.content.contains("u0")));
+        // The latest summary wins.
+        history.push(Turn::Summary("Newer.".to_owned()));
+        let messages = build_messages(&history, "src", "next", &[]);
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].content.contains("Newer."));
+        assert!(!messages[0].content.contains("Gist."));
+    }
+
+    #[test]
+    fn a_summary_with_no_turns_after_it_leads_the_new_request() {
+        let mut history: Vec<Turn> = (0..2).flat_map(exchange).collect();
+        history.push(Turn::Summary("Gist.".to_owned()));
+        let messages = build_messages(&history, "src", "next", &[]);
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].role, Role::User);
+        assert!(
+            messages[0]
+                .content
+                .starts_with("Summary of the earlier conversation (from degenview):\nGist.\n\n")
+        );
+        assert!(messages[0].content.contains("Request: next"));
+    }
+
+    #[test]
+    fn summary_source_drops_edit_scripts() {
+        let history = vec![
+            Turn::User("first".into()),
+            Turn::Assistant {
+                text: "Done.\n```pine\n//@version=6\nplot(close)\n```\n".into(),
+                mode: Mode::Edit,
+            },
+            Turn::Interrupted { mode: Mode::Ask },
+            Turn::Summary("Earlier.".into()),
+            Turn::User("second".into()),
+        ];
+        let source = summary_source(&history);
+        assert_eq!(source.len(), 4);
+        assert!(!source[1].content.contains("plot(close)"));
+        assert_eq!(source[2].role, Role::User);
+        assert!(source[2].content.ends_with("\nEarlier."));
+        assert_eq!(source[3], ChatMessage::user("second"));
     }
 
     #[test]
@@ -659,5 +824,52 @@ mod tests {
         ];
         let messages = build_messages(&history, "x = 1", "go", &[]);
         assert_eq!(messages[1].content, "1. a\n2. b");
+    }
+
+    fn long_source() -> String {
+        let mut source = String::from("//@version=6\nindicator(\"long\")\n");
+        for n in 0..2_000 {
+            source.push_str(&format!("f{n}(x) =>\n    x + {n}\n"));
+        }
+        source
+    }
+
+    #[test]
+    fn a_script_up_to_the_limit_is_pasted_whole_and_a_longer_one_becomes_an_overview() {
+        let short = "//@version=6\nindicator(\"x\")\nplot(close)\n";
+        let turn = user_turn(short, "why?", &[]);
+        assert!(turn.contains(short) && !turn.contains("Script overview"));
+
+        let exact = format!("{short}{}", "a".repeat(INLINE_SOURCE_CHARS - short.len()));
+        assert_eq!(exact.chars().count(), INLINE_SOURCE_CHARS);
+        assert!(user_turn(&exact, "why?", &[]).contains("Current script:"));
+
+        let long = long_source();
+        let turn = user_turn(&long, "why?", &[]);
+        assert!(turn.starts_with("Script overview:\n"), "{turn}");
+        assert!(turn.contains("indicator \"long\" at line 2"));
+        assert!(turn.contains("function f0(x)") && turn.contains("more"));
+        assert!(turn.contains("use outline_script, find_in_script and read_script"));
+        assert!(turn.contains("Compiler diagnostics for it: none."));
+        assert!(turn.ends_with("Request: why?"));
+        assert!(
+            turn.len() < long.len() / 4,
+            "the overview is not the script"
+        );
+    }
+
+    #[test]
+    fn the_cap_is_the_mcp_servers() {
+        assert_eq!(MAX_SOURCE_CHARS, 1_000_000);
+    }
+
+    #[test]
+    fn every_mode_tells_the_model_about_the_overview_and_the_new_tools() {
+        for mode in [Mode::Ask, Mode::Plan, Mode::Edit] {
+            let prompt = agent_system_prompt(mode);
+            assert!(prompt.contains("overview"), "{mode:?}");
+            assert!(prompt.contains("outline_script"), "{mode:?}");
+            assert!(prompt.contains("find_in_script"), "{mode:?}");
+        }
     }
 }

@@ -50,7 +50,16 @@ pub use button::{
     sheet_button, sheet_button_focusable, tinted_button,
 };
 pub use card::{CARD_RADIUS, card_frame, divider, paint_card_badge, paint_well, panel_divider};
-pub use chat::{mono_block, take_send_key, user_bubble};
+#[cfg(test)]
+pub use chat::{
+    ASK_OTHER, ASK_SEND, ASK_SKIP, ask_rect_id, usage_banner_text, usage_table, working_label,
+};
+pub use chat::{
+    CHAT_INDICATOR, CHAT_ROW_HEIGHT, CHAT_TRACE_INDENT, ChatsAction, ChatsMenu, ask_answered,
+    ask_card, chat_note, chats_title, mono_block, queued_bubble, slash_complete, slash_keys,
+    slash_lock, slash_popup, summary_divider, take_send_key, usage_strip, user_bubble,
+    working_header,
+};
 pub use confirm::{Alert, Confirm, ConfirmOutcome, Notice, alert, confirm, notice, notice_with};
 pub use field::{FIELD_HEIGHT, field, field_frame, input_frame, plain_field, search_field};
 pub use form::{

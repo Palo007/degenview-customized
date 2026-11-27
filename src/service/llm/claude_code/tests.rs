@@ -4,7 +4,7 @@ use super::protocol::{self, Inbound};
 use super::status::{AuthStatus, parse};
 use super::translate::Translator;
 use super::*;
-use crate::model::copilot::{Effort, LimitNotice, TurnUsage};
+use crate::model::copilot::{Effort, LimitNotice, LimitWindow, TurnUsage};
 use crate::service::llm::ChatMessage;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -1174,11 +1174,40 @@ fn a_limit_warning_and_a_rejection_are_events_and_allowed_is_not() {
         vec![
             AgentEvent::RateLimit(LimitNotice {
                 rejected: false,
-                resets_at: Some(1_795_428_600)
+                resets_at: Some(1_795_428_600),
+                ..Default::default()
             }),
             AgentEvent::RateLimit(LimitNotice {
                 rejected: true,
-                resets_at: None
+                resets_at: None,
+                ..Default::default()
+            }),
+        ]
+    );
+    // The type and the share used come from the rate limit event.
+    let (events, _) = run(&[
+        json!({"type": "rate_limit_event", "rate_limit_info": {
+            "rateLimitType": "five_hour", "resetsAt": 1795466400, "status": "allowed_warning",
+            "surpassedThreshold": 0.9,
+            "unifiedWindows": {"five_hour": {"resetsAt": 1795466400, "status": "allowed_warning", "utilization": 0.93}}}}),
+        json!({"type": "rate_limit_event", "rate_limit_info": {
+            "rateLimitType": "seven_day", "resetsAt": 1795700000, "status": "allowed_warning",
+            "surpassedThreshold": 0.75}}),
+    ]);
+    assert_eq!(
+        events,
+        vec![
+            AgentEvent::RateLimit(LimitNotice {
+                rejected: false,
+                resets_at: Some(1_795_466_400),
+                window: LimitWindow::FiveHour,
+                used: Some(93),
+            }),
+            AgentEvent::RateLimit(LimitNotice {
+                rejected: false,
+                resets_at: Some(1_795_700_000),
+                window: LimitWindow::Weekly,
+                used: Some(75),
             }),
         ]
     );

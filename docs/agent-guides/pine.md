@@ -387,6 +387,49 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   Figures are painted galleys, so each carries an accessibility label (`Figure::spoken`). Compact
   chart settings report does not show it.
 
+### Strategy metrics, Properties and the date range
+
+- `pine::strategy::metrics` holds pure functions over a `StrategyReport`: `side_metrics(report, Side)` for
+  All / Long / Short, `buy_and_hold`, `max_run_up`, `monthly_returns`, `sharpe`, `sortino`. A report carries
+  `times` (bar open, ms) and `closes` parallel to `equity` (`Broker::record_bar`), which these need.
+- **Sharpe and Sortino follow TradingView**: monthly returns (UTC calendar months), risk-free rate 2 % a
+  year (`RISK_FREE_RATE_PER_YEAR`, so 2/12 % a month), not annualised; fewer than 2 months gives `None`.
+  They can differ from TradingView at month edges.
+- **Properties** (`pine::strategy::properties::StrategyProperties`, every field `Option`) override the
+  script's `strategy()` values: initial capital, order size and type, commission and type, slippage,
+  pyramiding, date range. `apply` writes them onto `StrategySettings`, `merged` layers one over another
+  (the backtest tool uses it). `Session::override_strategy` keeps them through rebuilds (`fresh_state`),
+  `ExecutionController::with_strategy` and `WorkerConfig` carry them to the chart. `StrategyReport::declared`
+  holds the script's own settings, which are the form's defaults.
+- **The date range blocks only new entry orders** on bars outside it (`DateRange::contains`, from inclusive,
+  to exclusive; `Broker::place`). The script still runs on every bar, so warm-up and plots stay aligned;
+  exits and closes still fill.
+- **Report tab**: a switch Overview / Performance / Properties for strategies (`drawer::ReportView`).
+  Performance (`drawer/performance.rs`) is the All / Long / Short table plus a whole-run panel.
+  Properties (`drawer/properties.rs`) is a synthetic input list shown with `inputs::cards`; edits save as
+  typed and go to `PreviewState::set_property_values`. Ids and conversion: `pine_studio::properties`.
+  The **Bars** property (`properties::BARS`, default 500, max 20,000 = `STRATEGY_BARS_MAX`) sets how many bars the
+  preview loads; a **From** date loads history back to that day plus `WARM_UP_BARS` (300) bars
+  (`properties::History::wanted`). Providers cap it: Kraken gives 720 bars, Gate.io about 8,900.
+  Performance also lists max consecutive wins and losses (`SideMetrics::max_consecutive_wins/losses`), and
+  `drawer/properties.rs::range_caption` prints "Testing on ..." (the evaluated bar range from `report.times`,
+  or the From/To dates when set) under the Properties form and in Performance, so the From field is never
+  filled with a derived value.
+  Saved per script in `script_preview_properties.json` (second `InputsStore`, beside
+  `script_preview_inputs.json`; absent id = no override).
+
+### Strategy optimizer
+
+The fourth Report segment (`ReportView::Optimizer`, strategies only) tries ranges of a strategy's inputs and ranks them.
+
+- **Model** (`pine::strategy::optimizer`, pure): `space` (axes, `default_range` from minval/maxval/step, `pickable`, grid and random `combinations`, cap `MAX_COMBINATIONS` = 2,000, at most 100 values an input, fixed `SEED`) and `score` (`Metric`, `Figures`, `rank`, `in_sample_cut`, `heatmap`). A grid over the cap is refused before any run. Rows under the minimum trades are kept but ranked after eligible ones. Max drawdown scores as minus the fraction.
+- **Runner** (`host::pine::optimize`): `start` makes a `Job` (coordinator thread `strategy-optimizer` plus scoped workers, `available_parallelism() - 1`, 1..=8); the program is compiled once and each run clones it. `Job::cancel` (also on drop) sets one flag installed on every `Session`, so Cancel stops mid-history. `start_pick` runs one combination over all bars for the Monte Carlo card of the selected row. Views never spawn threads.
+- **In-sample split**: percent 50..=90 (0 = off). In-sample run = `bars[..cut]`, out-of-sample = all bars with the date range starting at the cut, so warm-up is kept. Ranking uses the in-sample score; the out-of-sample score is shown beside it.
+- **Panel** (`pine_studio::optimizer::OptimizerPanel`): settings form, run, results (not saved), stale caption when the source changed. "Apply these inputs" writes the row values to the preview inputs (`PreviewState::apply_optimizer_row`), not the source.
+- **Views**: `drawer/optimizer.rs` (form, Run / Cancel, progress), `optimizer_results.rs` (table, at most 100 rows; no second Net profit column when that is the metric), `optimizer_heatmap.rs` (two inputs only).
+- Settings are saved per script in `script_preview_optimizer.json`, keys `opt:<id>` and friends in `pine_studio::optimizer`.
+- The assistant has an `optimize` tool: [AI assistant](../ai-assistant.md).
+
 ## Manager lifecycle
 
 - **Scripts edited outside the app** (a person's editor, a coding agent in the Scripts folder) reach

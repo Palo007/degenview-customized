@@ -1175,6 +1175,7 @@ mod tests {
                     SessionOptions {
                         owner: OWNER,
                         allowed: allowed.iter().map(|tool| (*tool).to_owned()).collect(),
+                        ..SessionOptions::default()
                     },
                 )
                 .unwrap();

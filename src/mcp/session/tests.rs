@@ -245,3 +245,88 @@ fn the_number_of_open_sessions_is_bounded() {
             .is_ok()
     );
 }
+
+/// A run's own tools, named `names`.
+struct Named(Vec<&'static str>);
+
+impl RunTools for Named {
+    fn specs(&self) -> Vec<crate::service::llm::ToolSpec> {
+        self.0
+            .iter()
+            .map(|name| crate::service::llm::ToolSpec {
+                name: (*name).to_owned(),
+                description: String::new(),
+                schema: serde_json::json!({"type": "object"}),
+            })
+            .collect()
+    }
+
+    fn call(
+        &self,
+        _: &str,
+        _: serde_json::Value,
+        _: &std::sync::atomic::AtomicBool,
+    ) -> RunToolAnswer {
+        RunToolAnswer {
+            content: String::new(),
+            is_error: false,
+        }
+    }
+}
+
+fn bringing(names: Vec<&'static str>) -> SessionOptions {
+    SessionOptions {
+        run_tools: Some(Arc::new(Named(names))),
+        ..SessionOptions::default()
+    }
+}
+
+#[test]
+fn the_pine_assistant_may_do_nothing_of_the_users() {
+    assert!(pine_assistant_permissions().is_empty());
+    assert!(tools_allowed_by(&pine_assistant_permissions()).is_empty());
+}
+
+#[test]
+fn a_session_keeps_the_tools_it_brought_and_only_for_its_own_id() {
+    let shared = McpShared::new();
+    let own = shared
+        .grant_session_for(
+            PINE_ASSISTANT_CLIENT_NAME,
+            pine_assistant_permissions(),
+            bringing(vec!["read_draft"]),
+        )
+        .unwrap();
+    let (_token, plain) = granted(&shared);
+    assert!(shared.run_tools(own.id()).is_some());
+    assert!(shared.run_tools(plain.id()).is_none());
+    assert!(shared.run_tools("c1").is_none());
+    drop(own);
+    assert!(
+        shared
+            .session_ids()
+            .iter()
+            .all(|id| shared.run_tools(id).is_none())
+    );
+}
+
+#[test]
+fn a_run_tool_cannot_take_the_name_of_a_routed_tool() {
+    let shared = McpShared::new();
+    let routed = crate::mcp::tools::LIST_CHARTS;
+    let Err(message) = shared.grant_session_for(
+        PINE_ASSISTANT_CLIENT_NAME,
+        pine_assistant_permissions(),
+        bringing(vec!["read_draft", routed]),
+    ) else {
+        panic!("a clashing name was accepted");
+    };
+    assert!(message.contains(routed), "{message}");
+    assert_eq!(shared.session_count(), 0);
+}
+
+#[test]
+fn the_options_print_the_names_of_the_tools_and_nothing_else() {
+    let shown = format!("{:?}", bringing(vec!["read_draft"]));
+    assert!(shown.contains("read_draft"), "{shown}");
+}

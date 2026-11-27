@@ -85,6 +85,14 @@ fn clock_seconds_at(ms: i64, utc_offset_secs: i64) -> String {
     )
 }
 
+/// "Sat" for the day `ms` falls on in the viewer's time zone.
+pub fn weekday_text(ms: i64, utc_offset_secs: i64) -> &'static str {
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    // 1970-01-01 was a Thursday.
+    let days = (ms.div_euclid(1_000) + utc_offset_secs).div_euclid(86_400);
+    DAYS[(days + 4).rem_euclid(7) as usize]
+}
+
 /// "Oct 9, 2026 14:03" in the viewer's time zone.
 pub fn date_time_text(ms: i64, utc_offset_secs: i64) -> String {
     format!(
@@ -146,6 +154,15 @@ mod tests {
         assert_eq!(clock_seconds_at(1_705_330_807_000, 0), "15:00:07");
         assert_eq!(clock_seconds_at(1_705_330_807_000, -8 * 3_600), "07:00:07");
         assert_eq!(clock_time_seconds(None), "—");
+    }
+
+    #[test]
+    fn weekdays_follow_the_viewers_zone() {
+        // 2024-01-15 23:30 UTC, a Monday; already Tuesday in UTC+2.
+        let ms = 1_705_361_400_000;
+        assert_eq!(weekday_text(ms, 0), "Mon");
+        assert_eq!(weekday_text(ms, 2 * 3_600), "Tue");
+        assert_eq!(weekday_text(0, 0), "Thu");
     }
 
     #[test]

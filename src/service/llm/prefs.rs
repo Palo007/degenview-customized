@@ -7,6 +7,24 @@ use super::claude_code::DEFAULT_MODEL;
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
 
+/// The Pine Studio assistant's model pick that lets the app choose per mode: Sonnet for Ask and
+/// Edit, Opus for Plan.
+pub const PINE_AUTO_MODEL: &str = "auto";
+
+/// What answers the Pine Studio assistant's requests.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PineBackend {
+    /// The user's Claude subscription, through the Claude Code CLI.
+    ClaudeCode,
+    /// The provider chosen in the panel's menu, over its HTTP API and the user's key. Also what a
+    /// value from a newer build reads as (serde needs that variant last), so it cannot reset the
+    /// other settings.
+    #[default]
+    #[serde(other)]
+    Api,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AiPrefs {
@@ -22,6 +40,10 @@ pub struct AiPrefs {
     pub auto_apply: bool,
     /// The model alias the chart co-pilot asks Claude Code for.
     pub claude_code_model: String,
+    /// Whether the Pine Studio assistant uses an API provider or Claude Code.
+    pub pine_backend: PineBackend,
+    /// The model alias the Pine Studio assistant asks Claude Code for, or [`PINE_AUTO_MODEL`].
+    pub pine_claude_code_model: String,
     /// The `claude` executable to run; none means look for it.
     pub claude_code_path: Option<String>,
     /// Let the chart co-pilot search the web and read public pages (the CLI's WebSearch and
@@ -45,6 +67,8 @@ impl Default for AiPrefs {
             compatible_base_url: String::new(),
             auto_apply: false,
             claude_code_model: DEFAULT_MODEL.to_owned(),
+            pine_backend: PineBackend::default(),
+            pine_claude_code_model: PINE_AUTO_MODEL.to_owned(),
             claude_code_path: None,
             copilot_web_tools: true,
             copilot_helpers: true,
@@ -121,6 +145,30 @@ mod tests {
                 .unwrap();
         assert_eq!(set.claude_code_model, "haiku");
         assert_eq!(set.claude_code_path.as_deref(), Some("/x/claude"));
+    }
+
+    #[test]
+    fn the_pine_assistant_uses_the_api_until_claude_code_is_chosen() {
+        let old: AiPrefs =
+            serde_json::from_str(r#"{"provider":"anthropic","autoApply":true}"#).unwrap();
+        assert_eq!(old.pine_backend, PineBackend::Api);
+        assert_eq!(old.pine_claude_code_model, PINE_AUTO_MODEL);
+        assert_eq!(PINE_AUTO_MODEL, "auto");
+        let kept: AiPrefs = serde_json::from_str(r#"{"pineClaudeCodeModel":"sonnet"}"#).unwrap();
+        assert_eq!(kept.pine_claude_code_model, "sonnet");
+        let chosen: AiPrefs = serde_json::from_str(
+            r#"{"pineBackend":"claudeCode","pineClaudeCodeModel":"opus","claudeCodeModel":"haiku"}"#,
+        )
+        .unwrap();
+        assert_eq!(chosen.pine_backend, PineBackend::ClaudeCode);
+        assert_eq!(chosen.pine_claude_code_model, "opus");
+        // The co-pilot's own pick is a separate setting.
+        assert_eq!(chosen.claude_code_model, "haiku");
+        // A backend a newer build added reads as the API and keeps the other settings.
+        let newer: AiPrefs =
+            serde_json::from_str(r#"{"pineBackend":"somethingNew","autoApply":true}"#).unwrap();
+        assert_eq!(newer.pine_backend, PineBackend::Api);
+        assert!(newer.auto_apply);
     }
 
     #[test]

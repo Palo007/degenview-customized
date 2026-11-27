@@ -1,9 +1,13 @@
-use super::transcript::{self, query_of, working_label};
+use super::transcript::{self, query_of};
 use super::*;
 use crate::model::copilot::{
-    AgentEvent, Effort, LimitNotice, ModelOption, ModelUsage, Pick, TurnUsage, UsageTotals,
+    AgentEvent, Effort, LimitNotice, LimitWindow, ModelOption, ModelUsage, Pick, TurnUsage,
+    UsageTotals,
 };
 use crate::service::llm::backend::scripted;
+use crate::ui::kit::{
+    ASK_OTHER, ASK_SEND, ASK_SKIP, ask_rect_id, usage_banner_text, usage_table, working_label,
+};
 use crate::ui::render_tests::{Screen, gallery_dir};
 use crate::ui::theme::{self, AppTheme};
 use serde_json::json;
@@ -530,18 +534,44 @@ fn the_banner_names_the_reset_time_in_the_viewers_zone() {
     let warn = LimitNotice {
         rejected: false,
         resets_at: Some(3_600 * 14 + 60 * 5),
+        ..Default::default()
     };
     assert_eq!(
-        usage::banner_text(&warn, 3_600),
+        usage_banner_text(&warn, 0, 3_600),
         "You are close to your Claude usage limit. Resets at 15:05."
     );
     let rejected = LimitNotice {
         rejected: true,
         resets_at: None,
+        ..Default::default()
     };
     assert_eq!(
-        usage::banner_text(&rejected, 0),
+        usage_banner_text(&rejected, 0, 0),
         "Claude usage limit reached."
+    );
+}
+
+#[test]
+fn the_banner_names_the_limit_and_the_reset_day() {
+    // 2024-01-17 10:00 UTC is a Wednesday; 2024-01-20 03:00 UTC a Saturday.
+    let wed = 1_705_485_600_000;
+    let weekly = |resets_secs| LimitNotice {
+        rejected: false,
+        resets_at: Some(resets_secs),
+        window: LimitWindow::Weekly,
+        used: Some(93),
+    };
+    assert_eq!(
+        usage_banner_text(&weekly(1_705_719_600), wed, 0),
+        "You have used 93% of your weekly Claude limit. Resets Sat 03:00."
+    );
+    assert_eq!(
+        usage_banner_text(&weekly(1_705_485_600 + 3_600), wed, 0),
+        "You have used 93% of your weekly Claude limit. Resets at 11:00."
+    );
+    assert_eq!(
+        usage_banner_text(&weekly(1_705_485_600 + 10 * 86_400), wed, 0),
+        "You have used 93% of your weekly Claude limit. Resets Jan 27, 2024 10:00."
     );
 }
 
@@ -564,7 +594,7 @@ fn the_usage_table_ends_with_a_total_row() {
         context: 1_600,
         window: 0,
     });
-    let rows = usage::table(&totals);
+    let rows = usage_table(&totals);
     assert_eq!(rows.len(), 3);
     assert_eq!(
         rows[0],
@@ -923,7 +953,7 @@ fn click_ask(
     }
     let rect = screen
         .ctx
-        .data(|data| data.get_temp::<egui::Rect>(ask::rect_id(part_id, label)))?;
+        .data(|data| data.get_temp::<egui::Rect>(ask_rect_id("copilot", part_id, label)))?;
     let pos = rect.center();
     let button = |pressed| egui::Event::PointerButton {
         pos,
@@ -984,7 +1014,7 @@ fn a_multiple_choice_is_sent_with_the_button_once_something_is_picked() {
         click_ask(&mut screen, &transcript, id, "Volume"),
         Some(Vec::new())
     );
-    let actions = click_ask(&mut screen, &transcript, id, ask::SEND).expect("drawn");
+    let actions = click_ask(&mut screen, &transcript, id, ASK_SEND).expect("drawn");
     assert_eq!(actions, vec![answered("Which levels?", "Pivots, Volume")]);
 }
 
@@ -997,11 +1027,11 @@ fn send_does_nothing_until_every_question_is_answered() {
     let mut screen = Screen::new(egui::vec2(WIDTH, HEIGHT));
     click_ask(&mut screen, &transcript, id, "A");
     assert_eq!(
-        click_ask(&mut screen, &transcript, id, ask::SEND),
+        click_ask(&mut screen, &transcript, id, ASK_SEND),
         Some(Vec::new())
     );
     click_ask(&mut screen, &transcript, id, "D");
-    let actions = click_ask(&mut screen, &transcript, id, ask::SEND).expect("drawn");
+    let actions = click_ask(&mut screen, &transcript, id, ASK_SEND).expect("drawn");
     let Some(Action::AnswerAsk(request, Reply::Answered(answers))) = actions.first() else {
         panic!("not answered: {actions:?}");
     };
@@ -1019,11 +1049,11 @@ fn other_takes_the_users_own_words() {
     )]);
     let mut screen = Screen::new(egui::vec2(WIDTH, HEIGHT));
     assert_eq!(
-        click_ask(&mut screen, &transcript, id, ask::OTHER),
+        click_ask(&mut screen, &transcript, id, ASK_OTHER),
         Some(Vec::new())
     );
     assert_eq!(
-        click_ask(&mut screen, &transcript, id, ask::SEND),
+        click_ask(&mut screen, &transcript, id, ASK_SEND),
         Some(Vec::new()),
         "an empty Other is no answer"
     );
@@ -1039,7 +1069,7 @@ fn other_takes_the_users_own_words() {
         &view,
         vec![egui::Event::Text("4h".into())],
     );
-    let actions = click_ask(&mut screen, &transcript, id, ask::SEND).expect("drawn");
+    let actions = click_ask(&mut screen, &transcript, id, ASK_SEND).expect("drawn");
     assert_eq!(actions, vec![answered("Which timeframe?", "4h")]);
 }
 
@@ -1051,7 +1081,7 @@ fn skip_declines_the_questions() {
         false,
     )]);
     let mut screen = Screen::new(egui::vec2(WIDTH, HEIGHT));
-    let actions = click_ask(&mut screen, &transcript, id, ask::SKIP).expect("drawn");
+    let actions = click_ask(&mut screen, &transcript, id, ASK_SKIP).expect("drawn");
     assert_eq!(
         actions,
         vec![Action::AnswerAsk("r1".into(), Reply::Skipped)]

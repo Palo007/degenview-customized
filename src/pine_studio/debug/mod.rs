@@ -35,6 +35,7 @@ use marks::{BreakpointMark, DebugMarks, GutterEvent, MarkKind, StopMark};
 use state::{DebugStates, KEY, ScriptDebugState, StoredBreakpoint};
 
 /// What a session is started on: the preview chart's bars as they are now.
+#[derive(Clone)]
 pub struct DebugFeed {
     pub bars: Vec<Kline>,
     pub symbol: SymbolInfo,

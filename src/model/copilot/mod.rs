@@ -32,22 +32,21 @@ pub mod usage;
 #[cfg(test)]
 mod usage_tests;
 
-#[cfg(test)]
-pub use compaction::AUTO_COMPACT_TOKENS;
-pub use compaction::{COMPACT_SYSTEM, Command, SUMMARY_PREFIX, parse_command, summary_request};
-#[cfg(test)]
-pub use composer::SLASH_COMMANDS;
+pub use compaction::{
+    AUTO_COMPACT_TOKENS, COMPACT_SYSTEM, Command, SUMMARY_PREFIX, TurnKind, compaction_point,
+    parse_command, summary_request,
+};
 pub use composer::{
-    Effort, ModelOption, Pick, SlashCommand, completion, is_exact_command, main_models,
-    model_label, slash_matches,
+    COMPACT_COMMAND, Effort, ModelOption, NEW_COMMAND, Pick, SLASH_COMMANDS, SlashCommand,
+    completion, is_exact_command, main_models, model_label, slash_matches,
 };
 pub use question::{Draft, Question, Reply};
 pub use rules::AllowRules;
 pub use session::{
     CliSession, DEFAULT_TITLE, KEY as HISTORY_KEY, Library, RangeBinding, Session, SessionSummary,
 };
-pub use title::{TITLE_SYSTEM, normalize_title, title_request};
-pub use usage::{LimitNotice, ModelUsage, TurnUsage, UsageTotals, model_title};
+pub use title::{TITLE_SYSTEM, clean_title, normalize_title, title_request};
+pub use usage::{LimitNotice, LimitWindow, ModelUsage, TurnUsage, UsageTotals, model_title};
 
 /// The most characters of a tool result the transcript keeps; the model gets the whole text.
 pub const PREVIEW_LIMIT: usize = 500;
@@ -710,7 +709,11 @@ impl Transcript {
             }
             AgentEvent::Usage(turn) => self.usage.add(&turn),
             AgentEvent::RateLimit(notice) => {
-                self.limit = Some(notice);
+                // Of two warnings in one run, the more severe stays.
+                let keep = self.limit_fresh && self.limit.is_some_and(|old| old.outranks(&notice));
+                if !keep {
+                    self.limit = Some(notice);
+                }
                 self.limit_fresh = true;
             }
             AgentEvent::RunFinished => {

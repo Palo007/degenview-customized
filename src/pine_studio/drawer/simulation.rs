@@ -284,6 +284,7 @@ mod tests {
 
     fn report(profits: &[f64]) -> StrategyReport {
         StrategyReport {
+            declared: Default::default(),
             settings: StrategySettings::default(),
             trades: profits
                 .iter()
@@ -294,6 +295,8 @@ mod tests {
                 .collect(),
             open_trades: Vec::new(),
             equity: Vec::new(),
+            times: Vec::new(),
+            closes: Vec::new(),
             open_profit: 0.0,
             chart: crate::model::ChartKind::Standard,
         }

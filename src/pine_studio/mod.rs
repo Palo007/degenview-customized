@@ -16,6 +16,8 @@ pub mod library;
 mod menu_bar;
 mod migrate_swift;
 mod open_script;
+pub(crate) mod optimizer;
+pub mod properties;
 mod preview;
 pub mod profiler;
 mod rail;
@@ -230,6 +232,12 @@ impl PineStudio {
             // A placeholder that publishes nothing; the app's host comes through `new`.
             themes: EditorThemeHost::default(),
         }
+    }
+
+    /// Gives the assistant the app's MCP state, once, so a request through Claude Code has a server
+    /// to reach its tools on.
+    pub fn set_chart_tools(&mut self, shared: &std::sync::Arc<crate::mcp::state::McpShared>) {
+        self.ai.set_server(shared);
     }
 
     /// Saves the open script on the next frame: the File menu's ⌘S reaches the app, not the

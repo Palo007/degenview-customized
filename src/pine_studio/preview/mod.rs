@@ -6,6 +6,7 @@
 //! the script for drawing, never the alert path.
 
 use super::inputs::{InputValues, InputsStore};
+use super::properties::History;
 use crate::model::pine::script::ScriptType;
 use crate::model::{DataSource, Kline, Timeframe};
 use crate::pine::compiler::program::{InputSchema, InputValue};
@@ -22,6 +23,7 @@ mod fetch;
 pub(super) mod market_picker;
 mod source;
 mod state;
+pub(super) mod trades;
 
 use market_picker::Picker;
 
@@ -30,6 +32,7 @@ const RECENTS_KEY: &str = "scriptPreview.recents";
 const TIMEFRAME_KEY: &str = "scriptPreview.timeRange";
 const CANDLE_KEY: &str = "scriptPreview.candleCount";
 const YZOOM_KEY: &str = "scriptPreview.yZoom";
+const TRADES_KEY: &str = "scriptPreview.tradesOnChart";
 const RECENTS_LIMIT: usize = 5;
 /// Quiet time after the last keystroke before the chart takes the new source.
 const APPLY_DELAY: Duration = Duration::from_millis(350);
@@ -145,6 +148,10 @@ pub struct PreviewState {
     last_fetch: Option<Instant>,
     /// What the candles on screen were fetched for.
     fetched_for: Option<(PreviewMarket, Timeframe)>,
+    /// The history the candles on screen were asked for (see `properties::History`), and whether
+    /// the fetch in flight is only the newest page, to join onto the history held.
+    fetched_history: Option<History>,
+    inbox_tail: bool,
     card: ChartCard,
     script_id: Option<String>,
     script_type: Option<ScriptType>,
@@ -162,6 +169,12 @@ pub struct PreviewState {
     pub(super) input_values: InputValues,
     inputs_store: InputsStore,
     inputs_dirty_at: Option<Instant>,
+    /// The strategy Properties overrides of the script, as typed values (see `pine_studio::properties`).
+    pub(super) property_values: InputValues,
+    properties_store: InputsStore,
+    properties_dirty_at: Option<Instant>,
+    /// The Optimizer's settings and results for the open script.
+    pub(super) optimizer: crate::pine_studio::optimizer::OptimizerPanel,
     /// The chart is waiting for a click on a candle, to stop the debugger at its bar.
     picking_bar: bool,
     /// The candle that was clicked (its open time, ms), until the debugger takes it.
@@ -172,6 +185,11 @@ pub struct PreviewState {
     picked_range: Option<(i64, i64)>,
     /// The picker asked to open Settings (Stocks need Alpaca keys).
     pending_settings: bool,
+    /// Each closed strategy trade is drawn on the chart as a position (on by default).
+    pub(super) trades_on_chart: bool,
+    /// The trade clicked in the report: its entry and exit time, drawn stronger.
+    trade_focus: Option<(i64, i64)>,
+    trade_cache: trades::Cache,
 }
 
 fn inputs_path() -> Option<std::path::PathBuf> {
@@ -179,6 +197,20 @@ fn inputs_path() -> Option<std::path::PathBuf> {
         return None;
     }
     crate::store::data_dir().map(|dir| dir.join("script_preview_inputs.json"))
+}
+
+fn properties_path() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::store::data_dir().map(|dir| dir.join("script_preview_properties.json"))
+}
+
+fn optimizer_path() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::store::data_dir().map(|dir| dir.join("script_preview_optimizer.json"))
 }
 
 /// What the toolbar shows of the preview chart: its market, the last price with the change over
@@ -199,9 +231,15 @@ impl PreviewState {
     pub(super) fn summary(&self) -> Summary {
         Summary {
             title: self.market.title(),
-            price: self
-                .price_line()
-                .map(|(price, change)| format!("{price}  {}", signed_percent(change))),
+            price: self.price_line().map(|(price, change)| {
+                let long = self.candles.len() > CANDLE_LIMIT as usize;
+                let bars = if long {
+                    format!("  ·  {} bars", self.candles.len())
+                } else {
+                    String::new()
+                };
+                format!("{price}  {}{bars}", signed_percent(change))
+            }),
             timeframe: self.timeframe,
             source: self.market.source,
         }

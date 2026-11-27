@@ -89,6 +89,21 @@ fn a_new_market_or_timeframe_starts_on_autoscale_and_keeps_the_saved_zoom() {
 }
 
 #[test]
+fn property_overrides_follow_the_script_and_are_kept_until_changed() {
+    let mut s = state();
+    let mut values = InputValues::new();
+    values.insert(
+        crate::pine_studio::properties::INITIAL_CAPITAL.into(),
+        crate::pine::compiler::program::InputValue::Float(5000.0),
+    );
+    s.set_property_values(values.clone());
+    assert_eq!(s.property_values, values);
+    assert!(s.properties_dirty_at.is_some());
+    s.flush_properties();
+    assert!(s.properties_dirty_at.is_none());
+}
+
+#[test]
 fn defaults_and_support() {
     let preview = state();
     assert_eq!(preview.market, PreviewMarket::default_market());

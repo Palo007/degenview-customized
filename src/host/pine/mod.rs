@@ -6,6 +6,7 @@
 
 pub mod batch;
 pub mod chart;
+pub mod optimize;
 pub mod subscription;
 
 use crate::lock::lock;
@@ -99,10 +100,11 @@ impl KlineSecurityDataProvider {
         let (source, symbol) = resolve_symbol(plain)?;
         let timeframe = timeframe_of(key.interval)?;
         // Enough candles for the chart's span plus the expression's own lookback, up to the
-        // service's page.
+        // service's reach (the strategy preview's maximum).
         let limit = chart.map_or(500, |chart| {
             let covering = (chart.end_ms - chart.start_ms) / (key.interval as i64 * 1_000).max(1);
-            (covering + 300).clamp(500, 1_000) as u32
+            (covering + 300).clamp(500, crate::model::market::history::STRATEGY_BARS_MAX as i64)
+                as u32
         });
         let candles = with_perpetual_fallback(source, &symbol, |source, symbol| {
             crate::service::fetch_klines(source, symbol, timeframe, limit)
@@ -259,6 +261,17 @@ pub fn run_script_checked_in_range(
     inputs: &HashMap<String, InputValue>,
     visible_range: Option<(i64, i64)>,
 ) -> (VisualOutput, Option<Diagnostic>) {
+    run_script_with(source, bars, symbol, inputs, visible_range, None)
+}
+
+fn run_script_with(
+    source: &str,
+    bars: &[Kline],
+    symbol: &SymbolInfo,
+    inputs: &HashMap<String, InputValue>,
+    visible_range: Option<(i64, i64)>,
+    properties: Option<&crate::pine::strategy::properties::StrategyProperties>,
+) -> (VisualOutput, Option<Diagnostic>) {
     let program = compiler::compile(source, Limits::default(), &LibraryRegistry);
     if !program.is_valid() || program.statements.is_empty() {
         let failure = program
@@ -275,6 +288,28 @@ pub fn run_script_checked_in_range(
             failure,
         );
     }
+    run_compiled(
+        program,
+        bars,
+        symbol,
+        inputs,
+        visible_range,
+        properties,
+        None,
+    )
+}
+
+/// Runs an already compiled, valid program over `bars`. `cancel` stops the run mid-history (the
+/// failure is then PINE8008). The optimizer compiles once and calls this for every combination.
+pub(crate) fn run_compiled(
+    program: crate::pine::compiler::program::CompiledProgram,
+    bars: &[Kline],
+    symbol: &SymbolInfo,
+    inputs: &HashMap<String, InputValue>,
+    visible_range: Option<(i64, i64)>,
+    properties: Option<&crate::pine::strategy::properties::StrategyProperties>,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> (VisualOutput, Option<Diagnostic>) {
     let mut session = Session::new(
         program,
         inputs.clone(),
@@ -284,6 +319,12 @@ pub fn run_script_checked_in_range(
         Some(Box::new(KlineSecurityDataProvider)),
         visible_range,
     );
+    if let Some(properties) = properties {
+        session.override_strategy(properties.clone());
+    }
+    if let Some(cancel) = cancel {
+        session.set_cancellation(cancel);
+    }
     // History loads the way the Swift controller does: the bar length and last bar index are
     // known from the first bar on, so `timeframe.*` and `barstate.islast` read correctly.
     let failure = match session.load_history(bars, false, None) {
@@ -291,6 +332,19 @@ pub fn run_script_checked_in_range(
         Ok(_) | Err(RunError::Rejection) => None,
     };
     (session.output(), failure)
+}
+
+/// Runs a strategy over `bars` with `properties` replacing the ones its `strategy(...)` call sets,
+/// and returns the chart output (its `strategy` field holds the report) and the failure that
+/// stopped the run early, if any.
+pub fn run_strategy(
+    source: &str,
+    bars: &[Kline],
+    symbol: &SymbolInfo,
+    inputs: &HashMap<String, InputValue>,
+    properties: &crate::pine::strategy::properties::StrategyProperties,
+) -> (VisualOutput, Option<Diagnostic>) {
+    run_script_with(source, bars, symbol, inputs, None, Some(properties))
 }
 
 #[cfg(test)]
@@ -314,6 +368,36 @@ mod tests {
                 volume: 1_000.0,
             })
             .collect()
+    }
+
+    #[test]
+    fn run_strategy_overrides_the_scripts_initial_capital() {
+        use crate::pine::strategy::properties::StrategyProperties;
+        let source = "//@version=6\nstrategy(\"S\", initial_capital=1000)\nif bar_index == 1\n    strategy.entry(\"L\", strategy.long)\nif bar_index == 3\n    strategy.close_all()";
+        let symbol = SymbolInfo::default();
+        let plain = run_script_checked(source, &bars(), &symbol, &HashMap::new()).0;
+        assert_eq!(
+            plain
+                .strategy
+                .as_ref()
+                .expect("report")
+                .settings
+                .initial_capital,
+            1000.0
+        );
+        let properties = StrategyProperties {
+            initial_capital: Some(5000.0),
+            ..StrategyProperties::NONE
+        };
+        let over = run_strategy(source, &bars(), &symbol, &HashMap::new(), &properties).0;
+        assert_eq!(
+            over.strategy
+                .as_ref()
+                .expect("report")
+                .settings
+                .initial_capital,
+            5000.0
+        );
     }
 
     #[test]

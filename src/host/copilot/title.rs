@@ -2,11 +2,9 @@
 //! detached job: it never blocks the pane, a failure is only logged, and it writes only while the
 //! conversation still has the default title, so a name the person typed always wins.
 
-use super::history;
 use crate::model::copilot::{AgentEvent, TITLE_SYSTEM, normalize_title, title_request};
 use crate::service::llm::backend::{AgentBackend, AgentTurn};
 use crate::service::llm::{ChatMessage, LlmError};
-use crate::store::SharedStore;
 use eframe::egui;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,29 +15,32 @@ pub const TITLE_MODEL: &str = "haiku";
 /// How long the job has before it is given up on.
 const TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Names conversation `id`, which opened with `user` and was answered with `reply`, on a thread
-/// of its own. The pane repaints when the name is written (it sees the store change).
+/// Names a conversation that opened with `user` and was answered with `reply`, on a thread of its
+/// own. `write` stores a title and says whether it did (it refuses once the person named the chat);
+/// it gets the generated title, or `fallback` when the job failed. The pane repaints when it wrote.
 pub fn spawn(
     ctx: &egui::Context,
     backend: Box<dyn AgentBackend>,
-    store: SharedStore,
-    id: String,
     user: String,
     reply: String,
+    fallback: Option<String>,
+    write: impl FnOnce(&str) -> bool + Send + 'static,
 ) {
     let repaint = ctx.clone();
     let _ = std::thread::Builder::new()
-        .name("copilot-title".to_owned())
-        .spawn(
-            move || match generate(backend.as_ref(), &user, &reply, TIMEOUT) {
-                Ok(title) => {
-                    if history::set_generated_title(&store, &id, &title) {
-                        repaint.request_repaint();
-                    }
+        .name("chat-title".to_owned())
+        .spawn(move || {
+            let written = match generate(backend.as_ref(), &user, &reply, TIMEOUT) {
+                Ok(title) => write(&title),
+                Err(error) => {
+                    eprintln!("DegenView: could not title a chat: {error}");
+                    fallback.is_some_and(|title| write(&title))
                 }
-                Err(error) => eprintln!("DegenView: could not title a co-pilot chat: {error}"),
-            },
-        );
+            };
+            if written {
+                repaint.request_repaint();
+            }
+        });
 }
 
 /// Asks the backend for a title and cleans the answer up. The request is cancelled after `limit`.
@@ -136,9 +137,52 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
+    struct Fails;
+
+    impl AgentBackend for Fails {
+        fn run_turn(
+            &self,
+            _turn: AgentTurn,
+            _cancel: &AtomicBool,
+            _emit: &mut dyn FnMut(AgentEvent),
+        ) -> Result<(), LlmError> {
+            Err(LlmError::Protocol("no".to_owned()))
+        }
+    }
+
+    #[test]
+    fn a_failed_title_writes_the_fallback_and_none_writes_nothing() {
+        let ctx = egui::Context::default();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let tx = sender.clone();
+        spawn(
+            &ctx,
+            Box::new(Fails),
+            "q".to_owned(),
+            "a".to_owned(),
+            Some("Local".to_owned()),
+            move |title| tx.send(title.to_owned()).is_ok(),
+        );
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(2)).as_deref(),
+            Ok("Local")
+        );
+        spawn(
+            &ctx,
+            Box::new(Fails),
+            "q".to_owned(),
+            "a".to_owned(),
+            None,
+            move |title| sender.send(title.to_owned()).is_ok(),
+        );
+        assert!(receiver.recv_timeout(Duration::from_millis(300)).is_err());
+    }
+
     #[test]
     fn a_generated_title_does_not_replace_a_chosen_one() {
+        use super::super::history;
         use crate::model::copilot::Transcript;
+        use crate::store::SharedStore;
         let store: SharedStore = Arc::new(std::sync::Mutex::new(
             crate::store::Store::open_in_memory().unwrap(),
         ));

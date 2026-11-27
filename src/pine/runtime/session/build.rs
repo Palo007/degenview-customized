@@ -207,20 +207,36 @@ impl Session {
             deadline_at: None,
             cancellation: None,
             hooks: None,
+            strategy_override: None,
         };
         session.committed = session.fresh_state();
         session.working = session.committed.clone();
         session
     }
 
+    /// Replaces the script's strategy settings with those of `properties` that are set, from now
+    /// on and after every rebuild. Call before the first bar.
+    pub fn override_strategy(
+        &mut self,
+        properties: crate::pine::strategy::properties::StrategyProperties,
+    ) {
+        self.strategy_override = Some(properties);
+        self.committed = self.fresh_state();
+        self.working = self.committed.clone();
+    }
+
     pub(super) fn fresh_state(&self) -> RuntimeState {
-        let mut broker = Broker::new(
-            self.program
-                .declaration
-                .strategy
-                .clone()
-                .unwrap_or_default(),
-        );
+        let mut settings = self
+            .program
+            .declaration
+            .strategy
+            .clone()
+            .unwrap_or_default();
+        let declared = settings.clone();
+        if let Some(over) = &self.strategy_override {
+            over.apply(&mut settings);
+        }
+        let mut broker = Broker::new(settings).with_declared(declared);
         // The trading days the risk rules count are the exchange's.
         broker.zone = Some(
             crate::pine::time::trading_session::MarketSessions::for_kind(&self.symbol.kind).zone(),

@@ -4051,6 +4051,7 @@ mod market;
 mod paper;
 mod portfolio;
 mod replay;
+mod run_tools;
 mod session_stats;
 mod snapshot;
 mod tls;

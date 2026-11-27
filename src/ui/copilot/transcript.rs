@@ -2,7 +2,7 @@
 //! cards, one collapsible block) and the final answer under it.
 
 use super::pine_cards;
-use super::{Action, Approval, Choice, Notice, View, ask};
+use super::{Action, Approval, Choice, Notice, View};
 use crate::model::copilot::pine;
 use crate::model::copilot::usage::format_tokens;
 use crate::model::copilot::{Message, Part, Role, Status, ToolState, model_title};
@@ -11,13 +11,9 @@ use crate::ui::kit::error_notice::{self, ErrorEvent, ErrorNotice};
 use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::markdown_view;
 use crate::ui::{kit, theme};
-use eframe::egui::{self, Align, Align2, FontId, Id, Layout, Margin, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align, FontId, Id, Layout, Margin, Rect, Sense, Ui, pos2, vec2};
 use serde_json::Value;
 
-const ROW_HEIGHT: f32 = 22.0;
-const INDICATOR: f32 = 12.0;
-/// How far the trace's contents sit in from its header.
-const TRACE_INDENT: i8 = 18;
 /// The most characters of a tool's request or result drawn.
 const BLOCK_LIMIT: usize = 4000;
 
@@ -32,7 +28,7 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<Action>) {
             ui.add_space(8.0);
             for message in view.transcript.messages() {
                 if let Some(summary) = message.compaction() {
-                    compaction_marker(ui, message.id, summary);
+                    kit::summary_divider(ui, Id::new(("copilot-compaction", message.id)), summary);
                     continue;
                 }
                 match message.role {
@@ -65,7 +61,9 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<Action>) {
                 thinking_row(ui, "Summarising the earlier messages");
             }
             for (index, text) in view.queue.iter().enumerate() {
-                queued(ui, index, text, !view.running, actions);
+                if kit::queued_bubble(ui, text, !view.running) {
+                    actions.push(Action::Unqueue(index));
+                }
             }
             if let Some(notice) = view.notice {
                 notice_card(ui, notice, actions);
@@ -166,12 +164,16 @@ fn assistant(ui: &mut Ui, message: &Message, now_ms: i64, actions: &mut Vec<Acti
                 request_id,
                 questions,
                 reply: None,
-            } => ask::card(ui, *id, request_id, questions, actions),
+            } => {
+                if let Some(reply) = kit::ask_card(ui, "copilot", *id, questions) {
+                    actions.push(Action::AnswerAsk(request_id.to_owned(), reply));
+                }
+            }
             Part::Ask {
                 questions,
                 reply: Some(reply),
                 ..
-            } => ask::answered(ui, questions, reply),
+            } => kit::ask_answered(ui, questions, reply),
             _ => {}
         }
     }
@@ -180,110 +182,6 @@ fn assistant(ui: &mut Ui, message: &Message, now_ms: i64, actions: &mut Vec<Acti
         Status::Done if message.parts.iter().all(is_blank) => caption(ui, "No reply"),
         _ => {}
     }
-}
-
-/// A quiet divider where the conversation was compacted: it opens to the summary the model reads
-/// in place of everything above it.
-fn compaction_marker(ui: &mut Ui, message_id: u64, summary: &str) {
-    let open_id = Id::new(("copilot-compaction", message_id)).with("open");
-    let open: bool = ui.data(|data| data.get_temp(open_id)).unwrap_or(false);
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
-    let center = rect.center().y;
-    let color = theme::text_tertiary();
-    let galley = kit::galley(
-        ui,
-        "Earlier messages summarised",
-        kit::size::SUBHEADLINE,
-        kit::REGULAR,
-        color,
-        rect.width(),
-    );
-    let width = galley.size().x + 18.0;
-    let left = (rect.center().x - width / 2.0).max(rect.left());
-    let line = egui::Stroke::new(1.0, kit::hairline());
-    let painter = ui.painter();
-    if left - 8.0 > rect.left() {
-        painter.hline(egui::Rangef::new(rect.left(), left - 8.0), center, line);
-        painter.hline(
-            egui::Rangef::new(left + width + 8.0, rect.right()),
-            center,
-            line,
-        );
-    }
-    icons::paint(
-        painter,
-        Rect::from_center_size(pos2(left + 5.0, center), vec2(10.0, 10.0)),
-        if open {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        },
-        color,
-    );
-    painter.galley(
-        pos2(left + 18.0, center - galley.size().y / 2.0),
-        galley,
-        color,
-    );
-    if response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
-    {
-        ui.data_mut(|data| data.insert_temp(open_id, !open));
-    }
-    if open {
-        egui::Frame::new()
-            .inner_margin(Margin::symmetric(TRACE_INDENT, 0))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                note(ui, summary, theme::text_secondary());
-            });
-    }
-}
-
-/// A message waiting for the current work to end, with a cross that takes it out of the queue.
-/// With nothing running (after Stop, an error or a restart) it is held, not waiting: Send goes on.
-fn queued(ui: &mut Ui, index: usize, text: &str, held: bool, actions: &mut Vec<Action>) {
-    ui.with_layout(Layout::top_down(Align::Max), |ui| {
-        egui::Frame::new()
-            .fill(theme::with_alpha(theme::text_tertiary(), 0.08))
-            .stroke(egui::Stroke::new(1.0, kit::hairline()))
-            .corner_radius(12.0)
-            .inner_margin(Margin::symmetric(10, 6))
-            .show(ui, |ui| {
-                ui.set_max_width(ui.available_width() * 0.85);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    ui.label(kit::text(
-                        if held { "Not sent" } else { "Queued" },
-                        kit::size::CAPTION + 0.5,
-                        kit::REGULAR,
-                        theme::text_tertiary(),
-                    ));
-                    if icons::button(
-                        ui,
-                        Icon::Xmark,
-                        16.0,
-                        theme::text_tertiary(),
-                        "Remove from the queue",
-                    )
-                    .clicked()
-                    {
-                        actions.push(Action::Unqueue(index));
-                    }
-                });
-                ui.add(
-                    egui::Label::new(kit::text(
-                        text,
-                        kit::size::BODY,
-                        kit::REGULAR,
-                        theme::text_secondary(),
-                    ))
-                    .wrap(),
-                );
-            });
-    });
 }
 
 fn is_blank(part: &Part) -> bool {
@@ -299,87 +197,26 @@ fn caption(ui: &mut Ui, text: &str) {
     ));
 }
 
-/// "Working… 5s" while it runs, "Worked for 12s" after.
-pub(super) fn working_label(running: bool, worked_ms: i64) -> String {
-    let seconds = worked_ms / 1000;
-    let time = if seconds >= 60 {
-        format!("{}m {:02}s", seconds / 60, seconds % 60)
-    } else {
-        format!("{seconds}s")
-    };
-    match (running, seconds) {
-        (true, 0) => "Working…".to_owned(),
-        (true, _) => format!("Working… {time}"),
-        (false, _) => format!("Worked for {time}"),
-    }
-}
-
 /// The reasoning and tool cards of one turn under a header that opens and closes them. Open while
 /// the turn runs, and when it did not end well; closed once it is done. The user's choice is
 /// kept for each of those states.
 fn working_block(ui: &mut Ui, id: Id, message: &Message, now_ms: i64) {
     let running = message.is_running();
-    let choice_id = id.with(("trace-open", running));
-    let open = ui
-        .data(|data| data.get_temp::<bool>(choice_id))
-        .unwrap_or(running || message.status != Status::Done);
-    let label = working_label(running, message.worked_ms(now_ms));
     let model = message.model.as_deref().map(model_title);
-
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
-    let painter = ui.painter();
-    let center = rect.center().y;
-    icons::paint(
-        painter,
-        Rect::from_center_size(pos2(rect.left() + 6.0, center), vec2(10.0, 10.0)),
-        if open {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        },
-        theme::text_tertiary(),
+    let open = kit::working_header(
+        ui,
+        id,
+        running,
+        message.worked_ms(now_ms),
+        model.as_deref(),
+        running || message.status != Status::Done,
     );
-    let mut x = rect.left() + 18.0;
-    if running {
-        LoadingIndicator::new().size(INDICATOR).paint_at(
-            ui,
-            Rect::from_center_size(
-                pos2(x + INDICATOR / 2.0, center),
-                vec2(INDICATOR, INDICATOR),
-            ),
-        );
-        x += INDICATOR + 6.0;
-    }
-    let label_rect = ui.painter().text(
-        pos2(x, center),
-        Align2::LEFT_CENTER,
-        label,
-        FontId::proportional(kit::size::SUBHEADLINE + 1.0),
-        theme::text_secondary(),
-    );
-    // The model that did the work, small and gray after the time.
-    if let Some(model) = model {
-        ui.painter().text(
-            pos2(label_rect.right() + 6.0, center),
-            Align2::LEFT_CENTER,
-            format!("· {model}"),
-            FontId::proportional(kit::size::SUBHEADLINE),
-            theme::text_tertiary(),
-        );
-    }
-    if response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
-    {
-        ui.data_mut(|data| data.insert_temp(choice_id, !open));
-    }
     if !open {
         return;
     }
     egui::Frame::new()
         .inner_margin(Margin {
-            left: TRACE_INDENT,
+            left: kit::CHAT_TRACE_INDENT,
             ..Margin::ZERO
         })
         .show(ui, |ui| {
@@ -388,8 +225,10 @@ fn working_block(ui: &mut Ui, id: Id, message: &Message, now_ms: i64) {
             let trace = message.trace();
             for part in trace {
                 match part {
-                    Part::Reasoning { text, .. } => note(ui, text, theme::text_tertiary()),
-                    Part::Text { text, .. } => note(ui, text, theme::text_secondary()),
+                    Part::Reasoning { text, .. } => {
+                        kit::chat_note(ui, text, theme::text_tertiary())
+                    }
+                    Part::Text { text, .. } => kit::chat_note(ui, text, theme::text_secondary()),
                     // A helper's own calls are drawn inside its card.
                     Part::Tool {
                         parent: Some(_), ..
@@ -407,7 +246,7 @@ fn working_block(ui: &mut Ui, id: Id, message: &Message, now_ms: i64) {
                         questions,
                         reply: Some(reply),
                         ..
-                    } => ask::answered(ui, questions, reply),
+                    } => kit::ask_answered(ui, questions, reply),
                 }
             }
             if let Some(hint) = message.thinking_hint() {
@@ -513,8 +352,10 @@ fn helper_card(ui: &mut Ui, part: &Part, trace: &[Part], now_ms: i64) {
         )
         .collect();
     let calls_made = (*tool_uses).max(calls.len() as u32);
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), kit::CHAT_ROW_HEIGHT),
+        Sense::click(),
+    );
     let center = rect.center().y;
     icons::paint(
         ui.painter(),
@@ -533,7 +374,7 @@ fn helper_card(ui: &mut Ui, part: &Part, trace: &[Part], now_ms: i64) {
     };
     match state {
         ToolState::Running => LoadingIndicator::new()
-            .size(INDICATOR)
+            .size(kit::CHAT_INDICATOR)
             .paint_at(ui, state_rect),
         ToolState::Completed { .. } => {
             icons::paint(ui.painter(), state_rect, Icon::Check, kit::GREEN);
@@ -625,7 +466,7 @@ fn helper_card(ui: &mut Ui, part: &Part, trace: &[Part], now_ms: i64) {
             ui.spacing_mut().item_spacing.y = 4.0;
             if !task.trim().is_empty() {
                 caption(ui, "Task");
-                note(ui, task, theme::text_secondary());
+                kit::chat_note(ui, task, theme::text_secondary());
             }
             for child in &calls {
                 if let Part::Tool {
@@ -646,7 +487,7 @@ fn helper_card(ui: &mut Ui, part: &Part, trace: &[Part], now_ms: i64) {
                 }
                 _ if !report.trim().is_empty() => {
                     caption(ui, "Report");
-                    note(ui, report, theme::text_secondary());
+                    kit::chat_note(ui, report, theme::text_secondary());
                 }
                 _ => {}
             }
@@ -660,30 +501,10 @@ fn helper_card(ui: &mut Ui, part: &Part, trace: &[Part], now_ms: i64) {
     );
 }
 
-fn note(ui: &mut Ui, text: &str, color: egui::Color32) {
-    if text.trim().is_empty() {
-        return;
-    }
-    // Muted text, so emphasis marks are dropped rather than drawn bold.
-    let plain: String = markdown_view::inline(text.trim())
-        .iter()
-        .map(|span| span.text.as_str())
-        .collect();
-    ui.add(
-        egui::Label::new(kit::text(
-            plain,
-            kit::size::SUBHEADLINE,
-            kit::REGULAR,
-            color,
-        ))
-        .selectable(true),
-    );
-}
-
 fn thinking_row(ui: &mut Ui, text: &str) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        ui.add(LoadingIndicator::new().size(INDICATOR));
+        ui.add(LoadingIndicator::new().size(kit::CHAT_INDICATOR));
         ui.add(
             egui::Label::new(kit::text(
                 text,
@@ -734,8 +555,10 @@ fn tool_card(ui: &mut Ui, id: Id, name: &str, input: &Value, state: &ToolState) 
         ToolState::Cancelled => (format!("Cancelled: {name}"), theme::text_tertiary()),
     };
 
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), kit::CHAT_ROW_HEIGHT),
+        Sense::click(),
+    );
     let center = rect.center().y;
     let icon_rect = Rect::from_center_size(pos2(rect.right() - 8.0, center), vec2(12.0, 12.0));
     icons::paint(
@@ -750,7 +573,7 @@ fn tool_card(ui: &mut Ui, id: Id, name: &str, input: &Value, state: &ToolState) 
     );
     match state {
         ToolState::Running => LoadingIndicator::new()
-            .size(INDICATOR)
+            .size(kit::CHAT_INDICATOR)
             .paint_at(ui, icon_rect),
         ToolState::Completed { .. } => {
             icons::paint(ui.painter(), icon_rect, Icon::Check, kit::GREEN);

@@ -155,6 +155,26 @@ pub struct RateLimitInfo {
     /// When the window resets, in epoch seconds.
     #[serde(rename = "resetsAt")]
     pub resets_at: Option<f64>,
+    /// Which limit this is: `five_hour`, `seven_day`, `seven_day_opus` ...
+    #[serde(rename = "rateLimitType")]
+    pub rate_limit_type: String,
+    /// The share of the window used, 0 to 1, when the CLI said.
+    #[serde(rename = "surpassedThreshold")]
+    pub surpassed_threshold: Option<f64>,
+    #[serde(rename = "unifiedWindows")]
+    pub unified_windows: Value,
+}
+
+impl RateLimitInfo {
+    /// The share of this limit's window used (0 to 1): its entry in `unifiedWindows` first, else
+    /// the threshold the CLI says it passed.
+    pub fn utilization(&self) -> Option<f64> {
+        self.unified_windows
+            .get(&self.rate_limit_type)
+            .and_then(|window| window.get("utilization"))
+            .and_then(Value::as_f64)
+            .or(self.surpassed_threshold)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]

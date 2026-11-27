@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Pine Strategy Lab and Claude subscription in Pine Studio</title>
+<style>body{font-family:system-ui,sans-serif;max-width:900px;margin:2em auto;line-height:1.5;color:#222}h1,h2,h3{font-weight:600}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f4f4f4}code{background:#f4f4f4;padding:1px 4px}.rec{border-left:3px solid #888;padding-left:1em}</style></head><body>
+<h1>Pine Strategy Lab and the Claude subscription in Pine Studio</h1>
+<p>Date: 2026-11-25. Status: proposal. No code is changed.</p>
+
+<h2>1. What you asked</h2>
+<ol><li>Use the Claude subscription (Claude Code CLI) in the Pine Studio assistant. Today it has API keys only.</li>
+<li>Use the AI to build, tune and test trading strategies in Pine, with the editor, the backtest and the statistics in one view.</li></ol>
+
+<h2>2. What the app has today</h2>
+<table><tr><th>Part</th><th>State</th><th>Where</th></tr>
+<tr><td>Pine Studio assistant (Ask, Plan, Edit, Manual/Auto, review sheet)</td><td>Done. Tools: <code>read_script</code>, <code>compile</code>, <code>edit_script</code>, <code>write_script</code>, <code>profile</code>, <code>submit_plan</code>, on a private draft.</td><td><code>src/pine_studio/ai/</code> (<code>agent.rs</code>, <code>tools.rs</code>, <code>host.rs:110</code>)</td></tr>
+<tr><td>Assistant backends</td><td>API key only. <code>ProviderKind</code> = OpenAi, Anthropic, Compatible. The loop calls <code>LlmProvider</code> (HTTP).</td><td><code>src/service/llm/mod.rs:34</code></td></tr>
+<tr><td>Claude Code CLI backend (subscription)</td><td>Done for the chart co-pilot. <code>AgentBackend</code> trait; tools reach the CLI only through the app's MCP server (<code>McpLink</code>, per-run token).</td><td><code>src/service/llm/backend.rs:66</code>, <code>src/service/llm/claude_code/</code>, <code>src/workspace/copilot.rs:352</code></td></tr>
+<tr><td>Strategy engine</td><td>Done. <code>strategy.*</code> orders, broker emulator, commission, risk rules, OCA, trade comments.</td><td><code>src/pine/strategy/</code></td></tr>
+<tr><td>Report in Pine Studio drawer</td><td>Done. Net profit, key figures, equity chart, Monte Carlo simulation, trade list. Editor + preview chart + report are already in one window.</td><td><code>src/pine_studio/drawer/</code> (<code>figures.rs</code>, <code>plot.rs</code>, <code>simulation.rs</code>, <code>trades.rs</code>)</td></tr>
+<tr><td>Inputs editor</td><td>Done. Edits <code>input.*</code> values; knows ranges (<code>minval</code>, <code>maxval</code>, <code>step</code>).</td><td><code>src/pine_studio/inputs.rs</code></td></tr>
+<tr><td>MCP Pine tools</td><td>compile, get report, get/update inputs, add to chart, save.</td><td><code>src/mcp/pine/tools.rs</code></td></tr>
+<tr><td>Optimizer (run many input sets)</td><td><b>Missing.</b></td><td>-</td></tr>
+<tr><td>Sharpe, Sortino, Long/Short split, buy and hold</td><td><b>Missing</b> from <code>StrategyReport</code>.</td><td><code>src/pine/strategy/mod.rs:194</code></td></tr></table>
+
+<h2>3. What TradingView has</h2>
+<ul>
+<li><b>Strategy Tester / Strategy Report</b>: tabs Overview (equity, drawdown, buy and hold), Performance (All / Long / Short), List of Trades, Properties. <a href="https://www.tradingview.com/support/solutions/43000764138-tradingview-strategy-report-how-to-start/">TradingView help</a>.</li>
+<li><b>Metrics</b>: net profit, return on capital, max drawdown, max run-up, profit factor, Sharpe, Sortino, win rate, average trade, average win and loss, largest win and loss, average bars in trade, commission paid, margin calls. <a href="https://www.tradingview.com/support/folders/43000599093-strategy-report-metrics/">Metric list</a>.</li>
+<li><b>Properties</b>: capital, order size, pyramiding, commission, slippage, margin, fill rules. Edited without changing code.</li>
+<li><b>Deep Backtesting</b> (paid): runs on all history with a date range. <b>Bar Magnifier</b> (paid): fills on lower-timeframe bars.</li>
+<li><b>No built-in optimizer.</b> People use browser extensions that click through the Inputs dialog (OptiPie, "Strategy Optimizer" add-ons). This is slow and fragile.</li>
+<li><b>AI</b>: TradingView launched "AI Copilot" in October 2026 (<a href="https://www.fxstreet.com/press-releases/tradingview-launches-ai-copilot-an-ai-assistant-that-works-directly-on-your-charts-202610201208">press release</a>). Reports say it is limited for Pine; third-party tools fill the gap. Not verified in detail.</li>
+</ul>
+<p>Optimizer designs to copy: backtesting.py <code>Backtest.optimize</code> (grid, random, model-based, constraint, metric to maximise); freqtrade hyperopt (loss functions: Sharpe, Sortino, Calmar, drawdown); vectorbt (parameter heatmaps). Guards against overfitting: in-sample / out-of-sample split, walk-forward, minimum trade count, prefer flat "plateaus" in the heatmap, Monte Carlo on the result (already in the app).</p>
+<p><b>Our advantage:</b> DegenView runs Pine itself. An optimizer can run the script thousands of times on threads, which TradingView cannot do.</p>
+
+<h2>4. Part A: the Claude subscription in Pine Studio</h2>
+<table><tr><th></th><th>A1: full agent (recommended)</th><th>A2: text only</th></tr>
+<tr><td>What</td><td>Add "Claude Code (subscription)" to the Pine Studio model menu. Run turns through <code>ClaudeCodeBackend</code>. Expose the Pine Studio tools (read, compile, edit, write, profile, plan, and later backtest) as MCP tools for that one run's draft.</td><td>Use the CLI with no tools. The model returns a whole script (the existing fallback prompt).</td></tr>
+<tr><td>Keeps</td><td>Ask, Plan, Edit, Manual/Auto, review sheet, compile-and-fix by the model.</td><td>Ask and Edit. The model cannot compile, profile or backtest.</td></tr>
+<tr><td>Size</td><td>3 to 4 pull requests.</td><td>1 pull request.</td></tr></table>
+<p class="rec">Recommendation: A1. Strategy tuning needs the model to run backtests itself. A2 cannot do that.</p>
+
+<h2>5. Part B: Strategy Lab in Pine Studio</h2>
+<p>Pine Studio already shows the editor, the chart and the report together. We add to it; we do not build a new window.</p>
+<ol>
+<li><b>Backtest tool for the AI</b>: <code>backtest</code> runs the draft with given inputs and returns the key figures and the trade summary. Same tool for both backends (in-process and MCP).</li>
+<li><b>More metrics</b>: Sharpe, Sortino, Long / Short columns, buy and hold, largest win and loss, average bars in trade, commission paid, max run-up. Pure code in <code>src/pine/strategy/</code>.</li>
+<li><b>Properties tab</b>: capital, order size, commission, slippage, pyramiding, date range. Overrides the <code>strategy()</code> values for the run.</li>
+<li><b>Optimizer tab</b>: pick inputs and ranges (filled from <code>minval</code>/<code>maxval</code>/<code>step</code>), pick the metric, grid or random search, minimum trades, in-sample / out-of-sample split. Runs on threads. Results table sorted by score, heatmap for two inputs, "Apply these inputs", Monte Carlo on the pick. The AI gets an <code>optimize</code> tool with the same options.</li>
+<li><b>Run history</b>: keep the last runs with their inputs and figures, to compare "before" and "after" a change.</li>
+<li><b>Longer history</b>: load more candles than the preview (date range), like Deep Backtesting.</li>
+</ol>
+
+<h2>6. Order of work</h2>
+<table><tr><th>Phase</th><th>Content</th></tr>
+<tr><td>1</td><td>Part A1: Claude Code in Pine Studio.</td></tr>
+<tr><td>2</td><td>B1 backtest tool, B2 metrics, B3 Properties.</td></tr>
+<tr><td>3</td><td>B4 optimizer, its AI tool, its tab.</td></tr>
+<tr><td>4</td><td>B5 run history, B6 longer history.</td></tr></table>
+<p>Each phase is its own branch and pull request, with tests, and a <code>changes/</code> line. A new Pine strategy feature can change results, so the release after phase 3 is a release candidate first.</p>
+
+<h2>7. Open points</h2>
+<ul><li>Earlier owner rule in <code>docs/plans/openchart-ai-port/NEXT-PROMPT.md</code>: "Pine Studio keeps its own API-key path". Part A changes that rule: the key path stays, the subscription is added beside it. <code>docs/ai-assistant.md</code> must be updated.</li>
+<li>TradingView facts were checked by web search titles, not by full pages. The AI Copilot scope is not verified.</li></ul>
+</body></html>

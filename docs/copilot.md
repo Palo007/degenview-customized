@@ -23,7 +23,9 @@ Phase 1 of the plan in [docs/plans/openchart-ai-port](plans/openchart-ai-port/op
   failed turn runs `claude auth status --json`; only a clear logged-out answer becomes `SignedOut`)
   end the run as `Ended::SetUp` and show a `Notice::SetUp`: the error card plus **Open AI settings**,
   which lands on the Claude Code card; `Config` (a bad configured path) shows **Open AI settings** too. The API-key
-  `ChatBackend` is gone; Pine Studio keeps its own key path. Live check:
+  `ChatBackend` is gone; the Pine Studio assistant keeps its own API-key path and can also run through
+  the CLI, with run-scoped draft tools and an empty permission set
+  ([Claude Code in Pine Studio](ai-assistant.md#claude-code-in-pine-studio)). Live check:
   `cargo test claude_code_live_turn -- --ignored`.
 - **Chart tools (slice 2b).** `host::copilot::Run::start` takes the app's `Arc<McpShared>`. On its
   worker it mints a session credential (`McpShared::grant_session`, see
@@ -285,7 +287,6 @@ Eight workflows live in `model/copilot/commands.rs` (`WORKFLOWS`): `/dispatch`, 
 | File | Holds |
 | --- | --- |
 | `src/model/copilot/` | `Message`, `Part`, `ToolState`, `AgentEvent`, `Transcript`; `compaction` (commands, marker point, threshold), `composer` (slash commands, `Effort`, `Pick`, model labels); `session` (`Library`, caps, recovery), `title` (`normalize_title`), `usage` (`UsageTotals`, token and cost formatting, `LimitNotice`) |
-| `src/ui/copilot/usage.rs` | The limit banner, the usage row and its popover |
 | `src/service/llm/backend.rs` | `AgentBackend`, `AgentTurn`; test-only `scripted` run |
 | `src/service/llm/claude_code/` | `ClaudeCodeBackend`; `env`, `locate`, `protocol`, `history`, `translate`, `process`, `helpers` (the Haiku agents), `runlog` (run logs), `status`; the card's `check`, `probe`, `models`, `usage`, `login`; tests use `tests/fixtures/claude_cli/` |
 | `src/host/claude_code/` | `ClaudeCodeHost`: the check on a worker, the sign-in job, the view the card draws |
@@ -294,7 +295,7 @@ Eight workflows live in `model/copilot/commands.rs` (`WORKFLOWS`): `/dispatch`, 
 | `src/mcp/session/` | The co-pilot's in-memory session credential, `COPILOT_PERMISSIONS` |
 | `src/ui/copilot/` | `mod` (layout, `Action`, `Notice`), `transcript`, `composer`, `tests` (with the gallery) |
 | `src/workspace/copilot.rs` | `CopilotPane`, its saved form, the panel |
-| `src/ui/kit/chat.rs` | `user_bubble`, `mono_block`, `take_send_key`, shared with the Pine Studio assistant |
+| `src/ui/kit/chat/` | Shared chat widgets (also used by the Pine Studio assistant): usage strip and popover, limit banner, ask card, slash pop-up, chat title menu, working header, summary divider, queued bubble, `user_bubble`, `mono_block`, `take_send_key`. Each takes an id prefix ("copilot" or "ai") |
 
 ## Looking at it
 
@@ -320,7 +321,7 @@ only numbers the tools returned. Details: [MCP implementation](mcp-implementatio
   live test is `co_pilot_live_draw_advanced_after_one_approval` (ignored).
 
 - **Tool rows** (`ui/copilot/transcript.rs`): the app's own tools get a friendly name (`tool_label`: `degenview_get_candles` reads "Market data", `add_drawings` "Draw on chart"; any other `degenview_x_y` becomes "X y"), and what a call was about follows as a monospace chip (`chip_of`: the search of `WebSearch`, the address of `WebFetch`, else the symbol, market, title or first text argument), faint fill and hairline, cut with an ellipsis.
-- **Usage row, "/ window"**: `TurnUsage.window` is the context window the CLI reports for the model that did most of the work. The row reads `Context 237.0k / 1.0M`, the popover says "237.0k tokens now of 1.0M window."; with no window reported the "/ 1.0M" part is left out. The popover (`ui/copilot/usage.rs`) has the bold headings "Main session context" and "All models, subagents included", then a compact table at normal line height (Model | In | Out | Cache | Cost, a bold Total row) that spans the popover's width.
+- **Usage row, "/ window"**: `TurnUsage.window` is the context window the CLI reports for the model that did most of the work. The row reads `Context 237.0k / 1.0M`, the popover says "237.0k tokens now of 1.0M window."; with no window reported the "/ 1.0M" part is left out. The popover (`ui/kit/chat/usage.rs`) has the bold headings "Main session context" and "All models, subagents included", then a compact table at normal line height (Model | In | Out | Cache | Cost, a bold Total row) that spans the popover's width.
 - **Web tools**: a turn may allow the CLI's `WebSearch` outright and `WebFetch` through the permission handler, which first runs the URL guard (`service/llm/claude_code/web.rs`, `check_fetch_url`): http and https only, never this computer or a private network (loopback, link-local, private ranges, `localhost`-style names, addresses in disguise such as `2130706433`). A refused address is answered to the model as a tool error. The switch is `AiPrefs.copilot_web_tools` (default on), under Settings ▸ AI ▸ Chart co-pilot ("Let the co-pilot search the web"). The title and compact jobs never get web tools (`backend(.., web: false)`); only the chat turn does, and it adds the web paragraph to the system prompt (`copilot::with_web`).
 - **Known limit**: the guard reads the host name, it does not resolve it. A public DNS name that points at a private address is not caught (the CLI asks again when a fetch redirects to another host).
 
@@ -330,7 +331,7 @@ only numbers the tools returned. Details: [MCP implementation](mcp-implementatio
 - **Prompt**: `copilot::with_helpers` adds the paragraph that tells the model to hand bulk data reading and news search to the helpers with exact tasks, and to analyse, draw and answer itself. Switch: `AiPrefs.copilot_helpers` (default on), Settings ▸ AI ▸ Chart co-pilot ▸ "Use Haiku helpers for data and news".
 - **Events**: the `Agent` call is `HelperStart` (not a tool row); the helper's first message gives `HelperModel`; its own tool calls are `SubToolStart { parent }` and answered by the ordinary `ToolResult`; `task_progress` is `HelperProgress` (tokens, calls); `task_notification` is `HelperDone` (the report, with the CLI's frame removed by `helper_report`); the call's result ends the task. `system init` gives `Model`, which the message keeps (`Message.model`). Fixture: `subagent_news_scout`.
 - **Task card** (`ui/copilot/transcript.rs`, `helper_card`): a row with the helper's name, a model chip (`model_title`: "Haiku 5.5"), the task title on one line, "2 calls · 5.4k tok · 7s" and the state (spinner, check, cross). It opens to the task, the helper's own tool rows under a faint left rule and its report (or error). Each "Worked for" header ends with the model that answered ("· Sonnet 5.5"). The usage popover already lists each model of `modelUsage`, so Haiku's tokens show under Haiku.
-- **Run logs** (`service/llm/claude_code/runlog.rs`): each run writes `<data dir>/copilot-logs/<YYYY-MM-DD>/<chat id>-<run>.ndjson` (the run counts the chat's logs of that day). One JSON object per line: `{"t", "dir": "argv" | "out" | "in" | "exit" | "note", "msg"}` with the raw message as received or sent, the argv (the MCP config names `${DEGENVIEW_MCP_TOKEN}`; the environment is never logged) and the exit (outcome, code, stderr tail). Any string equal to the run's credential is replaced with `[redacted]`. A file stops at 5 MB with a marker; at the start of a run the newest 50 files of the last 14 days are kept and the rest deleted. `AiPrefs.copilot_run_logs` (default on) is "Keep co-pilot run logs" in Settings, with a gray "Open log folder" link; the chat menu has "Copy run log path" for the open chat's latest run. Logs are local files, not settings: they never sync.
+- **Run logs** (`service/llm/claude_code/runlog.rs`): each run writes `<data dir>/copilot-logs/<YYYY-MM-DD>/<chat id>-<run>.ndjson` (the run counts the chat's logs of that day). One JSON object per line: `{"t", "dir": "argv" | "out" | "in" | "exit" | "note", "msg"}` with the raw message as received or sent, the argv (the MCP config names `${DEGENVIEW_MCP_TOKEN}`; the environment is never logged) and the exit (outcome, code, stderr tail). Any string equal to the run's credential is replaced with `[redacted]`. A file stops at 5 MB with a marker; at the start of a run the newest 50 files of the last 14 days are kept and the rest deleted. `AiPrefs.copilot_run_logs` (default on) is "Keep Claude Code run logs" in Settings (one switch for the co-pilot and the Pine Studio assistant, whose runs log as `<chat id>-<run>.ndjson` too), with a gray "Open log folder" link; the chat menu has "Copy run log path" for the open chat's latest run. Logs are local files, not settings: they never sync.
 - **Live check**: `cargo test co_pilot_live_helper_turn -- --ignored --nocapture` (a sonnet turn that has the chart reader fetch candles: the helper runs on Haiku, calls only read tools, both models are in the usage, the log has no credential). Gallery: `copilot_helpers_running` and `copilot_helpers_open` in `gallery_of_the_copilot`.
 
 ## Strategy work (Pine)

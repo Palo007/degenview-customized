@@ -322,7 +322,7 @@ impl PineStudio {
         }
         self.debug.script_deleted(id);
         self.profiler.script_deleted(id);
-        self.ai_forget_history(id);
+        self.ai_delete_script_chats(id);
         self.with_store(|store| store.delete(id));
         self.refresh();
     }

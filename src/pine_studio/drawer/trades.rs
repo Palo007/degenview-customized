@@ -7,7 +7,7 @@ use crate::pine::strategy::{StrategyReport, Trade};
 use crate::ui::icons::{self, Icon};
 use crate::ui::pine::report::{self, PineReportFormat};
 use crate::ui::{kit, theme};
-use eframe::egui::{Color32, Galley, Rect, Sense, Ui, Vec2, pos2, vec2};
+use eframe::egui::{Color32, Galley, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
 
 /// The most trades listed; the rest are counted under the list.
@@ -21,7 +21,9 @@ const SIDE_ICON: f32 = 10.0;
 const MIN_PRICES: f32 = 64.0;
 
 /// The trades card, or a word on where trades will show while there are none.
-pub(super) fn trades_card(ui: &mut Ui, report: &StrategyReport) {
+/// Returns the span (entry, exit time in ms; exit 0 while open) of a trade clicked this frame.
+pub(super) fn trades_card(ui: &mut Ui, report: &StrategyReport) -> Option<(i64, i64)> {
+    let mut focus = None;
     if report.trades.is_empty() {
         chrome::caption(ui, "Trades");
         panel(ui, |ui| {
@@ -39,9 +41,11 @@ pub(super) fn trades_card(ui: &mut Ui, report: &StrategyReport) {
                 theme::text_tertiary(),
             ));
         });
-        return;
+        return None;
     }
     chrome::caption(ui, &format!("Trades ({})", report.trades.len()));
+    let selected_id = Id::new("script-report-trade");
+    let mut selected = ui.data(|d| d.get_temp::<usize>(selected_id));
     let shown: Vec<&Trade> = report.trades.iter().rev().take(TRADE_LIMIT).collect();
     let columns = Columns::measure(ui, &shown);
     card(ui, |ui| {
@@ -49,7 +53,11 @@ pub(super) fn trades_card(ui: &mut Ui, report: &StrategyReport) {
             if index > 0 {
                 hairline(ui);
             }
-            trade_row(ui, trade, &columns);
+            if trade_row(ui, trade, &columns, selected == Some(trade.id)) {
+                selected = Some(trade.id);
+                ui.data_mut(|d| d.insert_temp(selected_id, trade.id));
+                focus = Some((trade.entry_time, trade.exit_time));
+            }
         }
     });
     if report.trades.len() > TRADE_LIMIT {
@@ -61,6 +69,7 @@ pub(super) fn trades_card(ui: &mut Ui, report: &StrategyReport) {
             ),
         );
     }
+    focus
 }
 
 /// "1 bar", "12 bars": how long a trade was held.
@@ -123,10 +132,11 @@ fn profit(trade: &Trade) -> String {
 
 /// One trade: its number and side, where it went in and out, how long it was held, and what it
 /// made. In a narrow card the held column, then the prices, give way to the profit.
-fn trade_row(ui: &mut Ui, trade: &Trade, columns: &Columns) {
+fn trade_row(ui: &mut Ui, trade: &Trade, columns: &Columns, selected: bool) -> bool {
     let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
-    if response.hovered() {
+        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
+    let response = response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand);
+    if response.hovered() || selected {
         ui.painter()
             .rect_filled(rect.shrink2(vec2(4.0, 1.0)), 6.0, theme::ink(10));
     }
@@ -211,7 +221,9 @@ fn trade_row(ui: &mut Ui, trade: &Trade, columns: &Columns) {
             ),
         );
     }
+    let clicked = response.clicked() && trade.entry_time > 0;
     response.on_hover_text(hover_text(trade));
+    clicked
 }
 
 #[cfg(test)]

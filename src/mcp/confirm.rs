@@ -1170,7 +1170,11 @@ mod tests {
                 .grant_session_for(
                     "Chart co-pilot",
                     crate::mcp::session::copilot_permissions(),
-                    crate::mcp::session::SessionOptions { owner: 1, allowed },
+                    crate::mcp::session::SessionOptions {
+                        owner: 1,
+                        allowed,
+                        ..Default::default()
+                    },
                 )
                 .unwrap();
             let _ = grant.take_token();

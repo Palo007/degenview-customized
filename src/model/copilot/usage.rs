@@ -255,35 +255,96 @@ pub fn model_title(id: &str) -> String {
 }
 
 /// How close the account is to its usage limit, from the CLI's `rate_limit_event`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct LimitNotice {
     /// The limit is reached: the turn cannot go on. Otherwise it is only close.
     pub rejected: bool,
     /// When the window resets, in epoch seconds, if the CLI said.
     pub resets_at: Option<i64>,
+    /// Which limit it is.
+    pub window: LimitWindow,
+    /// How much of it is used, in percent, if the CLI said.
+    pub used: Option<u8>,
+}
+
+/// Which of the plan's limits a notice is about.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum LimitWindow {
+    FiveHour,
+    Weekly,
+    /// A weekly limit of one model family ("Opus", "Sonnet").
+    WeeklyModel(&'static str),
+    #[default]
+    Other,
+}
+
+impl LimitWindow {
+    /// The window of the CLI's `rateLimitType`.
+    pub fn from_type(kind: &str) -> Self {
+        match kind {
+            "five_hour" => Self::FiveHour,
+            "seven_day" => Self::Weekly,
+            "seven_day_opus" => Self::WeeklyModel("Opus"),
+            "seven_day_sonnet" => Self::WeeklyModel("Sonnet"),
+            _ => Self::Other,
+        }
+    }
 }
 
 impl LimitNotice {
-    /// The notice a status asks for; none for `allowed` and anything unknown.
-    pub fn from_status(status: &str, resets_at: Option<i64>) -> Option<Self> {
-        match status {
-            "allowed_warning" => Some(Self {
-                rejected: false,
-                resets_at,
-            }),
-            "rejected" => Some(Self {
-                rejected: true,
-                resets_at,
-            }),
-            _ => None,
+    /// The notice a status asks for; none for `allowed` and anything unknown. `utilization` is
+    /// the share used, 0 to 1.
+    pub fn from_status(
+        status: &str,
+        resets_at: Option<i64>,
+        window: LimitWindow,
+        utilization: Option<f64>,
+    ) -> Option<Self> {
+        let rejected = match status {
+            "allowed_warning" => false,
+            "rejected" => true,
+            _ => return None,
+        };
+        let used = utilization
+            .filter(|share| share.is_finite() && *share >= 0.0)
+            .map(|share| (share * 100.0).round().min(100.0) as u8);
+        Some(Self {
+            rejected,
+            resets_at,
+            window,
+            used,
+        })
+    }
+
+    pub fn headline(&self) -> String {
+        let name = match self.window {
+            LimitWindow::FiveHour => Some("5-hour".to_owned()),
+            LimitWindow::Weekly => Some("weekly".to_owned()),
+            LimitWindow::WeeklyModel(model) => Some(format!("weekly {model}")),
+            LimitWindow::Other => None,
+        };
+        match (name, self.rejected, self.used) {
+            (Some(name), true, _) => {
+                format!("{} limit reached.", capitalized(&format!("{name} Claude")))
+            }
+            (Some(name), false, Some(used)) => {
+                format!("You have used {used}% of your {name} Claude limit.")
+            }
+            (None, true, _) => "Claude usage limit reached.".to_owned(),
+            _ => "You are close to your Claude usage limit.".to_owned(),
         }
     }
 
-    pub fn headline(&self) -> &'static str {
-        if self.rejected {
-            "Claude usage limit reached."
-        } else {
-            "You are close to your Claude usage limit."
-        }
+    /// Whether this notice matters more than `other`: a rejection first, then the higher use.
+    pub fn outranks(&self, other: &Self) -> bool {
+        (self.rejected, self.used) > (other.rejected, other.used)
     }
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }

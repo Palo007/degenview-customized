@@ -61,8 +61,6 @@ fn a_reply_with_a_new_script_becomes_a_proposal_and_changes_nothing() {
     assert_eq!(assistant.turns.len(), 2);
     assert!(!assistant.is_running());
     assert_eq!(assistant.streaming, "");
-    // Sending cleared the box.
-    assert_eq!(assistant.input, "");
 }
 
 #[test]
@@ -467,7 +465,7 @@ fn agent_request(tools: &ToolBox) -> ChatRequest {
 fn setup(mode: Mode, base: &str) -> AgentSetup {
     AgentSetup {
         tools: ToolBox::new(mode, base, no_problems),
-        fallback_system: "plain".to_owned(),
+        fallback_system: Some("plain".to_owned()),
     }
 }
 

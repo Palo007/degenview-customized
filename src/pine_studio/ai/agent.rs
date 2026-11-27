@@ -7,6 +7,7 @@
 
 use super::plan::Plan;
 use super::tools::{Outcome, ToolBox};
+use crate::model::copilot::{LimitNotice, Question, TurnUsage};
 use crate::service::llm::{ChatMessage, ChatRequest, LlmError, LlmProvider, Stop, ToolResult};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +35,17 @@ pub enum Progress {
         ok: bool,
         content: String,
     },
+    /// Claude Code warned of, or hit, a usage limit.
+    Limit(LimitNotice),
+    /// A piece of the model's reasoning, shown in the working block (Claude Code only).
+    Reasoning(String),
+    /// The model that is answering, as the backend names it.
+    Model(String),
+    /// The model asks the user and the run waits for the reply (Claude Code only).
+    Ask {
+        request_id: String,
+        questions: Vec<Question>,
+    },
 }
 
 /// Why the loop stopped without the model finishing.
@@ -53,7 +65,7 @@ impl Limit {
 }
 
 /// How a request that ran to the end ended.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Ended {
     /// The model's last reply (what it said after its last tool call).
     pub text: String,
@@ -65,13 +77,19 @@ pub struct Ended {
     pub tools_refused: bool,
     /// The plan the model submitted, which ended the request; `text` is its Markdown.
     pub plan: Option<Plan>,
+    /// The Claude Code conversation the request ran in, so the next one can continue it. Only a
+    /// request through the CLI has one.
+    pub cli_session: Option<String>,
+    /// What the request used, as the CLI reports it.
+    pub usage: Option<TurnUsage>,
 }
 
 /// What a request needs beyond the conversation to use tools.
 pub struct AgentSetup {
     pub tools: ToolBox,
-    /// The prompt for a request without tools, used if the server refuses them.
-    pub fallback_system: String,
+    /// The prompt for a request without tools, used if the server refuses them. A script too long
+    /// to paste has none: without tools the model could not see it.
+    pub fallback_system: Option<String>,
 }
 
 /// A refusal of the request itself, which a server without tool support gives once it sees `tools`.
@@ -106,7 +124,12 @@ pub fn run(
                 tools_refused = true;
                 request.tools.clear();
                 if let Some(setup) = setup {
-                    request.system = setup.fallback_system.clone();
+                    request.system = setup.fallback_system.clone().ok_or_else(|| {
+                        LlmError::Config(
+                            "This script is too long for a model without tools. Choose Claude Code or a model that supports tools."
+                                .to_owned(),
+                        )
+                    })?;
                 }
                 continue;
             }
@@ -120,6 +143,8 @@ pub fn run(
                 limit: None,
                 tools_refused,
                 plan: None,
+                cli_session: None,
+                usage: None,
             });
         };
         if !reply.text.trim().is_empty() {
@@ -144,6 +169,8 @@ pub fn run(
                     limit: Some(Limit::Repeating),
                     tools_refused,
                     plan: None,
+                    cli_session: None,
+                    usage: None,
                 });
             }
             emit(Progress::ToolStarted {
@@ -171,6 +198,8 @@ pub fn run(
                     limit: None,
                     tools_refused,
                     plan: Some(plan),
+                    cli_session: None,
+                    usage: None,
                 });
             }
             results.push(ToolResult {
@@ -187,6 +216,8 @@ pub fn run(
         limit: Some(Limit::Rounds),
         tools_refused,
         plan: None,
+        cli_session: None,
+        usage: None,
     })
 }
 
@@ -207,7 +238,7 @@ mod tests {
     fn setup(mode: Mode) -> AgentSetup {
         AgentSetup {
             tools: ToolBox::new(mode, SCRIPT, clean),
-            fallback_system: "plain".to_owned(),
+            fallback_system: Some("plain".to_owned()),
         }
     }
 
@@ -506,5 +537,22 @@ mod tests {
         let ended = result.unwrap();
         assert!(ended.plan.is_none());
         assert_eq!(ended.text, "Nothing needs changing.");
+    }
+
+    #[test]
+    fn a_long_script_has_no_fallback_so_a_server_without_tools_fails_with_a_notice() {
+        let mut setup = setup(Mode::Edit);
+        setup.fallback_system = None;
+        let provider =
+            MockProvider::turns(vec![Err(LlmError::http(400, "tools are not supported"))]);
+        let (result, _) = go(&provider, &setup, &AtomicBool::new(false));
+        let Err(LlmError::Config(message)) = result else {
+            panic!("expected a notice");
+        };
+        assert!(
+            message.contains("too long for a model without tools"),
+            "{message}"
+        );
+        assert_eq!(provider.requests.lock().unwrap().len(), 1);
     }
 }
