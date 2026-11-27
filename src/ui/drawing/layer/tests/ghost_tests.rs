@@ -50,7 +50,11 @@ fn painted(drawings: &[Drawing], ghost: &[Drawing]) -> Vec<egui::epaint::Clipped
     };
     let mut output = ctx.run_ui(input, |ui| {
         ui.allocate_rect(PLOT, Sense::hover());
-        layer.paint(&ui.painter().clone(), &Surfaces::main_only(projection(&data, &scale), PLOT), &frame);
+        layer.paint(
+            &ui.painter().clone(),
+            &Surfaces::main_only(projection(&data, &scale), PLOT),
+            &frame,
+        );
     });
     output.textures_delta.clear();
     output.shapes

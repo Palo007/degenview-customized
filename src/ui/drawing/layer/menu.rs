@@ -132,7 +132,12 @@ impl DrawingLayer {
 
     /// Draws what floats over the chart: the toolbar and the open menu. Each works on the surface
     /// of the drawing it is about.
-    pub(in crate::ui) fn overlay(&mut self, ui: &Ui, surfaces: &Surfaces, frame: &mut DrawingFrame) {
+    pub(in crate::ui) fn overlay(
+        &mut self,
+        ui: &Ui,
+        surfaces: &Surfaces,
+        frame: &mut DrawingFrame,
+    ) {
         let Some(fallback) = surfaces.main().or_else(|| surfaces.iter().next()) else {
             return;
         };
