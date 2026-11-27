@@ -16,6 +16,9 @@ use eframe::egui;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+/// The rows of an applied run, and the extra values of one optimizer row.
+type AppliedValues = (Vec<(String, StoredInput)>, Vec<(String, StoredInput)>);
+
 /// How often the preview looks at the run on screen for the history.
 const CHECK_EVERY: Duration = Duration::from_millis(500);
 
@@ -158,7 +161,7 @@ impl PreviewState {
     /// Puts a stored run's inputs on the chart, like an Optimizer row. An input the script no
     /// longer has, or whose kind changed, is skipped and counted. Properties never change.
     pub(in crate::pine_studio) fn apply_history(&mut self, apply: Apply) {
-        let (rows, extra): (Vec<(String, StoredInput)>, Vec<(String, StoredInput)>) = match apply {
+        let (rows, extra): AppliedValues = match apply {
             Apply::Inputs(rows) => (
                 rows.into_iter().map(|r| (r.id, r.value)).collect(),
                 Vec::new(),

@@ -15,10 +15,12 @@ use super::outline;
 use super::plan::Plan;
 use super::profile::ProfileTool;
 use super::prompt::{INLINE_SOURCE_CHARS, Mode};
+use super::run_history;
 use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use crate::pine_studio::debug::DebugFeed;
 use crate::pine_studio::drawer;
+use crate::pine_studio::run_history::HistoryLink;
 use crate::service::llm::{ToolCall, ToolSpec};
 use serde_json::{Value, json};
 use std::sync::atomic::AtomicBool;
@@ -88,7 +90,7 @@ impl Outcome {
     }
 
     /// An answer that is already bounded, so it is not cut at `MAX_RESULT_CHARS`.
-    fn bounded(content: String, summary: String) -> Self {
+    pub(super) fn bounded(content: String, summary: String) -> Self {
         Self {
             content,
             is_error: false,
@@ -124,7 +126,7 @@ struct Tool {
     kind: Kind,
 }
 
-const TOOLS: [Tool; 10] = [
+const TOOLS: [Tool; 11] = [
     Tool {
         name: "read_script",
         kind: Kind::Read,
@@ -151,6 +153,10 @@ const TOOLS: [Tool; 10] = [
     },
     Tool {
         name: "optimize",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "run_history",
         kind: Kind::Read,
     },
     Tool {
@@ -183,6 +189,8 @@ pub struct ToolBox {
     compile: Compiler,
     profile: Arc<ProfileTool>,
     backtest: Arc<BacktestTool>,
+    /// The stored runs of the open script; none in tests, the gallery and with no script.
+    history: Option<HistoryLink>,
 }
 
 impl ToolBox {
@@ -193,7 +201,15 @@ impl ToolBox {
             compile,
             profile: Arc::new(ProfileTool::new(None)),
             backtest: Arc::new(BacktestTool::new(None)),
+            history: None,
         }
+    }
+
+    /// Lets `run_history` read the open script's stored runs.
+    #[allow(dead_code)] // R8b: ai/host.rs passes the link
+    pub fn with_history(mut self, link: Option<HistoryLink>) -> Self {
+        self.history = link;
+        self
     }
 
     /// Gives `profile` and `backtest` the preview chart's bars to run the draft on. Without them they answer that
@@ -247,6 +263,10 @@ impl ToolBox {
                 1 => "Optimizing 1 input".to_owned(),
                 count => format!("Optimizing {count} inputs"),
             },
+            "run_history" => match string_arg(&call.input, "action") {
+                Some("compare") => "Comparing two runs".to_owned(),
+                _ => "Reading the run history".to_owned(),
+            },
             "submit_plan" => "Writing up the plan".to_owned(),
             "edit_script" => "Editing the script".to_owned(),
             "write_script" => "Rewriting the script".to_owned(),
@@ -290,6 +310,7 @@ impl ToolBox {
             "profile" => self.profile_draft(cancel),
             "backtest" => self.backtest_draft(&call.input, cancel),
             "optimize" => self.optimize_draft(&call.input, cancel),
+            "run_history" => run_history::run(self.history.as_ref(), &call.input),
             "submit_plan" => Self::submit(&call.input),
             "edit_script" => self.edit(&call.input),
             _ => self.write(&call.input),
@@ -719,6 +740,19 @@ default range. A grid over 20,000 combinations is refused: use wider steps, fewe
                 "to": {"type": "string", "description": "Day trading stops, YYYY-MM-DD (UTC), exclusive."},
             }, "required": ["inputs"]}),
         ),
+        "run_history" => (
+            "Reads the runs stored for the open script, newest first: preview runs, Optimizer runs and \
+your own `backtest` and `optimize` calls, as the Report tab History lists them. \"list\" gives each \
+run's id, date, origin, market, key figures, whether it is pinned and whether the script changed \
+since. \"compare\" takes two ids and gives the figures before and after, what changed in the inputs \
+and Properties, and whether each figure got better or worse. Use it to check a change against an \
+earlier run. It only reads.",
+            json!({"type": "object", "properties": {
+                "action": {"type": "string", "enum": ["list", "compare"]},
+                "limit": {"type": "integer", "description": "list only: most runs to show, 1 to 30. Default 10."},
+                "ids": {"type": "array", "items": {"type": "integer"}, "description": "compare only: exactly two run ids from `list`."},
+            }, "required": ["action"]}),
+        ),
         "submit_plan" => (
             "Gives the user your plan to approve, revise or discard. Call it once, when you have looked \
 enough, and say nothing after it.",
@@ -817,6 +851,7 @@ mod tests {
             "profile",
             "backtest",
             "optimize",
+            "run_history",
         ];
         assert_eq!(names(Mode::Ask), reading);
         assert_eq!(names(Mode::Plan), [&reading[..], &["submit_plan"]].concat());
@@ -1111,7 +1146,7 @@ mod tests {
         let unknown = tools.run_for_test(&call("run_the_markets", json!({})));
         assert!(unknown.is_error);
         assert!(unknown.content.contains(
-            "read_script, outline_script, find_in_script, compile, profile, backtest, optimize, edit_script"
+            "read_script, outline_script, find_in_script, compile, profile, backtest, optimize, run_history, edit_script"
         ));
     }
 
@@ -1123,6 +1158,117 @@ mod tests {
         assert_eq!(cap("short".to_owned()), "short");
     }
 
+    fn stored(key: &str, at_ms: i64, net: f64) -> crate::pine_studio::run_history::Entry {
+        use crate::model::DataSource;
+        use crate::pine_studio::run_history::{Entry, InputRow, Origin, StoredFigures};
+        Entry {
+            id: 0,
+            at_ms,
+            origin: Origin::Preview,
+            label: None,
+            pinned: false,
+            key: key.to_owned(),
+            source_hash: "h1".to_owned(),
+            symbol: "BTCUSDT".to_owned(),
+            data_source: DataSource::Binance,
+            timeframe: "1h".to_owned(),
+            bars: 10,
+            first_bar_ms: 0,
+            last_bar_ms: 10,
+            inputs: vec![InputRow {
+                id: "len".to_owned(),
+                title: "Length".to_owned(),
+                value: crate::model::pine::instance::StoredInput::Int(net as i64),
+            }],
+            properties: Default::default(),
+            figures: Some(StoredFigures {
+                trades: 12,
+                net_profit: net,
+                net_percent: net / 10.0,
+                profit_factor: Some(1.5),
+                max_drawdown: 50.0,
+                max_drawdown_fraction: 0.05,
+                win_rate: Some(0.5),
+                sharpe: None,
+                sortino: None,
+            }),
+            optimizer: None,
+        }
+    }
+
+    fn history_box(runs: &[(i64, f64)]) -> ToolBox {
+        use crate::pine_studio::run_history::{HistoryLink, RunHistory};
+        let mut store = RunHistory::open(None, "script");
+        for (n, (at, net)) in runs.iter().enumerate() {
+            store.add(stored(&format!("k{n}"), *at, *net));
+        }
+        let link = HistoryLink {
+            store: Arc::new(Mutex::new(store)),
+            current_hash: Some("h2".to_owned()),
+            data_source: crate::model::DataSource::Binance,
+            timeframe: "1h".to_owned(),
+            base_properties: Default::default(),
+        };
+        edit_box().with_history(Some(link))
+    }
+
+    #[test]
+    fn run_history_without_a_link_says_there_is_none_and_is_not_an_error() {
+        let out = edit_box().run_for_test(&call("run_history", json!({"action": "list"})));
+        assert!(!out.is_error);
+        assert_eq!(out.content, "There is no run history for this script yet.");
+        let out = history_box(&[]).run_for_test(&call("run_history", json!({"action": "list"})));
+        assert!(!out.is_error);
+        assert!(out.content.contains("no run history"));
+    }
+
+    #[test]
+    fn run_history_lists_newest_first_and_respects_the_limit() {
+        let tools = history_box(&[
+            (86_400_000, 100.0),
+            (2 * 86_400_000, 200.0),
+            (3 * 86_400_000, 300.0),
+        ]);
+        let out = tools.run_for_test(&call("run_history", json!({"action": "list"})));
+        assert!(!out.is_error);
+        let at = |needle: &str| out.content.find(needle).unwrap_or(usize::MAX);
+        assert!(at("#3 1970-01-04") < at("#2 1970-01-03"));
+        assert!(at("#2 1970-01-03") < at("#1 1970-01-02"));
+        assert!(out.content.contains("net_profit 300.00"));
+        assert!(out.content.contains("script_changed"));
+        let out = tools.run_for_test(&call("run_history", json!({"action": "list", "limit": 1})));
+        assert!(out.content.contains("#3 ") && !out.content.contains("#2 "));
+        assert!(out.content.contains("1 of 3 runs"));
+    }
+
+    #[test]
+    fn run_history_compares_two_runs_and_names_valid_ids_for_an_unknown_one() {
+        let tools = history_box(&[(1_000, 100.0), (2_000, 300.0)]);
+        let out = tools.run_for_test(&call(
+            "run_history",
+            json!({"action": "compare", "ids": [2, 1]}),
+        ));
+        assert!(!out.is_error, "{}", out.content);
+        assert!(
+            out.content
+                .contains("- Net profit: 100.00 -> 300.00, change +200.00, better")
+        );
+        assert!(out.content.contains("Length: 100 -> 300"));
+        let out = tools.run_for_test(&call(
+            "run_history",
+            json!({"action": "compare", "ids": [1, 9]}),
+        ));
+        assert!(out.is_error);
+        assert!(
+            out.content.contains("No run with id 9") && out.content.contains("Valid ids: 2, 1")
+        );
+        let out = tools.run_for_test(&call(
+            "run_history",
+            json!({"action": "compare", "ids": [1]}),
+        ));
+        assert!(out.is_error);
+    }
+
     #[test]
     fn labels_say_what_a_call_is_doing() {
         let label = |name, input| ToolBox::label(&call(name, input));
@@ -1132,6 +1278,14 @@ mod tests {
             "Reading lines 3\u{2013}9"
         );
         assert_eq!(label("compile", json!({})), "Compiling the draft");
+        assert_eq!(
+            label("run_history", json!({"action": "list"})),
+            "Reading the run history"
+        );
+        assert_eq!(
+            label("run_history", json!({"action": "compare", "ids": [1, 2]})),
+            "Comparing two runs"
+        );
         assert_eq!(label("edit_script", json!({})), "Editing the script");
     }
 
