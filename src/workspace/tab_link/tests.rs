@@ -1,5 +1,6 @@
-use super::super::test_support::{chart_with_drawings, drawing_ids, empty_workspace};
+use super::super::test_support::{chart_with_drawings, drawing_ids, empty_workspace, rectangle};
 use crate::model::ReplayStatus;
+use crate::model::drawings::pane::PaneRef;
 use crate::model::tab::link::{LinkColor, LinkSignal};
 use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{DataSource, InstrumentId, Timeframe};
@@ -623,4 +624,42 @@ fn a_drawing_step_from_before_a_link_switch_does_not_undo_onto_the_new_market() 
     );
     workspace.switch_chart(chart, &row("BTCUSDT"), &ctx);
     assert_eq!(drawing_ids(&workspace, chart), vec![1, 2]);
+}
+
+#[test]
+fn undoing_an_indicator_removal_after_a_link_switch_files_its_drawings_where_they_were() {
+    let ctx = egui::Context::default();
+    let mut workspace = empty_workspace(1);
+    let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+    let pane = Some(PaneRef::new(1, "RSI"));
+    let eth = InstrumentId::new(DataSource::Binance, "ETHUSDT").key();
+    let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT").key();
+    {
+        let card = workspace.charts.iter_mut().find(|c| c.id == chart).unwrap();
+        card.chart.add_pine_instance(None, "RSI", "//@version=6");
+        card.drawings.push(rectangle(2, 200).in_pane(pane));
+        card.parked_drawings
+            .put(&eth, vec![rectangle(10, 1000)]);
+    }
+    assert!(workspace.remove_pine_instance_from(chart, 1));
+    assert_eq!(drawing_ids(&workspace, chart), [1]);
+    workspace.switch_chart_outside_undo(chart, &row("ETHUSDT"), &ctx);
+    assert_eq!(shown(&workspace, chart), "ETHUSDT");
+    assert_eq!(drawing_ids(&workspace, chart), [10]);
+
+    workspace.undo(&ctx);
+    assert_eq!(
+        drawing_ids(&workspace, chart),
+        [10],
+        "the ETH set is unchanged"
+    );
+    let card = workspace.charts.iter().find(|c| c.id == chart).unwrap();
+    let parked: Vec<u64> = card
+        .parked_drawings
+        .get(&btc)
+        .iter()
+        .map(crate::model::Drawing::id)
+        .collect();
+    assert_eq!(parked, [1, 2], "the RSI drawing is back in the BTC set");
+    assert_eq!(card.chart.pine_instances().len(), 1);
 }

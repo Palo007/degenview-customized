@@ -533,8 +533,7 @@ impl ChartWorkspace {
                 card.set_pine_visible(instance, !visible);
             }
             Command::PaneRemove(instance) => {
-                self.remember_indicators(chart_id);
-                self.charts[index].chart.remove_pine_instance(instance);
+                self.remove_pine_instance_from(chart_id, instance);
             }
             Command::PaneOrder(instance, order) => {
                 self.charts[index]
@@ -1289,8 +1288,7 @@ impl ChartWorkspace {
                 indicator.set_applied(&mut self.charts[index].indicators, false);
             }
             TreeAction::Delete(TreeKey::Indicator(IndicatorKey::Script(id))) => {
-                self.remember_indicators(chart_id);
-                self.charts[index].chart.remove_pine_instance(id);
+                self.remove_pine_instance_from(chart_id, id);
             }
             TreeAction::Delete(TreeKey::Overlay(id)) => {
                 self.apply_overlay_command(chart_id, OverlayCommand::Remove(id));
@@ -1340,12 +1338,29 @@ impl ChartWorkspace {
 
     /// Removes the chart's built-in indicators, scripts and compared markets as one undo step.
     fn remove_all_indicators(&mut self, chart_id: u64) {
-        let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
+        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
             return;
         };
-        let indicators = Snapshot::Indicators {
-            config: chart.indicators,
-            scripts: chart.chart.pine_instances().to_vec(),
+        let indicators = Snapshot::indicators_of(chart);
+        // The drawings in the scripts' panes go with them, in the same step.
+        let panes: Vec<_> = chart
+            .chart
+            .pine_instances()
+            .iter()
+            .map(|instance| instance.pane_ref())
+            .collect();
+        let removed = chart.take_panes_drawings(&panes);
+        let gone: Vec<u64> = removed.iter().map(|(_, _, drawing)| drawing.stored_id()).collect();
+        let indicators = if removed.is_empty() {
+            indicators
+        } else {
+            Snapshot::All(vec![
+                indicators,
+                Snapshot::PaneDrawings {
+                    removed,
+                    put_back: true,
+                },
+            ])
         };
         // With no compared markets left the axis goes back to Regular, and undo puts it back.
         let reverts = reverts_to_regular(chart.scale_mode);
@@ -1361,6 +1376,12 @@ impl ChartWorkspace {
             ])
         };
         self.history.record(chart_id, before);
+        if !gone.is_empty() {
+            for id in gone {
+                self.tools.deselect(id);
+            }
+            self.layout.drawings_edited();
+        }
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             for indicator in BuiltIn::ALL {
                 indicator.set_applied(&mut chart.indicators, false);
