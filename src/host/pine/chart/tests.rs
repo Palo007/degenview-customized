@@ -181,3 +181,54 @@ fn a_restart_is_a_new_epoch_and_keeps_the_last_valid_output_up() {
     );
     assert!(runs.logs(1).unwrap().epoch > epoch);
 }
+
+const FAILING: &str = "//@version=6\nindicator(\"Fails\", overlay = true)\nif barstate.islast\n    runtime.error(\"x\")\nplot(close)\n";
+
+/// Updates until the instance has a finished run or an error.
+fn settle(runs: &mut ChartRuns, chart: &ChartFrame<'_>, instances: &[PineInstance], id: u64) {
+    let ctx = egui::Context::default();
+    for _ in 0..500 {
+        runs.update(&ctx, chart, instances);
+        if runs.finished(id).is_some() || runs.status(id).is_some_and(|s| s.error.is_some()) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("instance {id} did not finish");
+}
+
+#[test]
+fn a_finished_run_is_exact_and_carries_what_it_was_handed() {
+    let ctx = egui::Context::default();
+    let symbol = symbol();
+    let mut runs = ChartRuns::default();
+    let bars = hourly(30);
+    let mut instances = vec![PineInstance::new(1, None, "Plain", PLAIN)];
+    assert!(runs.finished(1).is_none(), "no run before the first update");
+    runs.update(&ctx, &frame(&bars, &symbol), &instances);
+    assert!(runs.finished(1).is_none(), "the run was just requested");
+    settle(&mut runs, &frame(&bars, &symbol), &instances, 1);
+    let done = runs.finished(1).expect("finished");
+    assert_eq!(done.source, PLAIN);
+    assert_eq!(done.candles, candles_fingerprint(&bars));
+    assert_eq!(*done.inputs, instances[0].inputs);
+    assert_eq!(*done.strategy, StrategyProperties::NONE);
+    // A new source is not finished until its own result is in.
+    let other = format!("{PLAIN}// again\n");
+    instances[0].source = other.clone();
+    runs.update(&ctx, &frame(&bars, &symbol), &instances);
+    assert!(runs.finished(1).is_none());
+    settle(&mut runs, &frame(&bars, &symbol), &instances, 1);
+    assert_eq!(runs.finished(1).expect("finished").source, other);
+}
+
+#[test]
+fn a_script_that_fails_at_runtime_is_never_finished() {
+    let symbol = symbol();
+    let mut runs = ChartRuns::default();
+    let bars = hourly(30);
+    let instances = vec![PineInstance::new(1, None, "Fails", FAILING)];
+    settle(&mut runs, &frame(&bars, &symbol), &instances, 1);
+    assert!(runs.status(1).is_some_and(|s| s.error.is_some()));
+    assert!(runs.finished(1).is_none());
+}

@@ -122,6 +122,17 @@ pub struct InstanceStatus<'a> {
     pub error: Option<&'a Diagnostic>,
 }
 
+/// An instance's run that has finished cleanly for the configuration it was started with.
+#[allow(dead_code)] // R4: consumed by R5b (run history); remove then
+pub struct FinishedRun<'a> {
+    pub output: &'a VisualOutput,
+    pub source: &'a str,
+    pub inputs: &'a HashMap<String, StoredInput>,
+    pub strategy: &'a StrategyProperties,
+    /// Fingerprint of the bars the run was handed.
+    pub candles: u64,
+}
+
 /// One instance's last run, cached so the chart does not recompile every frame.
 struct Run {
     source: String,
@@ -274,6 +285,24 @@ impl ChartRuns {
             .get(&id)
             .filter(|run| run.placement_known)
             .map(|run| &*run.output)
+    }
+
+    /// The instance's run when its latest request has its result in and the script did not fail:
+    /// exact, unlike the slow-run `busy` flag, and `None` for an instance with no run.
+    #[allow(dead_code)] // R4: consumed by R5b (run history); remove then
+    pub fn finished(&self, id: u64) -> Option<FinishedRun<'_>> {
+        let run = self.runs.get(&id)?;
+        if !run.placement_known || run.busy_since.is_some() || run.error.is_some() {
+            return None;
+        }
+        let requested = run.requested?;
+        Some(FinishedRun {
+            output: &run.output,
+            source: &run.source,
+            inputs: &run.inputs,
+            strategy: &run.strategy,
+            candles: requested.candles,
+        })
     }
 
     /// The visible instances' last styled outputs, in order. Unlike [`Self::update`] it starts and
