@@ -2882,7 +2882,8 @@ fn removing_the_maximized_pane_restores_the_others() {
     let at = rig.in_pane();
     rig.double_click(at);
     assert_eq!(rig.card.maximized_pane, Some(id));
-    rig.card.apply_pane_action(id, PaneAction::Remove);
+    assert_eq!(rig.card.apply_pane_action(id, PaneAction::Remove), Some(id));
+    rig.card.remove_pine_instance(id);
     rig.frames(&[]);
     assert_eq!(rig.card.maximized_pane, None);
     assert!(rig.plot_height() > before, "the chart has the room again");
@@ -2892,7 +2893,8 @@ fn removing_the_maximized_pane_restores_the_others() {
     let at = rig.in_plot();
     rig.double_click(at);
     assert!(rig.card.maximized_main);
-    rig.card.apply_pane_action(id, PaneAction::Remove);
+    assert_eq!(rig.card.apply_pane_action(id, PaneAction::Remove), Some(id));
+    rig.card.remove_pine_instance(id);
     rig.frames(&[]);
     assert!(!rig.card.maximized_main);
 }

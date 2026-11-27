@@ -46,6 +46,9 @@ impl ChartCard {
     pub fn remove_pine_instance(&mut self, id: u64) {
         self.instances.retain(|instance| instance.id != id);
         self.pine.remove(id);
+        if self.maximized_pane == Some(id) {
+            self.maximized_pane = None;
+        }
     }
 
     /// Moves an instance to `index` (clamped); draw order follows list order.
@@ -214,12 +217,13 @@ impl ChartCard {
     }
 
     /// Applies a pane button. Order, collapse and removal act on the script's own instance, so
-    /// there is one list of what is on the chart and in what order.
-    pub(super) fn apply_pane_action(&mut self, id: u64, action: PaneAction) {
+    /// there is one list of what is on the chart and in what order. Removal is not done here: it
+    /// returns the id, so the workspace removes the script with its drawings in one undo step.
+    pub(super) fn apply_pane_action(&mut self, id: u64, action: PaneAction) -> Option<u64> {
         match action {
             PaneAction::MoveUp | PaneAction::MoveDown => {
                 let Some(position) = self.pane_ids.iter().position(|pane| *pane == id) else {
-                    return;
+                    return None;
                 };
                 let neighbour = if action == PaneAction::MoveUp {
                     position.checked_sub(1)
@@ -243,7 +247,7 @@ impl ChartCard {
                 // The strips of a maximized price chart: their button gives the chart back.
                 if self.maximized_main {
                     self.maximized_main = false;
-                    return;
+                    return None;
                 }
                 if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
                     instance.pane.collapsed = !instance.pane.collapsed;
@@ -264,13 +268,9 @@ impl ChartCard {
                     self.maximized_pane = Some(id);
                 }
             }
-            PaneAction::Remove => {
-                self.remove_pine_instance(id);
-                if self.maximized_pane == Some(id) {
-                    self.maximized_pane = None;
-                }
-            }
+            PaneAction::Remove => return Some(id),
         }
+        None
     }
 }
 
@@ -451,6 +451,16 @@ mod instance_id_tests {
         let mut card = card_with(&[1, 2]);
         card.remove_pine_instance(2);
         assert_eq!(add(&mut card), 3);
+    }
+
+    #[test]
+    fn removing_the_maximized_script_clears_the_maximized_pane() {
+        let mut card = card_with(&[1, 2]);
+        card.maximized_pane = Some(2);
+        card.remove_pine_instance(1);
+        assert_eq!(card.maximized_pane, Some(2));
+        card.remove_pine_instance(2);
+        assert_eq!(card.maximized_pane, None);
     }
 
     #[test]

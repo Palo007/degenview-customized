@@ -1800,7 +1800,14 @@ fn pane_buttons_move_collapse_maximize_and_remove_the_right_script() {
         .apply_pane_action(ids[1], PaneAction::ToggleMaximize);
     assert_eq!(harness.card.maximized_pane, None);
 
-    harness.card.apply_pane_action(ids[0], PaneAction::Remove);
+    let asked = harness.card.apply_pane_action(ids[0], PaneAction::Remove);
+    assert_eq!(asked, Some(ids[0]));
+    assert_eq!(
+        harness.card.pine_instances().len(),
+        2,
+        "the card leaves removal to the workspace"
+    );
+    harness.card.remove_pine_instance(ids[0]);
     assert_eq!(
         names(&harness.card),
         ["Second"],
@@ -1962,7 +1969,11 @@ fn a_drag_ends_when_the_panes_change_under_it() {
     assert!(harness.card.pane_drag.is_some());
     let ids = harness.card.pane_ids.clone();
     // The pane below the held line goes away mid-drag; the rest must keep their own heights.
-    harness.card.apply_pane_action(ids[1], PaneAction::Remove);
+    assert_eq!(
+        harness.card.apply_pane_action(ids[1], PaneAction::Remove),
+        Some(ids[1])
+    );
+    harness.card.remove_pine_instance(ids[1]);
     harness.pointer = Some(Pos2::new(x, line - 60.0));
     for _ in 0..3 {
         harness.frame();
@@ -2004,7 +2015,11 @@ fn a_maximized_pane_leaves_the_time_axis_and_a_vanished_one_restores_the_chart()
             .all(|(y, _)| *y > rect.top() + 24.0),
         "no price chart"
     );
-    harness.card.apply_pane_action(ids[0], PaneAction::Remove);
+    assert_eq!(
+        harness.card.apply_pane_action(ids[0], PaneAction::Remove),
+        Some(ids[0])
+    );
+    harness.card.remove_pine_instance(ids[0]);
     harness.draw();
     assert_eq!(
         harness.card.maximized_pane, None,

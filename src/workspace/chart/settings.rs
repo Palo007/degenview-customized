@@ -58,6 +58,9 @@ impl ChartWorkspace {
             Some(ChartSettingsAction::ConfigureScript(id, anchor)) => {
                 self.toggle_script_popover(chart_id, id, anchor);
             }
+            Some(ChartSettingsAction::RemoveScript(id)) => {
+                self.remove_pine_instance_from(chart_id, id);
+            }
             Some(ChartSettingsAction::SetScaleMode(mode)) => self.set_scale_mode(chart_id, mode),
             Some(ChartSettingsAction::SetSession(mode)) => {
                 self.set_session(chart_id, mode, ctx);

@@ -136,6 +136,8 @@ pub enum ChartSettingsAction {
     OpenPineStudio,
     /// Open (or put away) the Inputs and Style popover of an applied script, pointing at `Rect`.
     ConfigureScript(u64, Rect),
+    /// Take an applied script off the chart, with its drawings.
+    RemoveScript(u64),
     /// Give every chart of the workspace this look.
     ApplyToAll(crate::model::chart::template::ApplyScope),
     /// Read the price axis in this mode.

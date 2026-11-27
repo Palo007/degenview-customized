@@ -251,7 +251,8 @@ pub(super) fn apply_events(
                 card.set_pine_visible(id, !visible);
             }
             RowEvent::Remove(id) => {
-                card.remove_pine_instance(id);
+                // The workspace removes it, so the script's drawings go with it in one undo step.
+                action = Some(ChartSettingsAction::RemoveScript(id));
             }
             RowEvent::MoveTo(id, index) => card.move_pine_instance(id, index),
             RowEvent::SetOrder(id, order) => card.set_pine_visual_order(id, order),

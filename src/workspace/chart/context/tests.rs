@@ -2179,6 +2179,19 @@ fn removing_an_indicator_without_pane_drawings_records_the_plain_step() {
 }
 
 #[test]
+fn a_pane_close_removes_the_script_and_its_drawings_in_one_step() {
+    use crate::ui::chart::indicator_strip::Action;
+    let mut rig = Rig::new();
+    let chart = rsi_chart(&mut rig);
+    let steps = rig.workspace.history.steps();
+    assert!(rig.workspace.apply_indicator_action(chart, &Action::RemoveScript(1)));
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert_rsi_removed(&mut rig, chart);
+    rig.workspace.undo(&rig.ctx);
+    assert_rsi_back(&mut rig, chart);
+}
+
+#[test]
 fn removing_an_instance_that_is_not_on_the_chart_changes_nothing() {
     let mut rig = Rig::new();
     let chart = rsi_chart(&mut rig);

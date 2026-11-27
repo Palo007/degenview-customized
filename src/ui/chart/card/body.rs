@@ -280,8 +280,13 @@ impl ChartCard {
         regions
     }
 
-    /// What the overlays asked for while painting.
-    pub(super) fn apply_overlay_results(&mut self, results: OverlayResults, bars: usize) {
+    /// What the overlays asked for while painting. Returns the first script a pane's close button
+    /// asked to remove: the workspace removes it, with its drawings.
+    pub(super) fn apply_overlay_results(
+        &mut self,
+        results: OverlayResults,
+        bars: usize,
+    ) -> Option<u64> {
         let OverlayResults {
             pane_actions,
             alert_menu,
@@ -293,8 +298,11 @@ impl ChartCard {
             navigation,
             scale_mode,
         } = results;
+        let mut removed = None;
         for (id, action) in pane_actions {
-            self.apply_pane_action(id, action);
+            if let Some(id) = self.apply_pane_action(id, action) {
+                removed = removed.or(Some(id));
+            }
         }
         if alert_menu.is_some() {
             self.alert_menu = alert_menu;
@@ -315,6 +323,7 @@ impl ChartCard {
         if scale_mode.is_some() {
             self.scale_request = scale_mode;
         }
+        removed
     }
 }
 
@@ -612,7 +621,7 @@ impl ChartCard {
             let now = ui.input(|input| input.time);
             self.paint_demonstration(&painter, plot, &projection, now);
         }
-        self.apply_overlay_results(
+        let removed = self.apply_overlay_results(
             OverlayResults {
                 pane_actions,
                 alert_menu,
@@ -626,6 +635,10 @@ impl ChartCard {
             },
             bars.len(),
         );
+        pointer.overlay_action = pointer
+            .overlay_action
+            .take()
+            .or(removed.map(crate::ui::chart::indicator_strip::Action::RemoveScript));
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
         let open_panes: Vec<(u64, Rect)> = layout
             .pane_outputs
