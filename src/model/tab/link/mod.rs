@@ -168,6 +168,7 @@ impl LinkToggles {
         ChartSyncSettings {
             horizontal_position: self.time,
             horizontal_zoom: self.date_range,
+            ..ChartSyncSettings::DEFAULT
         }
     }
 }

@@ -14,6 +14,7 @@ use crate::ui::kit::timeframe_picker::{self, TimeframePick};
 use crate::ui::kit::{self, BOLD, REGULAR, SEMIBOLD, size};
 use crate::ui::shortcut;
 use crate::ui::theme;
+use crate::ui::workspace::arrangement_menu;
 use eframe::egui::{self, Color32, Id, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
 
@@ -27,6 +28,10 @@ pub struct ToolbarInput<'a> {
     /// A timeframe typed on the chart this frame ("4h"): the picker opens holding it.
     pub typed_timeframe: Option<&'a str>,
     pub layout_name: &'a str,
+    /// The number of charts in each column of the grid, left to right.
+    pub grid: &'a [usize],
+    /// What the charts of the tab share.
+    pub sync: crate::model::ChartSyncSettings,
     pub unsaved: bool,
     pub autosave: AutosaveState,
     /// `(id, name)` of every saved layout, and which one is open.
@@ -95,6 +100,10 @@ pub enum ToolbarAction {
     SetChartType(ChartType),
     /// Regular or Extended hours, for the focused chart.
     SetSession(SessionMode),
+    /// Lay the charts out as this preset.
+    Arrange(crate::model::chart::arrangement::Arrangement),
+    /// Change what the charts of the tab share.
+    SetSync(crate::model::ChartSyncSettings),
     SaveLayout,
     ToggleAutosave,
     CopyLayout,
@@ -142,6 +151,7 @@ enum Menu {
     ChartType,
     Timeframe,
     Session,
+    Arrangement,
     Layout,
     Snapshot,
 }
@@ -191,6 +201,18 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                     && let Some(picked) = session_menu(ui, response, current)
                 {
                     actions.push(ToolbarAction::SetSession(picked));
+                }
+            }
+            Menu::Arrangement => {
+                let current = crate::model::chart::arrangement::matching(input.grid);
+                match arrangement_menu::menu(ui, response, current, input.sync) {
+                    Some(arrangement_menu::Pick::Arrange(preset)) => {
+                        actions.push(ToolbarAction::Arrange(preset));
+                    }
+                    Some(arrangement_menu::Pick::Sync(sync)) => {
+                        actions.push(ToolbarAction::SetSync(sync));
+                    }
+                    None => {}
                 }
             }
             Menu::Layout => layout_popup(ui, response, input, actions),
@@ -375,6 +397,14 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     layout.menu = Some(Menu::Layout);
     layout.access = Some(format!("Layout: {help}"));
 
+    let grid = input.grid.to_vec();
+    let mut arrangement = Button::new("arrangement", "Layout arrangement and sync");
+    arrangement.glyph = Some(Glyph::Custom(Arc::new(move |painter, rect, ink| {
+        arrangement_menu::paint_grid(painter, rect, &grid, ink);
+    })));
+    arrangement.menu = Some(Menu::Arrangement);
+    arrangement.enabled = !input.grid.is_empty();
+
     let mut snapshot = Button::new("snapshot", "Take a snapshot")
         .icon(Icon::Camera)
         .enabled(input.chart.is_some())
@@ -397,6 +427,7 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
         "Co-pilot"
     });
     vec![
+        Item::Button(arrangement),
         Item::Button(layout),
         Item::Button(
             Button::new("chart-settings", "Chart settings")
@@ -685,6 +716,8 @@ mod tests {
             sources: &[DataSource::Binance],
             typed_timeframe: None,
             layout_name: "Morning",
+            grid: &[1, 1],
+            sync: crate::model::ChartSyncSettings::default(),
             unsaved: false,
             autosave: AutosaveState::default(),
             layouts,

@@ -110,6 +110,7 @@ impl ChartWorkspace {
             _ => ChartSyncSettings {
                 horizontal_position: false,
                 horizontal_zoom: false,
+                ..ChartSyncSettings::DEFAULT
             },
         }
     }
@@ -135,7 +136,7 @@ impl ChartWorkspace {
 
     /// Shows `item` on a chart as a link does, which is no undo step of its own: the drawing steps
     /// taken on the market the chart leaves would otherwise be undone onto the new one.
-    fn switch_chart_outside_undo(
+    pub(super) fn switch_chart_outside_undo(
         &mut self,
         chart_id: u64,
         item: &crate::model::watchlist::WatchlistInstrument,
@@ -177,6 +178,7 @@ impl ChartWorkspace {
                     false
                 } else {
                     self.switch_chart_outside_undo(chart_id, item, ctx);
+                    self.spread_market(chart_id, item, ctx);
                     self.link_state.probation = Some(Probation {
                         chart_id,
                         market: item.instrument.clone(),

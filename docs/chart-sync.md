@@ -116,7 +116,7 @@ different zoom, margin, interval or session gaps point at the same instant. A ch
 off its screen draws no column. Price-based types (Renko, Kagi, ...) have no time: they neither
 report one nor draw another chart's column, but still draw their own crosshair under the pointer.
 `CrosshairInfo.x_fraction` stays for that, read only by the chart that owns the crosshair. No
-setting was added; the crosshair is shared as before, just aligned. The readout's bar pick is made
+setting was added at first; the crosshair is shared as before, just aligned. It is now the Crosshair switch of the toolbar's arrangement menu: off, a chart draws only the crosshair its own pointer makes (`render_grid` hands every chart the shared one only when the switch is on). The readout's bar pick is made
 from the resulting x, as it was.
 
 ## Vertical independence
@@ -149,9 +149,9 @@ cards have no time axis and are ignored (the control is disabled with fewer than
 
 ## Settings and persistence
 
-`ChartSyncSettings { horizontal_position, horizontal_zoom }`, both **on** by default, lives in
+`ChartSyncSettings { horizontal_position, horizontal_zoom, symbol, crosshair }`; position and zoom are **on** by default, Crosshair on, Symbol off. It lives in
 `PersistedWorkspace.sync`, `SavedView.sync` and `LayoutSnapshot.sync` (all `#[serde(default)]`, so
-rows saved before linking open linked and nothing is migrated; a saved choice, including
+rows saved before linking open linked, and before Symbol and Crosshair existed open with those at their defaults, nothing is migrated; a saved choice, including
 `ChartSyncSettings::UNLINKED`, is kept). The brief asked for both off so that existing layouts keep
 behaving as before; the default was changed on request, so a layout with several charts now moves
 together from the first pan or zoom. Linking is part of the layout fingerprint, so unlinking a
@@ -160,6 +160,18 @@ the tab. The settings are kept while the layout holds one chart.
 
 Turning a switch on moves nothing: it takes effect on the next navigation. Turning one off leaves
 every chart where it is. Changing a switch resets the hub, so a stale event is never replayed.
+
+## Symbol sync
+
+The toolbar's [arrangement menu](workspace-toolbar.md#arrangement-menu) has Symbol, Interval,
+Crosshair, Time (position) and Date range (zoom) under "Sync in layout". Time and Date range are the
+two switches of the sidebar popover below, one value. **Symbol** (off by default): a market put on
+a chart with `replace_chart_market` (picker, watchlist) or by a Tab Linking signal
+(`apply_link`) goes on every other market chart of the tab (`spread_market`), keeping each chart's own
+look, as a link does and with no undo step of its own (`switch_chart_outside_undo`); the chart changed
+by hand has the step. The spread calls `switch_chart` directly and never announces, so a tab link
+reaches the group once and there is no loop. Not while a replay is open. **Interval** has no switch of
+its own: a tab has one timeframe, so it is always on.
 
 ## UI
 

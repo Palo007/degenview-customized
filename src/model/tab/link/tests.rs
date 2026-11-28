@@ -101,14 +101,16 @@ fn time_and_date_range_are_position_and_zoom_and_either_one_enables_the_view() {
         time.viewport(),
         ChartSyncSettings {
             horizontal_position: true,
-            horizontal_zoom: false
+            horizontal_zoom: false,
+            ..ChartSyncSettings::DEFAULT
         }
     );
     assert_eq!(
         range.viewport(),
         ChartSyncSettings {
             horizontal_position: false,
-            horizontal_zoom: true
+            horizontal_zoom: true,
+            ..ChartSyncSettings::DEFAULT
         }
     );
     assert!(time.enables(LinkKind::View) && range.enables(LinkKind::View));

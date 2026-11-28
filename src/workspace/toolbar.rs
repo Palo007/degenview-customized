@@ -54,12 +54,15 @@ impl ChartWorkspace {
             .map(|chart| chart.source)
             .collect();
         let typed_timeframe = self.typed_timeframe.take();
+        let grid = crate::model::chart::arrangement::shape(&self.columns);
         let input = toolbar::ToolbarInput {
             timeframe: self.timeframe,
             pinned: &pinned,
             sources: &sources,
             typed_timeframe: typed_timeframe.as_deref(),
             layout_name: self.layout.active_view_name().unwrap_or("Unnamed"),
+            grid: &grid,
+            sync: self.sync,
             // Autosave keeps a layout clean in the user's eyes: "(unsaved)" only shows while
             // nothing is going to save it.
             unsaved: dirty && !(autosave_on && !self.layout.autosave_failed()),
@@ -110,6 +113,8 @@ impl ChartWorkspace {
                 }
                 ToolbarAction::UnpinTimeframe(timeframe) => self.unpin_timeframe(timeframe),
                 ToolbarAction::OpenSymbolSearch => self.open_symbol_picker(),
+                ToolbarAction::Arrange(preset) => self.arrange(&preset, ctx),
+                ToolbarAction::SetSync(sync) => self.set_sync(sync),
                 ToolbarAction::SaveLayout => save_clicked = true,
                 ToolbarAction::CopyLayout => copy_clicked = true,
                 ToolbarAction::RenameLayout => rename_clicked = true,

@@ -57,14 +57,17 @@ fn view(visible: usize, right_offset: f64) -> HorizontalViewport {
 const POSITION: ChartSyncSettings = ChartSyncSettings {
     horizontal_position: true,
     horizontal_zoom: false,
+    ..ChartSyncSettings::DEFAULT
 };
 const ZOOM: ChartSyncSettings = ChartSyncSettings {
     horizontal_position: false,
     horizontal_zoom: true,
+    ..ChartSyncSettings::DEFAULT
 };
 const BOTH: ChartSyncSettings = ChartSyncSettings {
     horizontal_position: true,
     horizontal_zoom: true,
+    ..ChartSyncSettings::DEFAULT
 };
 
 /// The change a leader's navigation from `before` to `after` makes.

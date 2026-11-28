@@ -1244,6 +1244,7 @@ mod tests {
                 sync: ChartSyncSettings {
                     horizontal_position: replay,
                     horizontal_zoom: false,
+                    ..ChartSyncSettings::DEFAULT
                 },
                 can_link: market,
                 unlinkable: vec!["ETHUSDT (Renko)".to_owned()],

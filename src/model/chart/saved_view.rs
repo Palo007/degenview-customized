@@ -71,6 +71,7 @@ mod tests {
             sync: crate::model::ChartSyncSettings {
                 horizontal_position: true,
                 horizontal_zoom: false,
+                ..crate::model::ChartSyncSettings::DEFAULT
             },
         }
     }

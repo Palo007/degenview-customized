@@ -556,6 +556,7 @@ fn a_zoom_waits_for_a_chart_that_has_no_bars_yet() {
     let zoom_only = ChartSyncSettings {
         horizontal_position: false,
         horizontal_zoom: true,
+        ..ChartSyncSettings::DEFAULT
     };
     let bars: Vec<_> = (0..400)
         .map(|index| super::super::test_support::candle(index * 60_000, 1.0))

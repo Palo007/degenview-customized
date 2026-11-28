@@ -254,6 +254,7 @@ impl ChartWorkspace {
         let focused = self.focused;
         let multi = self.charts.len() > 1;
         let crosshair = self.crosshair;
+        let share_crosshair = self.sync.crosshair;
         let mut crosshair_update: Option<CrosshairInfo> = None;
         let mut hover_update: Option<(
             u64,
@@ -609,7 +610,12 @@ impl ChartWorkspace {
                                                 chart.scale_mode,
                                                 chart.source,
                                                 &chart.indicators,
-                                                crosshair.as_ref(),
+                                                crosshair
+                                                    .filter(|shared| {
+                                                        share_crosshair
+                                                            || shared.owner_id == chart_id
+                                                    })
+                                                    .as_ref(),
                                                 chart_id,
                                                 &mut frame,
                                                 &mut replay_frame,

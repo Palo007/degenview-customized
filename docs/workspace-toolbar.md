@@ -60,14 +60,14 @@ Left to right: symbol (the focused chart's market, opens the [symbol picker](sym
 Compare page, `open_compare_picker`; disabled where a chart cannot take one) |
 timeframe dropdown (one button, the current timeframe and a chevron that
 turns up while the picker is open), then the Session button when the chart offers it | Indicators | chart type | Replay, Alert | Undo, Redo. Right end, from the edge inwards: watchlist toggle, Market flow toggle | Pine Studio, Portfolio |
-snapshot menu, chart settings | layout menu.
+snapshot menu, chart settings | layout menu | arrangement menu (its icon draws the grid the tab has now).
 
 - Every button is a `Button` (id, glyph, label, tooltip, enabled, lit, action). `measure` lays the
   labels out, `arrange` places the two runs, `paint_button` draws one. Tests use `arrange`, so the
   geometry they check is the one drawn.
 - Width: when both runs with labels do not fit, the Indicators label drops and the
   icons stay (Replay and Alert are icon only at every width, their tooltips name them); a button without an icon (the timeframe, the layout name) keeps its text. If the runs still
-  collide, the right run drops buttons from its left end (the layout menu first). Never overlap. The
+  collide, the right run drops buttons from its left end (the arrangement button first, then the layout menu). Never overlap. The
   narrowest window is 960 wide and keeps everything but possibly the layout name (the icon-only
   bar with the layout menu measures 975 points, 910 before the separators and the compare button; at 960 the layout menu is the one that drops, and every other button is tested there).
 - The colours are neutral (`kit::primary` tints, `text_primary` / `text_secondary` /
@@ -75,6 +75,23 @@ snapshot menu, chart settings | layout menu.
 - `replay/bar.rs` (the strip under the toolbar while a replay is open) uses the same flat style: its
   `flat_tint` is the toolbar's hover/pressed tint at the same radius. Its one solid control, the
   start row's main action, is still inked like the label colour.
+
+## Arrangement menu
+
+`ui/workspace/arrangement_menu.rs`, the grid icon left of the layout menu. Its icon is the tab's
+columns drawn as cells (`paint_grid`). The menu has one row per chart count (1, 2, 3, 4, 6, 8) of small
+grid icons, the one matching the tab marked; the presets are `model/chart/arrangement.rs`
+(`ARRANGEMENTS`: what the column model, `ChartColumn` stacks left to right, can say; charts are
+dragged between columns for anything else). Under "Sync in layout" come Symbol, Interval, Crosshair,
+Time and Date range, each an info mark with a one-sentence tooltip and a switch (`kit::paint_switch`).
+The menu stays open while a switch flips and closes on a preset.
+
+- A preset with more slots than charts adds charts on the active chart's market at the tab's
+  timeframe; fewer slots remove the last charts of the grid (`remove_chart`, without the header
+  ✕'s confirmation: the choice was the confirmation; a market's drawings stay with the market).
+  A tab with no market chart only rearranges (`workspace/arrange.rs`).
+- The switches are `ChartSyncSettings` (see [Linked charts](chart-sync.md)). Interval is shown on and
+  dimmed: a tab has one timeframe, so every chart already shares it.
 
 ## Timeframe picker
 

@@ -225,6 +225,7 @@ mod tests {
             sync: crate::model::ChartSyncSettings {
                 horizontal_position: true,
                 horizontal_zoom: true,
+                ..crate::model::ChartSyncSettings::DEFAULT
             },
         };
         let encoded = serde_json::to_string(&snapshot).expect("serialize");

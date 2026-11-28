@@ -15,14 +15,17 @@ const T0: i64 = 1_700_000_000_000;
 const POSITION: ChartSyncSettings = ChartSyncSettings {
     horizontal_position: true,
     horizontal_zoom: false,
+    ..ChartSyncSettings::DEFAULT
 };
 const ZOOM: ChartSyncSettings = ChartSyncSettings {
     horizontal_position: false,
     horizontal_zoom: true,
+    ..ChartSyncSettings::DEFAULT
 };
 const BOTH: ChartSyncSettings = ChartSyncSettings {
     horizontal_position: true,
     horizontal_zoom: true,
+    ..ChartSyncSettings::DEFAULT
 };
 
 fn series(start: i64, step: i64, count: usize) -> Vec<Kline> {

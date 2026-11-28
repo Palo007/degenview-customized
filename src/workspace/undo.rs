@@ -395,6 +395,7 @@ impl ChartWorkspace {
             return false;
         }
         self.history.record(chart_id, before);
+        self.spread_market(chart_id, item, ctx);
         true
     }
 

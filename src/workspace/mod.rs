@@ -43,6 +43,7 @@ use undo::UndoHistory;
 use watchlist::WatchlistPane;
 
 mod alerts;
+mod arrange;
 mod chart;
 mod copilot;
 mod drawing;
@@ -934,6 +935,7 @@ mod tests {
             sync: ChartSyncSettings {
                 horizontal_position: true,
                 horizontal_zoom: false,
+                ..ChartSyncSettings::DEFAULT
             },
             active_view: Some(42),
             custom_title: Some("Earnings".into()),
@@ -1070,6 +1072,7 @@ mod tests {
         let both = ChartSyncSettings {
             horizontal_position: true,
             horizontal_zoom: true,
+            ..ChartSyncSettings::DEFAULT
         };
         assert_eq!(workspace.sync, both, "new tabs start linked both ways");
         workspace.mark_clean();
@@ -1183,6 +1186,7 @@ mod tests {
         workspace.set_sync(ChartSyncSettings {
             horizontal_position: true,
             horizontal_zoom: false,
+            ..ChartSyncSettings::DEFAULT
         });
         workspace.set_sync(ChartSyncSettings::default());
         let after = workspace.persisted().charts;

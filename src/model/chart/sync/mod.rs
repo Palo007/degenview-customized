@@ -47,14 +47,28 @@ pub struct ChartSyncSettings {
     pub horizontal_position: bool,
     /// Zooming one chart adjusts the others.
     pub horizontal_zoom: bool,
+    /// Changing the market of one chart puts it on every market chart of the workspace. Off
+    /// unless asked for: layouts from before this opened with independent markets.
+    pub symbol: bool,
+    /// The pointer on one chart draws a crosshair at the same time on the others. On, as it
+    /// always was before it became a switch.
+    pub crosshair: bool,
+}
+
+impl ChartSyncSettings {
+    /// What a workspace starts with: navigation linked both ways, crosshair shared, markets
+    /// independent.
+    pub const DEFAULT: Self = Self {
+        horizontal_position: true,
+        horizontal_zoom: true,
+        symbol: false,
+        crosshair: true,
+    };
 }
 
 impl Default for ChartSyncSettings {
     fn default() -> Self {
-        Self {
-            horizontal_position: true,
-            horizontal_zoom: true,
-        }
+        Self::DEFAULT
     }
 }
 
@@ -64,6 +78,7 @@ impl ChartSyncSettings {
     pub const UNLINKED: Self = Self {
         horizontal_position: false,
         horizontal_zoom: false,
+        ..Self::DEFAULT
     };
 
     /// Whether anything is linked.
