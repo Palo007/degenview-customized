@@ -269,6 +269,7 @@ pub fn show(ui: &mut Ui, schema: &InputSchema, values: &InputValues) -> Vec<Inpu
             });
         if toggle {
             toggle_dialog(ui.ctx());
+            return Vec::new();
         }
         if open {
             return Vec::new();
@@ -339,7 +340,23 @@ pub fn dialog_is_open(ctx: &egui::Context) -> bool {
 /// Opens the floating Inputs dialog, or closes it.
 pub fn toggle_dialog(ctx: &egui::Context) {
     let open = dialog_is_open(ctx);
-    ctx.data_mut(|d| d.insert_temp(dialog_open_id(), !open));
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| {
+        d.insert_temp(dialog_open_id(), !open);
+        d.insert_temp(dialog_opened_frame_id(), frame);
+    });
+    ctx.request_repaint();
+}
+
+fn dialog_opened_frame_id() -> Id {
+    Id::new("pine-studio-inputs-dialog-opened-frame")
+}
+
+/// True in the frame the dialog was opened or closed. The drawer may already have drawn the form
+/// in that frame, and its widgets have fixed ids: drawing them again in the window would move
+/// them to another layer mid-frame (an egui debug assert). The window waits one frame.
+fn toggled_this_frame(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<u64>(dialog_opened_frame_id())) == Some(ctx.cumulative_frame_nr())
 }
 
 /// The floating Inputs dialog: the chart dialog's window and form, movable over the whole Studio
@@ -353,7 +370,7 @@ pub fn dialog(
 ) -> Vec<InputEdit> {
     use crate::ui::kit::settings_dialog::{DialogAction, DialogState, SettingsDialog};
     let edits = std::cell::RefCell::new(Vec::new());
-    if !dialog_is_open(ctx) {
+    if !dialog_is_open(ctx) || toggled_this_frame(ctx) {
         return Vec::new();
     }
     let id = Id::new("pine-studio-inputs-dialog");
@@ -1154,6 +1171,36 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         }]);
         assert!(!dialog_is_open(&ctx));
+    }
+
+    /// Opening the window in a frame where the drawer already drew the same form must not draw
+    /// its widgets twice (egui asserts when a widget id changes layer mid-frame).
+    #[test]
+    fn opening_the_window_after_the_drawer_drew_the_form_does_not_panic() {
+        let ctx = egui::Context::default();
+        let schema = InputSchema {
+            inputs: vec![def("len", ValueType::Int, InputValue::Int(14), None)],
+        };
+        let values = InputValues::new();
+        let mut toggle_now = true;
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(900.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                show(ui, &schema, &values);
+                if std::mem::take(&mut toggle_now) {
+                    toggle_dialog(ui.ctx());
+                }
+                dialog(ui.ctx(), "Script", &schema, &values);
+            });
+            output.textures_delta.clear();
+        }
+        assert!(dialog_is_open(&ctx));
     }
 
     #[test]
