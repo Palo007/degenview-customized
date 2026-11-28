@@ -66,6 +66,7 @@ the workspace keeps the text in `typed_timeframe` and the toolbar calls `timefra
 | In the Object tree: select every drawing (`SELECT_ALL`) / end a drag or clear the selection | ⌘A / Esc | Ctrl+A / Esc |
 | Timeframe | type a digit or `,` | type a digit or `,` |
 | Reset chart view (`RESET_CHART_VIEW`) | ⌥R | Alt+R |
+| Maximize the focused chart in the grid, and restore it (`MAXIMIZE_CHART`; TradingView's Alt+Enter, Option+Return on a Mac; not while typing; see [Tabs and state](agent-guides/tabs-state.md)) | ⌥Return | Alt+Enter |
 | Scroll back / forward (`CHART_SCROLL_LEFT`, `CHART_SCROLL_RIGHT`; TradingView's; the navigation buttons do the same) | ← / → | ← / → |
 | Zoom in / out (`CHART_ZOOM_IN`, `CHART_ZOOM_OUT`; TradingView's Ctrl+↑/↓, the ⌘ chord is ours; the navigation buttons do the same) | ⌘↑ / ⌘↓ | Ctrl+↑ / Ctrl+↓ |
 | Create an alert on the focused chart's market (`CREATE_ALERT`; TradingView's; the toolbar's Alert does the same) | ⌥A | Alt+A |

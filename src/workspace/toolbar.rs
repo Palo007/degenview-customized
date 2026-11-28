@@ -181,7 +181,7 @@ impl ChartWorkspace {
 
     /// Puts the tab on `timeframe`, as the timeframe picker does, and tells the tabs linked to it.
     /// Picking the timeframe it is on reloads the charts and announces nothing.
-    fn set_timeframe(&mut self, timeframe: Timeframe, ctx: &egui::Context) {
+    pub(super) fn set_timeframe(&mut self, timeframe: Timeframe, ctx: &egui::Context) {
         let changed = self.timeframe != timeframe;
         self.reload_for_timeframe(timeframe, ctx);
         if changed {

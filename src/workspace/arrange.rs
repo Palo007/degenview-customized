@@ -13,6 +13,7 @@ impl ChartWorkspace {
     /// hand does. A tab with no market chart has nothing to copy and only rearranges.
     pub(super) fn arrange(&mut self, preset: &Arrangement, ctx: &egui::Context) {
         let slots = preset.charts();
+        self.maximized = None;
         let mut order: Vec<u64> = self
             .columns
             .iter()

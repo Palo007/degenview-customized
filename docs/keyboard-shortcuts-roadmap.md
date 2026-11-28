@@ -50,7 +50,7 @@ Watch for:
 | --- | --- | --- |
 | Start or close Replay | Shift+R (verify) | Key for `toggle_replay` |
 | Next / previous chart in the grid | Ctrl+Alt+→ / ← (ours; TradingView has none by default) | Move focus with `focus_chart` in grid order (columns left to right, top to bottom) |
-| Maximize the focused chart in the grid | Alt+Enter (verify) | Feature: show one chart alone and back, saved with the layout or not (decide) |
+| ~~Maximize the focused chart in the grid~~ | Alt+Enter | Done: `MAXIMIZE_CHART`; not saved with the layout; closing or moving the chart or arranging the grid restores it (`workspace/maximize.rs`) |
 | Fullscreen window | F11 (Windows/Linux), ⌃⌘F (Mac) | `ViewportCommand::Fullscreen`; on a Mac the green button and the menu already do it |
 | Help ▸ Keyboard Shortcuts in the macOS menu bar | ⌘/ or ⇧⌘/ (Mac convention is ⌘?) | Native menu item opening the F1 sheet (`native_bridge`), since F1 needs Fn on most Mac keyboards |
 

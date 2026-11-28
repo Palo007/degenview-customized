@@ -53,8 +53,10 @@ mod grid;
 mod input;
 mod layout;
 mod market_flow;
+mod maximize;
 mod overlay;
 mod pine;
+mod range;
 mod replay;
 mod tab_link;
 #[cfg(test)]
@@ -168,6 +170,9 @@ pub struct ChartWorkspace {
     /// Carries one chart's navigation to the others of this workspace, and no further.
     sync_hub: SyncHub,
     focused: Option<u64>,
+    /// The chart shown alone in the grid (Alt+Enter), until it is toggled back, closed or moved,
+    /// or the grid is arranged. Never saved.
+    maximized: Option<u64>,
     next_id: u64,
     indicator_picker: IndicatorPicker,
     symbol_picker: SymbolPicker,
@@ -231,6 +236,8 @@ pub struct ChartWorkspace {
     layout: LayoutSession,
     /// The "Go to date" sheet, and a scroll waiting for older candles.
     go_to: go_to_date::GoToState,
+    /// A range button's scroll, waiting for the new candles and the older pages it needs.
+    range_jump: range::RangeJump,
     /// The chart drag in progress over the grid: where it would land, and the new-column preview.
     grid_drag: ui::workspace::grid_drop::GridDrag,
     /// Choosing what a content tool places: the picture that waits, the sheet, the worker.
@@ -319,6 +326,7 @@ impl ChartWorkspace {
             sync: ChartSyncSettings::default(),
             sync_hub: SyncHub::default(),
             focused: None,
+            maximized: None,
             next_id: 1,
             indicator_picker: IndicatorPicker::new(Some(store.clone())),
             symbol_picker: SymbolPicker::new(store.clone()),
@@ -355,6 +363,7 @@ impl ChartWorkspace {
             link_state: Default::default(),
             layout: LayoutSession::default(),
             go_to: Default::default(),
+            range_jump: Default::default(),
             grid_drag: ui::workspace::grid_drop::GridDrag::default(),
             content: drawing::content::ContentFlow::default(),
         }
@@ -612,6 +621,7 @@ impl ChartWorkspace {
         }
 
         self.advance_go_to_date(&ctx);
+        self.advance_range(&ctx);
         self.tick_link_probation(&ctx);
         self.tick_overlays(&ctx);
         self.update_live_feeds(&ctx);

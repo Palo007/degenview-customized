@@ -107,6 +107,7 @@ fn key_name(key: Key) -> &'static str {
         Key::Slash => "/",
         Key::Space => "Space",
         Key::Escape => "Esc",
+        Key::Enter => "Enter",
         Key::Period => ".",
         Key::A => "A",
         Key::R => "R",
@@ -622,6 +623,13 @@ pub fn scale_mode(mode: crate::model::chart::price_scale::PriceScaleMode) -> Opt
 pub const RESET_CHART_VIEW: Shortcut =
     Shortcut::new(&[Chord::new(Key::R).alt()], &[Chord::new(Key::R).alt()]);
 
+/// Shows the focused chart alone in the grid, and puts the grid back. TradingView's Alt+Enter; on a
+/// Mac it is Option+Return.
+pub const MAXIMIZE_CHART: Shortcut = Shortcut::new(
+    &[Chord::new(Key::Enter).alt()],
+    &[Chord::new(Key::Enter).alt()],
+);
+
 /// Adds the focused chart's market to the watchlist the sidebar shows. TradingView's Alt+W.
 pub const WATCHLIST_ADD: Shortcut =
     Shortcut::new(&[Chord::new(Key::W).alt()], &[Chord::new(Key::W).alt()]);
@@ -684,12 +692,13 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 75] = [
+    pub(crate) const ALL: [(&str, Shortcut); 76] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),
         ("replay play pause", REPLAY_PLAY_PAUSE),
         ("reset chart view", RESET_CHART_VIEW),
+        ("maximize chart", MAXIMIZE_CHART),
         ("watchlist add", WATCHLIST_ADD),
         ("watchlist toggle", WATCHLIST_TOGGLE),
         ("watchlist next", WATCHLIST_NEXT),
@@ -805,6 +814,9 @@ pub(crate) mod tests {
             ..Modifiers::default()
         };
         for mac in [false, true] {
+            // Alt+Enter (Option+Return) maximizes the chart; Enter alone is not it.
+            assert!(MAXIMIZE_CHART.matches_for(mac, Key::Enter, alt));
+            assert!(!MAXIMIZE_CHART.matches_for(mac, Key::Enter, Modifiers::default()));
             // Alt+R resets the view; Alt+Shift+R arms the Rectangle.
             assert!(TOOL_RECTANGLE.matches_for(mac, Key::R, alt_shift));
             assert!(!TOOL_RECTANGLE.matches_for(mac, Key::R, alt));

@@ -260,6 +260,27 @@ fails the chart stays on its first bar and a note says so. During a replay the c
 is shown, so nothing is paged. The time is typed in the same field, not a second one. Not verified
 in a real window; the sheet's gallery test is `go_to_date::tests::gallery_of_the_go_to_date_sheet`.
 
+## Range buttons
+
+A strip under the plot of each market chart (`ui/chart/range_strip.rs`, drawn by `workspace/grid.rs`
+inside the card) has 1D, 5D, 1M, 3M, 6M, YTD, 1Y, 5Y and All, in flat gray text with a hover fill and
+a tooltip; none is kept highlighted (TradingView's does not either). A button puts the tab on the
+range's candle length and scrolls to the span ending now. The pure part is
+`model::chart::range::TimeRange`: per range a preference list of candle lengths (1D 1m, 5D 5m, 1M 30m,
+3M 1h, 6M 2h, YTD and 1Y 1D, 5Y 1W, All 1M), of which the first the chart's source `serves` is used
+(none served: the tab keeps its timeframe); the span starts 1, 5, 30, 91, 182, 365 or 1,826 days
+before now, and YTD at midnight UTC on 1 January.
+
+`workspace/range.rs` keeps the click pending (like Go to date): it waits for the new candles, then
+calls `ChartCard::scroll_to_span(start, 0, candles)` every frame while it answers `BeforeHistory` and
+`Chart::can_page_older` says a page could still arrive, so the usual near-the-oldest rule pages
+the history in. All asks for a start before the oldest bar, so it pages until the provider is
+exhausted. When history is shorter than the range the chart shows all of it. The scroll marks the
+first bar and linked charts follow through the usual sync. The timeframe is the tab's, so every
+chart of the tab changes with the button. The strip is absent on a card under 260 points high, on
+charts without a price (prediction markets, CoinMarketCap gauges), during a replay and in
+snapshots (they have their own renderer). Gives up after 90 seconds. Not verified in a real window.
+
 ## Pine and indicators
 
 Panning re-projects cached output; indicators are computed over the full series and sliced to the

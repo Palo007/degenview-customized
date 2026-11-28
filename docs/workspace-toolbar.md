@@ -93,6 +93,11 @@ The menu stays open while a switch flips and closes on a preset.
 - The switches are `ChartSyncSettings` (see [Linked charts](chart-sync.md)). Interval is shown on and
   dimmed: a tab has one timeframe, so every chart already shares it.
 
+- Alt+Enter (Option+Return) shows the focused chart alone in the grid and puts the grid back
+  (`workspace/maximize.rs`). The state is the tab's `maximized` chart id: never saved, and ended by
+  closing or moving that chart, a new arrangement, or the key again. The grid draws only that chart;
+  the others keep their data and keep refreshing. No toolbar button.
+
 ## Timeframe picker
 
 `ui/kit/timeframe_picker/`, shared by this bar and Pine Studio's: the button opens a popover under it

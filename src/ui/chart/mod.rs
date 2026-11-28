@@ -12,6 +12,7 @@ pub mod notice;
 pub mod object_tree;
 pub mod picker_kit;
 pub(in crate::ui) mod price_text;
+pub mod range_strip;
 pub mod scale_menu;
 pub(in crate::ui) mod series;
 pub mod session_stats_view;

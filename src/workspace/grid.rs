@@ -27,6 +27,8 @@ enum ChartCommand {
         before: Option<u64>,
     },
     NewColumn(u64),
+    /// A range button of the strip under the chart.
+    Range(u64, crate::model::chart::range::TimeRange),
 }
 
 /// The crosshair as it stays while the pointer is on `chart_id`'s overlay card, which takes the
@@ -84,6 +86,7 @@ impl ChartWorkspace {
         if before == Some(chart_id) || !self.columns.iter().any(|c| c.id == to_column) {
             return;
         }
+        self.maximized = None;
         let original = self.columns.clone();
 
         for column in &mut self.columns {
@@ -113,10 +116,11 @@ impl ChartWorkspace {
             .insert(insertion, chart_id);
     }
 
-    fn move_to_new_trailing_column(&mut self, chart_id: u64) {
+    pub(super) fn move_to_new_trailing_column(&mut self, chart_id: u64) {
         if !self.charts.iter().any(|chart| chart.id == chart_id) {
             return;
         }
+        self.maximized = None;
         for column in &mut self.columns {
             column.chart_ids.retain(|id| *id != chart_id);
         }
@@ -234,9 +238,13 @@ impl ChartWorkspace {
         self.empty_page.reset();
 
         let available = ui.available_size();
-        let column_count = self.columns.len().max(1);
-        let max_rows = self
-            .columns
+        // A maximized chart is the grid's only card; the others keep their place and their data.
+        let plan = match self.maximized_chart() {
+            Some(chart_id) => vec![ChartColumn::new(0, vec![chart_id])],
+            None => self.columns.clone(),
+        };
+        let column_count = plan.len().max(1);
+        let max_rows = plan
             .iter()
             .map(|column| column.chart_ids.len())
             .max()
@@ -244,7 +252,6 @@ impl ChartWorkspace {
         let card_height =
             ChartLayout::grid_card_height(available.y, max_rows, ui.spacing().item_spacing.y);
 
-        let plan = self.columns.clone();
         let index_map: HashMap<u64, usize> = self
             .charts
             .iter()
@@ -483,6 +490,8 @@ impl ChartWorkspace {
                                         chart
                                             .chart
                                             .set_pine_session(chart.sessions.clone(), session_mode);
+                                        let strip_wanted =
+                                            chart.takes_indicators() && !replay_active;
                                         let candles = displayed_candles(&chart.candles, replay_ms);
                                         if linked {
                                             chart.chart.follow_sync(
@@ -601,25 +610,52 @@ impl ChartWorkspace {
                                                 picked_ms: None,
                                                 picked_range: None,
                                             };
-                                            let mut pointer = chart.chart.body(
-                                                ui,
-                                                &chart.symbol,
-                                                candles,
-                                                chart.loading,
-                                                chart.error.as_ref(),
-                                                chart.scale_mode,
-                                                chart.source,
-                                                &chart.indicators,
-                                                crosshair
-                                                    .filter(|shared| {
-                                                        share_crosshair
-                                                            || shared.owner_id == chart_id
-                                                    })
-                                                    .as_ref(),
-                                                chart_id,
-                                                &mut frame,
-                                                &mut replay_frame,
-                                            );
+                                            let show_strip = strip_wanted
+                                                && ui.available_height()
+                                                    >= ui::chart::range_strip::MIN_CARD_HEIGHT;
+                                            let mut body_rect = ui.available_rect_before_wrap();
+                                            if show_strip {
+                                                body_rect.max.y -= ui::chart::range_strip::HEIGHT;
+                                            }
+                                            let mut pointer = ui
+                                                .scope_builder(
+                                                    egui::UiBuilder::new().max_rect(body_rect),
+                                                    |ui| {
+                                                        chart.chart.body(
+                                                            ui,
+                                                            &chart.symbol,
+                                                            candles,
+                                                            chart.loading,
+                                                            chart.error.as_ref(),
+                                                            chart.scale_mode,
+                                                            chart.source,
+                                                            &chart.indicators,
+                                                            crosshair
+                                                                .filter(|shared| {
+                                                                    share_crosshair
+                                                                        || shared.owner_id
+                                                                            == chart_id
+                                                                })
+                                                                .as_ref(),
+                                                            chart_id,
+                                                            &mut frame,
+                                                            &mut replay_frame,
+                                                        )
+                                                    },
+                                                )
+                                                .inner;
+                                            if show_strip {
+                                                let (_, strip) = ui.allocate_space(egui::vec2(
+                                                    ui.available_width(),
+                                                    ui::chart::range_strip::HEIGHT,
+                                                ));
+                                                if let Some(range) = ui::chart::range_strip::show(
+                                                    ui, strip, chart_id,
+                                                ) {
+                                                    commands
+                                                        .push(ChartCommand::Range(chart_id, range));
+                                                }
+                                            }
                                             let mut header_ui = ui.new_child(
                                                 egui::UiBuilder::new().max_rect(header_rect),
                                             );
@@ -881,6 +917,7 @@ impl ChartWorkspace {
                     before,
                 } => self.move_chart(chart_id, to_column, before),
                 ChartCommand::NewColumn(chart_id) => self.move_to_new_trailing_column(chart_id),
+                ChartCommand::Range(chart_id, range) => self.show_range(chart_id, range, &ctx),
             }
         }
 

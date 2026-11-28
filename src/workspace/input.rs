@@ -63,6 +63,9 @@ impl ChartWorkspace {
         if !typing && ui.input_mut(|input| shortcut::RESET_CHART_VIEW.consume(input)) {
             self.reset_focused_view();
         }
+        if !typing && ui.input_mut(|input| shortcut::MAXIMIZE_CHART.consume(input)) {
+            self.toggle_maximized_focused();
+        }
         if !typing && ui.input_mut(|input| shortcut::WATCHLIST_ADD.consume(input)) {
             self.add_focused_to_watchlist();
         }
