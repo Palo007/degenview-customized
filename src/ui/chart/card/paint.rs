@@ -2,6 +2,8 @@
 //! indicators, trend-flip markers, the last price and the time axis.
 
 use super::*;
+use crate::model::chart::kind::LineDash;
+use crate::model::indicators::VolumeSettings;
 
 impl ChartCard {
     /// The price labels and the grid lines behind the series. One tick list serves both, so a
@@ -143,6 +145,7 @@ impl ChartCard {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_volume(
         &self,
         painter: &egui::Painter,
@@ -150,6 +153,8 @@ impl ChartCard {
         x_for: &dyn Fn(usize) -> f32,
         slot_width: f32,
         candles: &[Kline],
+        series: &IndicatorSeries,
+        settings: &VolumeSettings,
     ) {
         let peak = candles
             .iter()
@@ -161,22 +166,48 @@ impl ChartCard {
         let pane_height = plot.height() * 0.22;
         let pane_bottom = plot.bottom();
         let bar_width = (slot_width * 0.6).clamp(1.0, 8.0);
-        for (index, candle) in candles.iter().enumerate() {
+        for (index, candle) in candles.iter().enumerate().filter(|_| settings.show_bars) {
             if candle.volume <= 0.0 {
                 continue;
             }
             let height = (pane_height * (candle.volume / peak) as f32).max(1.0);
             let x = x_for(index);
-            let color = if candle.is_up() {
-                self.bullish_color()
-            } else {
-                self.bearish_color()
-            };
+            let growing = series
+                .volume_growing
+                .get(index)
+                .copied()
+                .unwrap_or_else(|| candle.is_up());
+            let color = volume_bar_color(
+                growing,
+                settings,
+                self.bullish_color(),
+                self.bearish_color(),
+            );
             let bar = Rect::from_min_max(
                 Pos2::new(x - bar_width / 2.0, pane_bottom - height),
                 Pos2::new(x + bar_width / 2.0, pane_bottom),
             );
-            painter.rect_filled(bar, 0.0, theme::with_alpha_byte(color, 89));
+            painter.rect_filled(bar, 0.0, color);
+        }
+        if settings.show_ma {
+            let [r, g, b, a] = settings.ma_color;
+            let stroke = Stroke::new(
+                f32::from(settings.ma_width.max(1)),
+                Color32::from_rgba_unmultiplied(r, g, b, a),
+            );
+            for run in volume_ma_runs(&series.volume_ma, x_for, plot, peak) {
+                match settings.ma_dash {
+                    LineDash::Solid => {
+                        painter.add(egui::Shape::line(run, stroke));
+                    }
+                    LineDash::Dashed => {
+                        painter.extend(egui::Shape::dashed_line(&run, stroke, 6.0, 4.0));
+                    }
+                    LineDash::Dotted => {
+                        painter.extend(egui::Shape::dashed_line(&run, stroke, 1.5, 3.0));
+                    }
+                }
+            }
         }
     }
 
@@ -527,4 +558,81 @@ const TREND_FLIP_LABEL_GAP: f32 = 2.0;
 pub(super) fn contained_center(center: f32, lower: f32, upper: f32, length: f32) -> Option<f32> {
     let (low, high) = (lower + length / 2.0, upper - length / 2.0);
     (length >= 0.0 && low <= high).then(|| center.clamp(low, high))
+}
+
+/// The fill of a Volume bar: the chosen colour as given, else the chart's up or down colour at
+/// the default translucency.
+pub(super) fn volume_bar_color(
+    growing: bool,
+    settings: &VolumeSettings,
+    bullish: Color32,
+    bearish: Color32,
+) -> Color32 {
+    let custom = if growing {
+        settings.growing
+    } else {
+        settings.falling
+    };
+    match custom {
+        Some([r, g, b, a]) => Color32::from_rgba_unmultiplied(r, g, b, a),
+        None => theme::with_alpha_byte(if growing { bullish } else { bearish }, 89),
+    }
+}
+
+/// The Volume moving average as runs of points in the volume band (the bars' own scale: the
+/// band is the bottom 22% of `plot`, `peak` its full height).
+pub(super) fn volume_ma_runs(
+    values: &[Option<f64>],
+    x_for: &dyn Fn(usize) -> f32,
+    plot: Rect,
+    peak: f64,
+) -> Vec<Vec<Pos2>> {
+    let mut runs: Vec<Vec<Pos2>> = vec![Vec::new()];
+    for (index, value) in values.iter().enumerate() {
+        match value {
+            Some(value) if peak > 0.0 => {
+                let height = plot.height() * 0.22 * (value / peak) as f32;
+                runs.last_mut()
+                    .expect("a run")
+                    .push(Pos2::new(x_for(index), plot.bottom() - height));
+            }
+            _ => runs.push(Vec::new()),
+        }
+    }
+    runs.retain(|run| run.len() > 1);
+    runs
+}
+
+#[cfg(test)]
+mod volume_tests {
+    use super::*;
+
+    #[test]
+    fn default_colours_stay_translucent_and_custom_ones_are_as_given() {
+        let (up, down) = (Color32::GREEN, Color32::RED);
+        let mut settings = VolumeSettings::default();
+        assert_eq!(volume_bar_color(true, &settings, up, down).a(), 89);
+        assert_ne!(
+            volume_bar_color(false, &settings, up, down),
+            volume_bar_color(true, &settings, up, down)
+        );
+        settings.growing = Some([1, 2, 3, 250]);
+        let custom = volume_bar_color(true, &settings, up, down);
+        assert_eq!(
+            (custom.r(), custom.g(), custom.b(), custom.a()),
+            (1, 2, 3, 250)
+        );
+        assert_eq!(volume_bar_color(false, &settings, up, down).a(), 89);
+    }
+
+    #[test]
+    fn the_average_shares_the_bars_scale() {
+        let plot = Rect::from_min_size(Pos2::ZERO, Vec2::new(100.0, 100.0));
+        let x_for = |index: usize| index as f32 * 10.0;
+        let runs = volume_ma_runs(&[None, Some(50.0), Some(100.0)], &x_for, plot, 100.0);
+        assert_eq!(runs.len(), 1);
+        // A value at the peak reaches the top of the band (22% of the plot).
+        assert!((runs[0][1].y - 78.0).abs() < 1e-3);
+        assert!((runs[0][0].y - 89.0).abs() < 1e-3);
+    }
 }

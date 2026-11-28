@@ -559,10 +559,18 @@ impl ChartCard {
             });
         }
 
-        let drawn_indicators = data.indicators.drawn();
+        let drawn_indicators = data.indicators.drawn_on(self.timeframe);
         let series = IndicatorSeries::compute(bars, view.start, shown.len(), &drawn_indicators);
         if !line && drawn_indicators.show_volume {
-            self.draw_volume(&clipped, plot, &x_for, slot_width, shown);
+            self.draw_volume(
+                &clipped,
+                plot,
+                &x_for,
+                slot_width,
+                shown,
+                &series,
+                &drawn_indicators.volume,
+            );
         }
         if drawn_indicators.show_ema {
             self.draw_ema(&clipped, &x_for, scale, &series.ema);
@@ -1060,6 +1068,17 @@ impl ChartCard {
                         Pos2::new(x - bar_width / 2.0, plot.bottom() - height),
                         Pos2::new(x + bar_width / 2.0, plot.bottom()),
                     ));
+                }
+                if picks.config.volume.show_ma {
+                    shapes.paths.extend(super::paint::volume_ma_runs(
+                        &picks.series.volume_ma,
+                        x_for,
+                        plot,
+                        peak,
+                    ));
+                }
+                if !picks.config.volume.show_bars {
+                    shapes.rects.clear();
                 }
                 push_target(targets, Kind::BuiltIn(BuiltIn::Volume), shapes);
             }

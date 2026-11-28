@@ -1,6 +1,8 @@
 pub mod catalog;
 
-use crate::model::Kline;
+use crate::model::chart::kind::{LineDash, Rgba};
+use crate::model::drawings::style::Visibility;
+use crate::model::{Kline, Timeframe};
 use serde::{Deserialize, Serialize};
 
 pub const RSI_PERIOD: usize = 14;
@@ -12,6 +14,89 @@ pub const SUPERTREND_PERIOD: usize = 10;
 pub const SUPERTREND_MULTIPLIER: f64 = 3.0;
 pub const EMA_DEFAULT_PERIOD: usize = 20;
 pub const EMA_PERIODS: [usize; 5] = [9, 20, 50, 100, 200];
+
+/// Default length of the Volume moving average.
+pub const VOLUME_MA_DEFAULT_LENGTH: usize = 20;
+/// The Volume moving average's default colour: a warm amber (a data colour, not the UI accent).
+pub const VOLUME_MA_COLOR: Rgba = [255, 191, 0, 255];
+
+/// The Volume indicator's settings, as TradingView offers them: bar colours, "colour based on
+/// previous close", an optional moving average of volume, and the timeframes it shows on.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct VolumeSettings {
+    /// Length of the moving average (a simple one).
+    pub ma_length: usize,
+    /// Up when the close is at or above the previous close, instead of close >= open.
+    pub color_by_previous_close: bool,
+    pub show_bars: bool,
+    /// Bar colour of a growing (up) bar; `None` is the chart's bullish colour, drawn translucent.
+    pub growing: Option<Rgba>,
+    /// Bar colour of a falling (down) bar; `None` is the chart's bearish colour, drawn translucent.
+    pub falling: Option<Rgba>,
+    pub show_ma: bool,
+    pub ma_color: Rgba,
+    /// Line width in points.
+    pub ma_width: u8,
+    pub ma_dash: LineDash,
+    /// Show the moving average's value in the status line, after the volume.
+    pub values_in_status_line: bool,
+    pub visibility: Visibility,
+}
+
+impl Default for VolumeSettings {
+    fn default() -> Self {
+        Self {
+            ma_length: VOLUME_MA_DEFAULT_LENGTH,
+            color_by_previous_close: false,
+            show_bars: true,
+            growing: None,
+            falling: None,
+            show_ma: false,
+            ma_color: VOLUME_MA_COLOR,
+            ma_width: 1,
+            ma_dash: LineDash::Solid,
+            values_in_status_line: true,
+            visibility: Visibility::ALL,
+        }
+    }
+}
+
+impl VolumeSettings {
+    /// Whether Volume draws on a chart of `timeframe` (any, when it is not known).
+    pub fn shows_on(&self, timeframe: Option<Timeframe>) -> bool {
+        timeframe.is_none_or(|timeframe| self.visibility.shows(timeframe))
+    }
+
+    /// Whether the bar at `index` counts as growing: its close is at or above the previous
+    /// bar's close (when asked for that and a previous bar exists), else close >= open.
+    pub fn is_growing(&self, candles: &[Kline], index: usize) -> bool {
+        let candle = &candles[index];
+        match index.checked_sub(1) {
+            Some(before) if self.color_by_previous_close => candle.close >= candles[before].close,
+            _ => candle.is_up(),
+        }
+    }
+}
+
+/// Simple moving average of volume, `None` until `length` bars are in.
+pub fn volume_sma(candles: &[Kline], length: usize) -> Vec<Option<f64>> {
+    let mut values = vec![None; candles.len()];
+    if length == 0 {
+        return values;
+    }
+    let mut sum = 0.0;
+    for (index, candle) in candles.iter().enumerate() {
+        sum += candle.volume;
+        if index >= length {
+            sum -= candles[index - length].volume;
+        }
+        if index + 1 >= length {
+            values[index] = Some(sum / length as f64);
+        }
+    }
+    values
+}
 
 /// Which built-in indicators a chart draws.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -32,6 +117,8 @@ pub struct IndicatorConfig {
     pub hide_bollinger: bool,
     #[serde(default)]
     pub hide_trend_flips: bool,
+    #[serde(default)]
+    pub volume: VolumeSettings,
 }
 
 impl Default for IndicatorConfig {
@@ -48,6 +135,7 @@ impl Default for IndicatorConfig {
             hide_ema: false,
             hide_bollinger: false,
             hide_trend_flips: false,
+            volume: VolumeSettings::default(),
         }
     }
 }
@@ -64,6 +152,13 @@ impl IndicatorConfig {
             show_trend_flips: self.show_trend_flips && !self.hide_trend_flips,
             ..self
         }
+    }
+
+    /// [`Self::drawn`] on a chart of `timeframe`: Volume also respects its own timeframe visibility.
+    pub fn drawn_on(self, timeframe: Option<Timeframe>) -> Self {
+        let mut drawn = self.drawn();
+        drawn.show_volume &= drawn.volume.shows_on(timeframe);
+        drawn
     }
 }
 
@@ -194,6 +289,10 @@ pub struct IndicatorSeries {
     pub bollinger: Option<BollingerSeries>,
     /// `Some(true)` bullish flip, `Some(false)` bearish.
     pub trend_flips: Vec<Option<bool>>,
+    /// Per visible bar: growing (up) for Volume's colour. Empty when Volume is off.
+    pub volume_growing: Vec<bool>,
+    /// Volume's moving average; empty unless Volume and its average are on.
+    pub volume_ma: Vec<Option<f64>>,
 }
 
 impl IndicatorSeries {
@@ -212,6 +311,15 @@ impl IndicatorSeries {
         }
         let end = (start + len).min(candles.len());
 
+        if config.show_volume {
+            series.volume_growing = (start..end)
+                .map(|index| config.volume.is_growing(candles, index))
+                .collect();
+            if config.volume.show_ma {
+                series.volume_ma =
+                    volume_sma(candles, config.volume.ma_length)[start..end].to_vec();
+            }
+        }
         if config.show_rsi {
             series.rsi = rsi(candles, RSI_PERIOD)[start..end].to_vec();
         }
@@ -414,6 +522,110 @@ mod tests {
     }
 
     use super::*;
+
+    fn vol_bar(open: f64, close: f64, volume: f64) -> Kline {
+        Kline {
+            open_time: 0,
+            close_time: 0,
+            open,
+            high: open.max(close),
+            low: open.min(close),
+            close,
+            volume,
+        }
+    }
+
+    #[test]
+    fn volume_settings_default_and_old_json_decode() {
+        let defaults = VolumeSettings::default();
+        assert!(defaults.show_bars && !defaults.show_ma && defaults.values_in_status_line);
+        assert_eq!(defaults.ma_length, 20);
+        let json = r#"{"show_volume":true,"show_rsi":false,"show_ema":false,"ema_period":20,"show_bollinger":false,"show_trend_flips":false}"#;
+        let config: IndicatorConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(config.volume, defaults);
+        assert!(config.show_volume);
+    }
+
+    #[test]
+    fn volume_settings_round_trip() {
+        let mut config = IndicatorConfig::default();
+        config.volume.show_ma = true;
+        config.volume.ma_length = 9;
+        config.volume.growing = Some([1, 2, 3, 200]);
+        config.volume.ma_dash = LineDash::Dotted;
+        config.volume.color_by_previous_close = true;
+        let json = serde_json::to_string(&config).unwrap();
+        assert_eq!(
+            serde_json::from_str::<IndicatorConfig>(&json).unwrap(),
+            config
+        );
+        // A partial object fills the rest from the defaults.
+        let partial: VolumeSettings = serde_json::from_str(r#"{"ma_length":5}"#).unwrap();
+        assert_eq!(partial.ma_length, 5);
+        assert!(partial.show_bars);
+    }
+
+    #[test]
+    fn volume_sma_needs_a_full_window_and_slides() {
+        let bars: Vec<Kline> = [10.0, 20.0, 30.0, 40.0]
+            .iter()
+            .map(|volume| vol_bar(1.0, 1.0, *volume))
+            .collect();
+        assert_eq!(
+            volume_sma(&bars, 2),
+            [None, Some(15.0), Some(25.0), Some(35.0)]
+        );
+        assert_eq!(volume_sma(&bars, 5), [None; 4]);
+        assert_eq!(volume_sma(&bars, 0), [None; 4]);
+    }
+
+    #[test]
+    fn colour_by_previous_close_compares_closes() {
+        // Opens above the close (down bar) but closes above the previous close.
+        let bars = [vol_bar(10.0, 10.0, 1.0), vol_bar(12.0, 11.0, 1.0)];
+        let mut settings = VolumeSettings::default();
+        assert!(!settings.is_growing(&bars, 1));
+        settings.color_by_previous_close = true;
+        assert!(settings.is_growing(&bars, 1));
+        // The first bar has no previous close: it falls back to close vs open.
+        assert!(settings.is_growing(&bars, 0));
+    }
+
+    #[test]
+    fn volume_series_follow_the_settings() {
+        let bars: Vec<Kline> = (0..6)
+            .map(|i| vol_bar(1.0, 1.0, 10.0 * (i + 1) as f64))
+            .collect();
+        let mut config = IndicatorConfig {
+            show_volume: true,
+            ..Default::default()
+        };
+        let off = IndicatorSeries::compute(&bars, 2, 4, &config);
+        assert_eq!(off.volume_growing.len(), 4);
+        assert!(off.volume_ma.is_empty());
+        config.volume.show_ma = true;
+        config.volume.ma_length = 3;
+        let on = IndicatorSeries::compute(&bars, 2, 4, &config);
+        // Warm at the left edge: the average of the three bars ending at index 2.
+        assert_eq!(on.volume_ma[0], Some(20.0));
+        assert_eq!(on.volume_ma.len(), 4);
+    }
+
+    #[test]
+    fn volume_hides_on_excluded_timeframes() {
+        use crate::model::drawings::style::VisibilityRow;
+        let mut config = IndicatorConfig {
+            show_volume: true,
+            ..Default::default()
+        };
+        config.volume.visibility = config
+            .volume
+            .visibility
+            .with_row(VisibilityRow::Days, false);
+        assert!(!config.drawn_on(Some(Timeframe::DAY_1)).show_volume);
+        assert!(config.drawn_on(Some(Timeframe::HOUR_1)).show_volume);
+        assert!(config.drawn_on(None).show_volume);
+    }
 
     fn candle(close: f64, high: f64, low: f64) -> Kline {
         Kline {
