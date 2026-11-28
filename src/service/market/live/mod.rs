@@ -19,6 +19,28 @@ mod tradingview;
 const INBOX_CAPACITY: usize = 4096;
 /// The longest a live tick waits before the chart redraws with it.
 const LIVE_REPAINT: std::time::Duration = std::time::Duration::from_millis(200);
+/// The same while no DegenView window has had the focus for [`BACKGROUND_AFTER_MS`]: a chart
+/// behind other apps still moves, but once a second.
+const BACKGROUND_REPAINT: std::time::Duration = std::time::Duration::from_secs(1);
+const BACKGROUND_AFTER_MS: i64 = 2_000;
+/// When a DegenView window last had the focus (ms since the epoch); 0 before the first frame.
+static LAST_FOCUSED_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Called each frame a DegenView window has the focus, so live ticks redraw at full rate.
+pub fn note_window_focused() {
+    LAST_FOCUSED_MS.store(crate::model::watchlist::now_ms(), Ordering::Relaxed);
+}
+
+/// How long a live tick may wait for its redraw: short while the app is in use, longer behind
+/// other apps.
+fn live_repaint_delay() -> std::time::Duration {
+    let since = crate::model::watchlist::now_ms() - LAST_FOCUSED_MS.load(Ordering::Relaxed);
+    if since > BACKGROUND_AFTER_MS {
+        BACKGROUND_REPAINT
+    } else {
+        LIVE_REPAINT
+    }
+}
 
 /// What a live feed has received and the workspace has not applied yet: the latest update of each
 /// `(bar, symbol, session)`. A kline stream resends the forming bar every second or two, and applying the
@@ -145,7 +167,7 @@ impl LiveFeed {
                         }
                         // Ticks arrive many times a second; one redraw per short window
                         // shows them all without redrawing on every frame of the socket.
-                        ctx.request_repaint_after(LIVE_REPAINT);
+                        ctx.request_repaint_after(live_repaint_delay());
                     }
                     true
                 });
@@ -173,6 +195,12 @@ impl Drop for LiveFeed {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_focused_window_gets_the_fast_redraw() {
+        super::note_window_focused();
+        assert_eq!(super::live_repaint_delay(), super::LIVE_REPAINT);
+    }
+
     use super::*;
 
     fn kline(open_time: i64, close: f64) -> Kline {

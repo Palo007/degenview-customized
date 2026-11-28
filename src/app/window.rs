@@ -108,6 +108,7 @@ fn show_window(
     native_bridge::center_traffic_lights(tab_bar::HEIGHT);
     let focused = ui.input(|input| input.viewport().focused == Some(true));
     if focused {
+        crate::service::market::live::note_window_focused();
         env.tabs.windows().note_focused(window_id);
         // A tab change reaches the root's frame, which publishes the Edit menu's state.
         if env.tabs.note_focused_tab(window.active) {
