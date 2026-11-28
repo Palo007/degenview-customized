@@ -836,6 +836,8 @@ pub fn show(ui: &mut Ui, color: &mut Color32, alpha: Alpha) -> bool {
 }
 
 pub mod inline;
+mod stroke;
+pub use stroke::{StrokeEdit, StrokeLook, stroke_well};
 
 #[cfg(test)]
 mod tests;

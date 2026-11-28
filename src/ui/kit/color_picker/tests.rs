@@ -691,3 +691,211 @@ mod inline_picker {
         assert_eq!(picker.hsv, Hsv::new(0.3, 0.4, 0.5, 0.6));
     }
 }
+
+// MARK: Stroke well
+
+mod stroke_well_tests {
+    use super::super::stroke::{Footer, StrokeEdit, StrokeLook, content, footer};
+    use super::*;
+    use crate::model::chart::kind::LineDash;
+
+    struct Popup {
+        ctx: egui::Context,
+        look: StrokeLook,
+        time: f64,
+        chips: Vec<(String, Rect)>,
+        grid: bool,
+    }
+
+    impl Popup {
+        fn new(look: StrokeLook) -> Self {
+            Self {
+                ctx: egui::Context::default(),
+                look,
+                time: 0.0,
+                chips: Vec::new(),
+                grid: false,
+            }
+        }
+
+        fn frame(&mut self, events: Vec<Event>) -> Vec<StrokeEdit> {
+            self.time += 0.1;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 900.0))),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let look = self.look;
+            let mut edits = Vec::new();
+            let mut chips = Vec::new();
+            let mut output = self.ctx.run_ui(input, |ui| {
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(Rect::from_min_size(pos2(10.0, 10.0), vec2(WIDTH, 700.0))),
+                    |ui| {
+                        if look.color.is_some() {
+                            edits = content(ui, &look, Alpha::Opaque);
+                        }
+                        let Footer {
+                            edits: more,
+                            chips: found,
+                        } = footer(ui, &look);
+                        if look.color.is_none() {
+                            edits = more;
+                        }
+                        chips = found;
+                    },
+                );
+            });
+            output.textures_delta.clear();
+            self.chips = chips;
+            self.grid = look.color.is_some();
+            edits
+        }
+
+        fn click(&mut self, label: &str) -> Vec<StrokeEdit> {
+            self.frame(Vec::new());
+            let at = self
+                .chips
+                .iter()
+                .find(|(name, _)| name == label)
+                .unwrap_or_else(|| panic!("no chip {label:?} in {:?}", self.chips))
+                .1
+                .center();
+            let button = |pressed| Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            self.frame(vec![Event::PointerMoved(at)]);
+            let mut edits = self.frame(vec![button(true)]);
+            edits.extend(self.frame(vec![button(false)]));
+            edits
+        }
+
+        fn has(&mut self, label: &str) -> bool {
+            self.frame(Vec::new());
+            self.chips.iter().any(|(name, _)| name == label)
+        }
+    }
+
+    fn look(width: Option<f32>, dash: Option<LineDash>) -> StrokeLook {
+        StrokeLook {
+            color: None,
+            width,
+            dash,
+        }
+    }
+
+    #[test]
+    fn the_footer_lists_thickness_then_line_style() {
+        let mut popup = Popup::new(look(Some(2.0), Some(LineDash::Dashed)));
+        popup.frame(Vec::new());
+        let names: Vec<_> = popup.chips.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Thickness 1",
+                "Thickness 2",
+                "Thickness 3",
+                "Thickness 4",
+                "Solid",
+                "Dashed",
+                "Dotted"
+            ]
+        );
+    }
+
+    #[test]
+    fn clicking_a_thickness_chip_returns_that_width() {
+        let mut popup = Popup::new(look(Some(2.0), Some(LineDash::Solid)));
+        assert_eq!(popup.click("Thickness 3"), [StrokeEdit::Width(3.0)]);
+        assert_eq!(popup.click("Dotted"), [StrokeEdit::Dash(LineDash::Dotted)]);
+        // The chip already selected changes nothing.
+        assert!(popup.click("Thickness 2").is_empty());
+    }
+
+    #[test]
+    fn a_width_outside_the_chips_gets_a_chip_of_its_own_until_another_is_picked() {
+        let mut popup = Popup::new(look(Some(6.0), None));
+        assert!(popup.has("Thickness 6"));
+        assert!(popup.click("Thickness 6").is_empty());
+        assert_eq!(popup.click("Thickness 4"), [StrokeEdit::Width(4.0)]);
+        popup.look.width = Some(4.0);
+        assert!(!popup.has("Thickness 6"));
+        popup.look.width = Some(1.5);
+        assert!(popup.has("Thickness 1.5"));
+    }
+
+    #[test]
+    fn what_is_not_offered_is_not_shown() {
+        let mut popup = Popup::new(look(Some(2.0), None));
+        assert!(popup.has("Thickness 1"));
+        assert!(!popup.has("Dashed"));
+        let mut popup = Popup::new(look(None, Some(LineDash::Solid)));
+        assert!(!popup.has("Thickness 1"));
+        assert!(popup.has("Dashed"));
+        assert!(!popup.grid);
+    }
+
+    #[test]
+    fn with_a_colour_the_picker_comes_first_and_the_footer_follows() {
+        let mut popup = Popup::new(StrokeLook {
+            color: Some(Color32::from_rgb(200, 30, 30)),
+            width: Some(2.0),
+            dash: Some(LineDash::Dashed),
+        });
+        assert!(popup.has("Thickness 1"));
+        assert!(popup.grid);
+        let top = popup.chips[0].1.top();
+        assert!(
+            top > 10.0 + 150.0,
+            "the footer sits below the picker: {top}"
+        );
+    }
+
+    /// The popup as pictures. Run by hand with `DEGENVIEW_GALLERY_DIR` set.
+    #[test]
+    #[ignore = "writes images for a person to look at"]
+    fn gallery_of_the_stroke_well() {
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        if gallery_dir().is_none() {
+            return;
+        }
+        let _restore = theme::RestoreDefaultTheme;
+        for (name, appearance) in [
+            ("dark", crate::ui::theme::AppTheme::Dark),
+            ("light", crate::ui::theme::AppTheme::Light),
+        ] {
+            let mut screen = Screen::new(vec2(520.0, 460.0));
+            theme::apply(&screen.ctx, appearance);
+            let mut last = None;
+            let full = StrokeLook {
+                color: Some(Color32::from_rgb(41, 98, 255)),
+                width: Some(2.0),
+                dash: Some(LineDash::Dashed),
+            };
+            let bare = look(Some(6.0), Some(LineDash::Dotted));
+            for _ in 0..3 {
+                last = Some(screen.run(Vec::new(), |ui| {
+                    theme::sync(ui.ctx());
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(WIDTH);
+                            ui.add_space(8.0);
+                            content(ui, &full, Alpha::Opaque);
+                        });
+                        ui.vertical(|ui| {
+                            ui.set_width(WIDTH + 24.0);
+                            ui.add_space(8.0);
+                            content(ui, &bare, Alpha::Opaque);
+                        });
+                    });
+                }));
+            }
+            screen.save(&format!("stroke-well-{name}"), last.expect("a frame"));
+        }
+    }
+}

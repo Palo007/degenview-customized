@@ -11,6 +11,7 @@ mod button;
 mod card;
 mod chat;
 pub mod color_picker;
+pub use color_picker::{StrokeEdit, StrokeLook, stroke_well};
 mod confirm;
 pub mod date_picker;
 pub mod dialog;
