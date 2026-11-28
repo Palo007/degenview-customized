@@ -230,7 +230,50 @@ fn swift_value(value: &serde_json::Value) -> Option<InputValue> {
 
 /// The Inputs tab: the same TradingView-style form as the chart's indicator settings dialog
 /// (sections, one row per input, inline inputs side by side), then "Reset to Defaults".
+/// A button at the top moves the form into the movable Inputs window; while the window is open
+/// the tab says so and offers the way back.
 pub fn show(ui: &mut Ui, schema: &InputSchema, values: &InputValues) -> Vec<InputEdit> {
+    if !schema.inputs.is_empty() {
+        let open = dialog_is_open(ui.ctx());
+        let mut toggle = false;
+        egui::Frame::new()
+            .inner_margin(Margin {
+                left: 12,
+                right: 12,
+                top: 10,
+                bottom: 0,
+            })
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if open {
+                        ui.label(crate::ui::kit::text(
+                            "The inputs are open in a window you can drag anywhere.",
+                            crate::ui::kit::size::BODY,
+                            crate::ui::kit::REGULAR,
+                            theme::text_secondary(),
+                        ));
+                    }
+                    let label = if open {
+                        "Back to the panel"
+                    } else {
+                        "Open in a window"
+                    };
+                    toggle = crate::ui::kit::push_button(
+                        ui,
+                        Some(crate::ui::icons::Icon::Sliders),
+                        label,
+                        true,
+                    )
+                    .clicked();
+                });
+            });
+        if toggle {
+            toggle_dialog(ui.ctx());
+        }
+        if open {
+            return Vec::new();
+        }
+    }
     scrolled(
         ui,
         schema,
