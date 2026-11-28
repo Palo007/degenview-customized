@@ -326,6 +326,12 @@ pub struct PlotOutput {
     pub color: u32,
     pub line_width: usize,
     pub style: PlotStyle,
+    /// True for the *br styles: an `na` value leaves a gap. False: the line joins across it.
+    pub breaks: bool,
+    /// `plot(linestyle = plot.linestyle_*)`.
+    pub line_style: LineStyle,
+    /// `plot(trackprice = true)`: a dotted line across the chart at the last value.
+    pub track_price: bool,
     pub colors: Vec<Option<u32>>,
     pub display: u32,
     pub hist_base: f64,
@@ -345,6 +351,9 @@ impl Default for PlotOutput {
             color: drawings::DEFAULT_COLOR,
             line_width: 1,
             style: PlotStyle::Line,
+            breaks: false,
+            line_style: LineStyle::Solid,
+            track_price: false,
             colors: Vec::new(),
             display: DISPLAY_ALL,
             hist_base: 0.0,
@@ -515,6 +524,8 @@ pub struct HorizontalLine {
     pub title: Option<String>,
     /// `hline.style_*`: solid, dotted or dashed (TradingView's default).
     pub style: LineStyle,
+    /// `hline(linewidth = n)`, in pixels.
+    pub width: usize,
 }
 
 impl Default for HorizontalLine {
@@ -525,6 +536,7 @@ impl Default for HorizontalLine {
             color: drawings::DEFAULT_COLOR,
             title: None,
             style: LineStyle::Dashed,
+            width: 1,
         }
     }
 }

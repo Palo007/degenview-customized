@@ -152,7 +152,6 @@ fn plot() -> HashMap<&'static str, &'static str> {
             "offset",
             "Partly. The plot is shifted, but values that land past the last bar are not drawn.",
         ),
-        ("trackprice", "No price line is drawn across the chart."),
         ("join", "Isolated points are not connected."),
         ("editable", "Plot settings cannot be edited from the chart."),
         (
@@ -164,7 +163,6 @@ fn plot() -> HashMap<&'static str, &'static str> {
             "precision",
             "The value is formatted by the chart's own rules.",
         ),
-        ("linestyle", "The line is always solid."),
     ])
 }
 
@@ -191,13 +189,7 @@ fn plotarrow() -> HashMap<&'static str, &'static str> {
 }
 
 fn hline() -> HashMap<&'static str, &'static str> {
-    HashMap::from([
-        (
-            "linewidth",
-            "The line is always drawn at the default width.",
-        ),
-        ("editable", "The line cannot be edited from the chart."),
-    ])
+    HashMap::from([("editable", "The line cannot be edited from the chart.")])
 }
 
 fn color_series() -> HashMap<&'static str, &'static str> {

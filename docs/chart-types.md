@@ -186,6 +186,11 @@ claims identity:
   and never overwrites the saved palette. A filled candle keeps its usual border colour: this is
   inferred from a TradingView chart where a script dims the bodies and the outlines stay, not from
   documentation.
+* Plot styles: `plot.style_line`, `stepline` and `area` join across an `na` bar; `linebr`,
+  `steplinebr` and `areabr` leave a gap (`PlotOutput.breaks`). `linestyle = plot.linestyle_dashed`
+  or `_dotted` dashes the line (Pine v6 documents it for line styles; we also apply it to an
+  area's top line). `trackprice = true` draws a dotted line across the chart at the last value.
+  `hline(linewidth = n)` sets the line's width in pixels.
 * Layering: background → scripts behind the chart (`behind_chart = true` or "Send to Back") → main
   series → scripts in front → drawings → crosshair. A script that does not declare `behind_chart`
   draws in front, as before; the Pine reference's default is true, but this app kept the existing

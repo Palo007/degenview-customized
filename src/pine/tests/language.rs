@@ -271,6 +271,17 @@ fn stateless_builtins_return_what_the_app_can_know() {
 }
 
 #[test]
+fn plot_linestyle_trackprice_and_hline_linewidth_are_not_warned_about() {
+    let codes = diagnostic_codes(
+        "plot(close, trackprice = true, linestyle = plot.linestyle_dashed)\n\
+         hline(1, linewidth = 2)",
+    );
+    assert!(!codes.contains(&"PINE7001".to_owned()), "{codes:?}");
+    assert!(!codes.contains(&"PINE7002".to_owned()), "{codes:?}");
+    assert!(!codes.contains(&"PINE7005".to_owned()), "{codes:?}");
+}
+
+#[test]
 fn what_cannot_be_honoured_is_warned_about() {
     let codes = diagnostic_codes(
         "a = request.seed(\"repo\", \"SYM\", close)\n\

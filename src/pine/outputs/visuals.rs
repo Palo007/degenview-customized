@@ -134,17 +134,30 @@ fn display_mask(value: Option<&RuntimeValue>) -> u32 {
         .unwrap_or(DISPLAY_ALL)
 }
 
-fn plot_style(name: Option<&str>) -> PlotStyle {
+/// The drawn style and whether it is a "with breaks" one (`linebr`, `steplinebr`, `areabr`): an
+/// `na` value leaves a gap there; the plain styles join across it.
+fn plot_style(name: Option<&str>) -> (PlotStyle, bool) {
     match name {
-        Some("plot.style_stepline" | "plot.style_steplinebr") => PlotStyle::Stepline,
-        Some("plot.style_stepline_diamond") => PlotStyle::SteplineDiamond,
-        Some("plot.style_histogram") => PlotStyle::Histogram,
-        Some("plot.style_columns") => PlotStyle::Columns,
-        Some("plot.style_area" | "plot.style_areabr") => PlotStyle::Area,
-        Some("plot.style_circles") => PlotStyle::Circles,
-        Some("plot.style_cross") => PlotStyle::Cross,
-        // `linebr` too: a line already ends at an `na` bar.
-        _ => PlotStyle::Line,
+        Some("plot.style_stepline") => (PlotStyle::Stepline, false),
+        Some("plot.style_steplinebr") => (PlotStyle::Stepline, true),
+        Some("plot.style_stepline_diamond") => (PlotStyle::SteplineDiamond, false),
+        Some("plot.style_histogram") => (PlotStyle::Histogram, false),
+        Some("plot.style_columns") => (PlotStyle::Columns, false),
+        Some("plot.style_area") => (PlotStyle::Area, false),
+        Some("plot.style_areabr") => (PlotStyle::Area, true),
+        Some("plot.style_circles") => (PlotStyle::Circles, false),
+        Some("plot.style_cross") => (PlotStyle::Cross, false),
+        Some("plot.style_linebr") => (PlotStyle::Line, true),
+        _ => (PlotStyle::Line, false),
+    }
+}
+
+/// `plot.linestyle_*`; anything else is solid.
+fn plot_line_style(name: Option<&str>) -> LineStyle {
+    match name {
+        Some("plot.linestyle_dashed") => LineStyle::Dashed,
+        Some("plot.linestyle_dotted") => LineStyle::Dotted,
+        _ => LineStyle::Solid,
     }
 }
 
@@ -163,13 +176,17 @@ fn plot(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
         ],
     );
     let color = color_value(b.get("color"), Some(DEFAULT_COLOR)).unwrap_or(0);
+    let (style, breaks) = plot_style(b.get("style").and_then(RuntimeValue::text_value));
     let output = state.plots.entry(site).or_insert_with(|| PlotOutput {
         id: site,
         title: text(&b, "title"),
         values: Vec::new(),
         color,
         line_width: width(b.get("linewidth"), 1),
-        style: plot_style(b.get("style").and_then(RuntimeValue::text_value)),
+        style,
+        breaks,
+        line_style: plot_line_style(b.get("linestyle").and_then(RuntimeValue::text_value)),
+        track_price: flag(b.get("trackprice")),
         colors: Vec::new(),
         display: DISPLAY_ALL,
         hist_base: 0.0,
@@ -194,7 +211,7 @@ fn plot(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
 }
 
 fn hline(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeValue, Diagnostic> {
-    let b = bind(args, &["price", "title", "color", "linestyle"]);
+    let b = bind(args, &["price", "title", "color", "linestyle", "linewidth"]);
     if let Some(price) = b.get("price").and_then(RuntimeValue::number) {
         state.hlines.insert(
             site,
@@ -204,6 +221,7 @@ fn hline(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeV
                 color: color_value(b.get("color"), Some(DEFAULT_COLOR)).unwrap_or(0),
                 title: text(&b, "title"),
                 style: hline_style(b.get("linestyle").and_then(RuntimeValue::text_value)),
+                width: width(b.get("linewidth"), 1),
             },
         );
     }
@@ -603,14 +621,69 @@ mod tests {
 
     #[test]
     fn plot_style_names_map_to_styles() {
-        assert_eq!(plot_style(Some("plot.style_stepline")), PlotStyle::Stepline);
+        assert_eq!(
+            plot_style(Some("plot.style_stepline")),
+            (PlotStyle::Stepline, false)
+        );
         assert_eq!(
             plot_style(Some("plot.style_histogram")),
-            PlotStyle::Histogram
+            (PlotStyle::Histogram, false)
         );
-        assert_eq!(plot_style(Some("plot.style_areabr")), PlotStyle::Area);
-        assert_eq!(plot_style(Some("plot.style_linebr")), PlotStyle::Line);
-        assert_eq!(plot_style(None), PlotStyle::Line);
+        assert_eq!(
+            plot_style(Some("plot.style_areabr")),
+            (PlotStyle::Area, true)
+        );
+        assert_eq!(
+            plot_style(Some("plot.style_steplinebr")),
+            (PlotStyle::Stepline, true)
+        );
+        assert_eq!(
+            plot_style(Some("plot.style_linebr")),
+            (PlotStyle::Line, true)
+        );
+        assert_eq!(plot_style(None), (PlotStyle::Line, false));
+    }
+
+    #[test]
+    fn plot_reads_linestyle_trackprice_and_breaks() {
+        let mut state = RuntimeState::default();
+        run(
+            &mut state,
+            "plot",
+            0,
+            &[
+                arg(Float(1.0)),
+                named("trackprice", Bool(true)),
+                named(
+                    "linestyle",
+                    RuntimeValue::String("plot.linestyle_dashed".into()),
+                ),
+                named("style", RuntimeValue::String("plot.style_linebr".into())),
+            ],
+        )
+        .unwrap();
+        run(&mut state, "plot", 1, &[arg(Float(1.0))]).unwrap();
+        let plot = &state.plots[&0];
+        assert!(plot.breaks && plot.track_price);
+        assert_eq!(plot.line_style, LineStyle::Dashed);
+        let plain = &state.plots[&1];
+        assert!(!plain.breaks && !plain.track_price);
+        assert_eq!(plain.line_style, LineStyle::Solid);
+    }
+
+    #[test]
+    fn hline_reads_its_linewidth() {
+        let mut state = RuntimeState::default();
+        run(&mut state, "hline", 0, &[arg(Float(1.0))]).unwrap();
+        run(
+            &mut state,
+            "hline",
+            1,
+            &[arg(Float(1.0)), named("linewidth", RuntimeValue::Int(3))],
+        )
+        .unwrap();
+        assert_eq!(state.hlines[&0].width, 1);
+        assert_eq!(state.hlines[&1].width, 3);
     }
 
     #[test]
