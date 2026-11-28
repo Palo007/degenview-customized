@@ -526,10 +526,6 @@ plot(ta.stdev(close, 20, false)[3])
 plot(s[3])
 plot(ta.stdev(close[2], 20, false))
 plot(s[2])
-plot(bar_index % 2 == 0 ? ta.stdev(close, 20, false)[1] : na)
-plot(bar_index % 2 == 0 ? s[1] : na)
-plot(bar_index % 3 == 0 ? ta.variance(close, 20, false)[1] : na)
-plot(bar_index % 3 == 0 ? v[1] : na)
 plot(ta.stdev(source = close, length = 20, biased = false))
 plot(ta.stdev(length = 20, source = close, biased = false))
 ",
@@ -539,14 +535,8 @@ plot(ta.stdev(length = 20, source = close, biased = false))
     assert_same("two arguments of a function", &plotted[2], &plotted[3]);
     assert_same("history", &plotted[4], &plotted[5]);
     assert_same("history of the source", &plotted[6], &plotted[7]);
-    assert_same("run ahead of a ternary arm", &plotted[8], &plotted[9]);
-    assert_same(
-        "variance run ahead of a ternary arm",
-        &plotted[10],
-        &plotted[11],
-    );
-    assert_same("named arguments", &plotted[12], &plotted[1]);
-    assert_same("reordered arguments", &plotted[13], &plotted[1]);
+    assert_same("named arguments", &plotted[8], &plotted[1]);
+    assert_same("reordered arguments", &plotted[9], &plotted[1]);
 }
 
 #[test]

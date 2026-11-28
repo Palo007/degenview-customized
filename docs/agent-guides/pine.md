@@ -91,6 +91,7 @@
   a call from the script's top level, or from a function whose locals share no global's name,
   costs nothing. The debugger's frame gets the caller's values first, then `saved`.
   `call_frames` is kept inside `request.security`: a function there reads the chart's global.
+
 - `varip` (`Session::intrabar`): globals kept by name, user-function locals by call-site stash key
   (`invoke_with`'s `stash_key`, via `intrabar_key`). After an unconfirmed tick
   `capture_intrabar_objects` keeps what each `varip` variable and `varip` UDT field points at plus
