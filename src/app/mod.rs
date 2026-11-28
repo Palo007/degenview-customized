@@ -4,6 +4,9 @@ mod commands;
 mod mcp;
 mod pine;
 mod repaint_log;
+
+/// How often an idle app runs a frame anyway; see `logic`.
+const IDLE_HEARTBEAT: Duration = Duration::from_secs(1);
 mod session;
 mod tabs;
 mod window;
@@ -469,7 +472,9 @@ impl eframe::App for DegenViewApp {
             self.save_session();
         }
         self.alerts.show_banner(ctx, now_ms());
-        ctx.request_repaint_after(Duration::from_millis(250));
+        // A slow heartbeat: work that finishes elsewhere (fetches, Pine, MCP, quotes) wakes the app
+        // itself, so idle frames only serve time-based checks such as the session save.
+        ctx.request_repaint_after(IDLE_HEARTBEAT);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

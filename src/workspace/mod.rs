@@ -620,9 +620,11 @@ impl ChartWorkspace {
         self.handle_keyboard(ui);
         self.handle_clipboard(ui);
         self.tick_content(&ctx);
-        self.tick_replay();
+        self.tick_replay(&ctx);
 
-        ctx.request_repaint_after(Duration::from_millis(250));
+        // Idle frames only serve time-based checks (refresh due, link probation); finished work
+        // and live ticks wake the window themselves.
+        ctx.request_repaint_after(Duration::from_secs(1));
 
         let mut actions = egui::Panel::top("workspace_toolbar")
             .exact_size(ui::kit::bar::HEIGHT)

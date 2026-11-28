@@ -17,6 +17,8 @@ mod tradingview;
 /// The most bars the inbox keeps. A feed nobody reads for days (a background tab, a hidden
 /// window) still sees one new bar per symbol per interval, so this is only a backstop.
 const INBOX_CAPACITY: usize = 4096;
+/// The longest a live tick waits before the chart redraws with it.
+const LIVE_REPAINT: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// What a live feed has received and the workspace has not applied yet: the latest update of each
 /// `(bar, symbol, session)`. A kline stream resends the forming bar every second or two, and applying the
@@ -141,7 +143,9 @@ impl LiveFeed {
                         for (symbol, kline) in updates {
                             thread_inbox.push(symbol, mode, kline);
                         }
-                        ctx.request_repaint();
+                        // Ticks arrive many times a second; one redraw per short window
+                        // shows them all without redrawing on every frame of the socket.
+                        ctx.request_repaint_after(LIVE_REPAINT);
                     }
                     true
                 });

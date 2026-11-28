@@ -205,7 +205,7 @@ impl ChartWorkspace {
         self.replay.last_step = Instant::now();
     }
 
-    pub(super) fn tick_replay(&mut self) {
+    pub(super) fn tick_replay(&mut self, ctx: &egui::Context) {
         if self.replay.rebase {
             if self.replay.engine.session.is_none() {
                 self.replay.rebase = false;
@@ -222,10 +222,13 @@ impl ChartWorkspace {
             .session
             .as_ref()
             .map_or(1_000, |session| session.speed.delay_ms());
-        if self.replay.last_step.elapsed() >= Duration::from_millis(delay) {
+        let delay = Duration::from_millis(delay);
+        if self.replay.last_step.elapsed() >= delay {
             self.replay.last_step = Instant::now();
             self.replay.engine.step_forward();
         }
+        // Playing wakes the window for the next step; the idle heartbeat is slower than most speeds.
+        ctx.request_repaint_after(delay.saturating_sub(self.replay.last_step.elapsed()));
     }
 
     pub(super) fn focused_chart_data(&self) -> (String, Vec<i64>) {
