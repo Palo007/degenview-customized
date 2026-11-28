@@ -5,7 +5,9 @@
 //! the FX rates the app holds and says nothing about drawing.
 
 use crate::model::InstrumentId;
-use crate::model::alert::{AlertCondition, AlertCurrency, AlertId, AlertState, PriceAlert};
+use crate::model::alert::{
+    AlertCondition, AlertCurrency, AlertId, AlertState, LineTarget, PriceAlert,
+};
 use crate::model::chart::context::{AlertSide, alert_side};
 use crate::model::paper::ticket::rounded_to_increment;
 use std::collections::HashMap;
@@ -25,6 +27,46 @@ pub struct AlertLine {
     /// Whether dragging the line may move the level. A percentage alert's level follows from its
     /// percent and reference, so moving it would make it a different alert.
     pub editable: bool,
+}
+
+/// One alert that follows a sloped drawing line, on one chart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlopedAlertLine {
+    pub id: AlertId,
+    /// The line in the chart's prices (USD).
+    pub line: LineTarget,
+    pub paused: bool,
+}
+
+/// The sloped lines for the chart of `market`: its active and paused alerts that follow a line,
+/// with the anchors' prices in USD (`rates` as for `lines_for`).
+pub fn sloped_lines_for(
+    alerts: &[PriceAlert],
+    market: &InstrumentId,
+    rates: &HashMap<AlertCurrency, f64>,
+) -> Vec<SlopedAlertLine> {
+    alerts
+        .iter()
+        .filter(|alert| alert.asset.instrument == *market)
+        .filter(|alert| matches!(alert.state, AlertState::Active | AlertState::Paused))
+        .filter_map(|alert| {
+            let line = alert.condition.line()?;
+            let rate = if alert.currency == AlertCurrency::Usd {
+                1.0
+            } else {
+                *rates.get(&alert.currency).filter(|rate| **rate > 0.0)?
+            };
+            Some(SlopedAlertLine {
+                id: alert.id,
+                line: LineTarget {
+                    a_price: line.a_price / rate,
+                    b_price: line.b_price / rate,
+                    ..*line
+                },
+                paused: alert.state == AlertState::Paused,
+            })
+        })
+        .collect()
 }
 
 /// Whether an alert dragged to `price` fires on a rise: the side the price lies on from `last`
@@ -99,6 +141,26 @@ mod tests {
         );
         alert.id = id;
         alert
+    }
+
+    #[test]
+    fn a_line_alert_is_a_sloped_line_and_no_level_line() {
+        let line = LineTarget::new((0, 100.0), (10, 200.0), false, true, Some(3)).unwrap();
+        let alerts = [
+            alert(1, "BTCUSDT", AlertCondition::CrossesLineAbove { line }),
+            alert(2, "BTCUSDT", AlertCondition::CrossesAbove { target: 110.0 }),
+        ];
+        assert_eq!(
+            lines_for(&alerts, &market("BTCUSDT"), &HashMap::new())
+                .iter()
+                .map(|line| line.id)
+                .collect::<Vec<_>>(),
+            vec![2]
+        );
+        let sloped = sloped_lines_for(&alerts, &market("BTCUSDT"), &HashMap::new());
+        assert_eq!(sloped.len(), 1);
+        assert_eq!((sloped[0].id, sloped[0].line), (1, line));
+        assert!(sloped_lines_for(&alerts, &market("ETHUSDT"), &HashMap::new()).is_empty());
     }
 
     #[test]

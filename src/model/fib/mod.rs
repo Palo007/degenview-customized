@@ -288,6 +288,45 @@ pub fn extension_price(p1: f64, p2: f64, p3: f64, ratio: f64, log: bool) -> Opti
     price.is_finite().then_some(price)
 }
 
+/// The horizontal levels of a retracement or an extension as `(ratio, price)`, lowest ratio first,
+/// for the anchors' `prices` (in placement order) with the style's reversal and, on a logarithmic
+/// chart, its log placement. Empty for every other kind: their levels are not at one price (a fan,
+/// an arc, a channel) or not a price at all (a time zone).
+pub fn horizontal_level_prices(
+    kind: FibKind,
+    prices: &[f64],
+    style: &style::FibStyle,
+    log_chart: bool,
+) -> Vec<(f32, f64)> {
+    let log = style.log_levels && log_chart;
+    let price_of: Box<dyn Fn(f64) -> Option<f64>> = match (kind, prices) {
+        (FibKind::Retracement, &[first, second, ..]) => {
+            let (start, end) = if style.reverse {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            Box::new(move |ratio| retracement_price(start, end, ratio, log))
+        }
+        (FibKind::Extension, &[first, second, third, ..]) => {
+            let (first, second) = if style.reverse {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            Box::new(move |ratio| extension_price(first, second, third, ratio, log))
+        }
+        _ => return Vec::new(),
+    };
+    let mut levels: Vec<(f32, f64)> = style
+        .levels
+        .active()
+        .filter_map(|level| Some((level.ratio, price_of(f64::from(level.ratio))?)))
+        .collect();
+    levels.sort_by(|a, b| a.0.total_cmp(&b.0));
+    levels
+}
+
 /// The bar index of a time line: `origin + ratio * interval`, all in the chart's bar index (so a
 /// weekend with no bars is no distance). `None` for anything that is not a finite number.
 pub fn time_line(origin: f64, interval: f64, ratio: f64) -> Option<f64> {
@@ -321,6 +360,36 @@ pub fn level_label(ratio: f64, percent: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_retracement_and_an_extension_have_levels_at_one_price() {
+        let style = style::FibStyle::for_tool(FibKind::Retracement.tool()).unwrap();
+        let levels = horizontal_level_prices(FibKind::Retracement, &[100.0, 200.0], &style, false);
+        assert!(!levels.is_empty());
+        assert!(levels.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+        let half = levels.iter().find(|(ratio, _)| *ratio == 0.5).unwrap();
+        assert_eq!(half.1, 150.0);
+        let mut reversed = style;
+        reversed.reverse = true;
+        let flipped =
+            horizontal_level_prices(FibKind::Retracement, &[100.0, 200.0], &reversed, false);
+        assert_eq!(
+            flipped.iter().find(|(ratio, _)| *ratio == 0.0).unwrap().1,
+            100.0
+        );
+        for kind in [
+            FibKind::Channel,
+            FibKind::SpeedFan,
+            FibKind::Circles,
+            FibKind::TimeZone,
+        ] {
+            let style = style::FibStyle::for_tool(kind.tool()).unwrap();
+            assert!(
+                horizontal_level_prices(kind, &[1.0, 2.0, 3.0], &style, false).is_empty(),
+                "{kind:?}"
+            );
+        }
+    }
 
     #[test]
     fn every_kind_is_one_tool_with_its_anchors() {

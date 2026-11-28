@@ -62,6 +62,20 @@ fn pausing_an_alert_changes_the_projection() {
 }
 
 #[test]
+fn a_sloped_line_condition_is_part_of_the_definition_and_the_runtime_value_is_not() {
+    let on_line = |price: f64, previous: f64| {
+        let mut value = alert("Active", true, previous, 1);
+        value["condition"] = json!({
+            "tag": "crossesLineAbove",
+            "line": {"a_time_ms": 1, "a_price": 1.0, "b_time_ms": 2, "b_price": price}
+        });
+        project_row("price_alert", "5", &row(value))
+    };
+    assert_eq!(on_line(2.0, 1.0)[0].hash, on_line(2.0, -4.0)[0].hash);
+    assert_ne!(on_line(2.0, 1.0)[0].hash, on_line(3.0, 1.0)[0].hash);
+}
+
+#[test]
 fn editing_an_alert_definition_changes_the_projection() {
     let mut changed = alert("Active", true, 1.0, 1);
     changed["condition"] = json!({"Above": 200.0});

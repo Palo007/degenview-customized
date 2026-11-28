@@ -4,6 +4,7 @@ use super::ChartWorkspace;
 use super::chart::displayed_candles;
 use crate::host::paper::PaperHost;
 use crate::lock::lock;
+use crate::model::alert::LineTarget;
 use crate::model::watchlist::WatchlistError;
 use crate::model::{
     ChartColumn, ChartLayout, Drawing, DrawingCommand, DrawingStyle, InstrumentId, Tool,
@@ -333,6 +334,7 @@ impl ChartWorkspace {
         let mut drawing_reveal = false;
         let mut drawing_copy = false;
         let mut drawing_alert: Option<(u64, f64)> = None;
+        let mut drawing_alert_line: Option<(u64, LineTarget)> = None;
         let drawing_defaults = self.drawing_templates().defaults().clone();
         let drawing_preview: Option<(u64, Drawing)> = self.tools.previewed_draft();
         let mut drawing_escape = false;
@@ -718,6 +720,9 @@ impl ChartWorkspace {
                                             if let Some(price) = frame.alert_price {
                                                 drawing_alert = Some((chart_id, price));
                                             }
+                                            if let Some(line) = frame.alert_line {
+                                                drawing_alert_line = Some((chart_id, line));
+                                            }
                                             if frame.style_copied.is_some() {
                                                 drawing_style_copied = frame.style_copied;
                                             }
@@ -1047,6 +1052,9 @@ impl ChartWorkspace {
         }
         if let Some((chart_id, price)) = drawing_alert {
             self.start_alert_at(chart_id, Some(price));
+        }
+        if let Some((chart_id, line)) = drawing_alert_line {
+            self.start_alert_on_line(chart_id, line);
         }
         if let Some((tool, style)) = drawing_style_copied {
             self.tools.copy_style(tool, style);

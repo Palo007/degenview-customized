@@ -208,13 +208,13 @@ impl AlertEngine {
 
     pub fn save_alert(&mut self, mut alert: PriceAlert, baseline: Option<f64>, now_ms: i64) {
         alert.updated_at_ms = now_ms;
-        alert.previous_value = baseline;
+        alert.previous_value = baseline.and_then(|price| judged_value(&alert, price, now_ms));
         alert.last_fingerprint = None;
         if matches!(alert.condition, AlertCondition::Unsupported { .. }) {
             alert.state = AlertState::Unsupported;
             alert.armed = false;
         } else if let Some(armed) =
-            baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
+            baseline.and_then(|baseline| alert.condition.is_armed_at(baseline, now_ms))
         {
             alert.armed = armed;
         }
@@ -245,8 +245,9 @@ impl AlertEngine {
         alert.updated_at_ms = now_ms;
         if state == AlertState::Active {
             // Resuming judges the price afresh: the next quote must cross from where it is now.
-            alert.previous_value = baseline;
-            if let Some(armed) = baseline.and_then(|baseline| alert.condition.is_armed_at(baseline))
+            alert.previous_value = baseline.and_then(|price| judged_value(alert, price, now_ms));
+            if let Some(armed) =
+                baseline.and_then(|baseline| alert.condition.is_armed_at(baseline, now_ms))
             {
                 alert.armed = armed;
             }
@@ -319,21 +320,30 @@ impl AlertEngine {
                 continue;
             }
             let current = converted_price.unwrap_or(quote.price);
-            let Some(target) = alert.condition.target() else {
+            let at_ms = quote.received_at_ms;
+            let Some(judging) = alert.condition.judging_at(at_ms) else {
+                // Off the end of a line: there is nothing to cross, and the price is judged
+                // afresh where the line starts again.
+                if alert.condition.line().is_some() {
+                    alert.previous_value = None;
+                    alert.last_fingerprint = Some(fingerprint);
+                    self.snapshot.alerts[position] = alert;
+                }
                 continue;
             };
+            let (value, trigger) = (judging.value(current), judging.trigger());
             match alert.previous_value {
                 Some(previous) => {
                     let above = alert.condition.crosses_above();
                     let crossed = if above {
-                        previous < target && current >= target
+                        previous < trigger && value >= trigger
                     } else {
-                        previous > target && current <= target
+                        previous > trigger && value <= trigger
                     };
                     let opposite = if above {
-                        current < target
+                        value < trigger
                     } else {
-                        current > target
+                        value > trigger
                     };
                     if !alert.armed && opposite {
                         alert.armed = true;
@@ -344,7 +354,7 @@ impl AlertEngine {
                             alert_id: alert.id,
                             asset: alert.asset.clone(),
                             observed_value: current,
-                            target,
+                            target: judging.level,
                             currency: alert.currency,
                             timestamp_ms: quote.received_at_ms,
                             quote_fingerprint: quote.fingerprint.clone(),
@@ -361,9 +371,9 @@ impl AlertEngine {
                     }
                 }
                 // The first quote only says which side the price starts on.
-                None => alert.armed = alert.condition.is_armed_at(current).unwrap_or(false),
+                None => alert.armed = alert.condition.is_armed_at(current, at_ms).unwrap_or(false),
             }
-            alert.previous_value = Some(current);
+            alert.previous_value = Some(value);
             alert.last_fingerprint = Some(fingerprint);
             self.snapshot.alerts[position] = alert;
         }
@@ -373,6 +383,15 @@ impl AlertEngine {
         self.touch();
         events
     }
+}
+
+/// `price` in the frame an alert's crossings are judged in at `at_ms` (what `previous_value`
+/// holds). A condition this version cannot judge has none.
+fn judged_value(alert: &PriceAlert, price: f64, at_ms: i64) -> Option<f64> {
+    alert
+        .condition
+        .judging_at(at_ms)
+        .map(|judging| judging.value(price))
 }
 
 #[cfg(test)]
@@ -428,6 +447,83 @@ mod tests {
                 (!events.is_empty()).then_some(index)
             })
             .collect()
+    }
+
+    /// A line rising 1 per second from T0 (price 100) to T0 + 100 s (price 200).
+    fn rising(
+        extend_right: bool,
+        frequency: AlertFrequency,
+        above: bool,
+    ) -> (AlertEngine, AlertId) {
+        let line = crate::model::alert::LineTarget::new(
+            (T0, 100.0),
+            (T0 + 100_000, 200.0),
+            false,
+            extend_right,
+            None,
+        )
+        .unwrap();
+        let condition = if above {
+            AlertCondition::CrossesLineAbove { line }
+        } else {
+            AlertCondition::CrossesLineBelow { line }
+        };
+        engine_with(condition, frequency)
+    }
+
+    #[test]
+    fn a_price_crossing_a_rising_line_up_fires_with_the_line_price_as_target() {
+        let (mut engine, _) = rising(false, AlertFrequency::Once, true);
+        // The line is at 100, 101, 102, 103 on the four quotes: the price starts under it.
+        assert_eq!(feed(&mut engine, &[99.0, 100.5, 101.0, 105.0]), vec![3]);
+        let event = &engine.snapshot().history[0];
+        assert_eq!(event.observed_value, 105.0);
+        assert!((event.target - 103.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_price_crossing_a_rising_line_down_fires() {
+        let (mut engine, _) = rising(false, AlertFrequency::Once, false);
+        // Line at 100, 101, 102, 103: the price starts above and drops under it.
+        assert_eq!(feed(&mut engine, &[105.0, 104.0, 103.0, 100.0]), vec![3]);
+    }
+
+    #[test]
+    fn a_line_that_climbs_through_a_still_price_counts_as_a_cross_down() {
+        let (mut engine, _) = rising(false, AlertFrequency::Once, false);
+        // The price stands at 102.5; the line, at 100 to start, rises through it.
+        assert_eq!(feed(&mut engine, &[102.5, 102.5, 102.5, 102.5]), vec![3]);
+    }
+
+    #[test]
+    fn a_line_that_is_not_extended_does_not_fire_past_its_end() {
+        let (mut engine, _) = rising(false, AlertFrequency::EveryTime, true);
+        let fired = |engine: &mut AlertEngine, price: f64, second: i64, tag: &str| {
+            !engine
+                .process(
+                    &quote("BTCUSDT", price, T0 + second * 1_000, tag),
+                    None,
+                    None,
+                )
+                .is_empty()
+        };
+        assert!(!fired(&mut engine, 150.0, 99, "a"));
+        // Past the end the line has no price; neither a low nor a high price fires.
+        assert!(!fired(&mut engine, 50.0, 101, "b"));
+        assert!(!fired(&mut engine, 500.0, 102, "c"));
+        let (mut extended, _) = rising(true, AlertFrequency::EveryTime, true);
+        assert!(!fired(&mut extended, 150.0, 99, "a"));
+        assert!(!fired(&mut extended, 50.0, 101, "b"));
+        assert!(fired(&mut extended, 500.0, 102, "c"));
+    }
+
+    #[test]
+    fn crossing_above_still_judges_a_fixed_price_as_before() {
+        let (mut engine, _) = engine_with(
+            AlertCondition::CrossesAbove { target: 100.0 },
+            AlertFrequency::Once,
+        );
+        assert_eq!(feed(&mut engine, &[99.0, 100.0]), vec![1]);
     }
 
     #[test]

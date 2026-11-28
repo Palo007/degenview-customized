@@ -20,6 +20,7 @@ pub mod template;
 pub mod tool;
 
 use crate::model::Timeframe;
+use crate::model::alert::LineTarget;
 use crate::model::annotation::image_content::{Content, ImageData};
 use crate::model::annotation::link_card::LinkCard;
 use crate::model::annotation::news_note::NewsNote;
@@ -1595,6 +1596,35 @@ impl Drawing {
             }
             Self::Unreadable(_) => None,
         }
+    }
+
+    /// The sloped line a trend line, ray or extended line draws, for a price alert to follow. A
+    /// line in an indicator pane is no price, and a vertical one has no price at its time.
+    pub fn alert_line(&self) -> Option<LineTarget> {
+        let (Geometry::TrendLine { a, b }
+        | Geometry::Ray { a, b }
+        | Geometry::ExtendedLine { a, b }) = self.geometry()?
+        else {
+            return None;
+        };
+        if self.pane().is_some() {
+            return None;
+        }
+        let style = self.style()?;
+        // The style extends a line past `b` (after) and past `a` (before); the alert reads them
+        // in time order.
+        let (left, right) = if a.time_ms <= b.time_ms {
+            (style.extend_left, style.extend_right)
+        } else {
+            (style.extend_right, style.extend_left)
+        };
+        LineTarget::new(
+            (a.time_ms, a.price),
+            (b.time_ms, b.price),
+            left,
+            right,
+            Some(self.id()),
+        )
     }
 
     pub fn set_pane(&mut self, value: Option<PaneRef>) {

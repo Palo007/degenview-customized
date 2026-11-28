@@ -6,6 +6,7 @@ use super::edit::{self, Part};
 use super::{DrawingFrame, DrawingLayer, Projection, Surfaces};
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::DrawingStyle;
+use crate::model::fib;
 use crate::model::{Caps, Drawing, DrawingCommand, Geometry, Tool};
 use crate::ui::drawing::geometry as geo;
 use crate::ui::icons::{self, Icon};
@@ -71,6 +72,10 @@ pub(super) enum Action {
     EditText,
     /// A price alert at a horizontal line's price.
     Alert,
+    /// A price alert that follows a sloped line.
+    AlertLine,
+    /// A price alert at one level of a Fibonacci drawing.
+    AlertLevel(f64),
     Copy,
     Duplicate,
     CopyStyle,
@@ -289,6 +294,18 @@ impl DrawingLayer {
                                     .clicked()
                                 {
                                     action = Some(Action::Alert);
+                                }
+                                if drawing.alert_line().is_some()
+                                    && icons::button(
+                                        ui,
+                                        Icon::Bell,
+                                        26.0,
+                                        theme::text_primary(),
+                                        "Add alert on this line",
+                                    )
+                                    .clicked()
+                                {
+                                    action = Some(Action::AlertLine);
                                 }
                                 if icons::button(
                                     ui,
@@ -525,7 +542,7 @@ impl DrawingLayer {
                 kit::menu_frame().show(ui, |ui| {
                     ui.set_width(220.0);
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                    chosen = self.menu_items(ui, state.target, &ids, frame);
+                    chosen = self.menu_items(ui, state.target, &ids, frame, proj);
                 });
             });
         let outside = pressed.is_some_and(|point| !area.response.rect.contains(point));
@@ -549,6 +566,7 @@ impl DrawingLayer {
         target: Target,
         ids: &[u64],
         frame: &DrawingFrame,
+        proj: &Projection,
     ) -> Option<Action> {
         let mut chosen = None;
         let mut item = |ui: &mut Ui,
@@ -603,6 +621,30 @@ impl DrawingLayer {
                     false,
                     Action::Alert,
                 );
+            }
+            if let Some(drawing) = first.filter(|d| single && d.alert_line().is_some()) {
+                item(
+                    ui,
+                    Icon::Bell,
+                    "Add alert on this line",
+                    None,
+                    !drawing.locked(),
+                    false,
+                    Action::AlertLine,
+                );
+            }
+            if let Some(drawing) = first.filter(|d| single && !d.locked()) {
+                for (label, price) in fib_level_alerts(drawing, proj) {
+                    item(
+                        ui,
+                        Icon::Bell,
+                        &label,
+                        None,
+                        true,
+                        false,
+                        Action::AlertLevel(price),
+                    );
+                }
             }
             if matches!(
                 first.filter(|_| single).and_then(|d| d.geometry()),
@@ -950,6 +992,16 @@ impl DrawingLayer {
                     frame.alert_price = drawing.anchors().first().map(|anchor| anchor.price);
                 }
             }
+            Action::AlertLine => {
+                if let [drawing] = &targets[..] {
+                    frame.alert_line = drawing.alert_line();
+                }
+            }
+            Action::AlertLevel(price) => {
+                if let [_] = &targets[..] {
+                    frame.alert_price = Some(price);
+                }
+            }
             Action::Copy => {
                 // The workspace owns the clipboard: it copies the selection it holds.
                 frame.copy_requested = true;
@@ -1078,6 +1130,32 @@ pub(super) fn is_price_line(drawing: &Drawing) -> bool {
             drawing.tool(),
             Some(Tool::HorizontalLine | Tool::HorizontalRay | Tool::Crossline)
         )
+}
+
+/// The rows "Add alert at level" offers for a Fibonacci drawing whose levels are horizontal: a
+/// label with the level's ratio and price, and the price. Empty for any other drawing.
+fn fib_level_alerts(drawing: &Drawing, proj: &Projection) -> Vec<(String, f64)> {
+    let Some(Geometry::Fib { kind, points }) = drawing.geometry() else {
+        return Vec::new();
+    };
+    let Some(fib) = drawing.style().and_then(|style| style.fib.as_ref()) else {
+        return Vec::new();
+    };
+    if drawing.pane().is_some() {
+        return Vec::new();
+    }
+    let prices: Vec<f64> = points.iter().map(|point| point.price).collect();
+    fib::horizontal_level_prices(*kind, &prices, fib, proj.scale.logarithmic)
+        .into_iter()
+        .map(|(ratio, price)| {
+            let label = format!(
+                "Alert at {} · {}",
+                fib::level_label(f64::from(ratio), fib.as_percent),
+                proj.format.format(price)
+            );
+            (label, price)
+        })
+        .collect()
 }
 
 fn vertex_kind(drawing: &Drawing) -> Option<(usize, usize)> {

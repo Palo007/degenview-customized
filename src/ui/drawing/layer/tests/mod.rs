@@ -2136,6 +2136,41 @@ fn a_line_at_one_price_offers_an_alert_there_and_a_sloped_line_none() {
     }
 }
 
+#[test]
+fn a_trend_line_ray_and_extended_line_offer_an_alert_that_follows_them() {
+    for (tool, left, right) in [
+        (Tool::TrendLine, false, false),
+        (Tool::Ray, false, true),
+        (Tool::ExtendedLine, true, true),
+    ] {
+        let mut rig = Rig::with_tool(tool);
+        rig.click(POINTS[0]);
+        rig.click(POINTS[1]);
+        let drawing = rig.last().clone();
+        let mut frame = DrawingFrame::new(&rig.drawings, Tool::Cursor, None, 10);
+        let proj = projection(&rig.data, &rig.scale);
+        rig.layer
+            .run(Action::AlertLine, &[drawing.id()], None, &mut frame, &proj);
+        let line = frame.alert_line.unwrap_or_else(|| panic!("{tool:?}"));
+        assert_eq!(line.drawing_id, Some(drawing.id()), "{tool:?}");
+        assert_eq!(
+            (line.extend_left, line.extend_right),
+            (left, right),
+            "{tool:?}"
+        );
+        assert_eq!(frame.alert_price, None, "{tool:?}");
+        assert!(
+            frame.commands.is_empty(),
+            "asking for an alert edits nothing"
+        );
+    }
+    for tool in [Tool::HorizontalLine, Tool::VerticalLine, Tool::Pitchfork] {
+        let mut rig = Rig::new();
+        rig.place(tool);
+        assert!(rig.last().alert_line().is_none(), "{tool:?}");
+    }
+}
+
 // MARK: Text on a line
 
 /// A trend line, placed and selected, with the crosshair back and its text place painted.

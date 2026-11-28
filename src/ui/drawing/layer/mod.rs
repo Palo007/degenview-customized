@@ -42,6 +42,7 @@ use super::geometry as geo;
 use super::render::{
     self, HANDLE_RADIUS, HIT_TOLERANCE, RulerCorner, RulerPart, RulerReadout, TimeIndex,
 };
+use crate::model::alert::LineTarget;
 use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::{
@@ -155,6 +156,9 @@ pub struct DrawingFrame<'a> {
     /// The user asked for a price alert at this price (a horizontal line's); the workspace opens
     /// the alert editor for them to review.
     pub alert_price: Option<f64>,
+    /// The user asked for a price alert that follows this sloped line; the workspace opens the
+    /// alert editor for them to review.
+    pub alert_line: Option<LineTarget>,
 }
 
 /// What can be asked of a Post card that only the workspace can do.
@@ -205,6 +209,7 @@ impl<'a> DrawingFrame<'a> {
             copy_image: None,
             link_request: None,
             alert_price: None,
+            alert_line: None,
         }
     }
 

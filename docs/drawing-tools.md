@@ -415,9 +415,17 @@ price axis, is its vertical scale, and its price tags sit on that axis.
   (`ui/chart/card/frame.rs`) hides its pane drawings as orphans until its pane shows again.
 - **Drawing alerts.** A horizontal line, horizontal ray or crossline offers "Add alert at this
   price" (toolbar and menu), which opens the alert editor on that price for the user to review; it
-  saves nothing itself. A sloped line needs a time-dependent condition in the alert engine (which
-  also runs in a separate agent process) and was left out rather than offering a button that does
-  nothing.
+  saves nothing itself. A trend line, ray or extended line offers "Add alert on this line" (the same
+  bell and menu row): the sheet asks only for Crossing up or down, and the alert
+  (`AlertCondition::CrossesLineAbove/Below`, `model::alert::LineTarget`) keeps a copy of the two
+  anchors, the extension flags and the drawing's id, so the alert agent judges it with no drawing
+  at hand. The price on the line is linear in time and price (on a logarithmic chart the line
+  is still judged as a straight price line, which is not the curve the drawing shows there). Off the
+  ends of a line that is not extended nothing fires, and the price is judged afresh where the line
+  begins again; a vertical line is never offered. The chart draws the alert as dashes along the
+  anchors (no tag, no drag: the drawing is the handle). Moving or restyling the drawing sends the
+  alert its new anchors (`follow_moved_lines`, app side only; a deleted drawing leaves the alert on
+  its last line). Info lines and trend angles are not offered it.
 - **The new tools against TradingView.** The geometry follows the documentation and the
   Charting Library defaults listed above; nothing was compared pixel for pixel. Alt+J, the
   unextended fork length, the Inside fork's levels, the disjoint channel's parallelism, the flat

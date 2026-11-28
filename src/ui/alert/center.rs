@@ -282,7 +282,7 @@ pub fn secondary_text(
     if alert.state != AlertState::Active {
         return None;
     }
-    let (price, target) = (live?, alert.condition.target()?);
+    let (price, target) = (live?, alert.condition.level_at(now_ms)?);
     if price <= 0.0 {
         return None;
     }
@@ -308,6 +308,10 @@ pub fn condition_chip(condition: &AlertCondition) -> (&'static str, String, Opti
         }
         AlertCondition::FallsBy { percent: p, .. } => {
             ("↓", format!("Falls {}", percent(*p)), Some(false))
+        }
+        AlertCondition::CrossesLineAbove { .. } => ("↗", "Crosses line up".to_owned(), Some(true)),
+        AlertCondition::CrossesLineBelow { .. } => {
+            ("↘", "Crosses line down".to_owned(), Some(false))
         }
         AlertCondition::Unsupported { .. } => ("?", "Unsupported".to_owned(), None),
     }
@@ -957,7 +961,7 @@ fn rule_row(
         .on_hover_text(status_help);
     right -= 136.0 + 12.0;
 
-    let target = alert.condition.target().map_or_else(
+    let target = alert.condition.level_at(input.now_ms).map_or_else(
         || "—".to_owned(),
         |target| alert.currency.format_price(target),
     );

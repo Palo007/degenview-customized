@@ -9,6 +9,13 @@
   table writes. An alert synced from another Mac is *muted* here (`price_alert_local`,
   `AlertEngine::set_muted`): defined, not polled or evaluated, so one Mac notifies. Keep runtime
   fields out of `sync::record::project`'s alert projection.
+- A condition may follow a sloped drawing line (`CrossesLineAbove/Below` with a `LineTarget`
+  copy of its anchors). The level then depends on the quote's time: `AlertCondition::judging_at`
+  gives the level and a shift, and `previous_value` holds the price *relative to the line* (the
+  price itself for a fixed alert), so a line that climbs through a still price counts as a cross.
+  Outside a line that is not extended the engine resets `previous_value`. Never read
+  `condition.target()` for a line alert (it is `None`); use `level_at(now_ms)`. The app, not the
+  agent, keeps the copy in step with the drawing. Older builds read the tag as `Unsupported`.
 - Unseen count comes from `alerts.lastSeenAt`, never an event flag (snapshot replacement rewrites
   events). `ui::alert::banner` shows over every workspace.
 - New-alert sheets opened from charts/watchlists belong to the requesting `ChartWorkspace` and send

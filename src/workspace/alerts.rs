@@ -4,7 +4,7 @@ use super::chart::Chart;
 use super::{ChartWorkspace, WorkspaceAction};
 use crate::model::DataSource;
 use crate::model::alert::draft::Direction;
-use crate::model::alert::{AlertAsset, AlertCurrency, PriceAlert};
+use crate::model::alert::{AlertAsset, AlertCurrency, LineTarget, PriceAlert};
 use crate::model::watchlist::now_ms;
 use crate::ui::alert::editor::{self, PriceAlertEditorOutcome, PriceAlertEditorState};
 use eframe::egui;
@@ -17,6 +17,8 @@ pub(super) struct AlertRequest {
     pub(super) price: Option<f64>,
     /// The chart's last price, to choose the way the alert crosses.
     pub(super) last: Option<f64>,
+    /// A sloped drawing line to watch instead of a price.
+    pub(super) line: Option<LineTarget>,
 }
 
 impl AlertRequest {
@@ -25,6 +27,7 @@ impl AlertRequest {
             asset,
             price: None,
             last: None,
+            line: None,
         }
     }
 }
@@ -118,6 +121,17 @@ impl ChartWorkspace {
         let owner = editor::quote_owner(self.id);
         if let Some(request) = self.alerts.request.take() {
             let mut editor = PriceAlertEditorState::new(request.asset, None, None);
+            if let Some(line) = request.line {
+                editor.draft = editor.draft.on_line(line);
+                // A line already under the price is crossed downward, otherwise upward.
+                if let (Some(last), Some(level)) = (request.last, line.price_at(now_ms())) {
+                    editor.draft.direction = if level > last {
+                        Direction::Above
+                    } else {
+                        Direction::Below
+                    };
+                }
+            }
             // A chart point prefills the level and the way to cross it; the user still reviews
             // and saves, so nothing is created here.
             if let Some(price) = request.price {

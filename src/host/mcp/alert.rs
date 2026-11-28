@@ -257,6 +257,8 @@ pub fn alert_info(alert: &PriceAlert, last_triggered_ms: Option<i64>) -> AlertIn
             Some(decimal(*percent)),
             Some(price(*reference)),
         ),
+        AlertCondition::CrossesLineAbove { .. } => (AlertConditionKind::CrossesAbove, None, None),
+        AlertCondition::CrossesLineBelow { .. } => (AlertConditionKind::CrossesBelow, None, None),
         AlertCondition::Unsupported { .. } => (AlertConditionKind::Unsupported, None, None),
     };
     AlertInfo {

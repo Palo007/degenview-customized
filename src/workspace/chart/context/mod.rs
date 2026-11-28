@@ -10,6 +10,7 @@
 //! message.
 
 use crate::model::alert::AlertCondition;
+use crate::model::alert::LineTarget;
 use crate::model::chart;
 use crate::model::chart::clipboard::DrawingClip;
 use crate::model::chart::context::{
@@ -73,6 +74,9 @@ pub(in crate::workspace) struct ContextState {
     templates_chart: Option<u64>,
     /// The price alerts the app holds, for the chart's alert lines and their menu.
     pub(in crate::workspace) alerts: Vec<PriceAlert>,
+    /// The line each sloped alert was last told to follow, so an edit that is still on its way
+    /// to the alerts is not sent again every frame.
+    followed: std::collections::HashMap<crate::model::alert::AlertId, LineTarget>,
     /// The last time and price the pointer was over a chart's plot, where a pasted copy lands.
     hover: Option<(u64, crate::model::Anchor, Option<PaneRef>)>,
     table: TableViewState,
@@ -618,6 +622,19 @@ impl ChartWorkspace {
     /// Starts a price alert on `chart_id` at `price`: the click's price, or a horizontal line's.
     /// The editor opens for the user to review; it saves nothing by itself.
     pub(crate) fn start_alert_at(&mut self, chart_id: u64, price: Option<f64>) {
+        let Some(price) = price.filter(|price| price.is_finite()) else {
+            self.say("There is no price at that point.", true);
+            return;
+        };
+        self.request_alert(chart_id, Some(price), None);
+    }
+
+    /// Starts a price alert on `chart_id` that follows a sloped drawing line.
+    pub(crate) fn start_alert_on_line(&mut self, chart_id: u64, line: LineTarget) {
+        self.request_alert(chart_id, None, Some(line));
+    }
+
+    fn request_alert(&mut self, chart_id: u64, price: Option<f64>, line: Option<LineTarget>) {
         let Some(index) = self.chart_index(chart_id) else {
             return;
         };
@@ -630,15 +647,12 @@ impl ChartWorkspace {
             self.say("Alerts are not available during replay.", true);
             return;
         }
-        let Some(price) = price.filter(|price| price.is_finite()) else {
-            self.say("There is no price at that point.", true);
-            return;
-        };
         let last = chart.candles.last().map(|candle| candle.close);
         self.alerts.request(AlertRequest {
             asset: Self::alert_asset(chart),
-            price: Some(price),
+            price,
             last,
+            line,
         });
     }
 
@@ -929,6 +943,16 @@ impl ChartWorkspace {
                     .chart
                     .set_alert_market(last, Self::paper_instrument(chart).tick_size);
             }
+            let sloped = if chart.is_market() {
+                crate::model::alert::line::sloped_lines_for(
+                    &self.context.alerts,
+                    &InstrumentId::new(chart.source, &chart.symbol),
+                    self.alerts.fx_rates(),
+                )
+            } else {
+                Vec::new()
+            };
+            chart.chart.set_sloped_alerts(sloped);
             chart.chart.set_alert_lines(lines);
         }
     }
@@ -962,6 +986,55 @@ impl ChartWorkspace {
             for moved in self.charts[index].chart.take_alert_moves() {
                 actions.extend(self.move_alert(index, moved));
             }
+            actions.extend(self.follow_moved_lines(index));
+        }
+        actions
+    }
+
+    /// The saves that carry a moved or restyled drawing line over to the alerts that follow it
+    /// (an alert keeps a copy of the line, so the alert agent can judge it on its own). A drawing
+    /// that is gone or no longer a usable line leaves its alert on the last line it had.
+    fn follow_moved_lines(&mut self, index: usize) -> Vec<WorkspaceAction> {
+        if self.replay.is_engaged() {
+            return Vec::new();
+        }
+        let chart = &self.charts[index];
+        let market = InstrumentId::new(chart.source, &chart.symbol);
+        let last = chart.candles.last().map(|candle| candle.close);
+        let mut actions = Vec::new();
+        for alert in &self.context.alerts {
+            let Some(line) = alert.condition.line().copied() else {
+                continue;
+            };
+            let Some(drawing) = line
+                .drawing_id
+                .filter(|_| alert.asset.instrument == market)
+                .and_then(|id| chart.drawings.iter().find(|drawing| drawing.id() == id))
+            else {
+                continue;
+            };
+            let (Some(mut current), Some(rate)) =
+                (drawing.alert_line(), self.alerts.usd_rate(alert.currency))
+            else {
+                continue;
+            };
+            current.a_price *= rate;
+            current.b_price *= rate;
+            if current == line || self.context.followed.get(&alert.id) == Some(&current) {
+                continue;
+            }
+            let condition = if alert.condition.crosses_above() {
+                AlertCondition::CrossesLineAbove { line: current }
+            } else {
+                AlertCondition::CrossesLineBelow { line: current }
+            };
+            let mut moved = alert.clone();
+            moved.condition = condition;
+            self.context.followed.insert(alert.id, current);
+            actions.push(WorkspaceAction::MoveAlert {
+                alert: Box::new(moved),
+                baseline: last.map(|last| last * rate),
+            });
         }
         actions
     }

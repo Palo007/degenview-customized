@@ -12,7 +12,7 @@
 
 use crate::model::PriceFormat;
 use crate::model::alert::AlertId;
-use crate::model::alert::line::{AlertLine, above_after_drag, dropped_level};
+use crate::model::alert::line::{AlertLine, SlopedAlertLine, above_after_drag, dropped_level};
 use crate::ui::chart::card::PriceScale;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::RED;
@@ -393,6 +393,61 @@ fn landed(
         above: above_after_drag(line.above, price, market.last),
         ..line.clone()
     })
+}
+
+/// Draws the alerts that follow a sloped drawing line as dashes along it, where `x` puts a time
+/// on screen. They carry no tag: the drawing is the handle, and its alert moves with it.
+pub(in crate::ui) fn show_sloped(
+    ui: &egui::Ui,
+    plot: Rect,
+    scale: &PriceScale,
+    lines: &[SlopedAlertLine],
+    x: impl Fn(i64) -> f32,
+) {
+    let painter = ui.painter().with_clip_rect(plot);
+    for sloped in lines {
+        let line = &sloped.line;
+        let (first, last) = if line.a_time_ms <= line.b_time_ms {
+            (
+                (line.a_time_ms, line.a_price),
+                (line.b_time_ms, line.b_price),
+            )
+        } else {
+            (
+                (line.b_time_ms, line.b_price),
+                (line.a_time_ms, line.a_price),
+            )
+        };
+        let (x0, y0) = (x(first.0), scale.y(first.1));
+        let (x1, y1) = (x(last.0), scale.y(last.1));
+        if !(x1 - x0).is_finite() || (x1 - x0).abs() < 1e-3 || !y0.is_finite() || !y1.is_finite() {
+            continue;
+        }
+        let slope = (y1 - y0) / (x1 - x0);
+        let from = if line.extend_left {
+            plot.left().min(x0)
+        } else {
+            x0
+        };
+        let to = if line.extend_right {
+            plot.right().max(x1)
+        } else {
+            x1
+        };
+        let at = |x: f32| Pos2::new(x, y0 + slope * (x - x0));
+        let tint = if sloped.paused {
+            theme::text_tertiary()
+        } else {
+            alert_color()
+        };
+        let stroke = Stroke::new(
+            theme::pick_value(1.0, 1.25),
+            tint.gamma_multiply(theme::pick_value(0.75, 0.95)),
+        );
+        for dash in Shape::dashed_line(&[at(from), at(to)], stroke, 2.0, 4.0) {
+            painter.add(dash);
+        }
+    }
 }
 
 /// Draws the alert lines over `plot` and returns what the user did to them this frame: the arrows

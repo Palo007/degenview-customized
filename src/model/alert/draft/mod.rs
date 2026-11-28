@@ -5,7 +5,7 @@
 
 use crate::model::alert::message::AlertMessageContext;
 use crate::model::alert::{
-    AlertAsset, AlertCondition, AlertCurrency, AlertFrequency, AlertState, PriceAlert,
+    AlertAsset, AlertCondition, AlertCurrency, AlertFrequency, AlertState, LineTarget, PriceAlert,
 };
 use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
 use crate::model::webhook::EndpointId;
@@ -28,6 +28,21 @@ impl Direction {
             Self::Below => "Below",
             Self::Rises => "Rises",
             Self::Falls => "Falls",
+        }
+    }
+
+    /// The tab's name when the alert watches a sloped line.
+    pub fn line_title(self) -> &'static str {
+        match self {
+            Self::Above => "Crossing up",
+            _ => "Crossing down",
+        }
+    }
+
+    pub fn line_blurb(self) -> &'static str {
+        match self {
+            Self::Above => "Notify me when the price crosses the line from below.",
+            _ => "Notify me when the price crosses the line from above.",
         }
     }
 
@@ -89,6 +104,9 @@ pub struct PriceAlertDraft {
     reference: Option<f64>,
     /// The market now, in the chosen currency; the host refreshes it while the sheet is open.
     current_price: Option<f64>,
+    /// The sloped line the alert watches, when it watches one instead of a typed level: only
+    /// the way it is crossed is chosen.
+    line: Option<LineTarget>,
 }
 
 impl PriceAlertDraft {
@@ -111,6 +129,7 @@ impl PriceAlertDraft {
             webhook_message: String::new(),
             reference: None,
             current_price: None,
+            line: None,
             existing: None,
         };
         if let Some(alert) = existing {
@@ -140,11 +159,28 @@ impl PriceAlertDraft {
                     state.percent = plain(*percent);
                     state.reference = Some(*reference);
                 }
+                AlertCondition::CrossesLineAbove { line } => state.line = Some(*line),
+                AlertCondition::CrossesLineBelow { line } => {
+                    state.direction = Direction::Below;
+                    state.line = Some(*line);
+                }
                 AlertCondition::Unsupported { .. } => {}
             }
             state.existing = Some(alert);
         }
         state
+    }
+
+    /// A draft on a sloped line, which the alert follows; the sheet only asks which way the price
+    /// has to cross it.
+    pub fn on_line(mut self, line: LineTarget) -> Self {
+        self.line = Some(line);
+        self
+    }
+
+    /// The sloped line this alert watches, if it watches one.
+    pub fn line(&self) -> Option<&LineTarget> {
+        self.line.as_ref()
     }
 
     pub fn is_new(&self) -> bool {
@@ -278,6 +314,13 @@ impl PriceAlertDraft {
 
     /// The rule being built, or `None` while the sheet is not complete.
     pub fn condition(&self) -> Option<AlertCondition> {
+        if let Some(line) = self.line {
+            return match self.direction {
+                Direction::Above => Some(AlertCondition::CrossesLineAbove { line }),
+                Direction::Below => Some(AlertCondition::CrossesLineBelow { line }),
+                Direction::Rises | Direction::Falls => None,
+            };
+        }
         match self.direction {
             Direction::Above => self
                 .parsed_target()
@@ -321,6 +364,12 @@ impl PriceAlertDraft {
                 percent, target, ..
             } => {
                 format!("{ticker} falls {}% to {}", plain(*percent), price(*target))
+            }
+            AlertCondition::CrossesLineAbove { .. } => {
+                format!("{ticker} crosses above the line")
+            }
+            AlertCondition::CrossesLineBelow { .. } => {
+                format!("{ticker} crosses below the line")
             }
             AlertCondition::Unsupported { .. } => return None,
         };

@@ -187,11 +187,17 @@ fn form(
 
     section_title(ui, "Alert me when the price");
     ui.add_space(8.0);
+    let on_line = state.draft.line().is_some();
     let items: Vec<kit::TabItem<Direction>> = Direction::ALL
         .into_iter()
+        .filter(|direction| !on_line || !direction.is_percent())
         .map(|direction| kit::TabItem {
             value: direction,
-            title: direction.title(),
+            title: if on_line {
+                direction.line_title()
+            } else {
+                direction.title()
+            },
             icon: direction_icon(direction),
             count: 0,
         })
@@ -207,10 +213,32 @@ fn form(
         state.focus_value = true;
     }
     ui.add_space(8.0);
-    hint(ui, state.draft.direction.blurb(), theme::text_secondary());
-    ui.add_space(18.0);
-
-    value_section(ui, state);
+    if on_line {
+        hint(
+            ui,
+            state.draft.direction.line_blurb(),
+            theme::text_secondary(),
+        );
+        if let Some(level) = state
+            .draft
+            .condition()
+            .and_then(|condition| condition.level_at(now_ms))
+        {
+            ui.add_space(8.0);
+            hint(
+                ui,
+                &format!(
+                    "The line is at {} now.",
+                    state.draft.currency().format_price(level)
+                ),
+                theme::text_secondary(),
+            );
+        }
+    } else {
+        hint(ui, state.draft.direction.blurb(), theme::text_secondary());
+        ui.add_space(18.0);
+        value_section(ui, state);
+    }
     ui.add_space(18.0);
 
     // How often: a slim row, since most alerts keep the default.

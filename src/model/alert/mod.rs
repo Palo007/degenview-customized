@@ -55,6 +55,14 @@ pub enum AlertCondition {
         reference: f64,
         target: f64,
     },
+    /// The price crosses a sloped line upward.
+    CrossesLineAbove {
+        line: LineTarget,
+    },
+    /// The price crosses a sloped line downward.
+    CrossesLineBelow {
+        line: LineTarget,
+    },
     /// A condition written by a newer version; kept so the row survives a round trip.
     Unsupported {
         tag: String,
@@ -78,30 +86,146 @@ impl AlertCondition {
         }
     }
 
+    /// The fixed price the alert watches; `None` for a sloped line (whose level depends on the
+    /// time, see `level_at`) and for a condition this version does not know.
     pub fn target(&self) -> Option<f64> {
         match self {
             Self::CrossesAbove { target }
             | Self::CrossesBelow { target }
             | Self::RisesBy { target, .. }
             | Self::FallsBy { target, .. } => Some(*target),
-            Self::Unsupported { .. } => None,
+            Self::CrossesLineAbove { .. }
+            | Self::CrossesLineBelow { .. }
+            | Self::Unsupported { .. } => None,
         }
     }
 
-    /// Whether the price has to climb to the target (rather than fall to it).
-    pub fn crosses_above(&self) -> bool {
-        matches!(self, Self::CrossesAbove { .. } | Self::RisesBy { .. })
+    /// The sloped line the alert watches.
+    pub fn line(&self) -> Option<&LineTarget> {
+        match self {
+            Self::CrossesLineAbove { line } | Self::CrossesLineBelow { line } => Some(line),
+            _ => None,
+        }
     }
 
-    /// Whether a price standing at `price` is on the side of `target` the alert has yet
-    /// to cross from — i.e. the alert is armed.
-    pub fn is_armed_at(&self, price: f64) -> Option<bool> {
-        let target = self.target()?;
-        Some(if self.crosses_above() {
-            price < target
-        } else {
-            price > target
+    /// Whether the price has to climb to the level (rather than fall to it).
+    pub fn crosses_above(&self) -> bool {
+        matches!(
+            self,
+            Self::CrossesAbove { .. } | Self::RisesBy { .. } | Self::CrossesLineAbove { .. }
+        )
+    }
+
+    /// The price the alert watches at `at_ms`: its target, or the line's price at that time
+    /// (`None` outside a line that does not extend there).
+    pub fn level_at(&self, at_ms: i64) -> Option<f64> {
+        match self.line() {
+            Some(line) => line.price_at(at_ms),
+            None => self.target(),
+        }
+    }
+
+    /// How a price is judged against the level at `at_ms`; `None` when there is no level then.
+    pub fn judging_at(&self, at_ms: i64) -> Option<Judging> {
+        let level = self.level_at(at_ms)?;
+        Some(Judging {
+            level,
+            shift: if self.line().is_some() { level } else { 0.0 },
         })
+    }
+
+    /// Whether a price standing at `price` at `at_ms` is on the side of the level the alert has
+    /// yet to cross from — i.e. the alert is armed.
+    pub fn is_armed_at(&self, price: f64, at_ms: i64) -> Option<bool> {
+        let judging = self.judging_at(at_ms)?;
+        let (value, trigger) = (judging.value(price), judging.trigger());
+        Some(if self.crosses_above() {
+            value < trigger
+        } else {
+            value > trigger
+        })
+    }
+}
+
+/// Where a price stands against an alert's level at one moment. A crossing compares two such
+/// values taken at different times, so a level that moves (a sloped line) is judged by the
+/// price's distance to it: `shift` is the level for a line and 0 for a fixed price, which keeps a
+/// fixed alert's numbers exactly as they are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Judging {
+    /// The level in price.
+    pub level: f64,
+    shift: f64,
+}
+
+impl Judging {
+    /// The price in the frame its crossing is judged in.
+    pub fn value(&self, price: f64) -> f64 {
+        price - self.shift
+    }
+
+    /// The value at which the level is crossed.
+    pub fn trigger(&self) -> f64 {
+        self.level - self.shift
+    }
+}
+
+/// A copy of two anchors of a sloped drawing line, so an alert watches it with no drawing at
+/// hand (the alert agent runs while the app is closed). The price on the line is linear in the
+/// price and in the time between the anchors; it ends there unless extended.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct LineTarget {
+    pub a_time_ms: i64,
+    pub a_price: f64,
+    pub b_time_ms: i64,
+    pub b_price: f64,
+    /// Whether the line runs on before its earlier anchor.
+    #[serde(default)]
+    pub extend_left: bool,
+    /// Whether the line runs on after its later anchor.
+    #[serde(default)]
+    pub extend_right: bool,
+    /// The drawing it was made from, so moving the drawing moves the alert.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing_id: Option<u64>,
+}
+
+impl LineTarget {
+    /// The line through two anchors; `None` for a vertical line (no price at its time), anchors
+    /// at one time, or numbers that are not finite.
+    pub fn new(
+        a: (i64, f64),
+        b: (i64, f64),
+        extend_left: bool,
+        extend_right: bool,
+        drawing_id: Option<u64>,
+    ) -> Option<Self> {
+        (a.0 != b.0 && a.1.is_finite() && b.1.is_finite()).then_some(Self {
+            a_time_ms: a.0,
+            a_price: a.1,
+            b_time_ms: b.0,
+            b_price: b.1,
+            extend_left,
+            extend_right,
+            drawing_id,
+        })
+    }
+
+    /// The line's price at `at_ms`; `None` where the line does not reach.
+    pub fn price_at(&self, at_ms: i64) -> Option<f64> {
+        let (first, last) = (
+            self.a_time_ms.min(self.b_time_ms),
+            self.a_time_ms.max(self.b_time_ms),
+        );
+        let reaches = (first..=last).contains(&at_ms)
+            || (at_ms < first && self.extend_left)
+            || (at_ms > last && self.extend_right);
+        if !reaches || self.a_time_ms == self.b_time_ms {
+            return None;
+        }
+        let slope = (self.b_price - self.a_price) / (self.b_time_ms - self.a_time_ms) as f64;
+        let price = self.a_price + slope * (at_ms - self.a_time_ms) as f64;
+        price.is_finite().then_some(price)
     }
 }
 
@@ -115,6 +239,8 @@ struct RawCondition {
     percent: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reference: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    line: Option<LineTarget>,
 }
 
 impl Serialize for AlertCondition {
@@ -124,6 +250,11 @@ impl Serialize for AlertCondition {
             target,
             percent,
             reference,
+            line: None,
+        };
+        let on_line = |tag: &str, line: &LineTarget| RawCondition {
+            line: Some(*line),
+            ..raw(tag, None, None, None)
         };
         match self {
             Self::CrossesAbove { target } => raw("crossesAbove", Some(*target), None, None),
@@ -138,6 +269,8 @@ impl Serialize for AlertCondition {
                 reference,
                 target,
             } => raw("fallsBy", Some(*target), Some(*percent), Some(*reference)),
+            Self::CrossesLineAbove { line } => on_line("crossesLineAbove", line),
+            Self::CrossesLineBelow { line } => on_line("crossesLineBelow", line),
             Self::Unsupported { tag } => raw(tag, None, None, None),
         }
         .serialize(serializer)
@@ -167,6 +300,8 @@ impl<'de> Deserialize<'de> for AlertCondition {
                 }),
                 _ => None,
             },
+            "crossesLineAbove" => raw.line.map(|line| Self::CrossesLineAbove { line }),
+            "crossesLineBelow" => raw.line.map(|line| Self::CrossesLineBelow { line }),
             _ => None,
         };
         Ok(known.unwrap_or(Self::Unsupported { tag: raw.tag }))
@@ -745,19 +880,80 @@ mod tests {
     #[test]
     fn armed_means_the_price_still_has_to_cross() {
         let above = AlertCondition::CrossesAbove { target: 100.0 };
-        assert_eq!(above.is_armed_at(99.0), Some(true));
+        assert_eq!(above.is_armed_at(99.0, 0), Some(true));
         assert_eq!(
-            above.is_armed_at(100.0),
+            above.is_armed_at(100.0, 0),
             Some(false),
             "standing on the target is already crossed"
         );
         let below = AlertCondition::CrossesBelow { target: 100.0 };
-        assert_eq!(below.is_armed_at(101.0), Some(true));
-        assert_eq!(below.is_armed_at(100.0), Some(false));
+        assert_eq!(below.is_armed_at(101.0, 0), Some(true));
+        assert_eq!(below.is_armed_at(100.0, 0), Some(false));
         assert_eq!(
-            AlertCondition::Unsupported { tag: "x".into() }.is_armed_at(1.0),
+            AlertCondition::Unsupported { tag: "x".into() }.is_armed_at(1.0, 0),
             None
         );
+    }
+
+    fn rising_line(extend_left: bool, extend_right: bool) -> LineTarget {
+        LineTarget::new(
+            (1_000, 100.0),
+            (2_000, 200.0),
+            extend_left,
+            extend_right,
+            Some(4),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_line_has_a_price_between_its_anchors_and_beyond_only_when_extended() {
+        let line = rising_line(false, false);
+        assert_eq!(line.price_at(1_500), Some(150.0));
+        assert_eq!(line.price_at(1_000), Some(100.0));
+        assert_eq!(line.price_at(999), None);
+        assert_eq!(line.price_at(2_001), None);
+        let long = rising_line(true, true);
+        assert_eq!(long.price_at(0), Some(0.0));
+        assert_eq!(long.price_at(3_000), Some(300.0));
+        let ray = rising_line(false, true);
+        assert_eq!(ray.price_at(0), None);
+        assert_eq!(ray.price_at(3_000), Some(300.0));
+    }
+
+    #[test]
+    fn a_vertical_line_is_never_a_target() {
+        assert_eq!(LineTarget::new((5, 1.0), (5, 9.0), true, true, None), None);
+        assert_eq!(
+            LineTarget::new((5, f64::NAN), (6, 9.0), true, true, None),
+            None
+        );
+    }
+
+    #[test]
+    fn line_conditions_round_trip_and_an_older_build_reads_them_as_unsupported() {
+        let condition = AlertCondition::CrossesLineBelow {
+            line: rising_line(false, true),
+        };
+        let json = serde_json::to_string(&condition).unwrap();
+        assert_eq!(
+            serde_json::from_str::<AlertCondition>(&json).unwrap(),
+            condition
+        );
+        // A build that knows no line tags keeps the tag and nothing else.
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["tag"], "crossesLineBelow");
+        let without_line: AlertCondition =
+            serde_json::from_str(r#"{"tag":"crossesLineAbove"}"#).unwrap();
+        assert_eq!(
+            without_line,
+            AlertCondition::Unsupported {
+                tag: "crossesLineAbove".into()
+            }
+        );
+        assert_eq!(condition.target(), None);
+        assert_eq!(condition.level_at(1_500), Some(150.0));
+        assert!(!condition.crosses_above());
     }
 
     #[test]

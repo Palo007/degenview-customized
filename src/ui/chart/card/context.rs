@@ -211,6 +211,13 @@ impl ChartCard {
         }
     }
 
+    /// Sets the alerts that follow a sloped drawing line, which this chart draws along it.
+    pub fn set_sloped_alerts(&mut self, lines: Vec<crate::model::alert::line::SlopedAlertLine>) {
+        if self.sloped_alerts != lines {
+            self.sloped_alerts = lines;
+        }
+    }
+
     /// Sets the price alerts this chart draws as lines.
     pub fn set_alert_lines(&mut self, lines: Vec<crate::model::alert::line::AlertLine>) {
         if self.alert_lines != lines {

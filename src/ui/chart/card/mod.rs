@@ -404,6 +404,8 @@ pub struct ChartCard {
     /// The price alerts to draw as lines (the workspace fills them each frame), and the tag
     /// right-clicked since the last request was read.
     alert_lines: Vec<crate::model::alert::line::AlertLine>,
+    /// The alerts that follow a sloped drawing line, drawn as dashes along it.
+    sloped_alerts: Vec<crate::model::alert::line::SlopedAlertLine>,
     alert_menu: Option<lines::LineMenu>,
     /// The market the alert tags are dragged on, and the tags dropped on a new level since the
     /// workspace last took them.
@@ -506,6 +508,7 @@ impl Default for ChartCard {
             table_feed: None,
             table_stamp: 0,
             alert_lines: Vec::new(),
+            sloped_alerts: Vec::new(),
             alert_menu: None,
             alert_market: lines::Market::default(),
             alert_moves: Vec::new(),
@@ -887,12 +890,12 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
-pub(in crate::ui) mod surfaces;
 mod price_scale;
 mod scripts;
 mod session;
 mod snapshot;
 mod snapshot_select;
+pub(in crate::ui) mod surfaces;
 mod sync;
 mod table;
 mod values_tooltip;
@@ -916,9 +919,9 @@ mod news_tests;
 #[cfg(test)]
 mod overlay_tests;
 #[cfg(test)]
-mod surfaces_tests;
-#[cfg(test)]
 mod session_tests;
+#[cfg(test)]
+mod surfaces_tests;
 #[cfg(test)]
 mod values_tooltip_tests;
 

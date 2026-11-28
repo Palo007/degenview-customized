@@ -102,8 +102,14 @@ settings, lock, hide, duplicate and delete. A control a tool does not honour is 
   fill colour's opacity (20 % by default). A fill is a **backdrop**: seen, never a place to click the
   drawing (a time zone's strips cover the whole chart).
 
-Not offered, and not done: TradingView lets a level's text be typed on the chart, and an alert on a
-retracement's levels ("Add alert on Fib retracement"). Neither is here.
+Alerts: right-clicking a retracement or an extension lists "Alert at 0.618 · 64,120.0" for each
+enabled level (`fib::horizontal_level_prices`, which follows Reverse and Log levels); a pick opens
+the price alert sheet on that price, as "Add alert at this price" does for a horizontal line. The
+other kinds (channel, fans, arcs, circles, spiral, wedge, pitchfan, time lines) have no level at
+one price and offer none. The menu lists the levels in its own fixed-width list rather than a
+submenu.
+
+Not offered, and not done: TradingView lets a level's text be typed on the chart. It is not here.
 
 ## How each tool is drawn
 
@@ -213,7 +219,8 @@ list has at most 24 levels, so a set of time lines or levels is at most that man
   and a selection from the app's own renderer, which is not the app and not TradingView.
 - No pixel comparison with TradingView. The defaults are the Charting Library's; the choices marked
   **inferred** above are mine.
-- Typed text on a level and alerts on the levels are not done.
+- Typed text on a level is not done. Alerts on a retracement's or extension's levels are (see above);
+  a level of the other kinds has none.
 - A level's label can overlap another where levels are close: labels give way along the way ratios
   grow, as far as five times, and then stay put.
 - Per-timeframe visibility, lock, hide, duplicate and delete are the generic ones; no tool has its own.

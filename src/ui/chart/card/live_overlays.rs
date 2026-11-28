@@ -151,12 +151,23 @@ impl Overlays for LiveOverlays<'_> {
 
     fn finish(
         &mut self,
-        _data: &FrameData,
+        data: &FrameData,
         layout: &FrameLayout,
         view: &View,
         overlays: &OverlayFrame,
     ) {
         let (plot, scale) = (layout.plot, &view.scale);
+        if !self.card.sloped_alerts.is_empty() {
+            let projection = view.projection(
+                plot,
+                data.candles,
+                self.card.appearance.price_format(),
+                self.ui.ctx(),
+            );
+            lines::show_sloped(self.ui, plot, scale, &self.card.sloped_alerts, |time_ms| {
+                projection.x(time_ms)
+            });
+        }
         let alerts = lines::show(
             self.ui,
             plot,
