@@ -174,7 +174,7 @@ fn color32(color: Rgba) -> Color32 {
 }
 
 /// Black or white text, whichever reads on `fill`.
-fn on_color(fill: Color32) -> Color32 {
+pub(super) fn on_color(fill: Color32) -> Color32 {
     let luminance =
         0.299 * f32::from(fill.r()) + 0.587 * f32::from(fill.g()) + 0.114 * f32::from(fill.b());
     if luminance > 170.0 {
@@ -506,12 +506,12 @@ impl ChartCard {
 }
 
 /// Pushes tags apart so neighbours do not stack, keeping them in the plot; top to bottom.
-fn spread(
-    mut tags: Vec<(f32, Color32, String)>,
+pub(super) fn spread<T>(
+    mut tags: Vec<(f32, Color32, T)>,
     half: f32,
     plot: Rect,
     fixed: Option<f32>,
-) -> Vec<(f32, Color32, String)> {
+) -> Vec<(f32, Color32, T)> {
     // A tag that sits on one the chart itself draws (its last price) steps off it, to the side it
     // was already on, instead of hiding it.
     if let Some(fixed) = fixed {

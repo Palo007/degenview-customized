@@ -78,6 +78,9 @@ opacity. Every row writes straight into the chart, which repaints at once.
   While the chart's last bar is overnight, `draw_last_price` also draws a solid violet "Overnight"
   pill with white text against the axis, left of the price tag (`ExtendedTint::overnight_tag`). It is
   data, so snapshots carry it; the values tooltip tags such a bar "Overnight" (`session_tag`).
+- **Indicator value labels / name labels.** On (default) / off (default): each indicator plot's last
+  value, and its name, as tags on the value axis (`ChartCanvas::indicator_value_labels`,
+  `indicator_name_labels`); see [Price scale modes](price-scale.md#indicator-value-and-name-labels).
 - **Countdown to bar close.** On/off (default off, `ChartCanvas::bar_countdown`): a second line of the
   last-price label with the time left in the forming bar: `mm:ss`, `hh:mm:ss` from an hour left,
   `Nd hh:mm` from a day left (`session_view::remaining_text`). Close = open + timeframe, cut at the

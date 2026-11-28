@@ -26,6 +26,9 @@ pub(super) struct LiveOverlays<'a> {
     pub scale_mode: Option<PriceScaleMode>,
     /// "Invert scale" was picked from the corner menu this frame.
     pub invert_scale: bool,
+    /// "Indicator name labels" / "Indicator value labels" was picked from the corner menu.
+    pub flip_name_labels: bool,
+    pub flip_value_labels: bool,
     pub overlay_action: Option<indicator_strip::Action>,
     pub on_overlay_card: bool,
     /// The indicator under the pointer this frame, when it may pick one.
@@ -206,10 +209,14 @@ impl Overlays for LiveOverlays<'_> {
                 mode: scale.mode,
                 logarithmic_drawn: scale.logarithmic,
                 inverted: scale.inverted,
+                indicator_values: self.card.appearance.canvas.indicator_value_labels,
+                indicator_names: self.card.appearance.canvas.indicator_name_labels,
             };
             match scale_menu::show(self.ui, scale_menu::id(self.chart_id), cell, &state) {
                 Some(scale_menu::Pick::Mode(mode)) => self.scale_mode = Some(mode),
                 Some(scale_menu::Pick::Invert) => self.invert_scale = true,
+                Some(scale_menu::Pick::NameLabels) => self.flip_name_labels = true,
+                Some(scale_menu::Pick::ValueLabels) => self.flip_value_labels = true,
                 None => {}
             }
         }

@@ -108,6 +108,11 @@ pub fn show(
     readout_row(ui, &mut canvas.ohlc_readout);
     extended_tint_row(ui, &mut canvas.extended_tint);
     countdown_row(ui, &mut canvas.bar_countdown);
+    indicator_labels_rows(
+        ui,
+        &mut canvas.indicator_value_labels,
+        &mut canvas.indicator_name_labels,
+    );
 
     ui.add_space(16.0);
     section_title(ui, "Scales", Some("The price and time axes."));
@@ -421,6 +426,37 @@ fn countdown_row(ui: &mut Ui, on: &mut bool) {
     );
 }
 
+fn indicator_labels_rows(ui: &mut Ui, values: &mut bool, names: &mut bool) {
+    let hint = if *values {
+        "Each indicator plot's last value is a colored tag on the price scale."
+    } else {
+        "Indicator plots show no value tag on the price scale."
+    };
+    card::card(
+        ui,
+        Icon::TextFormat,
+        "Indicator value labels",
+        Some(hint),
+        |ui| {
+            card::switch(ui, values);
+        },
+    );
+    let hint = if *names {
+        "Each indicator plot's name sits beside the scale, next to its value."
+    } else {
+        "Indicator plots carry no name tag."
+    };
+    card::card(
+        ui,
+        Icon::TextFormat,
+        "Indicator name labels",
+        Some(hint),
+        |ui| {
+            card::switch(ui, names);
+        },
+    );
+}
+
 // MARK: Scales
 
 fn scales_rows(ui: &mut Ui, canvas: &mut ChartCanvas, defaults: &CanvasStyle) {
@@ -602,6 +638,8 @@ mod tests {
             canvas.ohlc_readout = false;
             canvas.extended_tint = false;
             canvas.bar_countdown = true;
+            canvas.indicator_value_labels = false;
+            canvas.indicator_name_labels = true;
         }
         assert!(draw(&mut card) > 600.0);
         assert!(

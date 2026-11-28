@@ -68,6 +68,11 @@ pub struct ScaleButton {
     pub logarithmic_drawn: bool,
     /// Whether the axis is flipped: the "Invert scale" row is checked.
     pub inverted: bool,
+    /// Whether indicator plots show their last value as a tag: the "Indicator value labels" row
+    /// is checked.
+    pub indicator_values: bool,
+    /// Whether those tags have a name tag beside them: the "Indicator name labels" row is checked.
+    pub indicator_names: bool,
 }
 
 /// What the menu picked: a mode, or the toggle that flips the axis (it is not a mode, so it
@@ -76,10 +81,17 @@ pub struct ScaleButton {
 pub enum Pick {
     Mode(PriceScaleMode),
     Invert,
+    /// The canvas setting "Indicator name labels" was flipped.
+    NameLabels,
+    /// The canvas setting "Indicator value labels" was flipped.
+    ValueLabels,
 }
 
 /// The toggle row that follows the modes.
 const INVERT_LABEL: &str = "Invert scale";
+/// The toggles under the rule that follows it: name labels, then value labels.
+const NAME_LABELS_LABEL: &str = "Indicator name labels";
+const VALUE_LABELS_LABEL: &str = "Indicator value labels";
 
 impl ScaleButton {
     fn waiting_for_prices(&self) -> bool {
@@ -148,6 +160,8 @@ pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<Pick
             .zip(hints.iter().map(Option::as_deref))
             .collect();
         rows.push((INVERT_LABEL, hints[PriceScaleMode::ALL.len()].as_deref()));
+        rows.push((NAME_LABELS_LABEL, None));
+        rows.push((VALUE_LABELS_LABEL, None));
         let width = kit::menu_width_for_rows(ui, &rows, 0.0);
         kit::menu_popup(&response)
             .align(RectAlign::TOP_END)
@@ -176,7 +190,7 @@ fn menu(ui: &mut Ui, focus_id: Id, state: &ScaleButton, width: f32) -> Option<Pi
         )
     });
     if down || up {
-        focus = Some(step(focus, PriceScaleMode::ALL.len() + 1, down, up));
+        focus = Some(step(focus, PriceScaleMode::ALL.len() + 3, down, up));
     }
     let pointer_moved = ui.input(|input| input.pointer.delta() != Vec2::ZERO);
 
@@ -222,6 +236,35 @@ fn menu(ui: &mut Ui, focus_id: Id, state: &ScaleButton, width: f32) -> Option<Pi
     if row.clicked() || (confirm && focus == Some(invert_index)) {
         picked = Some(Pick::Invert);
         ui.close();
+    }
+    kit::menu_separator(ui);
+    for (offset, (label, checked, pick)) in [
+        (NAME_LABELS_LABEL, state.indicator_names, Pick::NameLabels),
+        (
+            VALUE_LABELS_LABEL,
+            state.indicator_values,
+            Pick::ValueLabels,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let index = invert_index + 1 + offset;
+        let row = kit::menu_row(
+            ui,
+            kit::MenuRow {
+                checked,
+                focused: focus == Some(index),
+                ..kit::MenuRow::new(label)
+            },
+        );
+        if row.hovered() && pointer_moved {
+            focus = Some(index);
+        }
+        if row.clicked() || (confirm && focus == Some(index)) {
+            picked = Some(pick);
+            ui.close();
+        }
     }
     ui.data_mut(|data| data.insert_temp(focus_id, focus));
     picked
@@ -294,6 +337,8 @@ mod tests {
             inverted: false,
             mode: PriceScaleMode::Logarithmic,
             logarithmic_drawn: true,
+            indicator_values: true,
+            indicator_names: false,
         };
         assert!(!ok.waiting_for_prices());
         assert_eq!(ok.tooltip(), "Price scale: Logarithmic");
@@ -308,6 +353,8 @@ mod tests {
             inverted: false,
             mode: PriceScaleMode::Percent,
             logarithmic_drawn: false,
+            indicator_values: true,
+            indicator_names: false,
         };
         assert!(!percent.waiting_for_prices());
     }
@@ -385,6 +432,8 @@ mod tests {
             inverted: false,
             mode: PriceScaleMode::Regular,
             logarithmic_drawn: false,
+            indicator_values: true,
+            indicator_names: false,
         };
         let mut frames = Frames::new();
         assert!(!frames.menu_open());
@@ -412,15 +461,39 @@ mod tests {
             inverted: true,
             mode: PriceScaleMode::Regular,
             logarithmic_drawn: true,
+            indicator_values: true,
+            indicator_names: false,
         };
         let mut frames = Frames::new();
         frames.click(button_center(), &state);
         assert!(frames.menu_open());
-        // Up from nothing lands on the last row: the toggle, after the four modes.
-        assert_eq!(frames.key(Key::ArrowUp, &state), None);
+        // Up from nothing lands on the last row; two more Ups reach the flip, after the modes.
+        for _ in 0..3 {
+            assert_eq!(frames.key(Key::ArrowUp, &state), None);
+        }
         assert_eq!(frames.key(Key::Enter, &state), Some(Pick::Invert));
         // The row names its key.
         assert!(!shortcut::SCALE_INVERT.label().is_empty());
+    }
+
+    #[test]
+    fn the_label_rows_follow_the_flip_name_labels_first() {
+        let state = ScaleButton {
+            inverted: false,
+            mode: PriceScaleMode::Regular,
+            logarithmic_drawn: true,
+            indicator_values: true,
+            indicator_names: false,
+        };
+        let mut frames = Frames::new();
+        frames.click(button_center(), &state);
+        assert_eq!(frames.key(Key::ArrowUp, &state), None);
+        assert_eq!(frames.key(Key::Enter, &state), Some(Pick::ValueLabels));
+        frames.click(button_center(), &state);
+        for _ in 0..2 {
+            assert_eq!(frames.key(Key::ArrowUp, &state), None);
+        }
+        assert_eq!(frames.key(Key::Enter, &state), Some(Pick::NameLabels));
     }
 
     #[test]
@@ -429,6 +502,8 @@ mod tests {
             inverted: false,
             mode: PriceScaleMode::Percent,
             logarithmic_drawn: true,
+            indicator_values: true,
+            indicator_names: false,
         };
         let mut frames = Frames::new();
         frames.click(button_center(), &state);
@@ -444,6 +519,8 @@ mod tests {
             inverted: false,
             mode: PriceScaleMode::Regular,
             logarithmic_drawn: true,
+            indicator_values: true,
+            indicator_names: false,
         };
         let mut frames = Frames::new();
         frames.click(button_center(), &state);

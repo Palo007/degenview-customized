@@ -164,6 +164,23 @@ The button is live-only: `paint_snapshot` never draws it, and `snapshot_tests` c
 image is the same with or without it. It is painted from `LiveOverlays::finish`, reports through
 `OverlayResults` / `ChartCard::take_scale_request`, and the card never edits workspace state.
 
+## Indicator value and name labels
+
+Two canvas settings (`ChartCanvas::indicator_value_labels`, default on, and `indicator_name_labels`,
+default off; TradingView's "Indicators and financials value / name labels"), each a switch in Chart
+settings > Canvas and a checked row at the foot of the corner menu (after "Invert scale", behind a rule;
+"Indicator name labels" above "Indicator value labels"; both in the keyboard highlight). Both edit the
+card's appearance like the settings do. An older save reads values on, names off.
+
+With values on, each shown plot of each shown script (`card::indicator_tags`) is a tag on its own axis:
+overlay scripts on the price axis (formatted as its tags are), pane scripts on the pane's (the pane's
+format). The value is the plot's latest bar's, else the latest it has; the fill is the plot's colour on
+that bar; plots the user hid, with no price-scale `display`, or with a clear colour get none; hlines and
+fills have none. The axis widens for the tag texts. Overlay tags are painted before the last-price tag,
+so it covers them. With names on, a tag with the script's name ("RSI", or "BB · Upper" when several
+plots are tagged) sits just left of the value tag inside the plot (against the axis when values are off).
+The name is the instance's name: the script's `shorttitle` is not in its output.
+
 ## Invert scale
 
 TradingView's "Invert scale" (Alt+I, "Invert series scale" in its hotkey list, verified on Windows;

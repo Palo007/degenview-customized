@@ -879,6 +879,7 @@ mod explain_range;
 mod frame;
 mod header;
 mod indicator_pick;
+mod indicator_tags;
 mod live_overlays;
 mod navigation;
 mod overlay_card;
@@ -908,6 +909,8 @@ mod canvas_tests;
 mod elliott_gallery_tests;
 #[cfg(test)]
 mod indicator_pick_tests;
+#[cfg(test)]
+mod indicator_tags_tests;
 #[cfg(test)]
 mod news_tests;
 #[cfg(test)]

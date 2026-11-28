@@ -31,6 +31,8 @@ pub(super) struct OverlayResults {
     pub navigation: Option<buttons::NavAction>,
     pub scale_mode: Option<PriceScaleMode>,
     pub invert_scale: bool,
+    pub flip_name_labels: bool,
+    pub flip_value_labels: bool,
 }
 
 /// What a script's `syminfo.*` and `chart.is_*` read for this market and chart type.
@@ -307,6 +309,8 @@ impl ChartCard {
             navigation,
             scale_mode,
             invert_scale,
+            flip_name_labels,
+            flip_value_labels,
         } = results;
         let mut removed = None;
         for (id, action) in pane_actions {
@@ -335,6 +339,13 @@ impl ChartCard {
         }
         if invert_scale {
             self.price_inverted = !self.price_inverted;
+        }
+        let canvas = &mut self.appearance.canvas;
+        if flip_name_labels {
+            canvas.indicator_name_labels = !canvas.indicator_name_labels;
+        }
+        if flip_value_labels {
+            canvas.indicator_value_labels = !canvas.indicator_value_labels;
         }
         removed
     }
@@ -585,6 +596,8 @@ impl ChartCard {
             navigation: None,
             scale_mode: None,
             invert_scale: false,
+            flip_name_labels: false,
+            flip_value_labels: false,
             overlay_action: None,
             on_overlay_card: false,
             indicator_hit: None,
@@ -617,6 +630,8 @@ impl ChartCard {
             navigation,
             scale_mode,
             invert_scale,
+            flip_name_labels,
+            flip_value_labels,
             overlay_action,
             on_overlay_card,
             indicator_hit,
@@ -650,6 +665,8 @@ impl ChartCard {
                 navigation,
                 scale_mode,
                 invert_scale,
+                flip_name_labels,
+                flip_value_labels,
             },
             bars.len(),
         );

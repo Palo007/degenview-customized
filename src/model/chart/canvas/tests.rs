@@ -47,6 +47,8 @@ fn the_canvas_round_trips_through_json() {
     canvas.ohlc_readout = false;
     canvas.extended_tint = false;
     canvas.bar_countdown = true;
+    canvas.indicator_value_labels = false;
+    canvas.indicator_name_labels = true;
     let encoded = serde_json::to_string(&canvas).expect("serialize");
     let decoded: ChartCanvas = serde_json::from_str(&encoded).expect("deserialize");
     assert_eq!(decoded, canvas);
@@ -85,6 +87,21 @@ fn a_canvas_saved_before_the_session_look_tints_extended_hours_and_has_no_countd
     let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
     assert!(restored.extended_tint);
     assert!(!restored.bar_countdown);
+}
+
+#[test]
+fn a_canvas_saved_before_the_indicator_labels_shows_values_and_no_names() {
+    let mut row = serde_json::to_value(ChartCanvas::default()).expect("serialize");
+    let object = row.as_object_mut().expect("object");
+    object
+        .remove("indicator_value_labels")
+        .expect("the key is written");
+    object
+        .remove("indicator_name_labels")
+        .expect("the key is written");
+    let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
+    assert!(restored.indicator_value_labels);
+    assert!(!restored.indicator_name_labels);
 }
 
 #[test]

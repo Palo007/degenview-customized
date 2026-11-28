@@ -325,6 +325,12 @@ pub struct ChartCanvas {
     pub extended_tint: bool,
     /// Whether the last-price label carries the time left in the forming bar.
     pub bar_countdown: bool,
+    /// Whether each indicator plot's last value is a coloured tag on the value axis
+    /// (TradingView's "Indicators and financials value labels"). On unless switched off.
+    pub indicator_value_labels: bool,
+    /// Whether each tagged plot also carries a tag with its indicator's name, beside the axis
+    /// (TradingView's "Indicators and financials name labels").
+    pub indicator_name_labels: bool,
 }
 
 impl Default for ChartCanvas {
@@ -343,6 +349,8 @@ impl Default for ChartCanvas {
             ohlc_readout: true,
             extended_tint: true,
             bar_countdown: false,
+            indicator_value_labels: true,
+            indicator_name_labels: false,
         }
     }
 }

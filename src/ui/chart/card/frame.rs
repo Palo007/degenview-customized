@@ -8,6 +8,7 @@
 //! chart draws it, so the live layering is unchanged.
 
 use super::indicator_pick::{self, Target};
+use super::indicator_tags;
 use super::overlays::OverlayFrame;
 use super::*;
 use crate::model::BuiltIn;
@@ -300,6 +301,18 @@ impl ChartCard {
                 for text in self.overlay_tag_texts(bars, &view, chart_type) {
                     widest = widest.max(measure(&text));
                 }
+                if style.indicator_value_labels {
+                    for (output, _, id) in &overlay_outputs {
+                        for tag in indicator_tags::plot_tags(output, self.indicator_name(*id)) {
+                            widest = widest.max(measure(&scale.tag_label(format, tag.value)));
+                        }
+                    }
+                    for (id, pine) in &pane_outputs {
+                        for tag in indicator_tags::plot_tags(pine, self.indicator_name(*id)) {
+                            widest = widest.max(measure(&PriceFormat::AUTO.format(tag.value)));
+                        }
+                    }
+                }
                 let shown = view.end - view.start;
                 for (pane_rect, (id, pine)) in pane_rects.iter().zip(&pane_outputs) {
                     let height = (pane_rect.height() - 16.0).max(0.0);
@@ -334,6 +347,35 @@ impl ChartCard {
             maximized,
             main_visible,
         }
+    }
+
+    /// The name an indicator's tags carry: its script's name; none for a preview.
+    pub(super) fn indicator_name(&self, id: u64) -> &str {
+        self.instances
+            .iter()
+            .find(|instance| instance.id == id)
+            .map_or("", |instance| instance.name.as_str())
+    }
+
+    /// The overlay indicators' tags, on the price axis.
+    fn paint_indicator_tags(
+        &self,
+        painter: &egui::Painter,
+        layout: &FrameLayout,
+        view: &View,
+        style: &CanvasStyle,
+    ) {
+        let (plot, scale) = (layout.plot, &view.scale);
+        let format = self.appearance.price_format();
+        let tags: Vec<_> = layout
+            .overlay_outputs
+            .iter()
+            .flat_map(|(output, _, id)| indicator_tags::plot_tags(output, self.indicator_name(*id)))
+            .collect();
+        let tags = indicator_tags::placed(&tags, plot, &|value| scale.y(value), &|value| {
+            scale.tag_label(format, value)
+        });
+        indicator_tags::paint(painter, plot, layout.rect.right(), style, tags);
     }
 
     /// Paints the frame: grid, series, indicators, scripts, drawings, axes and panes.
@@ -566,6 +608,10 @@ impl ChartCard {
                 target_at(&targets, pointer).cloned()
             });
 
+        // Under the last price's tag, which the chart draws next.
+        if main_visible {
+            self.paint_indicator_tags(&main_painter, layout, view, style);
+        }
         let countdown = self.bar_countdown(
             &main_painter,
             data.source,
@@ -640,6 +686,19 @@ impl ChartCard {
                     self.pane_view(*id, tail),
                 );
                 tooltip = tooltip.or(pane_tooltip);
+                let pane_view = self.pane_view(*id, tail);
+                let pane_plot = super::scripts::pane_plot(*pane_rect, plot);
+                let (low, high) = pane_view.range(pine, shown.len());
+                let span = (high - low).max(f64::EPSILON);
+                let tags = indicator_tags::placed(
+                    &indicator_tags::plot_tags(pine, self.indicator_name(*id)),
+                    pane_plot,
+                    &|value| {
+                        pane_plot.bottom() - ((value - low) / span) as f32 * pane_plot.height()
+                    },
+                    &|value| PriceFormat::AUTO.format(value),
+                );
+                indicator_tags::paint(painter, pane_plot, pane_rect.right(), style, tags);
                 // The pane's drawings go over its plots and under its title buttons.
                 if let Some(surface) = surfaces.iter().find(|surface| {
                     surface

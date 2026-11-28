@@ -104,6 +104,10 @@ pub struct CanvasStyle {
     pub extended_tint: Option<ExtendedTint>,
     /// Whether the last-price label carries the time left in the forming bar.
     pub bar_countdown: bool,
+    /// Whether each indicator plot's last value is a tag on the axis of its pane.
+    pub indicator_value_labels: bool,
+    /// Whether each of those tags has a name tag beside it.
+    pub indicator_name_labels: bool,
     /// The zone the chart writes times in.
     pub time_zone: TimeZone,
 }
@@ -236,6 +240,8 @@ impl CanvasStyle {
             // Neutral on purpose: the theme's ink at a whisper, never the accent.
             extended_tint: canvas.extended_tint.then(ExtendedTint::new),
             bar_countdown: canvas.bar_countdown,
+            indicator_value_labels: canvas.indicator_value_labels,
+            indicator_name_labels: canvas.indicator_name_labels,
             time_zone: canvas.scales.time_zone,
         }
     }
