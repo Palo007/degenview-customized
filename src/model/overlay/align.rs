@@ -49,6 +49,37 @@ pub fn align(
     candle_ms: i64,
     source: PriceSource,
 ) -> Aligned {
+    align_with(bars, range, bar_ms, candles, candle_ms, |candle| {
+        value_of(source, candle)
+    })
+}
+
+/// A candle's open, high, low and close, in that order.
+pub type Ohlc = [f64; 4];
+
+/// The overlay's whole candle on each of `bars[range]`, placed as [`align`] places values. A
+/// candle with a non-finite or non-positive price is left out.
+pub fn align_ohlc(
+    bars: &[Kline],
+    range: Range<usize>,
+    bar_ms: i64,
+    candles: &[Kline],
+    candle_ms: i64,
+) -> Vec<Option<Ohlc>> {
+    align_with(bars, range, bar_ms, candles, candle_ms, |candle| {
+        let all = [candle.open, candle.high, candle.low, candle.close];
+        all.iter().all(|v| v.is_finite() && *v > 0.0).then_some(all)
+    })
+}
+
+fn align_with<T: Copy>(
+    bars: &[Kline],
+    range: Range<usize>,
+    bar_ms: i64,
+    candles: &[Kline],
+    candle_ms: i64,
+    pick: impl Fn(&Kline) -> Option<T>,
+) -> Vec<Option<T>> {
     let range = range.start.min(bars.len())..range.end.min(bars.len());
     let mut out = vec![None; range.len()];
     if range.is_empty() || candles.is_empty() {
@@ -66,7 +97,7 @@ pub fn align(
             continue;
         };
         if range.contains(&index)
-            && let Some(value) = value_of(source, candle)
+            && let Some(value) = pick(candle)
         {
             out[index - range.start] = Some(value);
         }
@@ -101,6 +132,15 @@ mod tests {
 
     fn all(bars: &[Kline], ms: i64, candles: &[Kline]) -> Aligned {
         align(bars, 0..bars.len(), ms, candles, ms, PriceSource::Close)
+    }
+
+    #[test]
+    fn whole_candles_land_where_values_do() {
+        let chart = bars(4, 0, HOUR);
+        let mut wide = candle(2 * HOUR, 10.0);
+        (wide.open, wide.high, wide.low) = (9.0, 12.0, 8.0);
+        let out = align_ohlc(&chart, 0..4, HOUR, &[wide], HOUR);
+        assert_eq!(out, vec![None, None, Some([9.0, 12.0, 8.0, 10.0]), None]);
     }
 
     #[test]

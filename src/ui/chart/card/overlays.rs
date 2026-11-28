@@ -17,17 +17,22 @@ use crate::model::chart;
 use crate::model::chart::kind::{ChartType, PriceSource};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::editor_theme::Rgba;
-use crate::model::overlay::align::{Aligned, align};
+use crate::model::overlay::align::{Aligned, Ohlc, align, align_ohlc};
 use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
-use crate::model::overlay::scale::{Mapping, legend_value, mappings};
-use crate::model::overlay::{ChartOverlay, OverlayId, OverlayList};
+use crate::model::overlay::scale::{Mapping, OwnFit, legend_value, mappings};
+use crate::model::overlay::{
+    AxisSide, ChartOverlay, OverlayId, OverlayList, OverlayScale, OverlayStyle,
+};
 use crate::model::{DataSource, Kline, PriceFormat, Timeframe};
-use crate::ui::chart::canvas::CanvasStyle;
+use crate::ui::chart::canvas::{self, CanvasStyle};
 use crate::ui::{
     chart::{price_text, series},
     theme,
 };
-use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Stroke};
+use eframe::egui::{
+    Align2, Color32, Painter, Pos2, Rect, Shape, Stroke,
+    epaint::{Mesh, WHITE_UV},
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -47,6 +52,8 @@ pub(super) struct OverlayState {
 struct Memo {
     key: MemoKey,
     values: Arc<Aligned>,
+    /// The whole candles, for the Candles style.
+    ohlc: Option<Arc<Vec<Option<Ohlc>>>>,
 }
 
 #[derive(PartialEq)]
@@ -59,6 +66,7 @@ struct MemoKey {
     last: i64,
     source: PriceSource,
     bar_ms: i64,
+    candles: bool,
 }
 
 /// Why an overlay is or is not on the chart right now.
@@ -82,6 +90,8 @@ pub(super) struct OverlayLine<'a> {
     pub overlay: &'a ChartOverlay,
     /// The overlay's value on each bar in view (`None` where it has no candle).
     pub values: Arc<Aligned>,
+    /// The overlay's open, high, low and close on each bar in view (Candles style only).
+    pub ohlc: Option<Arc<Vec<Option<Ohlc>>>>,
     pub mapping: Mapping,
     pub state: LineState,
 }
@@ -89,6 +99,25 @@ pub(super) struct OverlayLine<'a> {
 impl OverlayLine<'_> {
     fn drawn(&self) -> bool {
         self.state == LineState::Drawn
+    }
+
+    /// Drawn on the chart's plot (not in the compare pane).
+    fn drawn_main(&self) -> bool {
+        self.drawn() && !self.overlay.in_pane()
+    }
+
+    /// Drawn in the compare pane.
+    fn drawn_pane(&self) -> bool {
+        self.drawn() && self.overlay.in_pane()
+    }
+
+    /// Where `value` is drawn in the compare pane, whose plot is `span`.
+    fn y_pane(&self, value: f64, span: Span) -> Option<f32> {
+        let Mapping::Own(fit) = self.mapping else {
+            return None;
+        };
+        let y = span.top + span.height * (1.0 - fit.fraction(value) as f32);
+        y.is_finite().then_some(y)
     }
 
     /// Whether the market is meant to be on this chart, drawn or not for now (loading, nothing in
@@ -117,6 +146,7 @@ impl OverlayLine<'_> {
     fn y(&self, value: f64, scale: &super::PriceScale) -> Option<f32> {
         let y = match self.mapping {
             Mapping::Main { .. } => scale.y(self.mapping.rebased(value)?),
+            Mapping::Own(_) if self.overlay.in_pane() => return None,
             Mapping::Own(fit) => scale.top + scale.height * (1.0 - fit.fraction(value) as f32),
             Mapping::Unmapped => return None,
         };
@@ -148,16 +178,16 @@ impl OverlayFrame<'_> {
     /// The prices the main axis has to reach for the main-scale lines to be seen.
     pub(super) fn extent(&self) -> Option<(f64, f64)> {
         let mut range: Option<(f64, f64)> = None;
-        for line in self.lines.iter().filter(|line| line.drawn()) {
+        for line in self.lines.iter().filter(|line| line.drawn_main()) {
             if !matches!(line.mapping, Mapping::Main { .. }) {
                 continue;
             }
-            for price in line
-                .values
-                .iter()
-                .flatten()
-                .filter_map(|v| line.mapping.rebased(*v))
-            {
+            // A candle reaches its high and its low, a line only its value.
+            let reach: Vec<f64> = match &line.ohlc {
+                Some(ohlc) => ohlc.iter().flatten().flat_map(|c| [c[1], c[2]]).collect(),
+                None => line.values.iter().flatten().copied().collect(),
+            };
+            for price in reach.iter().filter_map(|v| line.mapping.rebased(*v)) {
                 if price.is_finite() {
                     range = Some(range.map_or((price, price), |(low, high)| {
                         (low.min(price), high.max(price))
@@ -263,8 +293,20 @@ impl ChartCard {
         let supported = !chart_type.is_synthetic();
         let (first, last) = (bars[start].open_time, bars[end - 1].open_time);
         let mut memo = lock(&state.memo);
-        let mut resolved: Vec<(&ChartOverlay, &OverlayFeed, Arc<Aligned>)> = Vec::new();
+        let mut resolved: Vec<(
+            &ChartOverlay,
+            &OverlayFeed,
+            Arc<Aligned>,
+            Option<Arc<Vec<Option<Ohlc>>>>,
+        )> = Vec::new();
         for (overlay, feed) in state.config.iter().zip(&state.feeds) {
+            let candles = overlay.style == OverlayStyle::Candles;
+            let source = if candles {
+                // Rebasing starts from the first close, as the candles' own close reads.
+                PriceSource::Close
+            } else {
+                overlay.source
+            };
             let wanted = supported
                 && overlay.visible
                 && !matches!(feed.status, OverlayStatus::Blocked(_))
@@ -277,11 +319,12 @@ impl ChartCard {
                     len: bars.len(),
                     first,
                     last,
-                    source: overlay.source,
+                    source,
                     bar_ms,
+                    candles,
                 };
                 match memo.get(&overlay.id) {
-                    Some(held) if held.key == key => held.values.clone(),
+                    Some(held) if held.key == key => (held.values.clone(), held.ohlc.clone()),
                     _ => {
                         let values = Arc::new(align(
                             bars,
@@ -289,33 +332,56 @@ impl ChartCard {
                             bar_ms,
                             &feed.candles,
                             bar_ms,
-                            overlay.source,
+                            source,
                         ));
+                        let ohlc = candles.then(|| {
+                            Arc::new(align_ohlc(bars, start..end, bar_ms, &feed.candles, bar_ms))
+                        });
                         memo.insert(
                             overlay.id,
                             Memo {
                                 key,
                                 values: values.clone(),
+                                ohlc: ohlc.clone(),
                             },
                         );
-                        values
+                        (values, ohlc)
                     }
                 }
             } else {
-                Arc::new(Vec::new())
+                (Arc::new(Vec::new()), None)
             };
-            resolved.push((overlay, feed, values));
+            resolved.push((overlay, feed, values.0, values.1));
         }
         drop(memo);
+        // A candle's scale has to hold its highs and lows, not only its closes.
+        let reaches: Vec<Option<Aligned>> = resolved
+            .iter()
+            .map(|(overlay, _, _, ohlc)| {
+                let ohlc = ohlc.as_ref()?;
+                matches!(overlay.effective_scale(), OverlayScale::Own(_)).then(|| {
+                    ohlc.iter()
+                        .flatten()
+                        .flat_map(|c| [Some(c[1]), Some(c[2])])
+                        .collect()
+                })
+            })
+            .collect();
         let items: Vec<_> = resolved
             .iter()
-            .map(|(overlay, _, values)| (overlay.scale, values.as_slice()))
+            .zip(&reaches)
+            .map(|((overlay, _, values, _), reach)| {
+                (
+                    overlay.effective_scale(),
+                    reach.as_deref().unwrap_or(values.as_slice()),
+                )
+            })
             .collect();
         let maps = mappings(&items, reference);
         let lines = resolved
             .into_iter()
             .zip(maps)
-            .map(|((overlay, feed, values), mapping)| {
+            .map(|((overlay, feed, values, ohlc), mapping)| {
                 let state = if !supported {
                     LineState::Unsupported
                 } else if let OverlayStatus::Blocked(reason) = &feed.status {
@@ -334,6 +400,7 @@ impl ChartCard {
                 OverlayLine {
                     overlay,
                     values,
+                    ohlc,
                     mapping,
                     state,
                 }
@@ -369,7 +436,97 @@ impl ChartCard {
             .collect()
     }
 
-    /// The overlays' lines. Drawn under the main series, over the grid, clipped to the plot.
+    /// The width of each own-scale axis column the plot needs beside it, from the labels its ticks
+    /// carry. Empty when no overlay is on a scale of its own.
+    pub(super) fn own_axis_columns(
+        &self,
+        painter: &Painter,
+        bars: &[Kline],
+        view: &View,
+        chart_type: ChartType,
+        style: &CanvasStyle,
+    ) -> Vec<(OwnAxis, f32)> {
+        if !self
+            .overlay
+            .config
+            .iter()
+            .any(|o| o.visible && !o.in_pane() && matches!(o.scale, OverlayScale::Own(_)))
+        {
+            return Vec::new();
+        }
+        let frame =
+            self.overlay_frame(bars, view.start, view.end, chart_type, view.scale.reference);
+        let span = Span {
+            top: view.scale.top,
+            height: view.scale.height,
+        };
+        frame
+            .own_axes()
+            .into_iter()
+            .map(|axis| {
+                let width = self.label_width(painter, &fit_scale(axis.fit, span), style);
+                (axis, width + 14.0)
+            })
+            .collect()
+    }
+
+    /// The widest tick label of `scale`.
+    fn label_width(
+        &self,
+        painter: &Painter,
+        scale: &super::PriceScale,
+        style: &CanvasStyle,
+    ) -> f32 {
+        let budget = chart::canvas::tick_budget(scale.height, style.price_tick_spacing());
+        let super::AxisTicks { prices, step } = scale.axis_ticks(budget);
+        let format = self.appearance.price_format();
+        prices
+            .iter()
+            .map(|price| {
+                price_text::PriceText::new(
+                    painter,
+                    &scale.tick_label(format, *price, step),
+                    style.price_font(),
+                    style.text_color,
+                )
+                .size()
+                .x
+            })
+            .fold(0.0, f32::max)
+    }
+
+    /// What the axis column of the compare pane holds, as texts, so the column is wide enough.
+    pub(super) fn pane_label_texts(
+        &self,
+        bars: &[Kline],
+        view: &View,
+        chart_type: ChartType,
+        pane: Rect,
+    ) -> Vec<String> {
+        let frame =
+            self.overlay_frame(bars, view.start, view.end, chart_type, view.scale.reference);
+        let Some(fit) = frame.pane_fit() else {
+            return Vec::new();
+        };
+        let format = self.appearance.price_format();
+        let scale = fit_scale(fit, pane_span(pane));
+        let (low, high) = fit.axis_range();
+        let mut texts = vec![scale.tag_label(format, low), scale.tag_label(format, high)];
+        for line in frame.lines.iter().filter(|line| line.drawn_pane()) {
+            if let Some((_, value)) = line.last() {
+                texts.push(format.format(value));
+            }
+        }
+        texts
+    }
+
+    /// Whether any overlay asks for the compare pane.
+    pub(super) fn wants_overlay_pane(&self) -> bool {
+        self.overlay.config.iter().any(|o| o.visible && o.in_pane())
+    }
+
+    /// The overlays' lines, areas and candles on the chart's plot. Drawn under the main series,
+    /// over the grid, clipped to the plot.
     pub(super) fn paint_overlay_lines(
         &self,
         painter: &Painter,
@@ -377,33 +534,301 @@ impl ChartCard {
         view: &View,
         x_for: &dyn Fn(usize) -> f32,
     ) {
-        // `x_for` takes an index among the bars in view, as the values here are.
-        for line in frame.lines.iter().filter(|line| line.drawn()) {
-            let points: Vec<Option<Pos2>> = line
-                .values
-                .iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    let y = line.y((*value)?, &view.scale)?;
-                    Some(Pos2::new(x_for(index), y))
-                })
-                .collect();
-            let stroke = Stroke::new(line.overlay.width, line.color());
-            for run in series::runs(&points) {
-                match run.as_slice() {
-                    [only] => {
-                        painter.circle_filled(
-                            *only,
-                            line.overlay.width.max(1.0) * 1.2,
-                            stroke.color,
-                        );
-                    }
-                    _ => series::stroke_line(painter, &run, stroke, line.overlay.dash),
-                }
+        let bottom = view.scale.top + view.scale.height;
+        for line in frame.lines.iter().filter(|line| line.drawn_main()) {
+            paint_series(painter, line, x_for, view.slot_width, bottom, &|value| {
+                line.y(value, &view.scale)
+            });
+        }
+    }
+
+    /// The compare pane: the overlays placed in a pane of their own, on one scale with its own
+    /// axis. `pane` is the whole strip, `plot` the chart's plot (for its left and right edges).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn paint_overlay_pane(
+        &self,
+        painter: &Painter,
+        pane: Rect,
+        plot: Rect,
+        frame: &OverlayFrame,
+        view: &View,
+        style: &CanvasStyle,
+        x_for: &dyn Fn(usize) -> f32,
+    ) {
+        if let Some(separator) = style.separator {
+            canvas::horizontal(painter, (pane.left(), pane.right()), pane.top(), separator);
+        }
+        let Some(fit) = frame.pane_fit() else {
+            return;
+        };
+        let span = pane_span(pane);
+        let scale = fit_scale(fit, span);
+        let clip = Rect::from_min_max(
+            Pos2::new(plot.left(), pane.top()),
+            Pos2::new(plot.right(), pane.bottom()),
+        );
+        let clipped = painter.with_clip_rect(clip);
+        let half = style.tag_half_height();
+        self.paint_axis_ticks(painter, &scale, plot, pane.right(), style, true);
+        let mut tags: Vec<(f32, Color32, String)> = Vec::new();
+        let mut names: Vec<(String, Color32)> = Vec::new();
+        for line in frame.lines.iter().filter(|line| line.drawn_pane()) {
+            paint_series(
+                &clipped,
+                line,
+                x_for,
+                view.slot_width,
+                span.top + span.height,
+                &|value| line.y_pane(value, span),
+            );
+            names.push((line.overlay.name(), line.color()));
+            if line.overlay.show_label
+                && let Some((_, value)) = line.last()
+                && let Some(y) = line.y_pane(value, span)
+                && pane.y_range().contains(y)
+            {
+                tags.push((
+                    y,
+                    line.color(),
+                    self.appearance.price_format().format(value),
+                ));
+            }
+        }
+        for (y, fill, text) in spread(tags, half, pane, None) {
+            let tag = Rect::from_min_max(
+                Pos2::new(plot.right() + 3.0, y - half),
+                Pos2::new(pane.right() - 3.0, y + half),
+            );
+            painter.rect_filled(tag, 3.0, fill);
+            price_text::paint(
+                painter,
+                tag.center(),
+                Align2::CENTER_CENTER,
+                &text,
+                style.price_font(),
+                on_color(fill),
+            );
+        }
+        let mut x = plot.left() + 8.0;
+        for (name, color) in names {
+            let galley = painter.layout_no_wrap(name, style.price_font(), color);
+            painter.galley(Pos2::new(x, pane.top() + 5.0), galley.clone(), color);
+            x += galley.size().x + 12.0;
+        }
+    }
+
+    /// Ticks and their labels of an own scale: grid lines across `plot` when `grid`, labels
+    /// right-aligned at `label_right`.
+    fn paint_axis_ticks(
+        &self,
+        painter: &Painter,
+        scale: &super::PriceScale,
+        plot: Rect,
+        label_right: f32,
+        style: &CanvasStyle,
+        grid: bool,
+    ) {
+        let budget = chart::canvas::tick_budget(scale.height, style.price_tick_spacing());
+        let super::AxisTicks { prices, step } = scale.axis_ticks(budget);
+        let half = style.tag_half_height();
+        let (top, bottom) = (scale.top, scale.top + scale.height);
+        for price in prices {
+            let y = scale.y(price);
+            if !y.is_finite() || y < top || y > bottom {
+                continue;
+            }
+            if grid && let Some(line) = style.horizontal_grid {
+                canvas::horizontal(painter, (plot.left(), plot.right()), y, line);
+            }
+            if y - half >= top - half && y + half <= bottom + half {
+                price_text::paint(
+                    painter,
+                    Pos2::new(label_right - 7.0, y),
+                    Align2::RIGHT_CENTER,
+                    &scale.tick_label(self.appearance.price_format(), price, step),
+                    style.price_font(),
+                    style.text_color,
+                );
             }
         }
     }
 
+    /// The axis column of one own scale beside the plot: a hairline on the plot's side, ticks, and
+    /// a tag in the overlay's colour at its last value.
+    pub(super) fn paint_own_axis(
+        &self,
+        painter: &Painter,
+        column: Rect,
+        plot: Rect,
+        view: &View,
+        axis: &OwnAxis,
+        style: &CanvasStyle,
+    ) {
+        let span = Span {
+            top: view.scale.top,
+            height: view.scale.height,
+        };
+        let scale = fit_scale(axis.fit, span);
+        let edge = match axis.side {
+            AxisSide::Left => column.right(),
+            AxisSide::Right => column.left(),
+        };
+        if let Some(line) = style.separator {
+            canvas::vertical(painter, edge, (plot.top(), plot.bottom()), line);
+        }
+        self.paint_axis_ticks(painter, &scale, plot, column.right(), style, false);
+    }
+}
+
+/// A vertical extent on the card: where an own scale or the compare pane maps its values.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Span {
+    pub top: f32,
+    pub height: f32,
+}
+
+/// The part of the compare pane values are drawn in: a little clear of its title and edges.
+pub(super) fn pane_span(pane: Rect) -> Span {
+    Span {
+        top: pane.top() + 18.0,
+        height: (pane.height() - 24.0).max(1.0),
+    }
+}
+
+/// The axis map of an own fit over `span`: prices at the plot's edges include the margin, so a
+/// tick lies exactly where the lines are drawn.
+pub(super) fn fit_scale(fit: OwnFit, span: Span) -> super::PriceScale {
+    let (low, high) = fit.axis_range();
+    super::PriceScale::linear(low, high, span.top, span.height)
+}
+
+/// One own-scale axis column to draw beside the plot.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OwnAxis {
+    pub side: AxisSide,
+    pub group: OverlayId,
+    pub fit: OwnFit,
+}
+
+impl OverlayFrame<'_> {
+    /// One axis per own scale that is drawn on the chart's plot (a scale of the compare pane has
+    /// its axis in the pane), on the side its first overlay asks for.
+    pub(super) fn own_axes(&self) -> Vec<OwnAxis> {
+        let mut axes: Vec<OwnAxis> = Vec::new();
+        for line in self.lines.iter().filter(|line| line.drawn_main()) {
+            if let (Mapping::Own(fit), OverlayScale::Own(group)) =
+                (line.mapping, line.overlay.scale)
+                && axes.iter().all(|axis| axis.group != group)
+            {
+                axes.push(OwnAxis {
+                    side: line.overlay.axis_side,
+                    group,
+                    fit,
+                });
+            }
+        }
+        axes
+    }
+
+    /// The fit of the compare pane's one scale, if something is drawn in it.
+    pub(super) fn pane_fit(&self) -> Option<OwnFit> {
+        self.lines
+            .iter()
+            .filter(|line| line.drawn_pane())
+            .find_map(|line| match line.mapping {
+                Mapping::Own(fit) => Some(fit),
+                _ => None,
+            })
+    }
+}
+
+/// Draws one overlay's series with `y` mapping a value to a height; `bottom` is where an area
+/// is filled down to.
+fn paint_series(
+    painter: &Painter,
+    line: &OverlayLine,
+    x_for: &dyn Fn(usize) -> f32,
+    slot_width: f32,
+    bottom: f32,
+    y: &dyn Fn(f64) -> Option<f32>,
+) {
+    let color = line.color();
+    if line.overlay.style == OverlayStyle::Candles
+        && let Some(ohlc) = &line.ohlc
+    {
+        let half = series::candle_half_width(slot_width).max(0.5);
+        let down = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 110);
+        for (index, candle) in ohlc.iter().enumerate() {
+            let Some([open, high, low, close]) = *candle else {
+                continue;
+            };
+            let (Some(yo), Some(yh), Some(yl), Some(yc)) = (y(open), y(high), y(low), y(close))
+            else {
+                continue;
+            };
+            let x = x_for(index);
+            let stroke = Stroke::new(1.0, color);
+            painter.line_segment([Pos2::new(x, yh), Pos2::new(x, yl)], stroke);
+            let (top, base) = (yo.min(yc), yo.max(yc));
+            let body = Rect::from_min_max(
+                Pos2::new(x - half, top),
+                Pos2::new(x + half, base.max(top + 1.0)),
+            );
+            if close >= open {
+                painter.rect_filled(body, 0.0, color);
+            } else {
+                painter.rect_filled(body, 0.0, down);
+                painter.rect_stroke(body, 0.0, stroke, eframe::egui::StrokeKind::Inside);
+            }
+        }
+        return;
+    }
+    let points: Vec<Option<Pos2>> = line
+        .values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| Some(Pos2::new(x_for(index), y((*value)?)?)))
+        .collect();
+    let stroke = Stroke::new(line.overlay.width, color);
+    for run in series::runs(&points) {
+        if line.overlay.style == OverlayStyle::Area && run.len() > 1 {
+            painter.add(Shape::mesh(area_mesh(&run, bottom, color)));
+        }
+        match run.as_slice() {
+            [only] => {
+                painter.circle_filled(*only, line.overlay.width.max(1.0) * 1.2, stroke.color);
+            }
+            _ => series::stroke_line(painter, &run, stroke, line.overlay.dash),
+        }
+    }
+}
+
+/// The fill under a run of points: a strip of quads from the line down to `bottom`, faint at the
+/// line and fainter still at the bottom.
+fn area_mesh(run: &[Pos2], bottom: f32, color: Color32) -> Mesh {
+    let at = |alpha: u8| Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha);
+    let mut mesh = Mesh::default();
+    for point in run {
+        let base = mesh.vertices.len() as u32;
+        mesh.vertices.push(eframe::egui::epaint::Vertex {
+            pos: *point,
+            uv: WHITE_UV,
+            color: at(70),
+        });
+        mesh.vertices.push(eframe::egui::epaint::Vertex {
+            pos: Pos2::new(point.x, bottom.max(point.y)),
+            uv: WHITE_UV,
+            color: at(8),
+        });
+        if base >= 2 {
+            mesh.indices
+                .extend([base - 2, base - 1, base, base - 1, base, base + 1]);
+        }
+    }
+    mesh
+}
+
+impl ChartCard {
     /// The last value of each line as a tag: on the axis for a main-scale line (it reads as the
     /// axis does), in the plot's right edge for one on a scale of its own (it has no axis).
     #[allow(clippy::too_many_arguments)]
@@ -426,7 +851,7 @@ impl ChartCard {
         for line in frame
             .lines
             .iter()
-            .filter(|line| line.drawn() && line.overlay.show_label)
+            .filter(|line| line.drawn_main() && line.overlay.show_label)
         {
             let Some((_, value)) = line.last() else {
                 continue;

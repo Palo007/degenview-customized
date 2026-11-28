@@ -202,9 +202,28 @@ staying open after a compare pick; ⌥↵; the baseline when an overlay starts a
 bar (its own first visible value); the colour palette; hide and order controls; the 8% margin of an
 own scale; switching Regular to Percent only for the first line on the chart's scale.
 
-Not done, and different from TradingView: no "new pane" placement; no second price axis column (an
-own scale has a tag and a card value, no ticks); overlays are lines only (no candles, bars or areas
-for a compared market) with solid, dashed or dotted strokes; no drag-and-drop reordering (menu and
+Styles, panes and axes (decided here, not verified against TradingView's pixels): an overlay has a
+style (Line, Area, Candles), a placement (Same pane or New pane) and, for an own scale, an axis side
+(Left or Right); all three are saved with the chart and default for older charts
+(`OverlayStyle`, `OverlayPlacement`, `AxisSide` in `model/overlay/mod.rs`; commands `SetStyle`,
+`SetPlacement`, `SetAxisSide`; controls on the overlay settings page and popover,
+`ui/chart/settings/overlay.rs`). Candles come from the same overlay feed (it holds whole candles);
+`align_ohlc` places them on the chart's bars. Up candles are filled in the overlay's colour, down
+candles dimmed (alpha) with a colour outline; the Price source is ignored for candles, which rebase
+on the close. An area is the line with a fade to the plot's bottom. An own scale's range holds
+candle highs and lows. An own scale on the chart's plot has a real axis column (ticks and labels)
+on its side, taken from the card's width like the main axis (`own_axis_columns`, `paint_own_axis`
+in `ui/chart/card/overlays.rs`; layout in `frame_layout`), so the plot and script panes narrow
+with it; scales on the same side stack outward. "New pane" puts every such overlay in ONE shared
+compare strip under the chart's time axis and above script panes (28% of the height, at least 84
+points, only if the chart keeps 160), all on one scale (`PANE_GROUP`) with its own ticks and
+last-value tags in the axis column. Snapshots go through the same layout and paint path.
+
+Not done, and different from TradingView: the compare pane is one shared strip, not one pane per
+market, and it cannot be dragged, collapsed or maximized like a script pane; the pane has no
+crosshair ring (the overlay card still lists its values); the legend's right-click menu does not
+have the style, pane and axis choices (the settings popover does); not checked in a window yet;
+no drag-and-drop reordering (menu and
 buttons); no MCP tool (a snapshot taken over MCP includes the lines, `list_charts` does not name them);
 no entry in the chart's right-click menu; a Regular axis shows rebased prices, so the first overlay
 switches it. The axis column is as wide as the widest last-value tag of a line on the chart's scale. Checked headlessly (tests, snapshot parity) and by looking at a macOS release build with five markets

@@ -740,3 +740,77 @@ fn overlay_cost() {
         println!("{count:>8} {idle:>14.2} {ticking:>16.2} {megabytes:>14.1} {runs:>12}");
     }
 }
+
+/// Like `harness`, with `commands` applied to the overlays first.
+fn harness_with(
+    markets: &[(&str, Vec<Kline>)],
+    commands: &[crate::model::overlay::OverlayCommand],
+) -> Harness {
+    let mut chart = harness(markets);
+    let mut list = chart.card.overlay_list().clone();
+    for command in commands {
+        list.apply(*command);
+    }
+    let feeds = markets.iter().map(|(_, c)| feed(c.clone())).collect();
+    chart
+        .card
+        .set_overlays(list, feeds, 2, DataSource::Binance, "BTCUSDT");
+    chart
+}
+
+#[test]
+fn a_new_pane_overlay_is_drawn_in_a_strip_under_the_chart_on_its_own_scale() {
+    use crate::model::overlay::{OverlayCommand as C, OverlayPlacement};
+    let mut chart = harness_with(
+        &[("ETHUSDT", market(300, |n| 4_000.0 + n as f64))],
+        &[C::SetPlacement(OverlayId(1), OverlayPlacement::NewPane)],
+    );
+    let shapes = settle(&mut chart);
+    let runs = lines(&shapes, FIRST);
+    assert!(!runs.is_empty());
+    let (top, bottom) = plot_covers(&runs[0]);
+    assert!(top > SIZE.y * 0.55, "the line starts at {top}");
+    assert!(bottom <= SIZE.y);
+}
+
+#[test]
+fn an_own_scale_on_the_left_moves_the_plot_to_make_room_for_its_axis() {
+    use crate::model::overlay::{AxisSide, OverlayCommand as C};
+    let own = [C::SetScale(OverlayId(1), ScaleChoice::Own)];
+    let data = [("ETHUSDT", market(300, |n| 4_000.0 + n as f64))];
+    let mut right = harness_with(&data, &own);
+    let right_runs = lines(&settle(&mut right), FIRST);
+    let mut left = harness_with(
+        &data,
+        &[own[0], C::SetAxisSide(OverlayId(1), AxisSide::Left)],
+    );
+    let left_runs = lines(&settle(&mut left), FIRST);
+    let first_x = |runs: &[Vec<Pos2>]| runs[0].iter().map(|p| p.x).fold(f32::MAX, f32::min);
+    assert!(
+        first_x(&left_runs) > first_x(&right_runs) + 20.0,
+        "{} vs {}",
+        first_x(&left_runs),
+        first_x(&right_runs)
+    );
+}
+
+#[test]
+fn candles_and_areas_paint_filled_shapes_in_the_overlays_colour() {
+    use crate::model::overlay::{OverlayCommand as C, OverlayStyle};
+    let filled = |shapes: &[ClippedShape]| {
+        shapes
+            .iter()
+            .filter(|clipped| match &clipped.shape {
+                Shape::Rect(rect) => rect.fill == FIRST,
+                _ => false,
+            })
+            .count()
+    };
+    let data = [("ETHUSDT", market(300, |n| 4_000.0 + n as f64))];
+    let mut candles = harness_with(&data, &[C::SetStyle(OverlayId(1), OverlayStyle::Candles)]);
+    assert!(filled(&settle(&mut candles)) > 20);
+    let mut area = harness_with(&data, &[C::SetStyle(OverlayId(1), OverlayStyle::Area)]);
+    let shapes = settle(&mut area);
+    assert!(shapes.iter().any(|c| matches!(&c.shape, Shape::Mesh(_))));
+    assert_eq!(lines(&shapes, FIRST).len(), 1);
+}

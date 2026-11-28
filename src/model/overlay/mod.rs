@@ -34,6 +34,79 @@ pub enum OverlayScale {
     Own(OverlayId),
 }
 
+/// How an overlay market is drawn.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayStyle {
+    /// A line through the chosen price of each candle (the default).
+    #[default]
+    Line,
+    /// The same line with the space under it filled, faintly.
+    Area,
+    /// Candles of the compared market's own open, high, low and close. Up candles take the
+    /// overlay's colour, down candles the same colour dimmed.
+    Candles,
+}
+
+impl OverlayStyle {
+    pub const ALL: [Self; 3] = [Self::Line, Self::Area, Self::Candles];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Line => "Line",
+            Self::Area => "Area",
+            Self::Candles => "Candles",
+        }
+    }
+}
+
+/// Where an overlay is drawn.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayPlacement {
+    /// On the chart's plot, on the chart's scale or a scale of its own.
+    #[default]
+    SamePane,
+    /// In a pane of its own under the chart, with its own price axis. Every overlay placed there
+    /// shares the one pane and its scale.
+    NewPane,
+}
+
+impl OverlayPlacement {
+    pub const ALL: [Self; 2] = [Self::SamePane, Self::NewPane];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SamePane => "Same pane",
+            Self::NewPane => "New pane",
+        }
+    }
+}
+
+/// Which side of the plot the axis of an own scale is on.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AxisSide {
+    Left,
+    #[default]
+    Right,
+}
+
+impl AxisSide {
+    pub const ALL: [Self; 2] = [Self::Left, Self::Right];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Left => "Left",
+            Self::Right => "Right",
+        }
+    }
+}
+
+/// The scale group every overlay in the shared new pane belongs to. Real groups are overlay ids,
+/// which are assigned from 1 and never get this large.
+pub const PANE_GROUP: OverlayId = OverlayId(u64::MAX);
+
 /// The palette new overlays take their colour from, in order.
 pub const PALETTE: [u32; 8] = [
     0x2962FF, 0xFF9800, 0xBF5AF2, 0x00BCD4, 0xFF375F, 0xFFD60A, 0x30D158, 0x8E8E93,
@@ -67,6 +140,14 @@ pub struct ChartOverlay {
     /// The last-value tag at the line's end.
     #[serde(default = "yes")]
     pub show_label: bool,
+    #[serde(default)]
+    pub style: OverlayStyle,
+    #[serde(default)]
+    pub placement: OverlayPlacement,
+    /// The side of the plot an own scale's axis is on (a scale in the new pane has its axis in
+    /// the pane).
+    #[serde(default)]
+    pub axis_side: AxisSide,
 }
 
 fn yes() -> bool {
@@ -113,6 +194,19 @@ impl ChartOverlay {
                 .source
                 .display_symbol(&self.instrument.symbol)
         })
+    }
+
+    /// The scale the overlay is drawn against: the shared pane's, else its own setting.
+    pub fn effective_scale(&self) -> OverlayScale {
+        match self.placement {
+            OverlayPlacement::NewPane => OverlayScale::Own(PANE_GROUP),
+            OverlayPlacement::SamePane => self.scale,
+        }
+    }
+
+    /// Whether the overlay is drawn in the shared new pane.
+    pub fn in_pane(&self) -> bool {
+        self.placement == OverlayPlacement::NewPane
     }
 
     /// The group id of an overlay on its own scale.
@@ -165,6 +259,9 @@ pub enum OverlayCommand {
     SetDash(OverlayId, LineDash),
     SetSource(OverlayId, PriceSource),
     SetScale(OverlayId, ScaleChoice),
+    SetStyle(OverlayId, OverlayStyle),
+    SetPlacement(OverlayId, OverlayPlacement),
+    SetAxisSide(OverlayId, AxisSide),
     SetLabel(OverlayId, bool),
     Move(OverlayId, Move),
     /// Show or hide every overlay at once: one edit, one undo step.
@@ -262,6 +359,9 @@ impl OverlayList {
             source: PriceSource::Close,
             scale: OverlayScale::Main,
             show_label: true,
+            style: OverlayStyle::default(),
+            placement: OverlayPlacement::default(),
+            axis_side: AxisSide::default(),
         });
         AddOutcome::Added(id)
     }
@@ -350,6 +450,9 @@ impl OverlayList {
             OverlayCommand::SetColor(id, color) => self.edit(id, |o| &mut o.color, color),
             OverlayCommand::SetDash(id, dash) => self.edit(id, |o| &mut o.dash, dash),
             OverlayCommand::SetSource(id, source) => self.edit(id, |o| &mut o.source, source),
+            OverlayCommand::SetStyle(id, style) => self.edit(id, |o| &mut o.style, style),
+            OverlayCommand::SetPlacement(id, place) => self.edit(id, |o| &mut o.placement, place),
+            OverlayCommand::SetAxisSide(id, side) => self.edit(id, |o| &mut o.axis_side, side),
             OverlayCommand::SetLabel(id, shown) => self.edit(id, |o| &mut o.show_label, shown),
             OverlayCommand::SetAllVisible(visible) => {
                 let mut changed = false;
@@ -543,6 +646,30 @@ mod tests {
         assert_eq!(overlay.scale, OverlayScale::Main);
         assert_eq!(overlay.source, PriceSource::Close);
         assert_eq!(overlay.dash, LineDash::Solid);
+    }
+
+    #[test]
+    fn style_placement_and_axis_side_default_for_older_charts_and_round_trip() {
+        let old = r##"[{"id":1,"instrument":{"source":"binance","symbol":"ETHUSDT"},"color":"#2962FF"}]"##;
+        let list: OverlayList = serde_json::from_str(old).unwrap();
+        let overlay = &list.as_slice()[0];
+        assert_eq!(overlay.style, OverlayStyle::Line);
+        assert_eq!(overlay.placement, OverlayPlacement::SamePane);
+        assert_eq!(overlay.axis_side, AxisSide::Right);
+        assert_eq!(overlay.effective_scale(), OverlayScale::Main);
+
+        let mut list = list_of(&["A1USDT"]);
+        let id = OverlayId(1);
+        assert!(list.apply(OverlayCommand::SetStyle(id, OverlayStyle::Candles)));
+        assert!(!list.apply(OverlayCommand::SetStyle(id, OverlayStyle::Candles)));
+        assert!(list.apply(OverlayCommand::SetPlacement(id, OverlayPlacement::NewPane)));
+        assert!(list.apply(OverlayCommand::SetAxisSide(id, AxisSide::Left)));
+        let again: OverlayList =
+            serde_json::from_str(&serde_json::to_string(&list).unwrap()).unwrap();
+        assert_eq!(again, list);
+        let overlay = again.get(id).unwrap();
+        assert!(overlay.in_pane());
+        assert_eq!(overlay.effective_scale(), OverlayScale::Own(PANE_GROUP));
     }
 
     #[test]

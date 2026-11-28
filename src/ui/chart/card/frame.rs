@@ -9,10 +9,11 @@
 
 use super::indicator_pick::{self, Target};
 use super::indicator_tags;
-use super::overlays::OverlayFrame;
+use super::overlays::{OverlayFrame, OwnAxis};
 use super::*;
 use crate::model::BuiltIn;
 use crate::model::chart::canvas::PaneHeights;
+use crate::model::overlay::AxisSide;
 use crate::ui::chart::indicator_strip::Kind;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
 
@@ -77,6 +78,10 @@ pub(super) struct FrameLayout<'a> {
     pub maximized: Option<u64>,
     /// Whether the price chart has room to be drawn; if not only its time axis stays.
     pub main_visible: bool,
+    /// The strip under the chart that holds the compared markets placed in a new pane.
+    pub overlay_pane: Option<Rect>,
+    /// The axis columns of the compared markets on a scale of their own, beside the plot.
+    pub own_columns: Vec<(OwnAxis, Rect)>,
 }
 
 /// What only some frames show.
@@ -246,6 +251,66 @@ impl ChartCard {
         let pane_total: f32 = heights.panes.iter().sum();
         let pane_area_top = rect.max.y - pane_total;
         let rect = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, pane_area_top));
+        // The compared markets that asked for a pane of their own get a strip under the chart's
+        // time axis, over the script panes; a chart too short for both keeps only the chart.
+        let overlay_pane = (self.wants_overlay_pane()
+            && !heights.main_collapsed
+            && rect.height() >= OVERLAY_PANE_MIN_CHART + OVERLAY_PANE_MIN)
+            .then(|| {
+                let height = (rect.height() * OVERLAY_PANE_SHARE)
+                    .round()
+                    .clamp(OVERLAY_PANE_MIN, rect.height() - OVERLAY_PANE_MIN_CHART);
+                Rect::from_min_max(
+                    Pos2::new(rect.min.x, rect.max.y - height),
+                    Pos2::new(rect.max.x, rect.max.y),
+                )
+            });
+        let rect = Rect::from_min_max(
+            rect.min,
+            Pos2::new(
+                rect.max.x,
+                overlay_pane.map_or(rect.max.y, |pane| pane.min.y),
+            ),
+        );
+        // A compared market on a scale of its own has an axis column of its own, taken from the
+        // card's width on the side it chose, so the plot and the panes keep clear of it.
+        let columns = {
+            let provisional = Rect::from_min_max(
+                rect.min,
+                Pos2::new(
+                    rect.max.x,
+                    (rect.max.y - style.time_axis_height()).max(rect.min.y),
+                ),
+            );
+            self.view(
+                framing,
+                bars,
+                (provisional, top_inset),
+                scale_mode,
+                chart_type,
+            )
+            .map(|view| self.own_axis_columns(painter, bars, &view, chart_type, style))
+            .unwrap_or_default()
+        };
+        let side_width = |side| -> f32 {
+            columns
+                .iter()
+                .filter(|(axis, _)| axis.side == side)
+                .map(|(_, width)| *width)
+                .sum()
+        };
+        let (left_width, right_width) = (side_width(AxisSide::Left), side_width(AxisSide::Right));
+        let (outer_left, outer_right) = (rect.min.x, rect.max.x);
+        let rect = Rect::from_min_max(
+            Pos2::new(rect.min.x + left_width, rect.min.y),
+            Pos2::new(rect.max.x - right_width, rect.max.y),
+        );
+        let overlay_pane = overlay_pane.map(|pane| {
+            Rect::from_min_max(
+                Pos2::new(rect.min.x, pane.min.y),
+                Pos2::new(rect.max.x, pane.max.y),
+            )
+        });
         let mut pane_top = pane_area_top;
         let pane_rects: Vec<Rect> = heights
             .panes
@@ -301,6 +366,11 @@ impl ChartCard {
                 for text in self.overlay_tag_texts(bars, &view, chart_type) {
                     widest = widest.max(measure(&text));
                 }
+                if let Some(pane) = overlay_pane {
+                    for text in self.pane_label_texts(bars, &view, chart_type, pane) {
+                        widest = widest.max(measure(&text));
+                    }
+                }
                 if style.indicator_value_labels {
                     for (output, _, id) in &overlay_outputs {
                         for tag in indicator_tags::plot_tags(output, self.indicator_name(*id)) {
@@ -332,6 +402,26 @@ impl ChartCard {
         // A pane maximized over the chart, or a card too short to plot in, leaves the price
         // chart nothing to draw: only its time axis stays.
         let main_visible = plot.height() >= MIN_PLOT_HEIGHT;
+        let (mut left_edge, mut right_edge) = (outer_left + left_width, outer_right - right_width);
+        let own_columns: Vec<(OwnAxis, Rect)> = columns
+            .into_iter()
+            .map(|(axis, width)| {
+                let (x0, x1) = match axis.side {
+                    AxisSide::Left => {
+                        left_edge -= width;
+                        (left_edge, left_edge + width)
+                    }
+                    AxisSide::Right => {
+                        right_edge += width;
+                        (right_edge - width, right_edge)
+                    }
+                };
+                (
+                    axis,
+                    Rect::from_min_max(Pos2::new(x0, plot.min.y), Pos2::new(x1, plot.max.y)),
+                )
+            })
+            .collect();
         FrameLayout {
             style: *style,
             full_rect,
@@ -346,6 +436,8 @@ impl ChartCard {
             bar_color_outputs,
             maximized,
             main_visible,
+            overlay_pane,
+            own_columns,
         }
     }
 
@@ -648,6 +740,12 @@ impl ChartCard {
             style,
             main_tag_y,
         );
+        for (axis, column) in &layout.own_columns {
+            self.paint_own_axis(painter, *column, plot, view, axis, style);
+        }
+        if let Some(pane) = layout.overlay_pane {
+            self.paint_overlay_pane(painter, pane, plot, &overlay_frame, view, style, &x_for);
+        }
         self.draw_time_axis(
             painter,
             rect,
@@ -1116,3 +1214,7 @@ fn push_target(targets: &mut Vec<Target>, kind: Kind, shapes: PlotShapes) {
 
 /// The most empty slots past the newest bar that get a time: more than any plot is wide.
 const FUTURE_SLOTS_MAX: usize = 10_000;
+/// The compare pane's share of the chart's height, and its least height and what the chart keeps.
+const OVERLAY_PANE_SHARE: f32 = 0.28;
+const OVERLAY_PANE_MIN: f32 = 84.0;
+const OVERLAY_PANE_MIN_CHART: f32 = 160.0;

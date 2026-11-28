@@ -80,6 +80,13 @@ impl OwnFit {
         Some(Self { low, high })
     }
 
+    /// The values at the plot's bottom and top edges: the fit widened by the margin on each
+    /// side, which is the range an axis for this scale has to label.
+    pub fn axis_range(self) -> (f64, f64) {
+        let pad = OWN_MARGIN / (1.0 - 2.0 * OWN_MARGIN) * (self.high - self.low);
+        (self.low - pad, self.high + pad)
+    }
+
     /// Where `value` sits in the plot: `0.0` at the bottom edge, `1.0` at the top, after the
     /// margin. Not clamped, so a value outside the fit leaves the plot and is clipped.
     pub fn fraction(self, value: f64) -> f64 {
@@ -150,6 +157,18 @@ pub fn mappings(items: &[(OverlayScale, &[Option<f64>])], reference: Option<f64>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_axis_range_reaches_the_plot_edges() {
+        let fit = OwnFit {
+            low: 10.0,
+            high: 20.0,
+        };
+        let (bottom, top) = fit.axis_range();
+        assert!(bottom < 10.0 && top > 20.0);
+        assert!(fit.fraction(bottom).abs() < 1e-9);
+        assert!((fit.fraction(top) - 1.0).abs() < 1e-9);
+    }
 
     #[test]
     fn the_baseline_is_the_first_usable_visible_value() {

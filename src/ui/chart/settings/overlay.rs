@@ -6,7 +6,8 @@ use crate::model::chart::kind::{LineDash, PriceSource};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::editor_theme::Rgba;
 use crate::model::overlay::{
-    ChartOverlay, OverlayCommand, OverlayId, OverlayScale, PALETTE, ScaleChoice,
+    AxisSide, ChartOverlay, OverlayCommand, OverlayId, OverlayPlacement, OverlayScale,
+    OverlayStyle, PALETTE, ScaleChoice,
 };
 use crate::ui::{kit, settings::card, theme};
 use eframe::egui::{self, Align, Color32, Layout, Sense, Stroke, Ui, Vec2, vec2};
@@ -125,6 +126,69 @@ pub fn body(
             });
             ui.end_row();
 
+            setting_name(ui, "Style", 24.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                let labels: Vec<String> = OverlayStyle::ALL
+                    .iter()
+                    .map(|s| s.label().to_owned())
+                    .collect();
+                let at = OverlayStyle::ALL
+                    .iter()
+                    .position(|s| *s == overlay.style)
+                    .unwrap_or(0);
+                let width = if density.roomy() {
+                    96.0
+                } else {
+                    fitted(ui, &labels)
+                };
+                if let Some(pick) = kit::menu_picker(ui, width, &labels, at, true) {
+                    send(OverlayCommand::SetStyle(id, OverlayStyle::ALL[pick]));
+                }
+                if density.roomy() {
+                    hint(
+                        ui,
+                        "Candles use the market's own open, high, low and close: up candles in the colour, down candles dimmed.",
+                    );
+                }
+            });
+            ui.end_row();
+
+            setting_name(ui, "Pane", 24.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                let labels: Vec<String> = OverlayPlacement::ALL
+                    .iter()
+                    .map(|p| p.label().to_owned())
+                    .collect();
+                let at = OverlayPlacement::ALL
+                    .iter()
+                    .position(|p| *p == overlay.placement)
+                    .unwrap_or(0);
+                let width = if density.roomy() {
+                    96.0
+                } else {
+                    fitted(ui, &labels)
+                };
+                if let Some(pick) = kit::menu_picker(ui, width, &labels, at, true) {
+                    send(OverlayCommand::SetPlacement(
+                        id,
+                        OverlayPlacement::ALL[pick],
+                    ));
+                }
+                if density.roomy() {
+                    hint(
+                        ui,
+                        if overlay.in_pane() {
+                            "In a pane under the chart, with its own price axis. The scale below does not apply."
+                        } else {
+                            "On the chart's plot."
+                        },
+                    );
+                }
+            });
+            ui.end_row();
+
             setting_name(ui, "Line", 24.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -212,6 +276,33 @@ pub fn body(
                 hint(ui, &scale_hint(overlay, own_scales, mode));
             });
             ui.end_row();
+
+            if !overlay.in_pane() && matches!(overlay.scale, OverlayScale::Own(_)) {
+                setting_name(ui, "Axis", 24.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    let labels: Vec<String> = AxisSide::ALL
+                        .iter()
+                        .map(|s| s.label().to_owned())
+                        .collect();
+                    let at = AxisSide::ALL
+                        .iter()
+                        .position(|s| *s == overlay.axis_side)
+                        .unwrap_or(1);
+                    let width = if density.roomy() {
+                        96.0
+                    } else {
+                        fitted(ui, &labels)
+                    };
+                    if let Some(pick) = kit::menu_picker(ui, width, &labels, at, true) {
+                        send(OverlayCommand::SetAxisSide(id, AxisSide::ALL[pick]));
+                    }
+                    if density.roomy() {
+                        hint(ui, "The side of the plot this scale's price axis is on.");
+                    }
+                });
+                ui.end_row();
+            }
 
             // The roomy page keeps it as a row of the grid; the popover puts it under the grid, so
             // the grid's name column is as wide as its own names and not as "Last value tag".
