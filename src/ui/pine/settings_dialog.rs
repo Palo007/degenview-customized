@@ -357,6 +357,7 @@ mod tests {
             title: "Plot 1".into(),
             default_color: Some(0xff00_00ff),
             default_width: Some(2),
+            ..StyleRow::default()
         }
     }
 

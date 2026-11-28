@@ -3,12 +3,7 @@
 //! A kind is a [`PlotStyle`] plus whether the line breaks at an `na` value; the `*br` styles of
 //! Pine (`plot.style_linebr`, `steplinebr`, `areabr`) are the "with breaks" kinds.
 
-#![allow(
-    dead_code,
-    reason = "read by the Style and Inputs tabs in later slices"
-)]
-
-use super::PlotStyle;
+use super::{LineStyle, PlotStyle};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PlotKind {
@@ -41,6 +36,7 @@ impl PlotKind {
         Self::Circles,
     ];
 
+    #[allow(dead_code, reason = "read by the plot-type menu")]
     pub fn label(self) -> &'static str {
         match self {
             Self::Line => "Line",
@@ -58,6 +54,7 @@ impl PlotKind {
     }
 
     /// The stored form: the suffix of Pine's `plot.style_*` constant.
+    #[allow(dead_code, reason = "stored by the plot-type menu")]
     pub fn raw(self) -> &'static str {
         match self {
             Self::Line => "line",
@@ -118,11 +115,31 @@ impl PlotKind {
     }
 
     /// Whether the type draws a line that can be dashed or dotted (also the top line of an area).
+    #[allow(dead_code, reason = "read by the Style tab")]
     pub fn has_line_style(self) -> bool {
         !matches!(
             self,
             Self::Histogram | Self::Columns | Self::Cross | Self::Circles
         )
+    }
+}
+
+/// The stored form of a line style: `solid`, `dashed` or `dotted` (the arrow styles are solid).
+#[allow(dead_code, reason = "stored by the line-style chips")]
+pub fn line_style_raw(style: LineStyle) -> &'static str {
+    match style {
+        LineStyle::Dashed => "dashed",
+        LineStyle::Dotted => "dotted",
+        _ => "solid",
+    }
+}
+
+pub fn line_style_from_raw(raw: &str) -> Option<LineStyle> {
+    match raw {
+        "solid" => Some(LineStyle::Solid),
+        "dashed" => Some(LineStyle::Dashed),
+        "dotted" => Some(LineStyle::Dotted),
+        _ => None,
     }
 }
 

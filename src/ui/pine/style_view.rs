@@ -3,6 +3,7 @@
 //! colour well and a width stepper. A row the user changed shows a revert button. Stateless: it
 //! reads the overrides and returns the next map when something changed.
 
+use crate::pine::outputs::plot_kind::PlotKind;
 use crate::pine::outputs::style_overrides::{StyleAttribute, StyleKind, StyleOverrides, StyleRow};
 use crate::pine_studio::inputs::{color_from_rgba, rgba_from_color};
 use crate::ui::icons::{self, Icon};
@@ -145,7 +146,10 @@ fn row_view(
         ui.scope_builder(UiBuilder::new().max_rect(slot).layout(layout), |ui| add(ui));
     };
 
-    if let Some(default_width) = row.default_width {
+    if let Some(default_width) = row
+        .default_width
+        .filter(|_| row.default_kind.is_none_or(PlotKind::has_width))
+    {
         let width = style
             .width(row.kind, row.output_id)
             .unwrap_or(default_width) as i64;
@@ -238,6 +242,7 @@ mod tests {
             title: "Plot 1".into(),
             default_color: color,
             default_width: width,
+            ..StyleRow::default()
         }
     }
 

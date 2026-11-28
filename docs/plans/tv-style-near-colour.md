@@ -670,4 +670,5 @@ line. No push, no tag, no release.
 4. S7: `PlotKind` derives `Clone, Copy, Debug, Eq, PartialEq` (`StyleRow` derives `Eq`).
 5. S12/R7: add the new widths to `ProfileOptions`'s hand-written `impl Default` (model/forecast/style.rs:310); note that an older app re-saving a profile drops `poc_width`/`value_area_width`.
 6. There are 20 `color_well(` call sites (not 26); recount D1's `matches!` sites before relying on the number.
-7. S3: check the Pine v6 reference for `plot(linestyle=)` on area/areabr and the price line's dash look; S4 compares a picture.
+7. (builder 2, done) Pine v6 documents `linestyle` for the line styles only (line, stepline, linebr); we also apply it to an area's top line. The price line is drawn dotted, 1 px. No picture/gallery was taken in S4.
+   Original note: S3: check the Pine v6 reference for `plot(linestyle=)` on area/areabr and the price line's dash look; S4 compares a picture.

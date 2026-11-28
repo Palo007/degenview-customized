@@ -5,13 +5,15 @@
 //! 8-digit RRGGBBAA hex string and `width` as an integer. A missing key means "as the script has
 //! it", and a key that matches no output is ignored.
 
-use super::{ColorOutput, DISPLAY_PANE, MarkerKind, PlotStyle};
+use super::plot_kind::{PlotKind, line_style_from_raw};
+use super::{ColorOutput, DISPLAY_PANE, LineStyle, MarkerKind};
 use crate::pine::compiler::program::VisualOutput;
 use std::collections::HashMap;
 
 /// The kinds of script output the Style section lists.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum StyleKind {
+    #[default]
     Plot,
     Hline,
     Fill,
@@ -47,6 +49,12 @@ pub enum StyleAttribute {
     Visible,
     Color,
     Width,
+    /// `solid`, `dashed` or `dotted`.
+    LineStyle,
+    /// A [`PlotKind`]'s raw name.
+    PlotType,
+    /// `true` or `false`: the dotted line across the chart at the last value.
+    PriceLine,
 }
 
 impl StyleAttribute {
@@ -55,6 +63,9 @@ impl StyleAttribute {
             Self::Visible => "visible",
             Self::Color => "color",
             Self::Width => "width",
+            Self::LineStyle => "linestyle",
+            Self::PlotType => "plotstyle",
+            Self::PriceLine => "priceline",
         }
     }
 }
@@ -91,6 +102,53 @@ impl StyleOverrides {
             .get(&Self::key(kind, id, StyleAttribute::Width))
             .and_then(|value| value.parse::<usize>().ok())
             .map(|width| width.clamp(1, 20))
+    }
+
+    pub fn line_style(&self, kind: StyleKind, id: usize) -> Option<LineStyle> {
+        self.raw
+            .get(&Self::key(kind, id, StyleAttribute::LineStyle))
+            .and_then(|value| line_style_from_raw(value))
+    }
+
+    pub fn plot_kind(&self, id: usize) -> Option<PlotKind> {
+        self.raw
+            .get(&Self::key(StyleKind::Plot, id, StyleAttribute::PlotType))
+            .and_then(|value| PlotKind::from_raw(value))
+    }
+
+    pub fn price_line(&self, id: usize) -> Option<bool> {
+        self.raw
+            .get(&Self::key(StyleKind::Plot, id, StyleAttribute::PriceLine))
+            .and_then(|value| value.parse::<bool>().ok())
+    }
+
+    /// The plot type `row` shows: the user's, else the script's.
+    #[allow(dead_code, reason = "read by the Style tab")]
+    pub fn row_kind(&self, row: &StyleRow) -> Option<PlotKind> {
+        self.plot_kind(row.output_id)
+            .filter(|_| row.kind == StyleKind::Plot)
+            .or(row.default_kind)
+    }
+
+    /// The line width `row` shows: the user's, else the script's.
+    #[allow(dead_code, reason = "read by the Style tab")]
+    pub fn row_width(&self, row: &StyleRow) -> Option<usize> {
+        self.width(row.kind, row.output_id).or(row.default_width)
+    }
+
+    /// The line style `row` shows: the user's, else the script's.
+    #[allow(dead_code, reason = "read by the Style tab")]
+    pub fn row_line_style(&self, row: &StyleRow) -> Option<LineStyle> {
+        self.line_style(row.kind, row.output_id)
+            .or(row.default_line_style)
+    }
+
+    /// Whether `row` shows a price line: the user's choice, else the script's.
+    #[allow(dead_code, reason = "read by the Style tab")]
+    pub fn row_price_line(&self, row: &StyleRow) -> Option<bool> {
+        self.price_line(row.output_id)
+            .filter(|_| row.kind == StyleKind::Plot)
+            .or(row.default_price_line)
     }
 
     /// `raw` with one attribute set, or removed when `value` is `None`.
@@ -165,6 +223,15 @@ impl StyleOverrides {
             if let Some(width) = self.width(StyleKind::Plot, plot.id) {
                 plot.line_width = width;
             }
+            if let Some(kind) = self.plot_kind(plot.id) {
+                (plot.style, plot.breaks) = kind.parts();
+            }
+            if let Some(line_style) = self.line_style(StyleKind::Plot, plot.id) {
+                plot.line_style = line_style;
+            }
+            if let Some(track) = self.price_line(plot.id) {
+                plot.track_price = track;
+            }
         }
 
         result
@@ -173,6 +240,12 @@ impl StyleOverrides {
         for line in &mut result.hlines {
             if let Some(color) = self.color(StyleKind::Hline, line.id) {
                 line.color = color;
+            }
+            if let Some(width) = self.width(StyleKind::Hline, line.id) {
+                line.width = width;
+            }
+            if let Some(line_style) = self.line_style(StyleKind::Hline, line.id) {
+                line.style = line_style;
             }
         }
 
@@ -241,15 +314,22 @@ impl StyleOverrides {
 }
 
 /// One line of the Style section: a script output the user can hide, recolor or thicken.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleRow {
     pub kind: StyleKind,
     pub output_id: usize,
     pub title: String,
     /// The script's color when it is one fixed color; `None` when the script varies it per bar.
     pub default_color: Option<u32>,
-    /// The script's line width for the plot styles that draw one.
+    /// The script's line width: every plot and hline has one; the UI shows it when the effective
+    /// type draws a line (`PlotKind::has_width`).
     pub default_width: Option<usize>,
+    /// The plot's type (plots only).
+    pub default_kind: Option<PlotKind>,
+    /// The plot's or hline's line style (plots and hlines).
+    pub default_line_style: Option<LineStyle>,
+    /// Whether the plot draws a price line (plots only).
+    pub default_price_line: Option<bool>,
 }
 
 impl StyleRow {
@@ -267,7 +347,6 @@ pub fn style_rows(output: &VisualOutput) -> Vec<StyleRow> {
 
     for plot in &output.plots {
         if plot.display & DISPLAY_PANE != 0 {
-            let width = width_styles(plot.style).then_some(plot.line_width);
             push_row(
                 &mut rows,
                 &mut counts,
@@ -276,8 +355,13 @@ pub fn style_rows(output: &VisualOutput) -> Vec<StyleRow> {
                 plot.title.as_deref(),
                 "Plot",
                 fixed_color(&plot.colors),
-                width,
+                Some(plot.line_width),
             );
+            if let Some(row) = rows.last_mut() {
+                row.default_kind = Some(PlotKind::of(plot.style, plot.breaks));
+                row.default_line_style = Some(plot.line_style);
+                row.default_price_line = Some(plot.track_price);
+            }
         }
     }
     for line in &output.hlines {
@@ -289,8 +373,11 @@ pub fn style_rows(output: &VisualOutput) -> Vec<StyleRow> {
             line.title.as_deref(),
             "Level",
             Some(line.color),
-            None,
+            Some(line.width),
         );
+        if let Some(row) = rows.last_mut() {
+            row.default_line_style = Some(line.style);
+        }
     }
     for fill in &output.fills {
         let color = if fill.gradients.iter().any(Option::is_some) {
@@ -434,19 +521,8 @@ fn push_row(
         title,
         default_color: color,
         default_width: width,
+        ..StyleRow::default()
     });
-}
-
-/// The plot styles that draw a single line and so offer a width control.
-fn width_styles(style: PlotStyle) -> bool {
-    matches!(
-        style,
-        PlotStyle::Line
-            | PlotStyle::Stepline
-            | PlotStyle::SteplineDiamond
-            | PlotStyle::Circles
-            | PlotStyle::Cross
-    )
 }
 
 /// The one color every visible bar uses, or `None` when the script varies it (or never shows one).
@@ -557,6 +633,150 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].output_id, 1);
         assert_eq!(rows[0].default_color, Some(0x00FF00FF));
+    }
+
+    fn set(
+        raw: &mut HashMap<String, String>,
+        kind: StyleKind,
+        id: usize,
+        a: StyleAttribute,
+        v: &str,
+    ) {
+        raw.insert(StyleOverrides::key(kind, id, a), v.to_owned());
+    }
+
+    #[test]
+    fn apply_sets_kind_breaks_line_style_and_price_line() {
+        let mut output = VisualOutput::default();
+        output.plots.push(plot(0, 0xFF0000FF));
+        let mut raw = HashMap::new();
+        set(
+            &mut raw,
+            StyleKind::Plot,
+            0,
+            StyleAttribute::PlotType,
+            "areabr",
+        );
+        set(
+            &mut raw,
+            StyleKind::Plot,
+            0,
+            StyleAttribute::LineStyle,
+            "dotted",
+        );
+        set(
+            &mut raw,
+            StyleKind::Plot,
+            0,
+            StyleAttribute::PriceLine,
+            "true",
+        );
+        let applied = StyleOverrides::new(raw).apply(&output);
+        let plot = &applied.plots[0];
+        assert_eq!(
+            (plot.style, plot.breaks),
+            (crate::pine::outputs::PlotStyle::Area, true)
+        );
+        assert_eq!(plot.line_style, LineStyle::Dotted);
+        assert!(plot.track_price);
+    }
+
+    #[test]
+    fn an_hline_takes_width_and_line_style() {
+        let mut output = VisualOutput::default();
+        output
+            .hlines
+            .push(crate::pine::outputs::HorizontalLine::default());
+        let mut raw = HashMap::new();
+        set(&mut raw, StyleKind::Hline, 0, StyleAttribute::Width, "3");
+        set(
+            &mut raw,
+            StyleKind::Hline,
+            0,
+            StyleAttribute::LineStyle,
+            "solid",
+        );
+        let applied = StyleOverrides::new(raw).apply(&output);
+        assert_eq!(applied.hlines[0].width, 3);
+        assert_eq!(applied.hlines[0].style, LineStyle::Solid);
+    }
+
+    #[test]
+    fn unknown_values_are_ignored() {
+        let mut output = VisualOutput::default();
+        output.plots.push(plot(0, 0xFF0000FF));
+        let mut raw = HashMap::new();
+        set(
+            &mut raw,
+            StyleKind::Plot,
+            0,
+            StyleAttribute::PlotType,
+            "zigzag",
+        );
+        set(
+            &mut raw,
+            StyleKind::Plot,
+            0,
+            StyleAttribute::LineStyle,
+            "wavy",
+        );
+        set(
+            &mut raw,
+            StyleKind::Plot,
+            0,
+            StyleAttribute::PriceLine,
+            "maybe",
+        );
+        let applied = StyleOverrides::new(raw).apply(&output);
+        assert_eq!(applied.plots, output.plots);
+    }
+
+    #[test]
+    fn older_maps_without_new_keys_apply_as_before() {
+        let mut output = VisualOutput::default();
+        output.plots.push(plot(0, 0xFF0000FF));
+        let mut raw = HashMap::new();
+        set(
+            &mut raw,
+            StyleKind::Plot,
+            0,
+            StyleAttribute::Color,
+            "0000FFFF",
+        );
+        let applied = StyleOverrides::new(raw).apply(&output);
+        let plot = &applied.plots[0];
+        assert_eq!(plot.color, 0x0000FFFF);
+        assert_eq!(plot.style, output.plots[0].style);
+        assert_eq!(plot.line_style, LineStyle::Solid);
+        assert!(!plot.breaks && !plot.track_price);
+    }
+
+    #[test]
+    fn style_rows_give_every_plot_its_width_and_kind() {
+        let mut output = VisualOutput::default();
+        let mut area = plot(0, 0xFF0000FF);
+        area.style = crate::pine::outputs::PlotStyle::Area;
+        area.breaks = true;
+        area.track_price = true;
+        output.plots.push(area);
+        output.hlines.push(crate::pine::outputs::HorizontalLine {
+            id: 1,
+            width: 2,
+            ..Default::default()
+        });
+        let rows = style_rows(&output);
+        let plot_row = rows.iter().find(|r| r.kind == StyleKind::Plot).unwrap();
+        assert_eq!(plot_row.default_width, Some(2));
+        assert_eq!(plot_row.default_kind, Some(PlotKind::AreaBr));
+        assert_eq!(plot_row.default_price_line, Some(true));
+        assert_eq!(plot_row.default_line_style, Some(LineStyle::Solid));
+        let line_row = rows.iter().find(|r| r.kind == StyleKind::Hline).unwrap();
+        assert_eq!(line_row.default_width, Some(2));
+        assert_eq!(line_row.default_line_style, Some(LineStyle::Dashed));
+        assert_eq!(line_row.default_kind, None);
+        let style = StyleOverrides::default();
+        assert_eq!(style.row_kind(plot_row), Some(PlotKind::AreaBr));
+        assert_eq!(style.row_width(line_row), Some(2));
     }
 
     fn candle_output(bar_style: bool, editable: bool) -> crate::pine::outputs::CandleOutput {

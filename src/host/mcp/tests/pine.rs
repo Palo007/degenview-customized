@@ -98,6 +98,7 @@ fn run(strategy: Option<StrategyReport>, error: Option<Diagnostic>) -> PineRunVi
             title: "SMA".into(),
             default_color: Some(0x2962_FFFF),
             default_width: Some(2),
+            ..StyleRow::default()
         }],
         is_strategy: strategy.is_some(),
         strategy,
