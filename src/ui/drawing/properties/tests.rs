@@ -579,6 +579,13 @@ fn gallery_of_the_new_pages() {
     }
     for (name, tool, tab) in [
         ("dialog-rectangle-text", Tool::Rectangle, Tab::Text),
+        ("dialog-rectangle-style", Tool::Rectangle, Tab::Style),
+        ("dialog-trend-line-style", Tool::TrendLine, Tab::Style),
+        (
+            "dialog-profile-style",
+            Tool::FixedRangeVolumeProfile,
+            Tab::Style,
+        ),
         (
             "dialog-profile-inputs-footer",
             Tool::FixedRangeVolumeProfile,
@@ -663,7 +670,7 @@ fn gallery_of_the_new_pages() {
         // against the default one.
         screen.run(Vec::new(), |_| {});
         let mut last = None;
-        for _ in 0..4 {
+        for _ in 0..12 {
             last = Some(screen.run(Vec::new(), |ui| {
                 dialog.show(ui.ctx(), &mut store);
             }));
