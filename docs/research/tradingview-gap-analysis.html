@@ -365,7 +365,7 @@ tr.hide{display:none}
   <div>
     <div class="eyebrow">Gap analysis · draft</div>
     <h1>DegenView vs TradingView — gap analysis</h1>
-    <p class="meta">Report · 25 November 2026, updated 27 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
+    <p class="meta">Report · 25 November 2026, updated 28 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
   </div>
   <div class="top-tools"></div>
 </header>
@@ -384,20 +384,20 @@ tr.hide{display:none}
 <section id="s1">
   <h2><span class="num">1</span> How big is the gap?</h2>
   <div class="stats">
-    <div><span class="stat">36/82 <small>parity rows</small></span></div>
-    <div><span class="stat">23 <small>partial</small></span></div>
+    <div><span class="stat">42/89 <small>parity rows</small></span></div>
+    <div><span class="stat">24 <small>partial</small></span></div>
     <div><span class="stat">11 <small>missing</small></span></div>
     <div><span class="stat">12 <small>DegenView-only (ahead)</small></span></div>
   </div>
   <table>
     <tr><th>Area</th><th>Parity</th><th>Partial</th><th>Missing</th><th>DegenView-only</th></tr>
 <tr><td>Markets and data</td><td class="n">3</td><td class="n">4</td><td class="n">4</td><td class="n">4</td></tr>
-<tr><td>Chart, scales and navigation</td><td class="n">13</td><td class="n">6</td><td class="n">4</td><td class="n">1</td></tr>
-<tr><td>Drawing tools</td><td class="n">3</td><td class="n">6</td><td class="n">0</td><td class="n">1</td></tr>
-<tr><td>Indicators and Pine Script</td><td class="n">4</td><td class="n">3</td><td class="n">2</td><td class="n">4</td></tr>
-<tr><td>Alerts and trading</td><td class="n">3</td><td class="n">2</td><td class="n">2</td><td class="n">1</td></tr>
-<tr><td>Keys, app and platform</td><td class="n">6</td><td class="n">2</td><td class="n">3</td><td class="n">1</td></tr>
-    <tr><td><b>Total</b></td><td class="n"><b>32</b></td><td class="n"><b>23</b></td><td class="n"><b>15</b></td><td class="n"><b>12</b></td></tr>
+<tr><td>Chart, scales and navigation</td><td class="n">15</td><td class="n">7</td><td class="n">2</td><td class="n">1</td></tr>
+<tr><td>Drawing tools</td><td class="n">6</td><td class="n">6</td><td class="n">0</td><td class="n">1</td></tr>
+<tr><td>Indicators and Pine Script</td><td class="n">7</td><td class="n">3</td><td class="n">2</td><td class="n">4</td></tr>
+<tr><td>Alerts and trading</td><td class="n">4</td><td class="n">2</td><td class="n">1</td><td class="n">1</td></tr>
+<tr><td>Keys, app and platform</td><td class="n">7</td><td class="n">2</td><td class="n">2</td><td class="n">1</td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>42</b></td><td class="n"><b>24</b></td><td class="n"><b>11</b></td><td class="n"><b>12</b></td></tr>
   </table>
 </section>
 
@@ -450,6 +450,7 @@ tr.hide{display:none}
 <tr data-s="partial"><td>Chart types</td><td>Strategies on price-based types</td><td>Standard OHLC fills option</td><td><span class="chip warn">Partial</span></td><td>Fills use constructed prices; "standard OHLC fills" not implemented. docs/chart-types.md:209</td></tr>
 <tr data-s="parity"><td>Scales</td><td>Regular, Percent, Indexed to 100, Log</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>One enum, per chart, saved. docs/price-scale.md</td></tr>
 <tr data-s="parity"><td>Scales</td><td>Invert price scale</td><td>Yes (Alt+I)</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-27: Alt+I and a corner-menu row, main series scale only, saved per chart. docs/price-scale.md "Invert scale"</td></tr>
+<tr data-s="partial"><td>Scales</td><td>Indicator value and name labels on the price scale</td><td>Yes (Scales > Labels)</td><td><span class="chip warn">Partial</span></td><td>Added 2026-11-28: scale corner menu and Chart settings. Pine indicators only, not the older built-in EMA, BB and RSI. docs/price-scale.md</td></tr>
 <tr data-s="partial"><td>Scales</td><td>Separate vertical scale per pane</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Pane scales autoscale; a vertical drag in a pane does nothing. docs/chart-navigation.md:263</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Drag to pan, drag scales to zoom, double-click reset</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-navigation.md (one ChartViewport)</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Time-axis labels and crosshair time tag in the empty space right of the newest bar</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Fixed 2026-11-25. Negative right_offset is empty space (chart-navigation.md). Not yet driven with a physical mouse</td></tr>
@@ -478,11 +479,12 @@ tr.hide{display:none}
   <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
 <tr data-s="partial"><td>Drawings</td><td>Tool count</td><td>110+ (general knowledge)</td><td><span class="chip warn">Partial</span></td><td>80+ tools. README.md; docs/drawing-tools.md</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Lines, channels, pitchforks, brushes, shapes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>33 tools in two flyouts. docs/drawing-tools.md. Geometry inferred, not compared with TV</td></tr>
-<tr data-s="partial"><td>Drawings</td><td>Fibonacci and Gann</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Present. Typed text on a level and alerts on levels not done. docs/fibonacci-gann-tools.md:101,212</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Fibonacci and Gann</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Present; levels grid on the Style tab (2026-11-28). Typed text on a level and alerts on levels not done. docs/fibonacci-gann-tools.md:101,212</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Chart patterns, Elliott waves, cycles</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Six of fifteen Elliott degrees missing; no auto scan or targets. docs/pattern-tools.md:222+</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Position, forecast, volume profile, VWAP, measure</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>No account link, no contract specs, volume from chart bars. Fixed range profile has "Extend right" (2026-11-27). docs/forecast-tools.md:228+</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Text, note, table, image, post tools</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/annotation-tools.md</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Floating toolbar, properties dialog, lock, undo, hide by timeframe</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/drawing-tools.md (intro, :169)</td></tr>
+<tr data-s="parity"><td>Drawings</td><td>Settings dialog: Style, Coordinates and Visibility tabs, saved defaults, templates</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28 (branch feat/tv-settings-dialogs, not released): underline tabs, Defaults menu, live preview, one undo step, per-timeframe visibility, rename, Fib and Gann levels grid, volume profile Style tab. Thickness and line style also sit in the colour popup. docs/drawing-tools.md</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Draw in indicator panes (RSI, MACD, …)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>New 27 Nov 2026, branch feat/pane-drawings-magnet, not merged yet. Every tool works in a pane; drawings go with the indicator; Undo brings both back. docs/drawing-tools.md#panes</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Magnet shows the snap point before the click</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>New 27 Nov 2026, same branch. The crosshair jumps to the bar's OHLC (or the indicator value in a pane). docs/drawing-tools.md (Magnet and Keep drawing); docs/chart-cursors.md</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Names, folders, multi-select</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Names and folders in Object tree; multi-selection is not grouped on the chart. drawing-tools.md:356+</td></tr>
@@ -495,6 +497,9 @@ tr.hide{display:none}
   <p class="lede">Built-in studies and the scripting runtime.</p>
   <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
 <tr data-s="partial"><td>Indicators</td><td>Built-in catalog</td><td>100+ built-in</td><td><span class="chip warn">Partial</span></td><td>25+ native plus 20 bundled Pine indicators, searchable picker. README.md; docs/indicator-picker.md</td></tr>
+<tr data-s="parity"><td>Indicators</td><td>Settings dialog: Inputs, Style, Visibility, saved defaults, template menu</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28 (branch feat/tv-settings-dialogs, not released): same dialog shape as drawings, live preview, one undo step, per-timeframe visibility. docs/indicator-picker.md</td></tr>
+<tr data-s="parity"><td>Pine</td><td>Plot types and styles (step line, histogram, area, columns, circles, cross), line style, price line, gap joining</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28: plot-type menu, linestyle, trackprice, breaks, hline width, "Connect points" for circles and crosses; overrides saved per plot. docs/agent-guides/pine.md</td></tr>
+<tr data-s="parity"><td>Pine</td><td>Inputs form with group, inline and tooltip</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28: laid out like TradingView; Pine Studio can open the inputs in a movable window. docs/agent-guides/pine.md</td></tr>
 <tr data-s="missing"><td>Indicators</td><td>Community script library</td><td>Tens of thousands</td><td><span class="chip bad">Missing</span></td><td>None, by design (no account). LuxAlgo scripts cannot ship under GPL (indicator-picker.md:97)</td></tr>
 <tr data-s="partial"><td>Pine</td><td>Pine Script v6 runtime</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Runs locally; ~295 community scripts in the corpus test (AGENTS.md). Unsupported items warn, never silently. pine.md:7</td></tr>
 <tr data-s="parity"><td>Pine</td><td>request.security</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/agent-guides/pine.md:185</td></tr>
@@ -556,7 +561,7 @@ tr.hide{display:none}
 <tr><td class="n">7</td><td>Screener and a news / economic calendar panel</td><td class="n"><span class="badge p1">L</span></td><td>Absent today. Needs data sources and a table UI.</td></tr>
 <tr><td class="n">8</td><td>Fundamentals data and Pine request.financial family</td><td class="n"><span class="badge p1">L</span></td><td>Needs a provider first. Unverified whether any is planned.</td></tr>
 <tr><td class="n">9</td><td>Per-pane vertical scales and "standard OHLC fills" for strategies</td><td class="n"><span class="badge p3">M</span></td><td>chart-navigation.md:263; chart-types.md:209.</td></tr>
-<tr><td class="n">10</td><td>Remaining chart types, Elliott degrees, Fibonacci level text, more drawing tools</td><td class="n"><span class="badge p3">M</span></td><td>Closes the long tail of the 80+ vs 110+ tools gap.</td></tr>
+<tr><td class="n">10</td><td>Remaining chart types, Elliott degrees, Fibonacci level text, more drawing tools</td><td class="n"><span class="badge p3">M</span></td><td>Closes the long tail of the 80+ vs 110+ tools gap. Settings dialogs now match TradingView (2026-11-28), so the remaining gap is tool count, not editing.</td></tr>
   </table>
 </section>
 
