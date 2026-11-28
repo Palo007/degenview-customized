@@ -50,22 +50,15 @@ mod tests {
     use super::super::line_tests::{bars, projection};
     use super::*;
     use crate::pine::compiler::program::VisualOutput;
-    use crate::pine::outputs::{DISPLAY_PANE, PlotOutput, PlotStyle};
+    use crate::pine::outputs::{DISPLAY_PANE, PlotOutput};
     use crate::ui::chart::card::PriceScale;
 
     fn plot(value: f64) -> PlotOutput {
         PlotOutput {
-            id: 0,
-            title: None,
             values: vec![Some(value); 10],
             color: 0xFF00_00FF,
-            line_width: 1,
-            style: PlotStyle::Line,
-            colors: Vec::new(),
             display: DISPLAY_PANE,
-            hist_base: 0.0,
-            offset: 0,
-            force_overlay: false,
+            ..PlotOutput::default()
         }
     }
 

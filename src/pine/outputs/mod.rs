@@ -25,8 +25,9 @@ pub fn price_is_known(price: f64) -> bool {
     price.is_finite()
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum PlotStyle {
+    #[default]
     Line,
     Stepline,
     Histogram,
@@ -334,6 +335,24 @@ pub struct PlotOutput {
     pub force_overlay: bool,
 }
 
+impl Default for PlotOutput {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            title: None,
+            values: Vec::new(),
+            color: drawings::DEFAULT_COLOR,
+            line_width: 1,
+            style: PlotStyle::Line,
+            colors: Vec::new(),
+            display: DISPLAY_ALL,
+            hist_base: 0.0,
+            offset: 0,
+            force_overlay: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineOutput {
     pub id: usize,
@@ -495,6 +514,18 @@ pub struct HorizontalLine {
     pub title: Option<String>,
     /// `hline.style_*`: solid, dotted or dashed (TradingView's default).
     pub style: LineStyle,
+}
+
+impl Default for HorizontalLine {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            value: 0.0,
+            color: drawings::DEFAULT_COLOR,
+            title: None,
+            style: LineStyle::Dashed,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

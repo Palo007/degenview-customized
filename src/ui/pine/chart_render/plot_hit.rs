@@ -197,17 +197,10 @@ mod tests {
     #[test]
     fn a_gap_in_a_plot_is_not_bridged() {
         let output = PlotOutput {
-            id: 0,
-            title: None,
             values: vec![Some(10.0), Some(10.0), None, Some(10.0), Some(10.0)],
             color: 0xff00_00ff,
-            line_width: 1,
-            style: PlotStyle::Line,
-            colors: Vec::new(),
             display: DISPLAY_PANE,
-            hist_base: 0.0,
-            offset: 0,
-            force_overlay: false,
+            ..PlotOutput::default()
         };
         let pine = VisualOutput {
             plots: vec![output],

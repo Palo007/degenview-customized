@@ -385,19 +385,14 @@ mod tests {
 
     #[test]
     fn forced_overlay_visuals_split_off_a_pane_script() {
-        use crate::pine::outputs::{CandleOutput, DISPLAY_ALL, FillOutput, PlotOutput, PlotStyle};
+        use crate::pine::outputs::{CandleOutput, DISPLAY_ALL, FillOutput, PlotOutput};
         let plot = |id: usize, force_overlay: bool| PlotOutput {
             id,
-            title: None,
             values: vec![Some(1.0)],
             color: 0,
-            line_width: 1,
-            style: PlotStyle::Line,
             colors: vec![Some(0)],
-            display: DISPLAY_ALL,
-            hist_base: 0.0,
-            offset: 0,
             force_overlay,
+            ..PlotOutput::default()
         };
         let fill = |id: usize, plot_a: usize, plot_b: usize| FillOutput {
             id,

@@ -113,22 +113,15 @@ mod tests {
     fn the_view_fits_what_the_window_shows_then_applies_the_zoom() {
         use super::PaneView;
         use crate::pine::compiler::program::VisualOutput;
-        use crate::pine::outputs::{DISPLAY_PANE, PlotOutput, PlotStyle};
+        use crate::pine::outputs::{DISPLAY_PANE, PlotOutput};
         use crate::ui::pine::geometry::PaneFit;
         let output = VisualOutput {
             bar_count: 4,
             plots: vec![PlotOutput {
-                id: 0,
-                title: None,
                 values: vec![Some(0.0), Some(10.0), Some(20.0), Some(100.0)],
                 color: 0xFF00_00FF,
-                line_width: 1,
-                style: PlotStyle::Line,
-                colors: Vec::new(),
                 display: DISPLAY_PANE,
-                hist_base: 0.0,
-                offset: 0,
-                force_overlay: false,
+                ..PlotOutput::default()
             }],
             ..VisualOutput::default()
         };
