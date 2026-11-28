@@ -1,1 +1,1 @@
-new: Volume has a settings dialog like TradingView: MA length, colour by previous close, growing and falling colours, a Volume MA line, and per-timeframe visibility.
+new: Volume has a settings dialog like TradingView: MA length, colour by previous close, growing and falling colours, a Volume MA line, and per-timeframe visibility. Save your own default from the Defaults menu: new Volume indicators start from it.

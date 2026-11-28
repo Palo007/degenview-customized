@@ -136,7 +136,11 @@ amber `VOLUME_MA_COLOR`, with thickness and line style; Values in status line) a
 drawings' per-timeframe rows, applied through `IndicatorConfig::drawn_on(timeframe)`: use it, not
 `drawn()`, wherever a timeframe is at hand). The average shows as "Vol MA" after "Vol" in the
 header readout and the values tooltip. TradingView's Precision, Labels on price scale and Inputs in
-status line are not offered: the volume band has no scale of its own.
+status line are not offered: the volume band has no scale of its own. The footer's Defaults menu
+has Reset settings (to the saved default, else the factory one), Save as default and Remove my
+default; the default is the portable `volume.defaults` setting (`store/volume_default.rs`, last
+writer wins in sync) and a Volume newly added to a chart (picker or MCP) starts from it, while one
+already on a chart is left alone.
 - The selection is view state on the card (`selected_indicator`), not saved. Not covered: the
   Trend flips markers (no line), and a pane's own forced overlay plots are hit as the script's.
 - Tests: `card/indicator_pick_tests.rs` and `plot_hit.rs`.

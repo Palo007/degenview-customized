@@ -43,6 +43,24 @@ pub enum Outcome {
     Open(Option<VolumeSettings>),
     Cancel,
     Ok(VolumeSettings),
+    /// The Defaults menu asked to save or forget the user's default; the dialog stays open.
+    Defaults(DefaultsRequest),
+}
+
+/// A change to the saved Volume default.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DefaultsRequest {
+    /// Save these settings as the default.
+    Save(VolumeSettings),
+    /// Forget the saved default.
+    Remove,
+}
+
+#[derive(Clone, Copy)]
+enum MenuRequest {
+    Reset,
+    Save,
+    Remove,
 }
 
 pub struct VolumeSettingsDialog {
@@ -55,6 +73,11 @@ pub struct VolumeSettingsDialog {
     /// The chart's up and down colours, which an unset Growing or Falling colour follows.
     up_down: (Color32, Color32),
     state: DialogState<Tab>,
+    /// The default the user saved, which "Reset settings" goes back to.
+    saved: Option<VolumeSettings>,
+    /// A Defaults request a test makes without clicking the menu.
+    #[cfg(test)]
+    injected: Option<DefaultsRequest>,
 }
 
 impl VolumeSettingsDialog {
@@ -66,7 +89,20 @@ impl VolumeSettingsDialog {
             sent: original,
             up_down,
             state: DialogState::new(Tab::Inputs),
+            saved: None,
+            #[cfg(test)]
+            injected: None,
         }
+    }
+
+    #[cfg(test)]
+    pub fn request_for_test(&mut self, request: DefaultsRequest) {
+        self.injected = Some(request);
+    }
+
+    /// Tells the dialog the default the user has saved (or none), for its Defaults menu.
+    pub fn set_saved_default(&mut self, saved: Option<VolumeSettings>) {
+        self.saved = saved;
     }
 
     pub fn chart_id(&self) -> u64 {
@@ -84,7 +120,8 @@ impl VolumeSettingsDialog {
 
     pub fn show(&mut self, ctx: &Context) -> Outcome {
         let id = Id::new(("volume-settings-dialog", self.chart_id));
-        let reset = Cell::new(false);
+        let request = Cell::new(None);
+        let has_saved = self.saved.is_some();
         let mut draft = self.draft;
         let mut state = self.state.clone();
         let up_down = self.up_down;
@@ -107,14 +144,29 @@ impl VolumeSettingsDialog {
                     visibility_form::show(ui, &mut draft.visibility);
                 }
             },
-            |ui| defaults_menu(ui, &reset),
+            |ui| defaults_menu(ui, has_saved, &request),
         );
         self.state = state;
-        self.draft = if reset.get() {
-            VolumeSettings::default()
-        } else {
-            draft
-        };
+        self.draft = draft;
+        if let Some(MenuRequest::Reset) = request.get() {
+            self.draft = self.saved.unwrap_or_default();
+            // A number typed into the length field would otherwise stay on screen.
+            let field = id.with("length").with("field");
+            ctx.data_mut(|data| data.remove::<String>(field));
+            ctx.memory_mut(|memory| memory.surrender_focus(field));
+        }
+        #[cfg(test)]
+        if let Some(injected) = self.injected.take() {
+            return Outcome::Defaults(injected);
+        }
+        match request.get() {
+            // The draft is still previewed: `sent` is left, so the next frame sends it.
+            Some(MenuRequest::Save) => {
+                return Outcome::Defaults(DefaultsRequest::Save(self.draft));
+            }
+            Some(MenuRequest::Remove) => return Outcome::Defaults(DefaultsRequest::Remove),
+            _ => {}
+        }
         match action {
             DialogAction::Cancel => Outcome::Cancel,
             DialogAction::Ok => Outcome::Ok(self.draft),
@@ -265,18 +317,27 @@ fn length_field(ui: &mut Ui, id: Id, value: usize) -> Option<usize> {
     result.filter(|length| *length != value)
 }
 
-/// The footer's leading slot: Reset settings.
-fn defaults_menu(ui: &mut Ui, reset: &Cell<bool>) {
+/// The footer's leading slot: reset to the saved default (or the factory one), save the draft as
+/// the default, or forget the saved one.
+fn defaults_menu(ui: &mut Ui, has_saved: bool, request: &Cell<Option<MenuRequest>>) {
     let button = kit::push_button(ui, Some(Icon::Layers), "Defaults", true);
     kit::fitted_menu(
         ui,
         &button,
         egui::RectAlign::TOP_START,
-        &["Reset settings"],
+        &["Reset settings", "Save as default", "Remove my default"],
         |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             if kit::menu_item(ui, Icon::Undo, "Reset settings", true, false) {
-                reset.set(true);
+                request.set(Some(MenuRequest::Reset));
+                ui.close();
+            }
+            if kit::menu_item(ui, Icon::Check, "Save as default", true, false) {
+                request.set(Some(MenuRequest::Save));
+                ui.close();
+            }
+            if kit::menu_item(ui, Icon::Trash, "Remove my default", has_saved, false) {
+                request.set(Some(MenuRequest::Remove));
                 ui.close();
             }
         },
@@ -326,6 +387,136 @@ mod tests {
         }
         assert_eq!(previews.len(), 1);
         assert!(previews[0].show_ma);
+    }
+
+    /// Runs the dialog on a screen with a screen reader, so rows can be found by name.
+    struct Rig {
+        screen: Screen,
+        dialog: VolumeSettingsDialog,
+        labels: std::collections::HashMap<String, egui::Rect>,
+        outcomes: Vec<Outcome>,
+    }
+
+    impl Rig {
+        fn new(dialog: VolumeSettingsDialog) -> Self {
+            let screen = Screen::new(vec2(520.0, 620.0));
+            screen.ctx.enable_accesskit();
+            Self {
+                screen,
+                dialog,
+                labels: Default::default(),
+                outcomes: Vec::new(),
+            }
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            let dialog = &mut self.dialog;
+            let outcomes = &mut self.outcomes;
+            let full = self.screen.run(events, |ui| {
+                theme::sync(ui.ctx());
+                outcomes.push(dialog.show(ui.ctx()));
+            });
+            if let Some(update) = &full.platform_output.accesskit_update {
+                self.labels.clear();
+                for (_, node) in &update.nodes {
+                    if let (Some(label), Some(bounds)) = (node.label(), node.bounds()) {
+                        self.labels.insert(
+                            label.to_owned(),
+                            egui::Rect::from_min_max(
+                                egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+                                egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+
+        fn settle(&mut self) {
+            for _ in 0..4 {
+                self.frame(Vec::new());
+            }
+        }
+
+        fn click_named(&mut self, label: &str) {
+            let at = self
+                .labels
+                .get(label)
+                .unwrap_or_else(|| panic!("no {label:?} in {:?}", self.labels.keys()))
+                .center();
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            self.frame(vec![egui::Event::PointerMoved(at)]);
+            self.frame(vec![button(true)]);
+            self.frame(vec![button(false)]);
+            self.settle();
+        }
+
+        /// Opens the Defaults menu and clicks `row`.
+        fn choose(&mut self, row: &str) {
+            self.settle();
+            self.click_named("Defaults");
+            self.click_named(row);
+        }
+
+        fn last_preview(&self) -> Option<VolumeSettings> {
+            self.outcomes
+                .iter()
+                .rev()
+                .find_map(|outcome| match outcome {
+                    Outcome::Open(Some(settings)) => Some(*settings),
+                    _ => None,
+                })
+        }
+    }
+
+    fn edited() -> VolumeSettings {
+        VolumeSettings {
+            ma_length: 9,
+            show_ma: true,
+            ..VolumeSettings::default()
+        }
+    }
+
+    #[test]
+    fn reset_settings_goes_back_to_the_factory_defaults_and_previews_them() {
+        let mut dialog = VolumeSettingsDialog::open(1, edited(), up_down());
+        dialog.draft.ma_length = 33;
+        let mut rig = Rig::new(dialog);
+        rig.choose("Reset settings");
+        assert_eq!(rig.dialog.draft, VolumeSettings::default());
+        assert_eq!(rig.last_preview(), Some(VolumeSettings::default()));
+    }
+
+    #[test]
+    fn reset_settings_goes_back_to_the_saved_default() {
+        let mut dialog = VolumeSettingsDialog::open(1, VolumeSettings::default(), up_down());
+        dialog.set_saved_default(Some(edited()));
+        let mut rig = Rig::new(dialog);
+        rig.choose("Reset settings");
+        assert_eq!(rig.dialog.draft, edited());
+        assert_eq!(rig.last_preview(), Some(edited()));
+    }
+
+    #[test]
+    fn save_as_default_and_remove_my_default_ask_for_it() {
+        let mut dialog = VolumeSettingsDialog::open(1, edited(), up_down());
+        dialog.set_saved_default(Some(VolumeSettings::default()));
+        let mut rig = Rig::new(dialog);
+        rig.choose("Save as default");
+        assert!(
+            rig.outcomes
+                .contains(&Outcome::Defaults(DefaultsRequest::Save(edited())))
+        );
+        rig.choose("Remove my default");
+        assert!(
+            rig.outcomes
+                .contains(&Outcome::Defaults(DefaultsRequest::Remove))
+        );
     }
 
     #[test]

@@ -3,7 +3,8 @@
 
 use super::super::ChartWorkspace;
 use super::super::undo::Snapshot;
-use crate::ui::chart::volume_dialog::{Outcome, VolumeSettingsDialog};
+use crate::model::indicators::VolumeSettings;
+use crate::ui::chart::volume_dialog::{DefaultsRequest, Outcome, VolumeSettingsDialog};
 use eframe::egui;
 
 impl ChartWorkspace {
@@ -18,17 +19,25 @@ impl ChartWorkspace {
             return;
         }
         self.cancel_script_dialog();
+        let saved = self.saved_volume_default();
         self.volume_dialog = self
             .charts
             .iter()
             .find(|chart| chart.id == chart_id)
             .map(|chart| {
-                VolumeSettingsDialog::open(
+                let mut dialog = VolumeSettingsDialog::open(
                     chart_id,
                     chart.indicators.volume,
                     chart.chart.up_down_colors(),
-                )
+                );
+                dialog.set_saved_default(saved);
+                dialog
             });
+    }
+
+    /// The Volume settings the user saved as their default, if any.
+    pub(in crate::workspace) fn saved_volume_default(&self) -> Option<VolumeSettings> {
+        self.store.lock().ok()?.volume_default()
     }
 
     /// Draws Volume's dialog, if one is up, and applies what it returns.
@@ -48,6 +57,17 @@ impl ChartWorkspace {
             Outcome::Open(preview) => {
                 if let Some(settings) = preview {
                     chart.indicators.volume = settings;
+                }
+                self.volume_dialog = Some(dialog);
+            }
+            Outcome::Defaults(request) => {
+                if let Ok(store) = self.store.lock() {
+                    // A failed write leaves the menu showing what is really saved.
+                    let _ = match request {
+                        DefaultsRequest::Save(settings) => store.save_volume_default(&settings),
+                        DefaultsRequest::Remove => store.remove_volume_default(),
+                    };
+                    dialog.set_saved_default(store.volume_default());
                 }
                 self.volume_dialog = Some(dialog);
             }
@@ -109,6 +129,69 @@ mod tests {
             workspace.show_volume_dialog(ui.ctx());
         });
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn saved_default_is_written_applied_to_a_new_volume_and_removed() {
+        let (mut workspace, ctx, chart_id) = rig();
+        let saved = VolumeSettings {
+            ma_length: 7,
+            show_ma: true,
+            ..VolumeSettings::default()
+        };
+        workspace
+            .store
+            .lock()
+            .unwrap()
+            .save_volume_default(&saved)
+            .unwrap();
+        // A Volume added now starts from it; one already on the chart is left alone.
+        workspace.charts[0].indicators.show_volume = false;
+        workspace
+            .apply_indicator(chart_id, crate::model::BuiltIn::Volume, None)
+            .unwrap();
+        assert_eq!(volume(&workspace), saved);
+        workspace.charts[0].indicators.volume.ma_length = 3;
+        workspace
+            .apply_indicator(chart_id, crate::model::BuiltIn::Volume, None)
+            .unwrap();
+        assert_eq!(volume(&workspace).ma_length, 3);
+        // The picker's Add does the same.
+        workspace.charts[0].indicators.show_volume = false;
+        workspace.charts[0].indicators.volume = VolumeSettings::default();
+        workspace.apply_indicator_action(
+            chart_id,
+            &crate::ui::chart::indicator_strip::Action::Add(crate::model::BuiltIn::Volume),
+        );
+        assert_eq!(volume(&workspace), saved);
+
+        // The dialog saves its draft and forgets it again.
+        workspace.cancel_volume_dialog();
+        workspace.toggle_volume_dialog(chart_id);
+        let dialog = workspace.volume_dialog.as_mut().expect("open");
+        dialog.set_draft_for_test(|settings| settings.ma_length = 11);
+        dialog.request_for_test(DefaultsRequest::Save(VolumeSettings {
+            ma_length: 11,
+            ..saved
+        }));
+        frame(&mut workspace, &ctx);
+        assert_eq!(
+            workspace
+                .store
+                .lock()
+                .unwrap()
+                .volume_default()
+                .unwrap()
+                .ma_length,
+            11
+        );
+        workspace
+            .volume_dialog
+            .as_mut()
+            .expect("still open")
+            .request_for_test(DefaultsRequest::Remove);
+        frame(&mut workspace, &ctx);
+        assert!(workspace.store.lock().unwrap().volume_default().is_none());
     }
 
     #[test]

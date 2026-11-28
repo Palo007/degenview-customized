@@ -264,7 +264,8 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "indicatorPicker.favorites"
         | "timeframePicker.pinned"
         | "chart.defaultTemplate"
-        | "pine.defaults" => SettingPolicy::Portable(Merge::LastWriterWins),
+        | "pine.defaults"
+        | "volume.defaults" => SettingPolicy::Portable(Merge::LastWriterWins),
         "watchlist.flags" => SettingPolicy::Portable(Merge::ThreeWay),
         _ => SettingPolicy::Local,
     }
@@ -417,6 +418,10 @@ mod tests {
         );
         assert_eq!(
             setting_policy(crate::store::pine_defaults::KEY),
+            SettingPolicy::Portable(Merge::LastWriterWins)
+        );
+        assert_eq!(
+            setting_policy(crate::store::volume_default::KEY),
             SettingPolicy::Portable(Merge::LastWriterWins)
         );
         assert_eq!(

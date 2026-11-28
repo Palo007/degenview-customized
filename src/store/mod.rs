@@ -28,6 +28,7 @@ pub mod pinned_timeframes;
 pub mod portfolio;
 pub mod scripts;
 pub mod sync;
+pub mod volume_default;
 pub mod watchlist;
 pub mod webhook;
 

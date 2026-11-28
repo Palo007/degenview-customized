@@ -200,6 +200,7 @@ impl ChartWorkspace {
         kind: BuiltIn,
         ema_period: Option<usize>,
     ) -> Result<(IndicatorOutcome, IndicatorConfig), IndicatorError> {
+        let saved_volume = self.saved_volume_default();
         let chart = self
             .charts
             .iter_mut()
@@ -218,6 +219,12 @@ impl ChartWorkspace {
         }
         let before = chart.indicators;
         kind.set_applied(&mut chart.indicators, true);
+        if kind == BuiltIn::Volume
+            && !kind.applied(&before)
+            && let Some(saved) = saved_volume
+        {
+            chart.indicators.volume = saved;
+        }
         if let Some(period) = ema_period {
             chart.indicators.ema_period = period;
         }
@@ -360,8 +367,16 @@ impl ChartWorkspace {
                     return false;
                 }
                 self.remember_indicators(chart_id);
+                let saved_volume = self.saved_volume_default();
                 if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
+                    let was_applied = kind.applied(&chart.indicators);
                     kind.set_applied(&mut chart.indicators, true);
+                    if *kind == BuiltIn::Volume
+                        && !was_applied
+                        && let Some(saved) = saved_volume
+                    {
+                        chart.indicators.volume = saved;
+                    }
                 }
                 true
             }
