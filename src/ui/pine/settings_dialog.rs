@@ -94,7 +94,7 @@ pub struct PineSettingsDialog {
 
 impl PineSettingsDialog {
     /// `rows` are the styleable outputs of the script's last run; with none (it has not run, or
-    /// draws nothing) there is no Style tab.
+    /// draws nothing) the Style tab says so.
     pub fn open(chart_id: u64, instance: &PineInstance, rows: Vec<StyleRow>) -> Self {
         let program = compiler::compile(&instance.source, Limits::default(), &LibraryRegistry);
         let declared = program.declaration.title.trim();
@@ -102,6 +102,11 @@ impl PineSettingsDialog {
             "Script".to_owned()
         } else {
             declared.to_owned()
+        };
+        let first = if program.input_schema.inputs.is_empty() {
+            Tab::Style
+        } else {
+            Tab::Inputs
         };
         Self {
             chart_id,
@@ -113,7 +118,7 @@ impl PineSettingsDialog {
             inputs: instance.input_values(),
             style: instance.style_overrides.clone(),
             visibility: instance.visibility,
-            state: DialogState::new(Tab::Inputs),
+            state: DialogState::new(first),
             saved: None,
             inputs_pending: false,
             settle_at: None,
@@ -148,18 +153,12 @@ impl PineSettingsDialog {
         !self.schema.inputs.is_empty()
     }
 
-    fn has_style(&self) -> bool {
-        !self.rows.is_empty()
-    }
-
     fn tabs(&self) -> Vec<(Tab, &'static str)> {
         let mut tabs = Vec::new();
-        if self.has_inputs() || !self.has_style() {
+        if self.has_inputs() {
             tabs.push((Tab::Inputs, "Inputs"));
         }
-        if self.has_style() {
-            tabs.push((Tab::Style, "Style"));
-        }
+        tabs.push((Tab::Style, "Style"));
         tabs.push((Tab::Visibility, "Visibility"));
         tabs
     }
@@ -197,14 +196,6 @@ impl PineSettingsDialog {
                     visibility_edited |= visibility_form::show(ui, &mut visibility);
                 }
                 Tab::Inputs => {
-                    if self.schema.inputs.is_empty() {
-                        ui.label(kit::text(
-                            "This script has no inputs or style options.",
-                            kit::size::BODY,
-                            kit::REGULAR,
-                            theme::text_secondary(),
-                        ));
-                    }
                     for edit in inputs_form::show(ui, &self.schema, &inputs) {
                         inputs::apply_edit(&mut inputs, &self.schema, edit);
                         inputs_edited = true;
@@ -342,6 +333,8 @@ impl PineSettingsDialog {
 mod tests {
     use super::*;
     use crate::pine::compiler::program::InputValue;
+    use crate::pine::outputs::LineStyle;
+    use crate::pine::outputs::plot_kind::PlotKind;
     use crate::pine::outputs::style_overrides::StyleKind;
     use eframe::egui::vec2;
     const WITH_INPUT: &str =
@@ -394,15 +387,26 @@ mod tests {
         };
         let all = [Tab::Inputs, Tab::Style, Tab::Visibility];
         assert_eq!(tabs(WITH_INPUT, vec![row()]), all);
-        assert_eq!(tabs(WITH_INPUT, Vec::new()), [Tab::Inputs, Tab::Visibility]);
+        assert_eq!(tabs(WITH_INPUT, Vec::new()), all);
         assert_eq!(
             tabs("plot(close)", vec![row()]),
             [Tab::Style, Tab::Visibility]
         );
-        assert_eq!(
-            tabs("plot(close)", Vec::new()),
-            [Tab::Inputs, Tab::Visibility]
-        );
+    }
+
+    #[test]
+    fn a_script_without_rows_still_has_a_style_tab() {
+        let dialog = PineSettingsDialog::open(1, &instance("plot(close)"), Vec::new());
+        let tabs: Vec<Tab> = dialog.tabs().into_iter().map(|(tab, _)| tab).collect();
+        assert_eq!(tabs, [Tab::Style, Tab::Visibility]);
+    }
+
+    #[test]
+    fn a_script_without_inputs_opens_on_style() {
+        let dialog = PineSettingsDialog::open(1, &instance("plot(close)"), vec![row()]);
+        assert_eq!(dialog.state.tab, Tab::Style);
+        let dialog = PineSettingsDialog::open(1, &instance(WITH_INPUT), vec![row()]);
+        assert_eq!(dialog.state.tab, Tab::Inputs);
     }
 
     #[test]
@@ -455,22 +459,60 @@ mod tests {
         }
         let _restore = theme::RestoreDefaultTheme;
         let source = "//@version=5\nindicator(\"Squeeze Momentum\")\nlen = input.int(20, \"Length\", group = \"CHART OPTIONS TOP\", inline = \"a\")\nmult = input.float(2.0, \"Multiplier\", group = \"CHART OPTIONS TOP\")\nplot(close)";
-        for (name, tab) in [
-            ("dialog-inputs", Tab::Inputs),
-            ("dialog-style", Tab::Style),
-            ("dialog-visibility", Tab::Visibility),
+        let plot = |id: usize, title: &str, color: Option<u32>, kind: PlotKind| StyleRow {
+            kind: StyleKind::Plot,
+            output_id: id,
+            title: title.into(),
+            default_color: color,
+            default_width: Some(2),
+            default_kind: Some(kind),
+            default_line_style: Some(LineStyle::Solid),
+            default_price_line: Some(false),
+        };
+        let rows = vec![
+            plot(0, "Plot", Some(0x2962_FFFF), PlotKind::Line),
+            plot(1, "Signal", Some(0xFF6D_00FF), PlotKind::Circles),
+            plot(2, "Histogram", None, PlotKind::Line),
+            StyleRow {
+                kind: StyleKind::Hline,
+                output_id: 3,
+                title: "Upper band".into(),
+                default_color: Some(0x7878_78FF),
+                default_width: Some(1),
+                default_line_style: Some(LineStyle::Dashed),
+                ..StyleRow::default()
+            },
+            StyleRow {
+                kind: StyleKind::Fill,
+                output_id: 4,
+                title: "Fill".into(),
+                default_color: Some(0x2962_FF33),
+                ..StyleRow::default()
+            },
+        ];
+        let cases = [
+            ("dialog-inputs", Tab::Inputs, rows.clone()),
+            ("dialog-style", Tab::Style, rows.clone()),
+            ("dialog-style-empty", Tab::Style, Vec::new()),
+            ("dialog-visibility", Tab::Visibility, rows),
+        ];
+        for (suffix, app_theme) in [
+            ("dark", crate::ui::theme::AppTheme::Dark),
+            ("light", crate::ui::theme::AppTheme::Light),
         ] {
-            let mut dialog = PineSettingsDialog::open(1, &instance(source), vec![row()]);
-            dialog.state.tab = tab;
-            let mut screen = Screen::new(vec2(560.0, 760.0));
-            let mut last = None;
-            for _ in 0..5 {
-                last = Some(screen.run(Vec::new(), |ui| {
-                    theme::sync(ui.ctx());
-                    dialog.show(ui.ctx());
-                }));
+            for (name, tab, rows) in &cases {
+                let mut dialog = PineSettingsDialog::open(1, &instance(source), rows.clone());
+                dialog.state.tab = *tab;
+                let mut screen = Screen::new(vec2(560.0, 760.0));
+                crate::ui::theme::apply(&screen.ctx, app_theme);
+                let mut last = None;
+                for _ in 0..5 {
+                    last = Some(screen.run(Vec::new(), |ui| {
+                        dialog.show(ui.ctx());
+                    }));
+                }
+                screen.save(&format!("{name}-{suffix}"), last.expect("a frame"));
             }
-            screen.save(name, last.expect("a frame"));
         }
     }
 }

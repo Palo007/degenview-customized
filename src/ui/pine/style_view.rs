@@ -1,9 +1,9 @@
 //! The Style page of a script's settings, ported from `PineStyleView`: one row per output the
-//! script draws, with a checkbox for whether it is drawn and, where the script uses one fixed colour or width, a
-//! colour well and a width stepper. A row the user changed shows a revert button. Stateless: it
+//! script draws, with a checkbox for whether it is drawn and, beside it, the colour with its
+//! thickness and line style (and, on a plot, the plot-type button). A row the user changed shows a revert button. Stateless: it
 //! reads the overrides and returns the next map when something changed.
 
-use crate::pine::outputs::plot_kind::PlotKind;
+use super::style_controls;
 use crate::pine::outputs::style_overrides::{StyleAttribute, StyleKind, StyleOverrides, StyleRow};
 use crate::pine_studio::inputs::{color_from_rgba, rgba_from_color};
 use crate::ui::icons::{self, Icon};
@@ -14,11 +14,9 @@ use std::collections::HashMap;
 
 const ROW_HEIGHT: f32 = 36.0;
 const GAP: f32 = 10.0;
-const WIDTH_COLUMN: f32 = 78.0;
-const COLOR_COLUMN: f32 = 38.0;
 const BUTTON_COLUMN: f32 = 28.0;
-/// The widest line a row offers.
-const WIDTHS: std::ops::RangeInclusive<i64> = 1..=10;
+/// What the page says when the script draws nothing with a style.
+pub const EMPTY_NOTE: &str = "Nothing here has a style to set. Lines, boxes and labels the script draws keep the look it gives them.";
 
 pub fn show(
     ui: &mut Ui,
@@ -27,6 +25,18 @@ pub fn show(
 ) -> Option<HashMap<String, String>> {
     let mut next = None;
     let style = StyleOverrides::new(overrides.clone());
+    if rows.is_empty() {
+        ui.add(
+            egui::Label::new(kit::text(
+                EMPTY_NOTE,
+                size::BODY,
+                REGULAR,
+                theme::text_secondary(),
+            ))
+            .wrap(),
+        );
+        return None;
+    }
     kit::card_frame(false)
         .inner_margin(Margin::ZERO)
         .show(ui, |ui| {
@@ -49,7 +59,7 @@ pub fn show(
             ui.add_space(4.0);
             ui.add(
                 egui::Label::new(kit::text(
-                    "Outputs without a color well take their color bar by bar from the script.",
+                    "Outputs whose color the script sets bar by bar keep it; their swatch sets only the line.",
                     size::CAPTION + 0.5,
                     REGULAR,
                     theme::text_tertiary(),
@@ -86,7 +96,12 @@ fn row_view(
     let id = Id::new(("style-row", row.id()));
     let mut next = None;
 
-    // Right to left: revert, colour, width — then the title takes what is left.
+    // Right to left: revert, then the plot-type button and the stroke well; the title takes what
+    // is left.
+    let has_controls = matches!(row.kind, StyleKind::Plot | StyleKind::Hline);
+    // Every row reserves the type button's place so the swatches line up.
+    let button_space = style_controls::FULL.button + GAP / 2.0;
+    let well_width = style_controls::FULL.swatch.x + button_space;
     let mut right = rect.right() - 12.0;
     let mut slot = |width: f32| {
         let slot = Rect::from_min_max(
@@ -97,8 +112,7 @@ fn row_view(
         slot
     };
     let revert_slot = slot(BUTTON_COLUMN);
-    let color_slot = slot(COLOR_COLUMN);
-    let width_slot = slot(WIDTH_COLUMN);
+    let well_slot = slot(well_width);
     let title_right = right + GAP - 8.0;
 
     // The checkbox (is the output drawn) and the title.
@@ -146,56 +160,46 @@ fn row_view(
         ui.scope_builder(UiBuilder::new().max_rect(slot).layout(layout), |ui| add(ui));
     };
 
-    if let Some(default_width) = row
-        .default_width
-        .filter(|_| row.default_kind.is_none_or(PlotKind::has_width))
-    {
-        let width = style
-            .width(row.kind, row.output_id)
-            .unwrap_or(default_width) as i64;
+    if has_controls {
         place(
             ui,
-            width_slot,
+            well_slot,
             Layout::right_to_left(Align::Center),
             &mut |ui| {
                 ui.add_enabled_ui(!hidden, |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let stepped = kit::stepper(ui, id.with("width"), width, WIDTHS, 1);
-                    ui.label(kit::text(
-                        width.to_string(),
-                        size::SUBHEADLINE + 1.0,
-                        REGULAR,
-                        theme::text_secondary(),
-                    ));
-                    if let Some(value) = stepped {
-                        next = Some(StyleOverrides::setting(
-                            overrides.clone(),
-                            row.kind,
-                            row.output_id,
-                            StyleAttribute::Width,
-                            (value as usize != default_width).then(|| value.to_string()),
-                        ));
+                    ui.spacing_mut().item_spacing.x = GAP / 2.0;
+                    if !style_controls::has_type_button(row) {
+                        ui.add_space(button_space);
                     }
-                })
-                .response
-                .on_hover_text("Line width");
+                    let edit = style_controls::controls(
+                        ui,
+                        row,
+                        style,
+                        overrides,
+                        style_controls::ColorSource::Row,
+                        id,
+                        style_controls::FULL,
+                    );
+                    if edit.style.is_some() {
+                        next = edit.style;
+                    }
+                });
             },
         );
-    }
-
-    if let Some(default_color) = row.default_color {
+    } else if let Some(default_color) = row.default_color {
         let current = style
             .color(row.kind, row.output_id)
             .unwrap_or(default_color);
         place(
             ui,
-            color_slot,
-            Layout::centered_and_justified(egui::Direction::LeftToRight),
+            well_slot,
+            Layout::right_to_left(Align::Center),
             &mut |ui| {
                 ui.add_enabled_ui(!hidden, |ui| {
+                    ui.add_space(button_space);
                     let picked = kit::color_well(
                         ui,
-                        vec2(COLOR_COLUMN - 6.0, 22.0),
+                        vec2(style_controls::FULL.swatch.x - 6.0, 22.0),
                         &format!("{} color", row.title),
                         color_from_rgba(current),
                         egui::color_picker::Alpha::OnlyBlend,
@@ -234,6 +238,8 @@ fn row_view(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pine::outputs::LineStyle;
+    use crate::pine::outputs::plot_kind::PlotKind;
 
     fn row(kind: StyleKind, color: Option<u32>, width: Option<usize>) -> StyleRow {
         StyleRow {
@@ -253,14 +259,35 @@ mod tests {
         assert!(!has_per_bar_rows(&[row(StyleKind::Candle, None, None)]));
     }
 
+    fn plot_row() -> StyleRow {
+        StyleRow {
+            default_kind: Some(PlotKind::Line),
+            default_line_style: Some(LineStyle::Solid),
+            default_price_line: Some(false),
+            ..row(StyleKind::Plot, Some(0xff00_00ff), Some(2))
+        }
+    }
+
     #[test]
     fn the_page_draws_rows_with_and_without_overrides() {
         let rows = [
-            row(StyleKind::Plot, Some(0xff00_00ff), Some(2)),
+            plot_row(),
+            StyleRow {
+                kind: StyleKind::Hline,
+                output_id: 1,
+                default_kind: None,
+                ..plot_row()
+            },
+            StyleRow {
+                output_id: 2,
+                ..row(StyleKind::Plot, None, Some(1))
+            },
+            row(StyleKind::Fill, Some(0x1122_3344), None),
             row(StyleKind::Fill, None, None),
         ];
         let mut overrides = HashMap::new();
         overrides.insert("plot.0.visible".to_owned(), "false".to_owned());
+        overrides.insert("plot.0.plotstyle".to_owned(), "columns".to_owned());
         let ctx = egui::Context::default();
         for overrides in [HashMap::new(), overrides] {
             for _ in 0..2 {
@@ -270,5 +297,66 @@ mod tests {
                 output.textures_delta.clear();
             }
         }
+    }
+
+    #[test]
+    fn the_empty_page_explains_why() {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert!(show(ui, &[], &HashMap::new()).is_none());
+        });
+        output.textures_delta.clear();
+        let painted = format!("{:?}", output.shapes);
+        assert!(
+            painted.contains("Nothing here has a style to set"),
+            "{painted}"
+        );
+    }
+
+    #[test]
+    fn an_hline_row_has_no_type_button() {
+        assert!(style_controls::has_type_button(&plot_row()));
+        let hline = StyleRow {
+            kind: StyleKind::Hline,
+            ..plot_row()
+        };
+        assert!(!style_controls::has_type_button(&hline));
+    }
+
+    #[test]
+    fn clicking_the_type_button_opens_the_menu() {
+        use crate::ui::render_tests::Screen;
+        let rows = [plot_row()];
+        let mut screen = Screen::new(vec2(480.0, 200.0));
+        let button = std::cell::Cell::new(egui::Pos2::ZERO);
+        let frame = |screen: &mut Screen, events: Vec<egui::Event>| {
+            screen.run(events, |ui| {
+                let top = ui.max_rect().top();
+                let right = ui.max_rect().right();
+                let _ = show(ui, &rows, &HashMap::new());
+                // Row slots from the right: 12 margin, revert 28 + gap 10, then the button.
+                button.set(egui::pos2(
+                    right - 12.0 - 38.0 - 14.0,
+                    top + ROW_HEIGHT / 2.0,
+                ));
+            });
+        };
+        for _ in 0..2 {
+            frame(&mut screen, Vec::new());
+        }
+        let at = button.get();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut screen, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut screen, vec![press(true)]);
+        frame(&mut screen, vec![press(false)]);
+        for _ in 0..3 {
+            frame(&mut screen, Vec::new());
+        }
+        assert!(egui::Popup::is_any_open(&screen.ctx));
     }
 }

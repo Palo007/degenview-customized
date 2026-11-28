@@ -8,4 +8,5 @@ pub mod plot_type_menu;
 pub mod report;
 pub mod script_catalog;
 pub mod settings_dialog;
+pub mod style_controls;
 pub mod style_view;

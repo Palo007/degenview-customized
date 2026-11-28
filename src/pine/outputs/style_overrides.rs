@@ -123,7 +123,6 @@ impl StyleOverrides {
     }
 
     /// The plot type `row` shows: the user's, else the script's.
-    #[allow(dead_code, reason = "read by the Style tab")]
     pub fn row_kind(&self, row: &StyleRow) -> Option<PlotKind> {
         self.plot_kind(row.output_id)
             .filter(|_| row.kind == StyleKind::Plot)
@@ -131,20 +130,17 @@ impl StyleOverrides {
     }
 
     /// The line width `row` shows: the user's, else the script's.
-    #[allow(dead_code, reason = "read by the Style tab")]
     pub fn row_width(&self, row: &StyleRow) -> Option<usize> {
         self.width(row.kind, row.output_id).or(row.default_width)
     }
 
     /// The line style `row` shows: the user's, else the script's.
-    #[allow(dead_code, reason = "read by the Style tab")]
     pub fn row_line_style(&self, row: &StyleRow) -> Option<LineStyle> {
         self.line_style(row.kind, row.output_id)
             .or(row.default_line_style)
     }
 
     /// Whether `row` shows a price line: the user's choice, else the script's.
-    #[allow(dead_code, reason = "read by the Style tab")]
     pub fn row_price_line(&self, row: &StyleRow) -> Option<bool> {
         self.price_line(row.output_id)
             .filter(|_| row.kind == StyleKind::Plot)

@@ -36,7 +36,6 @@ impl PlotKind {
         Self::Circles,
     ];
 
-    #[allow(dead_code, reason = "read by the plot-type menu")]
     pub fn label(self) -> &'static str {
         match self {
             Self::Line => "Line",
@@ -54,7 +53,6 @@ impl PlotKind {
     }
 
     /// The stored form: the suffix of Pine's `plot.style_*` constant.
-    #[allow(dead_code, reason = "stored by the plot-type menu")]
     pub fn raw(self) -> &'static str {
         match self {
             Self::Line => "line",
@@ -115,7 +113,6 @@ impl PlotKind {
     }
 
     /// Whether the type draws a line that can be dashed or dotted (also the top line of an area).
-    #[allow(dead_code, reason = "read by the Style tab")]
     pub fn has_line_style(self) -> bool {
         !matches!(
             self,
@@ -125,7 +122,6 @@ impl PlotKind {
 }
 
 /// The stored form of a line style: `solid`, `dashed` or `dotted` (the arrow styles are solid).
-#[allow(dead_code, reason = "stored by the line-style chips")]
 pub fn line_style_raw(style: LineStyle) -> &'static str {
     match style {
         LineStyle::Dashed => "dashed",

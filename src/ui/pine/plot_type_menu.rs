@@ -19,16 +19,17 @@ pub enum PlotTypeEdit {
     PriceLine(bool),
 }
 
-#[allow(dead_code, reason = "the Style tab's rows use it from the next slice")]
-/// The button for the plot `name`, showing `kind`. Returns what the menu changed this frame.
+/// The button (a square of `side`) for the plot `name`, showing `kind`. Returns what the menu
+/// changed this frame.
 pub fn button(
     ui: &mut Ui,
     id: Id,
     name: &str,
     kind: PlotKind,
     price_line: bool,
+    side: f32,
 ) -> Option<PlotTypeEdit> {
-    button_seen(ui, id, name, kind, price_line, &mut Vec::new())
+    button_seen(ui, id, name, kind, price_line, side, &mut Vec::new())
 }
 
 /// [`button`], also reporting where each menu row was drawn (the tests click there).
@@ -38,9 +39,10 @@ fn button_seen(
     name: &str,
     kind: PlotKind,
     price_line: bool,
+    side: f32,
     seen: &mut Vec<(Option<PlotKind>, Rect)>,
 ) -> Option<PlotTypeEdit> {
-    let (rect, response) = ui.allocate_exact_size(vec2(BUTTON, BUTTON), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let response =
         crate::ui::accessibility::label(response, format!("{name}: plot type, {}", kind.label()))
             .on_hover_text("Plot type");
@@ -246,6 +248,7 @@ mod tests {
                     "Plot 1",
                     PlotKind::Line,
                     price_line,
+                    BUTTON,
                     seen,
                 ) {
                     picked.push(edit);
