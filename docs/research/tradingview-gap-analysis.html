@@ -372,11 +372,12 @@ tr.hide{display:none}
 <nav class="toc"><div class="in"><a href="#filters"><b>⚲</b>Filter</a><a href="#s1"><b>1</b>Verdict</a><a href="#s2"><b>2</b>Method</a><a href="#s3"><b>3</b>Markets and data</a><a href="#s4"><b>4</b>Chart</a><a href="#s5"><b>5</b>Drawing tools</a><a href="#s6"><b>6</b>Indicators and Pine Script</a><a href="#s7"><b>7</b>Alerts and trading</a><a href="#s8"><b>8</b>Keys</a><a href="#s9"><b>9</b>Top gaps</a><a href="#s10"><b>10</b>Open checks</a></div></nav>
 
 <div class="callout warn">
-  <p><b>Verdict:</b> DegenView matches TradingView on the core chart, drawings, Pine and alerts, and is ahead on Pine tooling, AI, MCP, portfolio and market-flow panels. It is behind on data breadth (no futures or perpetuals, no screener, news or fundamentals) and reach (desktop only).</p>
-  <p>Act on these first: perpetual and futures charts, alerts on sloped lines and Fibonacci levels, compare overlays.</p>
+  <p><b>Verdict:</b> DegenView matches TradingView on the core chart, drawings, Pine and alerts, and is ahead on Pine tooling, AI, MCP, portfolio and market-flow panels. It is behind on data breadth (perpetuals and futures mostly through the TradingView source; no screener, news or fundamentals) and reach (desktop only).</p>
+  <p>Act on these first: screener and news / economic calendar, fundamentals, per-pane vertical scales.</p>
 </div>
 
 <div class="callout ok">
+  <p><b>Update, 28 November 2026:</b> layout menu with grid presets and "Sync in layout", Alt+Enter maximize, time-range buttons, perpetual order books (Binance, Bybit), alerts on sloped lines and Fibonacci levels, and compare overlays with Area/Candles, new pane and own axis are built and merged into main. Not yet tried in the running app.</p>
   <p><b>Update, 27 November 2026:</b> chart keys (← → scroll, Ctrl+↑/↓ zoom, Alt+A alert, Alt+Shift+R rectangle), Go to date (Alt+G), Invert scale (Alt+I) and "Extend right" on the fixed range volume profile are built, on branch chart-keys-tier2. Not yet tried in the running app.</p>
   <p><b>Update, 25 November 2026:</b> time-axis labels and the crosshair time tag now continue into the empty space right of the newest bar, like TradingView.</p>
 </div>
@@ -384,20 +385,20 @@ tr.hide{display:none}
 <section id="s1">
   <h2><span class="num">1</span> How big is the gap?</h2>
   <div class="stats">
-    <div><span class="stat">42/89 <small>parity rows</small></span></div>
-    <div><span class="stat">24 <small>partial</small></span></div>
-    <div><span class="stat">11 <small>missing</small></span></div>
+    <div><span class="stat">45/90 <small>parity rows</small></span></div>
+    <div><span class="stat">25 <small>partial</small></span></div>
+    <div><span class="stat">8 <small>missing</small></span></div>
     <div><span class="stat">12 <small>DegenView-only (ahead)</small></span></div>
   </div>
   <table>
     <tr><th>Area</th><th>Parity</th><th>Partial</th><th>Missing</th><th>DegenView-only</th></tr>
-<tr><td>Markets and data</td><td class="n">3</td><td class="n">4</td><td class="n">4</td><td class="n">4</td></tr>
-<tr><td>Chart, scales and navigation</td><td class="n">15</td><td class="n">7</td><td class="n">2</td><td class="n">1</td></tr>
+<tr><td>Markets and data</td><td class="n">3</td><td class="n">5</td><td class="n">3</td><td class="n">4</td></tr>
+<tr><td>Chart, scales and navigation</td><td class="n">18</td><td class="n">7</td><td class="n">0</td><td class="n">1</td></tr>
 <tr><td>Drawing tools</td><td class="n">6</td><td class="n">6</td><td class="n">0</td><td class="n">1</td></tr>
 <tr><td>Indicators and Pine Script</td><td class="n">7</td><td class="n">3</td><td class="n">2</td><td class="n">4</td></tr>
 <tr><td>Alerts and trading</td><td class="n">4</td><td class="n">2</td><td class="n">1</td><td class="n">1</td></tr>
 <tr><td>Keys, app and platform</td><td class="n">7</td><td class="n">2</td><td class="n">2</td><td class="n">1</td></tr>
-    <tr><td><b>Total</b></td><td class="n"><b>42</b></td><td class="n"><b>24</b></td><td class="n"><b>11</b></td><td class="n"><b>12</b></td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>45</b></td><td class="n"><b>25</b></td><td class="n"><b>8</b></td><td class="n"><b>12</b></td></tr>
   </table>
 </section>
 
@@ -426,7 +427,7 @@ tr.hide{display:none}
   <p class="lede">Where the prices come from and what the app shows next to them.</p>
   <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
 <tr data-s="parity"><td>Markets</td><td>Crypto spot, many venues</td><td>Many feeds</td><td><span class="chip ok">Parity</span></td><td>Binance, Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, CoinGecko, DEX pairs. README.md; docs/agent-guides/market-data.md</td></tr>
-<tr data-s="missing"><td>Markets</td><td>Crypto perpetuals and futures</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Charts are spot only. docs/market-flow.md "Not done"; market-data.md (Bybit "spot only")</td></tr>
+<tr data-s="partial"><td>Markets</td><td>Crypto perpetuals and futures</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Binance USDⓈ-M perpetuals have a native source; other perpetuals and dated futures come through the TradingView source. No native Bybit, OKX or COIN-M charts. docs/symbol-picker.md, market-data.md</td></tr>
 <tr data-s="partial"><td>Markets</td><td>US stocks and ETFs</td><td>Real-time, paid tiers</td><td><span class="chip warn">Partial</span></td><td>Alpaca. Free key gives IEX only (2-4% of volume), SIP is delayed. market-data.md "Alpaca feeds"</td></tr>
 <tr data-s="partial"><td>Markets</td><td>Forex, futures, global stocks, indices</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>A TradingView source is listed in market-data.md:90 and planned in docs/degenview-tradingview-source.md. Whether it ships and works: unverified</td></tr>
 <tr data-s="only"><td>Markets</td><td>Prediction markets (Polymarket, Kalshi)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Charted as probabilities. README.md</td></tr>
@@ -437,7 +438,7 @@ tr.hide{display:none}
 <tr data-s="missing"><td>Markets</td><td>Screener (stocks, crypto)</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Nothing in README, AGENTS.md or docs. Absent</td></tr>
 <tr data-s="missing"><td>Markets</td><td>News, economic calendar, earnings</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Nothing in README or docs. Absent</td></tr>
 <tr data-s="missing"><td>Markets</td><td>Fundamentals and financial statements</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>No request.financial-style data found in docs/agent-guides/pine.md. Unverified</td></tr>
-<tr data-s="partial"><td>Markets</td><td>Order book (DOM)</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Binance spot only, no click-to-trade. docs/market-flow.md:199+</td></tr>
+<tr data-s="partial"><td>Markets</td><td>Order book (DOM)</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Binance and Bybit, spot and perpetuals (2026-11-28). No dated futures, COIN-M or other exchanges, no click-to-trade. docs/market-flow.md</td></tr>
 <tr data-s="only"><td>Markets</td><td>Liquidations and taker flow panel</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Several exchanges. docs/market-flow.md</td></tr>
 <tr data-s="only"><td>Markets</td><td>Session statistics (gap fills, weekday effects)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>With sample sizes; also an MCP tool. docs/session-stats.md</td></tr>
 </table></div>
@@ -456,15 +457,16 @@ tr.hide{display:none}
 <tr data-s="parity"><td>Navigation</td><td>Time-axis labels and crosshair time tag in the empty space right of the newest bar</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Fixed 2026-11-25. Negative right_offset is empty space (chart-navigation.md). Not yet driven with a physical mouse</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Go to date</td><td>Yes (Alt+G)</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-27: Alt+G sheet and time-axis menu row; loads older history. docs/chart-navigation.md "Go to date"</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Navigation buttons (zoom, scroll, reset)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md table</td></tr>
-<tr data-s="missing"><td>Navigation</td><td>Time-range buttons (1D, 5D, 1M ...)</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>No doc or key found. Unverified</td></tr>
+<tr data-s="parity"><td>Navigation</td><td>Time-range buttons (1D, 5D, 1M ...)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>1D 5D 1M 3M 6M YTD 1Y 5Y All under each chart; sets a fitting interval, then the span (2026-11-28). docs/chart-navigation.md</td></tr>
 <tr data-s="parity"><td>Cursors</td><td>Cross, Dot, Arrow, Demonstration, Eraser; values tooltip</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-cursors.md</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Grid of charts and saved layouts</td><td>Up to 8 on paid plans</td><td><span class="chip ok">Parity</span></td><td>README.md; docs/agent-guides/tabs-state.md. Chart limit: unverified</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Link zoom and position between charts</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-sync.md. Weekend drift across gaps noted at :201</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Link symbol, interval, time between tabs and windows</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/tab-linking.md (colour-tagged tabs)</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Layout menu: grid presets and "Sync in layout"</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Presets for 1-8 charts; Symbol, Interval, Crosshair, Time, Date range switches (2026-11-28). Fewer presets than TradingView, since charts are drag-and-drop. docs/workspace-toolbar.md, docs/chart-sync.md</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Pane buttons and drag-to-resize panes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md; changes/pane-drag-resize.md</td></tr>
-<tr data-s="missing"><td>Layout</td><td>Maximize one chart in the grid</td><td>Yes (Alt+Enter)</td><td><span class="chip bad">Missing</span></td><td>Roadmap tier 3 only</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Maximize one chart in the grid</td><td>Yes (Alt+Enter)</td><td><span class="chip ok">Parity</span></td><td>Alt+Enter toggles; not saved (2026-11-28). docs/keyboard-shortcuts.md</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Chart settings, canvas, templates, apply to all</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md (checked against TV pages)</td></tr>
-<tr data-s="partial"><td>Layout</td><td>Compare and overlay markets</td><td>New pane, own axis, any series style</td><td><span class="chip warn">Partial</span></td><td>Lines only, no new pane, no second axis column. docs/chart-overlays.md:205</td></tr>
+<tr data-s="partial"><td>Layout</td><td>Compare and overlay markets</td><td>New pane, own axis, any series style</td><td><span class="chip warn">Partial</span></td><td>Line, Area and Candles; New pane; own axis left or right (2026-11-28). All new-pane overlays share one pane, which cannot be dragged or folded. docs/chart-overlays.md</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Right-click menus, Object tree, Table view</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-context-menu.md</td></tr>
 <tr data-s="partial"><td>Replay</td><td>Bar replay</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Exists, no lookahead (README.md). Untested end to end; alerts and paper orders disabled during replay. chart-navigation.md:265; chart-context-menu.md:255</td></tr>
 <tr data-s="parity"><td>Replay</td><td>Replay keys (step, play)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>shortcut.rs REPLAY_*</td></tr>
@@ -479,7 +481,7 @@ tr.hide{display:none}
   <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
 <tr data-s="partial"><td>Drawings</td><td>Tool count</td><td>110+ (general knowledge)</td><td><span class="chip warn">Partial</span></td><td>80+ tools. README.md; docs/drawing-tools.md</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Lines, channels, pitchforks, brushes, shapes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>33 tools in two flyouts. docs/drawing-tools.md. Geometry inferred, not compared with TV</td></tr>
-<tr data-s="partial"><td>Drawings</td><td>Fibonacci and Gann</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Present; levels grid on the Style tab (2026-11-28). Typed text on a level and alerts on levels not done. docs/fibonacci-gann-tools.md:101,212</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Fibonacci and Gann</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Present; levels grid on the Style tab (2026-11-28). Alerts on retracement and extension levels (2026-11-28). Typed text on a level not done. docs/fibonacci-gann-tools.md:101,212</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Chart patterns, Elliott waves, cycles</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Six of fifteen Elliott degrees missing; no auto scan or targets. docs/pattern-tools.md:222+</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Position, forecast, volume profile, VWAP, measure</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>No account link, no contract specs, volume from chart bars. Fixed range profile has "Extend right" (2026-11-27). docs/forecast-tools.md:228+</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Text, note, table, image, post tools</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/annotation-tools.md</td></tr>
@@ -488,7 +490,7 @@ tr.hide{display:none}
 <tr data-s="parity"><td>Drawings</td><td>Draw in indicator panes (RSI, MACD, …)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>New 27 Nov 2026, branch feat/pane-drawings-magnet, not merged yet. Every tool works in a pane; drawings go with the indicator; Undo brings both back. docs/drawing-tools.md#panes</td></tr>
 <tr data-s="parity"><td>Drawings</td><td>Magnet shows the snap point before the click</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>New 27 Nov 2026, same branch. The crosshair jumps to the bar's OHLC (or the indicator value in a pane). docs/drawing-tools.md (Magnet and Keep drawing); docs/chart-cursors.md</td></tr>
 <tr data-s="partial"><td>Drawings</td><td>Names, folders, multi-select</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Names and folders in Object tree; multi-selection is not grouped on the chart. drawing-tools.md:356+</td></tr>
-<tr data-s="partial"><td>Drawings</td><td>Alert on a drawing</td><td>Any line</td><td><span class="chip warn">Partial</span></td><td>Horizontal line only, opens the editor. Sloped lines need a time-based condition. drawing-tools.md:356</td></tr>
+<tr data-s="partial"><td>Drawings</td><td>Alert on a drawing</td><td>Any line</td><td><span class="chip warn">Partial</span></td><td>Horizontal line, trend line, ray, extended line and Fib levels (2026-11-28). Not channels, info lines or trend angles. drawing-tools.md</td></tr>
 <tr data-s="only"><td>Drawings</td><td>Draw and edit through MCP</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Partly: some tools can be created, others only listed or deleted. drawing-tools.md</td></tr>
 </table></div>
 </section>
@@ -554,10 +556,10 @@ tr.hide{display:none}
     <tr><th>#</th><th>Gap</th><th>Effort</th><th>Why / where</th></tr>
 <tr><td class="n">1</td><td><s>Chart keys: arrows scroll, Ctrl+arrows zoom, Alt+A alert, more drawing-tool chords</s></td><td class="n"><span class="badge p5">S</span></td><td>Done 2026-11-27 (branch chart-keys-tier2). Left: one-bar arrow step, Ctrl+← →, Alt+Shift+← →.</td></tr>
 <tr><td class="n">2</td><td><s>Go to date (Alt+G) and invert price scale (Alt+I)</s></td><td class="n"><span class="badge p3">M</span></td><td>Done 2026-11-27 (branch chart-keys-tier2).</td></tr>
-<tr><td class="n">3</td><td>Perpetual and futures charts, then the order book for them</td><td class="n"><span class="badge p1">L</span></td><td>Charts are spot only; the market-flow panel is waiting on it.</td></tr>
-<tr><td class="n">4</td><td>Alerts on sloped drawing lines and on Fibonacci levels</td><td class="n"><span class="badge p3">M</span></td><td>Needs a time-dependent condition in the alert engine, which also runs in the background agent.</td></tr>
-<tr><td class="n">5</td><td>Compare overlays: new pane, second axis, candle and area styles</td><td class="n"><span class="badge p3">M</span></td><td>docs/chart-overlays.md:205.</td></tr>
-<tr><td class="n">6</td><td>Time-range buttons and maximize-one-chart-in-grid</td><td class="n"><span class="badge p5">S</span></td><td>Small UI work; roadmap tier 3 covers the maximize.</td></tr>
+<tr><td class="n">3</td><td><s>Perpetual and futures charts, then the order book for them</s></td><td class="n"><span class="badge p1">L</span></td><td>Done 2026-11-28. Order book for Binance and Bybit perpetuals; charts: Binance USDⓈ-M native, the rest through TradingView.</td></tr>
+<tr><td class="n">4</td><td><s>Alerts on sloped drawing lines and on Fibonacci levels</s></td><td class="n"><span class="badge p3">M</span></td><td>Done 2026-11-28. Trend line, ray, extended line; Fib retracement and extension levels.</td></tr>
+<tr><td class="n">5</td><td><s>Compare overlays: new pane, second axis, candle and area styles</s></td><td class="n"><span class="badge p3">M</span></td><td>Done 2026-11-28. One shared compare pane.</td></tr>
+<tr><td class="n">6</td><td><s>Time-range buttons and maximize-one-chart-in-grid</s></td><td class="n"><span class="badge p5">S</span></td><td>Done 2026-11-28. Also a layout menu with Sync in layout.</td></tr>
 <tr><td class="n">7</td><td>Screener and a news / economic calendar panel</td><td class="n"><span class="badge p1">L</span></td><td>Absent today. Needs data sources and a table UI.</td></tr>
 <tr><td class="n">8</td><td>Fundamentals data and Pine request.financial family</td><td class="n"><span class="badge p1">L</span></td><td>Needs a provider first. Unverified whether any is planned.</td></tr>
 <tr><td class="n">9</td><td>Per-pane vertical scales and "standard OHLC fills" for strategies</td><td class="n"><span class="badge p3">M</span></td><td>chart-navigation.md:263; chart-types.md:209.</td></tr>
