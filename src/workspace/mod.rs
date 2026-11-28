@@ -203,6 +203,8 @@ pub struct ChartWorkspace {
     settings_chart: Option<u64>,
     /// The Inputs and Style popover of an applied script, up beside its chip or settings row.
     script_popover: Option<PineSettingsDialog>,
+    /// A script add waiting for the clicks its chart asks for.
+    pending_script_add: Option<pine::input_pick::PendingScriptAdd>,
     /// The settings dialog of the Volume indicator, up for one chart.
     volume_dialog: Option<crate::ui::chart::volume_dialog::VolumeSettingsDialog>,
     /// The settings of a compared market, up beside its row on the chart's overlay card.
@@ -357,6 +359,7 @@ impl ChartWorkspace {
             overlay_hub: overlay::OverlayHub::new(),
             settings_chart: None,
             script_popover: None,
+            pending_script_add: None,
             volume_dialog: None,
             overlay_popover: None,
             tools: DrawingTools::default(),
