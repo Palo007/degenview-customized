@@ -291,6 +291,7 @@ impl DrawingProperties {
                 tabs: &tabs,
                 width,
                 blocked: calendar_open,
+                live: false,
             }
             .show(
                 ctx,

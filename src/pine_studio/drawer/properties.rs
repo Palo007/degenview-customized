@@ -262,7 +262,7 @@ pub fn chart_section(ui: &mut Ui, on: bool) -> Option<bool> {
 /// when nothing changed; the caller hands them to `set_property_values`.
 pub fn show(ui: &mut Ui, base: &StrategySettings, values: &InputValues) -> Option<InputValues> {
     let schema = schema(base);
-    let edits = inputs::show(ui, &schema, values);
+    let edits = inputs::show_cards(ui, &schema, values);
     if edits.is_empty() {
         return None;
     }

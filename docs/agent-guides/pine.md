@@ -362,6 +362,9 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
 - Empty tabs: `centered` + `pine_logs_view::intro` (picture, three steps, example; see
   `drawer_intro`), never a bare text placeholder. Inputs too (`drawer_intro::inputs`,
   `drawer_tabs_tests::inputs_fit_the_drawer` at five sizes).
+  The bottom bar's Sliders button opens the same form in a floating `kit::SettingsDialog` (`live: true`:
+  edits apply as made, single Close, Enter ignored; `inputs::dialog`, open flag in egui temp data), movable
+  over the whole Studio. Fixed width: the kit dialog is not resizable.
 - Pine Studio with no scripts (`pine_studio::library::empty_library`): detail area `centered` +
   `intro`, the two ways to begin as footer; the script picker's list a short form with the same
   picture (`empty_library::short`). No-match search stays the small "No matches" tile. Pictures: `cargo test --lib empty_library -- --ignored`

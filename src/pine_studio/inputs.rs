@@ -142,7 +142,11 @@ pub fn groups(schema: &InputSchema) -> Vec<(Option<String>, Vec<&InputDefinition
     crate::pine::inputs::layout::sections(schema)
         .into_iter()
         .map(|section| {
-            let inputs = section.lines.into_iter().flat_map(|line| line.inputs).collect();
+            let inputs = section
+                .lines
+                .into_iter()
+                .flat_map(|line| line.inputs)
+                .collect();
             (section.title.map(str::to_owned), inputs)
         })
         .collect()
@@ -224,8 +228,31 @@ fn swift_value(value: &serde_json::Value) -> Option<InputValue> {
 
 // MARK: View
 
-/// The Inputs tab: cards sectioned by group, then "Reset to Defaults".
+/// The Inputs tab: the same TradingView-style form as the chart's indicator settings dialog
+/// (sections, one row per input, inline inputs side by side), then "Reset to Defaults".
 pub fn show(ui: &mut Ui, schema: &InputSchema, values: &InputValues) -> Vec<InputEdit> {
+    scrolled(
+        ui,
+        schema,
+        values,
+        crate::ui::pine::inputs_form::show,
+        456.0,
+    )
+}
+
+/// The same tab with the plain cards (narrow and unpadded rows) the Properties tab fits into a
+/// drawer as small as 320 points.
+pub fn show_cards(ui: &mut Ui, schema: &InputSchema, values: &InputValues) -> Vec<InputEdit> {
+    scrolled(ui, schema, values, cards, f32::INFINITY)
+}
+
+fn scrolled(
+    ui: &mut Ui,
+    schema: &InputSchema,
+    values: &InputValues,
+    form: fn(&mut Ui, &InputSchema, &InputValues) -> Vec<InputEdit>,
+    max_width: f32,
+) -> Vec<InputEdit> {
     let mut edits = Vec::new();
     if schema.inputs.is_empty() {
         super::drawer::intro::inputs(ui);
@@ -239,7 +266,9 @@ pub fn show(ui: &mut Ui, schema: &InputSchema, values: &InputValues) -> Vec<Inpu
             egui::Frame::new()
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
-                    edits = cards(ui, schema, values);
+                    // As wide as the chart's settings dialog, so rows read the same in both.
+                    ui.set_max_width(max_width.min(ui.available_width()));
+                    edits = form(ui, schema, values);
                     ui.add_space(12.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui
@@ -252,6 +281,78 @@ pub fn show(ui: &mut Ui, schema: &InputSchema, values: &InputValues) -> Vec<Inpu
                 });
         });
     edits
+}
+
+fn dialog_open_id() -> Id {
+    Id::new("pine-studio-inputs-dialog-open")
+}
+
+/// Whether the floating Inputs dialog is open.
+pub fn dialog_is_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(dialog_open_id()))
+        .unwrap_or(false)
+}
+
+/// Opens the floating Inputs dialog, or closes it.
+pub fn toggle_dialog(ctx: &egui::Context) {
+    let open = dialog_is_open(ctx);
+    ctx.data_mut(|d| d.insert_temp(dialog_open_id(), !open));
+}
+
+/// The floating Inputs dialog: the chart dialog's window and form, movable over the whole Studio
+/// so inputs change while another drawer tab shows their effect. Edits apply as made; Escape,
+/// the X and Close put it away. Call every frame; it draws nothing while closed.
+pub fn dialog(
+    ctx: &egui::Context,
+    title: &str,
+    schema: &InputSchema,
+    values: &InputValues,
+) -> Vec<InputEdit> {
+    use crate::ui::kit::settings_dialog::{DialogAction, DialogState, SettingsDialog};
+    let edits = std::cell::RefCell::new(Vec::new());
+    if !dialog_is_open(ctx) {
+        return Vec::new();
+    }
+    let id = Id::new("pine-studio-inputs-dialog");
+    let mut state = ctx
+        .data(|d| d.get_temp::<DialogState<()>>(id))
+        .unwrap_or_else(|| DialogState::new(()));
+    let tabs: [((), &str); 1] = [((), "Inputs")];
+    let action = SettingsDialog {
+        id,
+        title,
+        rename: None,
+        tabs: &tabs,
+        width: 480.0,
+        blocked: false,
+        live: true,
+    }
+    .show(
+        ctx,
+        &mut state,
+        |ui, ()| {
+            if schema.inputs.is_empty() {
+                super::drawer::intro::inputs(ui);
+            } else {
+                edits
+                    .borrow_mut()
+                    .extend(crate::ui::pine::inputs_form::show(ui, schema, values));
+            }
+        },
+        |ui| {
+            if ui
+                .add_enabled(!values.is_empty(), egui::Button::new("Reset to Defaults"))
+                .clicked()
+            {
+                edits.borrow_mut().push(InputEdit::Reset);
+            }
+        },
+    );
+    ctx.data_mut(|d| d.insert_temp(id, state));
+    if action != DialogAction::None {
+        ctx.data_mut(|d| d.insert_temp(dialog_open_id(), false));
+    }
+    edits.into_inner()
 }
 
 /// `PineInputsView`: one card per input, sectioned by group. Stateless and unscrolled, so a
@@ -974,6 +1075,42 @@ mod tests {
             option_titles: None,
             active: None,
         }
+    }
+
+    #[test]
+    fn the_inputs_dialog_opens_and_escape_closes_it() {
+        let ctx = egui::Context::default();
+        let schema = InputSchema {
+            inputs: vec![def("len", ValueType::Int, InputValue::Int(14), None)],
+        };
+        let values = InputValues::new();
+        let frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(900.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                dialog(ui.ctx(), "Script", &schema, &values);
+            });
+            output.textures_delta.clear();
+        };
+        frame(Vec::new());
+        assert!(!dialog_is_open(&ctx));
+        toggle_dialog(&ctx);
+        frame(Vec::new());
+        assert!(dialog_is_open(&ctx));
+        frame(vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: Some(egui::Key::Escape),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        assert!(!dialog_is_open(&ctx));
     }
 
     #[test]

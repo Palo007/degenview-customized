@@ -180,6 +180,39 @@ pub fn bar(
         pos2(rect.max.x - 8.0 - 11.0, rect.center().y),
         Vec2::splat(22.0),
     );
+    // The Inputs window button, left of the chevron.
+    let inputs = Rect::from_center_size(
+        pos2(chevron.min.x - 4.0 - 11.0, rect.center().y),
+        Vec2::splat(22.0),
+    );
+    let inputs_open = super::inputs::dialog_is_open(ui.ctx());
+    let response = ui
+        .interact(inputs, Id::new("drawer-inputs-window"), Sense::click())
+        .on_hover_text(if inputs_open {
+            "Close the Inputs window"
+        } else {
+            "Inputs in a window"
+        });
+    if response.hovered() {
+        ui.painter().rect_filled(inputs, 5.0, theme::ink(14));
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    } else if inputs_open {
+        ui.painter()
+            .rect_filled(inputs, 5.0, theme::selected_tint(false));
+    }
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(inputs.center(), Vec2::splat(12.0)),
+        Icon::Sliders,
+        if inputs_open {
+            theme::text_primary()
+        } else {
+            theme::text_secondary()
+        },
+    );
+    if response.clicked() {
+        super::inputs::toggle_dialog(ui.ctx());
+    }
     let response = ui
         .interact(chevron, Id::new("drawer-chevron"), Sense::click())
         .on_hover_text(if open { "Hide panel" } else { "Show panel" });
@@ -202,7 +235,7 @@ pub fn bar(
     }
     let status_rect = Rect::from_min_max(
         pos2(x + 8.0, rect.min.y),
-        pos2(chevron.min.x - 8.0, rect.max.y),
+        pos2(inputs.min.x - 8.0, rect.max.y),
     );
     if status_rect.width() > 20.0 {
         let painter = ui.painter().with_clip_rect(status_rect);

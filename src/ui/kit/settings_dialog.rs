@@ -59,6 +59,8 @@ pub struct SettingsDialog<'a, T> {
     pub width: f32,
     /// A calendar or popup owns Escape and Enter.
     pub blocked: bool,
+    /// Edits apply as they are made: the footer has a single Close, and Enter does nothing.
+    pub live: bool,
 }
 
 impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
@@ -130,7 +132,10 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
         } else if action == DialogAction::None && !self.blocked && !popup_open {
             if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
                 action = DialogAction::Cancel;
-            } else if !typing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            } else if !self.live
+                && !typing
+                && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
+            {
                 action = DialogAction::Ok;
             }
         }
@@ -178,7 +183,14 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
             scroll::Beyond::of(area.state.offset.y, area.content_size.y, viewport.height());
         scroll::fade_edges(ui.painter(), viewport, theme::chrome(), beyond);
         state.page_height = state.page_height.max(used.min(PAGE_HEIGHT));
+        let live = self.live;
         sheet::footer_split(ui, leading, |ui| {
+            if live {
+                if neutral_button(ui, "Close", true, true, false, 72.0).clicked() {
+                    action = DialogAction::Cancel;
+                }
+                return;
+            }
             if neutral_button(ui, "OK", true, true, false, 72.0).clicked() {
                 action = DialogAction::Ok;
             }
@@ -313,6 +325,7 @@ mod tests {
                     tabs: &TABS,
                     width: 400.0,
                     blocked: self.blocked,
+                    live: false,
                 }
                 .show(
                     ui.ctx(),
@@ -401,6 +414,7 @@ mod tests {
                         tabs: &TABS,
                         width: 460.0,
                         blocked: false,
+                        live: false,
                     }
                     .show(
                         ui.ctx(),

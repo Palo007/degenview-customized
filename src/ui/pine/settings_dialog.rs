@@ -181,6 +181,7 @@ impl PineSettingsDialog {
             tabs: &tabs,
             width: WIDTH,
             blocked: false,
+            live: false,
         }
         .show(
             ctx,

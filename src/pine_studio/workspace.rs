@@ -528,6 +528,18 @@ fn preview_pane(
         &status,
         busy,
     );
+    let edits = {
+        let preview = preview.borrow();
+        super::inputs::dialog(
+            ui.ctx(),
+            &input.name,
+            &preview.input_schema,
+            &preview.input_values,
+        )
+    };
+    for edit in edits {
+        preview.borrow_mut().apply_input_edit(edit);
+    }
     if let Some(tab) = output.tab {
         cmds.borrow_mut().push(Cmd::SetDrawerTab(tab));
     }
