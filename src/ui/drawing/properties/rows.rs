@@ -182,19 +182,6 @@ pub(super) fn stroke_check_row(
     ui.add_space(5.0);
 }
 
-/// A colour card with the line's style beside the colour.
-pub(super) fn color_dash_card(ui: &mut Ui, title: &str, color: &mut Rgba, dash: &mut LineDash) {
-    kit::prop_row(ui, title, None, |ui| {
-        color_well(ui, title, color);
-        ui.add_space(8.0);
-        let selected = LineDash::ALL.iter().position(|d| d == dash).unwrap_or(0);
-        let labels: Vec<String> = LineDash::ALL.iter().map(|d| d.label().to_owned()).collect();
-        if let Some(index) = kit::menu_picker(ui, 100.0, &labels, selected, true) {
-            *dash = LineDash::ALL[index];
-        }
-    });
-}
-
 pub(super) fn dash_card(ui: &mut Ui, title: &str, dash: &mut LineDash) {
     let options: Vec<(LineDash, &str)> = LineDash::ALL
         .iter()

@@ -81,6 +81,16 @@ fn a_ruler_and_an_unreadable_row_have_no_properties() {
 }
 
 #[test]
+fn a_profile_has_inputs_then_style() {
+    for tool in [Tool::FixedRangeVolumeProfile, Tool::AnchoredVolumeProfile] {
+        let tabs = DrawingProperties::new(1, &drawing(tool))
+            .expect("dialog")
+            .tabs();
+        assert_eq!(&tabs[..2], [Tab::Inputs, Tab::Style], "{tool:?}");
+    }
+}
+
+#[test]
 fn a_dialog_offers_only_the_pages_its_tool_supports() {
     for tool in Tool::GROUPED {
         let dialog = DrawingProperties::new(1, &drawing(tool)).expect("dialog");

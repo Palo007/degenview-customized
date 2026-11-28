@@ -133,6 +133,7 @@ fn has_style_page(caps: Caps) -> bool {
         Caps::MIDDLE_POINT,
         Caps::BOX,
         Caps::EMOJI,
+        Caps::PROFILE,
     ]
     .into_iter()
     .any(|cap| caps.has(cap))
@@ -214,10 +215,15 @@ impl DrawingProperties {
     fn tabs(&self) -> Vec<Tab> {
         let caps = self.tool.caps();
         let mut tabs = Vec::new();
+        // TradingView puts a volume profile's Inputs before its Style.
+        let inputs_first = caps.has(Caps::PROFILE);
+        if inputs_first && has_inputs_page(caps) {
+            tabs.push(Tab::Inputs);
+        }
         if has_style_page(caps) {
             tabs.push(Tab::Style);
         }
-        if has_inputs_page(caps) {
+        if !inputs_first && has_inputs_page(caps) {
             tabs.push(Tab::Inputs);
         }
         if caps.has(Caps::LEVELS) {

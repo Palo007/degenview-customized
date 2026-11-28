@@ -260,7 +260,7 @@ fn profile(
             built.poc_price(),
             to,
             options.poc_color,
-            1.5,
+            options.poc_width,
             options.poc_dash,
         ));
     }
@@ -270,7 +270,7 @@ fn profile(
                 price,
                 right,
                 options.value_area_color,
-                1.0,
+                options.value_area_width,
                 options.value_area_dash,
             ));
         }

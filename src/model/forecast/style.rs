@@ -305,6 +305,10 @@ pub struct ProfileOptions {
     pub poc_dash: LineDash,
     /// The value area lines' style (dashed, as they were drawn before it was a choice).
     pub value_area_dash: LineDash,
+    /// The point of control line's thickness (it was always 1.5 before it was a choice).
+    pub poc_width: f32,
+    /// The value area lines' thickness (1 before it was a choice).
+    pub value_area_width: f32,
 }
 
 impl Default for ProfileOptions {
@@ -326,6 +330,8 @@ impl Default for ProfileOptions {
             value_area_color: [41, 98, 255, 255],
             poc_dash: LineDash::Solid,
             value_area_dash: LineDash::Dashed,
+            poc_width: 1.5,
+            value_area_width: 1.0,
         }
     }
 }
@@ -379,6 +385,15 @@ impl Default for MeasureOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_profile_json_loads_with_default_widths() {
+        let old = r#"{"rows":30,"poc_color":[1,2,3,255]}"#;
+        let options: ProfileOptions = serde_json::from_str(old).unwrap();
+        assert_eq!(options.rows, 30);
+        assert_eq!(options.poc_width, 1.5);
+        assert_eq!(options.value_area_width, 1.0);
+    }
 
     #[test]
     fn a_profile_saved_before_line_styles_loads_with_the_old_look() {

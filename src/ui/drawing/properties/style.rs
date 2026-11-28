@@ -14,6 +14,10 @@ use eframe::egui::{Id, Ui};
 
 impl DrawingProperties {
     pub(super) fn style_page(&mut self, ui: &mut Ui) {
+        if self.tool.caps().has(Caps::PROFILE) {
+            self.profile_style(ui);
+            return;
+        }
         let caps = self.tool.caps();
         let mut style = self.style();
         let before = style;

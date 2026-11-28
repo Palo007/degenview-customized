@@ -5,7 +5,7 @@
 //! Every control here is one the drawing honours: nothing is offered that the painter or the
 //! arithmetic ignores.
 
-use super::rows::{Page, color_card, color_check_row, color_dash_card, pick_row, toggle_row};
+use super::rows::{Page, color_card, color_check_row, pick_row, stroke_check_row, toggle_row};
 use super::{DrawingProperties, Id, Ui, number_field};
 use crate::model::chart::kind::PriceSource;
 use crate::model::forecast::style::{
@@ -410,7 +410,28 @@ impl DrawingProperties {
         ) {
             options.value_area = value as f32;
         }
-        page.section(ui, "Look", None);
+        if is_fixed {
+            // TradingView's FRVP input: the range goes on to the newest bar, as new ones form.
+            toggle_row(
+                ui,
+                "Extend right",
+                "Keep building the profile to the last bar, as new bars form.",
+                &mut extend_right,
+            );
+        }
+        style.extend_right = extend_right;
+        if style != before {
+            self.set_style(style);
+        }
+    }
+
+    /// A profile's Style tab: the histogram, the point of control and the value area.
+    pub(super) fn profile_style(&mut self, ui: &mut Ui) {
+        let mut style = self.style();
+        let before = style;
+        let mut page = Page::new(true);
+        let options = &mut style.profile;
+        page.section(ui, "Volume profile", None);
         if let Some(value) = number_card(
             ui,
             "Width",
@@ -425,17 +446,17 @@ impl DrawingProperties {
         }
         let placements = [(false, "Left"), (true, "Right")];
         pick_row(ui, "Placement", None, &placements, &mut options.right);
-        toggle_row(
+        color_card(ui, "Up volume", None, &mut options.up);
+        color_card(ui, "Down volume", None, &mut options.down);
+        page.section(ui, "Point of control", None);
+        stroke_check_row(
             ui,
             "Point of control",
-            "The row with the most volume.",
+            "Point of control color",
             &mut options.poc,
-        );
-        toggle_row(
-            ui,
-            "Value area high and low",
-            "",
-            &mut options.value_area_lines,
+            &mut options.poc_color,
+            Some(&mut options.poc_width),
+            Some(&mut options.poc_dash),
         );
         toggle_row(
             ui,
@@ -443,31 +464,16 @@ impl DrawingProperties {
             "Run the point of control on to the edge of the chart.",
             &mut options.extend_poc,
         );
-        if is_fixed {
-            // TradingView's FRVP input: the range goes on to the newest bar, as new ones form.
-            toggle_row(
-                ui,
-                "Extend right",
-                "Keep building the profile to the last bar, as new bars form.",
-                &mut extend_right,
-            );
-        }
-        page.section(ui, "Colors", None);
-        color_card(ui, "Up volume", None, &mut options.up);
-        color_card(ui, "Down volume", None, &mut options.down);
-        color_dash_card(
+        page.section(ui, "Value area", None);
+        stroke_check_row(
             ui,
-            "Point of control",
-            &mut options.poc_color,
-            &mut options.poc_dash,
-        );
-        color_dash_card(
-            ui,
-            "Value area lines",
+            "Value area high and low",
+            "Value area color",
+            &mut options.value_area_lines,
             &mut options.value_area_color,
-            &mut options.value_area_dash,
+            Some(&mut options.value_area_width),
+            Some(&mut options.value_area_dash),
         );
-        style.extend_right = extend_right;
         if style != before {
             self.set_style(style);
         }
