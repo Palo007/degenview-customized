@@ -537,7 +537,7 @@ shell. Rules:
   exactly the inputs they pass.
 - Style beside the colour: each plot and hline row has a `kit::stroke_well` (the colour popup with
   Thickness 1-4 and Line style) and, on plots, a plot-type button (`ui/pine/plot_type_menu.rs`, the 11
-  `PlotKind`s and a Price line switch). `ui/pine/style_controls.rs` turns their edits into overrides, keyed
+  `PlotKind`s and a Price line switch, and a Connect points switch for Circles and Cross, saved as the plot.N.join override and read from plot(join=)). `ui/pine/style_controls.rs` turns their edits into overrides, keyed
   `{kind}.{id}.{attr}` with `attr` one of `visible`, `color`, `width`, `linestyle`, `plotstyle`,
   `priceline`; a value equal to the script's own is not stored. A colour input that colours a plot
   (`pine/inputs/color_links.rs`: the plot's `color` is that input, a ternary of it or `color.new` of it,

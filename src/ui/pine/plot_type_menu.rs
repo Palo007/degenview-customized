@@ -17,6 +17,8 @@ const SWITCH_SLOT: &str = "0000";
 pub enum PlotTypeEdit {
     Kind(PlotKind),
     PriceLine(bool),
+    /// Circles and crosses joined by a line.
+    Join(bool),
 }
 
 /// The button (a square of `side`) for the plot `name`, showing `kind`. Returns what the menu
@@ -27,11 +29,13 @@ pub fn button(
     name: &str,
     kind: PlotKind,
     price_line: bool,
+    join: bool,
     side: f32,
 ) -> Option<PlotTypeEdit> {
-    button_seen(ui, id, name, kind, price_line, side, &mut Vec::new())
+    button_seen(ui, id, name, kind, price_line, join, side, &mut Vec::new())
 }
 
+#[allow(clippy::too_many_arguments)]
 /// [`button`], also reporting where each menu row was drawn (the tests click there).
 fn button_seen(
     ui: &mut Ui,
@@ -39,6 +43,7 @@ fn button_seen(
     name: &str,
     kind: PlotKind,
     price_line: bool,
+    join: bool,
     side: f32,
     seen: &mut Vec<(Option<PlotKind>, Rect)>,
 ) -> Option<PlotTypeEdit> {
@@ -58,15 +63,14 @@ fn button_seen(
     );
     let response = response.interact(Sense::click());
     let _ = id;
-    let mut labels: Vec<(&str, Option<&str>)> = vec![("Price line", Some(SWITCH_SLOT))];
-    labels.extend(PlotKind::ALL.iter().map(|kind| (kind.label(), None)));
+    let labels = menu_labels(kind);
     kit::fitted_menu_rows_closing(
         ui,
         &response,
         egui::RectAlign::BOTTOM_START,
         &labels,
         egui::PopupCloseBehavior::CloseOnClickOutside,
-        |ui| menu_body(ui, kind, price_line, seen),
+        |ui| menu_body(ui, kind, price_line, join, seen),
     )
     .flatten()
 }
@@ -75,31 +79,17 @@ fn menu_body(
     ui: &mut Ui,
     kind: PlotKind,
     price_line: bool,
+    join: bool,
     seen: &mut Vec<(Option<PlotKind>, Rect)>,
 ) -> Option<PlotTypeEdit> {
     let mut edit = None;
-    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
-    seen.push((None, row));
-    ui.painter().text(
-        pos2(row.left() + 14.0, row.center().y),
-        egui::Align2::LEFT_CENTER,
-        "Price line",
-        egui::FontId::proportional(kit::size::BODY),
-        theme::text_primary(),
-    );
-    let mut on = price_line;
-    let switch = Rect::from_center_size(
-        pos2(row.right() - 14.0 - 16.0, row.center().y),
-        vec2(32.0, 18.0),
-    );
-    if kit::switch(
-        &mut ui.new_child(egui::UiBuilder::new().max_rect(switch)),
-        &mut on,
-        "Price line",
-    )
-    .clicked()
-    {
+    if let Some(on) = switch_row(ui, "Price line", price_line, seen) {
         edit = Some(PlotTypeEdit::PriceLine(on));
+    }
+    if joinable(kind)
+        && let Some(on) = switch_row(ui, "Connect points", join, seen)
+    {
+        edit = Some(PlotTypeEdit::Join(on));
     }
     kit::menu_separator(ui);
     for k in PlotKind::ALL {
@@ -115,6 +105,51 @@ fn menu_body(
         }
     }
     edit
+}
+
+/// Whether `kind` draws separate points that a line can join.
+pub fn joinable(kind: PlotKind) -> bool {
+    matches!(kind, PlotKind::Circles | PlotKind::Cross)
+}
+
+/// The rows the menu is measured by: the switches, then the plot types.
+fn menu_labels(kind: PlotKind) -> Vec<(&'static str, Option<&'static str>)> {
+    let mut labels = vec![("Price line", Some(SWITCH_SLOT))];
+    if joinable(kind) {
+        labels.push(("Connect points", Some(SWITCH_SLOT)));
+    }
+    labels.extend(PlotKind::ALL.iter().map(|kind| (kind.label(), None)));
+    labels
+}
+
+/// A menu row with `label` and a switch at its right; the new value when it was clicked.
+fn switch_row(
+    ui: &mut Ui,
+    label: &str,
+    value: bool,
+    seen: &mut Vec<(Option<PlotKind>, Rect)>,
+) -> Option<bool> {
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
+    seen.push((None, row));
+    ui.painter().text(
+        pos2(row.left() + 14.0, row.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(kit::size::BODY),
+        theme::text_primary(),
+    );
+    let mut on = value;
+    let switch = Rect::from_center_size(
+        pos2(row.right() - 14.0 - 16.0, row.center().y),
+        vec2(32.0, 18.0),
+    );
+    kit::switch(
+        &mut ui.new_child(egui::UiBuilder::new().max_rect(switch)),
+        &mut on,
+        label,
+    )
+    .clicked()
+    .then_some(on)
 }
 
 /// A miniature of what the type draws, in `ink`, inside `rect`.
@@ -226,6 +261,7 @@ mod tests {
         picked: Vec<PlotTypeEdit>,
         seen: Vec<(Option<PlotKind>, Rect)>,
         price_line: bool,
+        kind: PlotKind,
     }
 
     impl Harness {
@@ -235,19 +271,22 @@ mod tests {
                 picked: Vec::new(),
                 seen: Vec::new(),
                 price_line: false,
+                kind: PlotKind::Line,
             }
         }
 
         fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
-            let (picked, seen, price_line) = (&mut self.picked, &mut self.seen, self.price_line);
+            let (picked, seen, price_line, kind) =
+                (&mut self.picked, &mut self.seen, self.price_line, self.kind);
             self.screen.run(events, |ui| {
                 seen.clear();
                 if let Some(edit) = button_seen(
                     ui,
                     Id::new("plot"),
                     "Plot 1",
-                    PlotKind::Line,
+                    kind,
                     price_line,
+                    false,
                     BUTTON,
                     seen,
                 ) {
@@ -321,12 +360,34 @@ mod tests {
     }
 
     #[test]
+    fn connect_points_is_offered_for_circles_and_crosses_only() {
+        let mut harness = Harness::new();
+        harness.open();
+        assert_eq!(harness.seen.iter().filter(|(k, _)| k.is_none()).count(), 1);
+        for kind in [PlotKind::Circles, PlotKind::Cross] {
+            let mut harness = Harness::new();
+            harness.kind = kind;
+            harness.open();
+            let rows: Vec<Rect> = harness
+                .seen
+                .iter()
+                .filter(|(k, _)| k.is_none())
+                .map(|(_, r)| *r)
+                .collect();
+            assert_eq!(rows.len(), 2, "{kind:?}");
+            let row = rows[1];
+            harness.click(pos2(row.right() - 30.0, row.center().y));
+            assert_eq!(harness.picked.first(), Some(&PlotTypeEdit::Join(true)));
+            assert!(harness.menu_open());
+        }
+    }
+
+    #[test]
     fn the_menu_is_as_wide_as_its_rows_need() {
         let mut harness = Harness::new();
         harness.open();
         let row = harness.row(Some(PlotKind::SteplineDiamond));
-        let mut labels: Vec<(&str, Option<&str>)> = vec![("Price line", Some(SWITCH_SLOT))];
-        labels.extend(PlotKind::ALL.iter().map(|kind| (kind.label(), None)));
+        let labels = menu_labels(PlotKind::Line);
         let mut measured = 0.0;
         let _ = harness.screen.run(Vec::new(), |ui| {
             measured = kit::menu_width_for_rows(ui, &labels, 0.0);
@@ -372,5 +433,12 @@ mod tests {
             let last = harness.frame(Vec::new());
             harness.screen.save(name, last);
         }
+        let _restore = theme::RestoreDefaultTheme;
+        let mut harness = Harness::new();
+        harness.kind = PlotKind::Circles;
+        crate::ui::theme::apply(&harness.screen.ctx, AppTheme::Dark);
+        harness.open();
+        let last = harness.frame(Vec::new());
+        harness.screen.save("plot-type-menu-circles-dark", last);
     }
 }

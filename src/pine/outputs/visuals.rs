@@ -173,6 +173,7 @@ fn plot(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
             "trackprice",
             "histbase",
             "offset",
+            "join",
         ],
     );
     let color = color_value(b.get("color"), Some(DEFAULT_COLOR)).unwrap_or(0);
@@ -187,6 +188,7 @@ fn plot(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
         breaks,
         line_style: plot_line_style(b.get("linestyle").and_then(RuntimeValue::text_value)),
         track_price: flag(b.get("trackprice")),
+        join: flag(b.get("join")),
         colors: Vec::new(),
         display: DISPLAY_ALL,
         hist_base: 0.0,
@@ -654,6 +656,7 @@ mod tests {
             &[
                 arg(Float(1.0)),
                 named("trackprice", Bool(true)),
+                named("join", Bool(true)),
                 named(
                     "linestyle",
                     RuntimeValue::String("plot.linestyle_dashed".into()),
@@ -664,10 +667,10 @@ mod tests {
         .unwrap();
         run(&mut state, "plot", 1, &[arg(Float(1.0))]).unwrap();
         let plot = &state.plots[&0];
-        assert!(plot.breaks && plot.track_price);
+        assert!(plot.breaks && plot.track_price && plot.join);
         assert_eq!(plot.line_style, LineStyle::Dashed);
         let plain = &state.plots[&1];
-        assert!(!plain.breaks && !plain.track_price);
+        assert!(!plain.breaks && !plain.track_price && !plain.join);
         assert_eq!(plain.line_style, LineStyle::Solid);
     }
 

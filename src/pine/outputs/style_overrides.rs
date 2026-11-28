@@ -55,6 +55,8 @@ pub enum StyleAttribute {
     PlotType,
     /// `true` or `false`: the dotted line across the chart at the last value.
     PriceLine,
+    /// `true` or `false`: circles and crosses are joined by a line.
+    Join,
 }
 
 impl StyleAttribute {
@@ -66,6 +68,7 @@ impl StyleAttribute {
             Self::LineStyle => "linestyle",
             Self::PlotType => "plotstyle",
             Self::PriceLine => "priceline",
+            Self::Join => "join",
         }
     }
 }
@@ -122,6 +125,12 @@ impl StyleOverrides {
             .and_then(|value| value.parse::<bool>().ok())
     }
 
+    pub fn join(&self, id: usize) -> Option<bool> {
+        self.raw
+            .get(&Self::key(StyleKind::Plot, id, StyleAttribute::Join))
+            .and_then(|value| value.parse::<bool>().ok())
+    }
+
     /// The plot type `row` shows: the user's, else the script's.
     pub fn row_kind(&self, row: &StyleRow) -> Option<PlotKind> {
         self.plot_kind(row.output_id)
@@ -145,6 +154,13 @@ impl StyleOverrides {
         self.price_line(row.output_id)
             .filter(|_| row.kind == StyleKind::Plot)
             .or(row.default_price_line)
+    }
+
+    /// Whether `row` joins its circles or crosses: the user's choice, else the script's.
+    pub fn row_join(&self, row: &StyleRow) -> Option<bool> {
+        self.join(row.output_id)
+            .filter(|_| row.kind == StyleKind::Plot)
+            .or(row.default_join)
     }
 
     /// `raw` with one attribute set, or removed when `value` is `None`.
@@ -227,6 +243,9 @@ impl StyleOverrides {
             }
             if let Some(track) = self.price_line(plot.id) {
                 plot.track_price = track;
+            }
+            if let Some(join) = self.join(plot.id) {
+                plot.join = join;
             }
         }
 
@@ -326,6 +345,8 @@ pub struct StyleRow {
     pub default_line_style: Option<LineStyle>,
     /// Whether the plot draws a price line (plots only).
     pub default_price_line: Option<bool>,
+    /// Whether the plot joins its circles or crosses with a line (plots only).
+    pub default_join: Option<bool>,
 }
 
 impl StyleRow {
@@ -357,6 +378,7 @@ pub fn style_rows(output: &VisualOutput) -> Vec<StyleRow> {
                 row.default_kind = Some(PlotKind::of(plot.style, plot.breaks));
                 row.default_line_style = Some(plot.line_style);
                 row.default_price_line = Some(plot.track_price);
+                row.default_join = Some(plot.join);
             }
         }
     }
@@ -725,6 +747,22 @@ mod tests {
         );
         let applied = StyleOverrides::new(raw).apply(&output);
         assert_eq!(applied.plots, output.plots);
+    }
+
+    #[test]
+    fn join_round_trips_through_the_overrides_and_apply() {
+        let mut output = VisualOutput::default();
+        output.plots.push(plot(0, 0xFF0000FF));
+        assert!(!output.plots[0].join);
+        let mut raw = HashMap::new();
+        set(&mut raw, StyleKind::Plot, 0, StyleAttribute::Join, "true");
+        let overrides = StyleOverrides::new(raw);
+        assert_eq!(overrides.join(0), Some(true));
+        assert!(overrides.apply(&output).plots[0].join);
+        let row = style_rows(&output).remove(0);
+        assert_eq!(row.default_join, Some(false));
+        assert_eq!(overrides.row_join(&row), Some(true));
+        assert_eq!(StyleOverrides::default().row_join(&row), Some(false));
     }
 
     #[test]

@@ -152,7 +152,6 @@ fn plot() -> HashMap<&'static str, &'static str> {
             "offset",
             "Partly. The plot is shifted, but values that land past the last bar are not drawn.",
         ),
-        ("join", "Isolated points are not connected."),
         ("editable", "Plot settings cannot be edited from the chart."),
         (
             "show_last",

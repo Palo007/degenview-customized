@@ -525,6 +525,7 @@ mod tests {
             default_kind: Some(kind),
             default_line_style: Some(LineStyle::Solid),
             default_price_line: Some(false),
+            default_join: Some(false),
         };
         let rows = vec![
             plot(0, "Plot", Some(0x2962_FFFF), PlotKind::Line),

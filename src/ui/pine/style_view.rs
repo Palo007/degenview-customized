@@ -264,6 +264,7 @@ mod tests {
             default_kind: Some(PlotKind::Line),
             default_line_style: Some(LineStyle::Solid),
             default_price_line: Some(false),
+            default_join: Some(false),
             ..row(StyleKind::Plot, Some(0xff00_00ff), Some(2))
         }
     }

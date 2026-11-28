@@ -320,6 +320,10 @@ impl PineLayer<'_> {
             ) {
                 self.draw_line_plot(painter, output, &point, &color);
             } else {
+                // `plot(join = true)`: the line runs under the circles or crosses.
+                if output.join && matches!(output.style, PlotStyle::Circles | PlotStyle::Cross) {
+                    self.draw_line_plot(painter, output, &point, &color);
+                }
                 self.draw_discrete_plot(painter, output, &point, &color);
             }
         }
@@ -1776,6 +1780,23 @@ mod tests {
             4,
             "the bar after the gap is joined to the one before"
         );
+    }
+
+    #[test]
+    fn a_joined_circles_plot_draws_a_line_through_its_points() {
+        for style in [PlotStyle::Circles, PlotStyle::Cross] {
+            let mut output = gappy(style, false);
+            assert!(paths_of(&output).is_empty(), "{style:?}");
+            output.plots[0].join = true;
+            // The line bridges the gap like a plain line; the points are drawn on top.
+            let paths = paths_of(&output);
+            assert_eq!(paths.len(), 1, "{style:?}");
+            assert_eq!(paths[0].len(), 4, "{style:?}");
+            // Only circles and crosses join.
+            let mut columns = gappy(PlotStyle::Columns, false);
+            columns.plots[0].join = true;
+            assert!(paths_of(&columns).is_empty());
+        }
     }
 
     #[test]

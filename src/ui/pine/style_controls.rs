@@ -124,6 +124,10 @@ pub fn changes(
             StyleAttribute::PriceLine,
             (on != row.default_price_line.unwrap_or(false)).then(|| on.to_string()),
         )),
+        Some(PlotTypeEdit::Join(on)) => out.push((
+            StyleAttribute::Join,
+            (on != row.default_join.unwrap_or(false)).then(|| on.to_string()),
+        )),
         None => {}
     }
     (out, input_color)
@@ -180,12 +184,14 @@ pub fn controls(
     if has_type_button(row) {
         let kind = style.row_kind(row).unwrap_or(PlotKind::Line);
         let price_line = style.row_price_line(row).unwrap_or(false);
+        let join = style.row_join(row).unwrap_or(false);
         plot_edit = plot_type_menu::button(
             ui,
             id.with("type"),
             &row.title,
             kind,
             price_line,
+            join,
             sizes.button,
         );
     }
@@ -219,6 +225,7 @@ mod tests {
             default_kind: Some(PlotKind::Line),
             default_line_style: Some(LineStyle::Solid),
             default_price_line: Some(false),
+            default_join: Some(false),
         }
     }
 
@@ -272,6 +279,19 @@ mod tests {
         assert_eq!(map["plot.3.linestyle"], "dashed");
         assert_eq!(map["plot.3.priceline"], "true");
         assert_eq!(map["plot.3.color"], "010203FF");
+    }
+
+    #[test]
+    fn connect_points_is_stored_when_not_the_default_and_dropped_when_it_is() {
+        let map = next(&plot(), &[], Some(PlotTypeEdit::Join(true)));
+        assert_eq!(map["plot.3.join"], "true");
+        let (changes, _) = changes(
+            &plot(),
+            &[],
+            Some(PlotTypeEdit::Join(false)),
+            ColorSource::Row,
+        );
+        assert_eq!(changes, vec![(StyleAttribute::Join, None)]);
     }
 
     #[test]
