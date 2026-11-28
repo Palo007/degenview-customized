@@ -207,8 +207,8 @@ TradingView and Yahoo Finance are searched with the other providers (`search::PR
 
 ### Perpetuals and futures
 
-No native provider charts them (Binance and Bybit know perpetuals only for market flow, which is why
-`docs/market-flow.md` says charts are spot only), so they are routed through TradingView, which lists
+Binance USDⓈ-M perpetuals also have a native provider (Binance Futures, below); everything else (dated
+contracts, other venues' perpetuals) is routed through TradingView, which lists
 many venues: `BINANCE:BTCUSDT.P`, `BYBIT:BTCUSDT.P`, `OKX:BTCUSDT.P`, dated contracts `BINANCE:BTCUSDT25Z2026`
 (day, month code, year) and continuous ones `CME:BTC1!`. Verified against TradingView's search: a
 perpetual is `type: "swap"` with `typespecs: ["crypto","perpetual"]`; a dated or continuous future is a

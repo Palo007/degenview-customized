@@ -96,6 +96,14 @@ pub(super) struct OverlayLine<'a> {
     pub state: LineState,
 }
 
+/// One overlay resolved for a frame: its config, feed, aligned values and, for candles, aligned OHLC.
+type Resolved<'a> = (
+    &'a ChartOverlay,
+    &'a OverlayFeed,
+    Arc<Aligned>,
+    Option<Arc<Vec<Option<Ohlc>>>>,
+);
+
 impl OverlayLine<'_> {
     fn drawn(&self) -> bool {
         self.state == LineState::Drawn
@@ -293,12 +301,7 @@ impl ChartCard {
         let supported = !chart_type.is_synthetic();
         let (first, last) = (bars[start].open_time, bars[end - 1].open_time);
         let mut memo = lock(&state.memo);
-        let mut resolved: Vec<(
-            &ChartOverlay,
-            &OverlayFeed,
-            Arc<Aligned>,
-            Option<Arc<Vec<Option<Ohlc>>>>,
-        )> = Vec::new();
+        let mut resolved: Vec<Resolved<'_>> = Vec::new();
         for (overlay, feed) in state.config.iter().zip(&state.feeds) {
             let candles = overlay.style == OverlayStyle::Candles;
             let source = if candles {
