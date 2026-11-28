@@ -3,6 +3,11 @@
 //! A kind is a [`PlotStyle`] plus whether the line breaks at an `na` value; the `*br` styles of
 //! Pine (`plot.style_linebr`, `steplinebr`, `areabr`) are the "with breaks" kinds.
 
+#![allow(
+    dead_code,
+    reason = "read by the Style and Inputs tabs in later slices"
+)]
+
 use super::PlotStyle;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

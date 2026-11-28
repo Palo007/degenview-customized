@@ -42,7 +42,7 @@ fn button_seen(
 ) -> Option<PlotTypeEdit> {
     let (rect, response) = ui.allocate_exact_size(vec2(BUTTON, BUTTON), Sense::click());
     let response =
-        crate::ui::accessibility::label(response, &format!("{name}: plot type, {}", kind.label()))
+        crate::ui::accessibility::label(response, format!("{name}: plot type, {}", kind.label()))
             .on_hover_text("Plot type");
     if response.hovered() {
         ui.painter()
