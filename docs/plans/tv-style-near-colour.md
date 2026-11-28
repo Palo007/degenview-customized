@@ -613,6 +613,8 @@ line. No push, no tag, no release.
 
 ## Open questions (max 3)
 
+**Owner answered 2026-11-28: 1 A, 2 A, 3 A.** Build as recommended.
+
 1. **Join `na` gaps for `plot.style_line`/`stepline`/`area` as TradingView does?**
    A (recommended): yes; the `*br` styles keep gaps. Charts match TradingView; scripts that hide
    pieces with `plot(cond ? x : na)` and the default style show joining lines, exactly as on
