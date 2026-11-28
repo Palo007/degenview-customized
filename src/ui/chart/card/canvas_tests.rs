@@ -114,6 +114,8 @@ pub(super) struct Harness {
     pub(super) cursor: egui::CursorIcon,
     /// What the drawing layer asked the workspace to do with the drawings, from every frame.
     pub(super) commands: Vec<crate::model::DrawingCommand>,
+    /// A bar the chart reported as picked for a replay start, from any frame.
+    pub(super) picked_ms: Option<i64>,
 }
 
 impl Harness {
@@ -145,6 +147,7 @@ impl Harness {
             tool: crate::model::Tool::Cursor,
             cursor: egui::CursorIcon::Default,
             commands: Vec::new(),
+            picked_ms: None,
         }
     }
 
@@ -185,6 +188,7 @@ impl Harness {
         let (tool, selected, field_focus) = (self.tool, &self.selected_drawings, self.field_focus);
         let mut last_select = None;
         let mut commands = Vec::new();
+        let mut picked_ms = None;
         let mut output = self.ctx.run_ui(input, |ui| {
             let mut drawing = DrawingFrame::new(drawings, tool, None, 1)
                 .with_view(Timeframe::HOUR_1, false)
@@ -217,10 +221,12 @@ impl Harness {
                 &mut drawing,
                 &mut replay,
             );
+            picked_ms = replay.picked_ms;
             last_select = drawing.select.take();
             commands.append(&mut drawing.commands);
         });
         self.commands.append(&mut commands);
+        self.picked_ms = self.picked_ms.or(picked_ms);
         self.last_select = last_select;
         output.textures_delta.clear();
         self.cursor = output.platform_output.cursor_icon;

@@ -33,6 +33,8 @@ pub(super) struct LiveOverlays<'a> {
     pub on_overlay_card: bool,
     /// The indicator under the pointer this frame, when it may pick one.
     pub indicator_hit: Option<crate::ui::chart::indicator_strip::Kind>,
+    /// A click on the plot while an input pick is under way.
+    pub input_click: Option<script_inputs::PickClick>,
 }
 
 /// The widest a script tooltip gets before it wraps (inferred: TradingView does not document it).
@@ -63,7 +65,20 @@ impl Overlays for LiveOverlays<'_> {
         layout: &FrameLayout,
         view: &View,
     ) {
-        if self.replay.selecting {
+        if self.card.input_pick.is_some() {
+            if let Some(position) = self.response.hover_pos().filter(|at| layout.plot.contains(*at)) {
+                self.ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                if self.response.clicked() {
+                    self.input_click = script_inputs::click_at(
+                        position,
+                        layout.plot,
+                        view,
+                        self.card.appearance.price_format(),
+                        &|index| data.bar_open_time(index),
+                    );
+                }
+            }
+        } else if self.replay.selecting {
             let pick_time = |index: usize| data.bar_open_time(index);
             self.card.handle_start_pick(
                 self.ui,
