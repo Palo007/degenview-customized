@@ -10,22 +10,15 @@ use super::*;
 use crate::model::chart::kind::PriceSource;
 use crate::model::drawings::regression::fit_bars;
 use crate::model::{ChartCanvas, DrawingCommand, Tool};
-use crate::pine::outputs::{DISPLAY_PANE, PlotOutput, PlotStyle};
+use crate::pine::outputs::{DISPLAY_PANE, PlotOutput};
 use eframe::egui::pos2;
 
 fn plot(values: Vec<Option<f64>>) -> PlotOutput {
     PlotOutput {
-        id: 0,
-        title: None,
         values,
         color: 0xFF00_00FF,
-        line_width: 1,
-        style: PlotStyle::Line,
-        colors: Vec::new(),
         display: DISPLAY_PANE,
-        hist_base: 0.0,
-        offset: 0,
-        force_overlay: false,
+        ..PlotOutput::default()
     }
 }
 

@@ -1564,17 +1564,13 @@ mod tests {
 
     fn plot_output(values: Vec<Option<f64>>, style: PlotStyle) -> PlotOutput {
         PlotOutput {
-            id: 0,
-            title: None,
             values,
             color: 0xFF00_00FF,
             line_width: 2,
             style,
-            colors: Vec::new(),
             display: DISPLAY_PANE,
             hist_base: 100.0,
-            offset: 0,
-            force_overlay: false,
+            ..PlotOutput::default()
         }
     }
 
@@ -2190,11 +2186,9 @@ mod tests {
         };
         let given = 0xFFEB_3B4D;
         output.hlines.push(HorizontalLine {
-            id: 0,
             value: 100.0,
             color: given,
-            title: None,
-            style: LineStyle::Dashed,
+            ..HorizontalLine::default()
         });
         let layer = layer(&output, &candles, &x, &y);
         let shapes = shapes_of(|painter| layer.draw_horizontal_lines(painter));
@@ -2235,11 +2229,9 @@ mod tests {
             force_overlay: false,
         });
         output.hlines.push(HorizontalLine {
-            id: 0,
             value: 100.0,
             color: 0x8080_80FF,
-            title: None,
-            style: LineStyle::Dashed,
+            ..HorizontalLine::default()
         });
         output.backgrounds.push(ColorOutput {
             id: 0,

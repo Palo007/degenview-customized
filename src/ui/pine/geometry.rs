@@ -698,7 +698,13 @@ pub fn pane_primary_ohlc(pine: &VisualOutput, bar_count: usize) -> Option<Vec<[f
         .plots
         .iter()
         .filter(|output| output.display & DISPLAY_PANE != 0)
-        .find(|output| output.values.iter().flatten().any(|value| value.is_finite()));
+        .find(|output| {
+            output
+                .values
+                .iter()
+                .flatten()
+                .any(|value| value.is_finite())
+        });
     if let Some(plot) = plot {
         for (slot, value) in plot.values.iter().enumerate() {
             let index = bar_count as isize - plot.values.len() as isize + slot as isize;
@@ -756,7 +762,11 @@ pub fn pane_values_at(pine: &VisualOutput, index_from_end: usize) -> Vec<f64> {
             values.push(value);
         }
     }
-    for output in pine.candles.iter().filter(|o| o.display & DISPLAY_PANE != 0) {
+    for output in pine
+        .candles
+        .iter()
+        .filter(|o| o.display & DISPLAY_PANE != 0)
+    {
         if let Some(bar) = at(output.bars.len()).and_then(|slot| output.bars[slot].as_ref()) {
             values.extend([bar.open, bar.high, bar.low, bar.close]);
         }
@@ -1011,17 +1021,11 @@ mod tests {
 
     fn plot(values: Vec<Option<f64>>, style: PlotStyle) -> PlotOutput {
         PlotOutput {
-            id: 0,
-            title: None,
             values,
             color: 0xFF00_00FF,
-            line_width: 1,
             style,
-            colors: Vec::new(),
             display: DISPLAY_PANE,
-            hist_base: 0.0,
-            offset: 0,
-            force_overlay: false,
+            ..PlotOutput::default()
         }
     }
 
@@ -1460,11 +1464,9 @@ mod tests {
             PlotStyle::Line,
         ));
         output.hlines.push(HorizontalLine {
-            id: 0,
             value: 30.0,
             color: 0,
-            title: None,
-            style: LineStyle::Dashed,
+            ..HorizontalLine::default()
         });
         let (low, high) =
             pane_value_range(&output, PaneWindow::latest(3), PaneFit::Everything, 0.1);
@@ -1534,11 +1536,9 @@ mod tests {
         ));
         for value in [30.0, 70.0] {
             output.hlines.push(HorizontalLine {
-                id: 0,
                 value,
                 color: 0,
-                title: None,
-                style: LineStyle::Dashed,
+                ..HorizontalLine::default()
             });
         }
         output
@@ -1564,11 +1564,10 @@ mod tests {
     fn fitting_to_visible_data_falls_back_when_nothing_is_plotted() {
         let mut output = visual(3);
         output.hlines.push(HorizontalLine {
-            id: 0,
             value: 50.0,
             color: 0,
-            title: None,
             style: LineStyle::Solid,
+            ..HorizontalLine::default()
         });
         let (low, high) = pane_value_range(&output, PaneWindow::latest(3), PaneFit::Visible, 0.0);
         assert!(low < 50.0 && high > 50.0, "{low} {high}");
