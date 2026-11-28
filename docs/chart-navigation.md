@@ -272,14 +272,15 @@ range's candle length and scrolls to the span ending now. The pure part is
 before now, and YTD at midnight UTC on 1 January.
 
 `workspace/range.rs` keeps the click pending (like Go to date): it waits for the new candles, then
-calls `ChartCard::scroll_to_span(start, 0, candles)` every frame while it answers `BeforeHistory` and
+calls `ChartCard::scroll_to_span(start, 0, candles)` once, then again only when a page has changed the
+oldest bar, while it answers `BeforeHistory` and
 `Chart::can_page_older` says a page could still arrive, so the usual near-the-oldest rule pages
 the history in. All asks for a start before the oldest bar, so it pages until the provider is
 exhausted. When history is shorter than the range the chart shows all of it. The scroll marks the
 first bar and linked charts follow through the usual sync. The timeframe is the tab's, so every
 chart of the tab changes with the button. The strip is absent on a card under 260 points high, on
 charts without a price (prediction markets, CoinMarketCap gauges), during a replay and in
-snapshots (they have their own renderer). Gives up after 90 seconds. Not verified in a real window.
+snapshots (they have their own renderer). Gives up after 90 seconds, or as soon as the user pans or zooms the chart. Not verified in a real window.
 
 ## Pine and indicators
 

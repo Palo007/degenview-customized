@@ -285,7 +285,7 @@ pub fn needs_relative_axis(overlays: &[ChartOverlay], mode: PriceScaleMode) -> b
     matches!(mode, PriceScaleMode::Regular | PriceScaleMode::Logarithmic)
         && overlays
             .iter()
-            .any(|overlay| overlay.visible && overlay.scale == OverlayScale::Main)
+            .any(|overlay| overlay.visible && overlay.effective_scale() == OverlayScale::Main)
 }
 
 fn axis_notice(

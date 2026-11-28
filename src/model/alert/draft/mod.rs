@@ -159,10 +159,14 @@ impl PriceAlertDraft {
                     state.percent = plain(*percent);
                     state.reference = Some(*reference);
                 }
-                AlertCondition::CrossesLineAbove { line } => state.line = Some(*line),
+                AlertCondition::CrossesLineAbove { line } => {
+                    state.line = Some(*line);
+                    state.currency = AlertCurrency::Usd;
+                }
                 AlertCondition::CrossesLineBelow { line } => {
                     state.direction = Direction::Below;
                     state.line = Some(*line);
+                    state.currency = AlertCurrency::Usd;
                 }
                 AlertCondition::Unsupported { .. } => {}
             }
@@ -172,9 +176,11 @@ impl PriceAlertDraft {
     }
 
     /// A draft on a sloped line, which the alert follows; the sheet only asks which way the price
-    /// has to cross it.
+    /// has to cross it. The line's anchors are USD prices, so the alert is in USD and the
+    /// currency stays there (see `set_currency`).
     pub fn on_line(mut self, line: LineTarget) -> Self {
         self.line = Some(line);
+        self.set_currency(AlertCurrency::Usd);
         self
     }
 
@@ -205,7 +211,13 @@ impl PriceAlertDraft {
 
     /// Picks the currency. The price and the percentage reference were in the old one, so both
     /// are dropped until the host feeds a price in the new one.
+    /// A draft on a sloped line ignores it: its anchors are not converted, so it stays in USD.
     pub fn set_currency(&mut self, currency: AlertCurrency) {
+        let currency = if self.line.is_some() {
+            AlertCurrency::Usd
+        } else {
+            currency
+        };
         if currency != self.currency {
             self.currency = currency;
             self.current_price = None;

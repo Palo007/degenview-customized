@@ -191,6 +191,19 @@ impl ChartCard {
         self.scale_request.take()
     }
 
+    /// The time view: bars scrolled back from the newest and bars shown.
+    pub fn time_view(&self) -> (f64, usize) {
+        (
+            self.viewport.horizontal.right_offset,
+            self.viewport.horizontal.visible,
+        )
+    }
+
+    /// Whether a drawing gesture (a drag of a line or its anchor) is under way on this chart.
+    pub fn drawing_gesture_active(&self) -> bool {
+        self.layer.claims_drag()
+    }
+
     /// The alert tags dropped on a new level since the last call.
     pub fn take_alert_moves(&mut self) -> Vec<lines::AlertMove> {
         std::mem::take(&mut self.alert_moves)

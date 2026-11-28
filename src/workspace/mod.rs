@@ -194,6 +194,8 @@ pub struct ChartWorkspace {
     tools: DrawingTools,
     /// The chart a header ✕ asked to remove, awaiting confirmation.
     removing_chart: Option<u64>,
+    /// An arrangement that would close charts, awaiting the same confirmation.
+    arranging: Option<crate::model::chart::arrangement::Arrangement>,
     settings_state: ChartSettingsState,
     crosshair: Option<CrosshairInfo>,
     /// Drawing, indicator, market and view edits as undoable steps.
@@ -340,6 +342,7 @@ impl ChartWorkspace {
             overlay_popover: None,
             tools: DrawingTools::default(),
             removing_chart: None,
+            arranging: None,
             settings_state: ChartSettingsState::default(),
             crosshair: None,
             history: UndoHistory::default(),
@@ -767,6 +770,9 @@ impl ChartWorkspace {
         }
         if let Some(chart_id) = self.removing_chart {
             self.confirm_chart_removal(&ctx, chart_id);
+        }
+        if let Some(preset) = self.arranging {
+            self.confirm_arrangement(&ctx, preset);
         }
         actions.extend(self.show_alert_editor(&ctx));
         // Before the notices (in the context UI), so a result is drawn over the window.

@@ -433,6 +433,9 @@ impl ChartWorkspace {
                 self.market_changed(entry.chart_id, ctx);
                 if let Some(chart) = self.charts.iter().find(|chart| chart.id == entry.chart_id) {
                     let item = self.favorite_item(chart);
+                    // With Symbol synced the other charts followed the change, so they follow
+                    // the undo (and the redo) too.
+                    self.spread_market(entry.chart_id, &item, ctx);
                     self.announce_market(&item);
                 }
             }

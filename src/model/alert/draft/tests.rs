@@ -194,6 +194,19 @@ fn the_hint_warns_when_the_price_is_already_past_the_level() {
 }
 
 #[test]
+fn a_draft_on_a_line_stays_in_usd() {
+    let line =
+        crate::model::alert::LineTarget::new((0, 10.0), (1_000, 20.0), false, false, Some(1))
+            .expect("a line");
+    let mut state = state();
+    state.set_currency(AlertCurrency::Eur);
+    let mut state = state.on_line(line);
+    assert_eq!(state.currency(), AlertCurrency::Usd);
+    state.set_currency(AlertCurrency::Gbp);
+    assert_eq!(state.currency(), AlertCurrency::Usd);
+}
+
+#[test]
 fn changing_currency_drops_the_old_price_and_reference() {
     let mut state = state();
     state.set_current_price(Some(100.0));

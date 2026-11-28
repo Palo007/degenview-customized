@@ -9,8 +9,8 @@
 //! snapshot is checked against the live workspace first, and a stale one is refused with a
 //! message.
 
-use crate::model::alert::AlertCondition;
 use crate::model::alert::LineTarget;
+use crate::model::alert::{AlertCondition, AlertCurrency, AlertState};
 use crate::model::chart;
 use crate::model::chart::clipboard::DrawingClip;
 use crate::model::chart::context::{
@@ -993,9 +993,11 @@ impl ChartWorkspace {
 
     /// The saves that carry a moved or restyled drawing line over to the alerts that follow it
     /// (an alert keeps a copy of the line, so the alert agent can judge it on its own). A drawing
-    /// that is gone or no longer a usable line leaves its alert on the last line it had.
+    /// that is gone or no longer a usable line leaves its alert on the last line it had. Only
+    /// active and paused alerts follow, and only once the drag has ended: a drag is one save,
+    /// not one per frame. Line alerts are in USD, like the drawing, so no rate is involved.
     fn follow_moved_lines(&mut self, index: usize) -> Vec<WorkspaceAction> {
-        if self.replay.is_engaged() {
+        if self.replay.is_engaged() || self.charts[index].chart.drawing_gesture_active() {
             return Vec::new();
         }
         let chart = &self.charts[index];
@@ -1006,6 +1008,11 @@ impl ChartWorkspace {
             let Some(line) = alert.condition.line().copied() else {
                 continue;
             };
+            if !matches!(alert.state, AlertState::Active | AlertState::Paused)
+                || alert.currency != AlertCurrency::Usd
+            {
+                continue;
+            }
             let Some(drawing) = line
                 .drawing_id
                 .filter(|_| alert.asset.instrument == market)
@@ -1013,14 +1020,16 @@ impl ChartWorkspace {
             else {
                 continue;
             };
-            let (Some(mut current), Some(rate)) =
-                (drawing.alert_line(), self.alerts.usd_rate(alert.currency))
-            else {
+            let Some(current) = drawing.alert_line() else {
                 continue;
             };
-            current.a_price *= rate;
-            current.b_price *= rate;
-            if current == line || self.context.followed.get(&alert.id) == Some(&current) {
+            if current.same_line(&line)
+                || self
+                    .context
+                    .followed
+                    .get(&alert.id)
+                    .is_some_and(|followed| followed.same_line(&current))
+            {
                 continue;
             }
             let condition = if alert.condition.crosses_above() {
@@ -1033,7 +1042,7 @@ impl ChartWorkspace {
             self.context.followed.insert(alert.id, current);
             actions.push(WorkspaceAction::MoveAlert {
                 alert: Box::new(moved),
-                baseline: last.map(|last| last * rate),
+                baseline: last,
             });
         }
         actions

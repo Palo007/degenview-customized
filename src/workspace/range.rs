@@ -25,6 +25,12 @@ struct Pending {
     /// The moment the span ends, read when the button was pressed.
     now_ms: i64,
     since: Instant,
+    /// The oldest bar when the chart was last scrolled: a page of history arriving changes it,
+    /// and only then is the scroll tried again.
+    scrolled_at: Option<i64>,
+    /// The chart's view just after that scroll: a different one means the user panned or zoomed,
+    /// and the range lets go of the chart.
+    placed: Option<(f64, usize)>,
 }
 
 impl ChartWorkspace {
@@ -49,6 +55,8 @@ impl ChartWorkspace {
             range,
             now_ms,
             since: Instant::now(),
+            scrolled_at: None,
+            placed: None,
         });
         ctx.request_repaint();
     }
@@ -58,11 +66,13 @@ impl ChartWorkspace {
         let Some(pending) = &self.range_jump.pending else {
             return;
         };
-        let (chart_id, range, now_ms, since) = (
+        let (chart_id, range, now_ms, since, scrolled_at, placed) = (
             pending.chart_id,
             pending.range,
             pending.now_ms,
             pending.since,
+            pending.scrolled_at,
+            pending.placed,
         );
         let Some(index) = self.chart_index(chart_id) else {
             self.range_jump.pending = None;
@@ -80,7 +90,21 @@ impl ChartWorkspace {
             ctx.request_repaint_after(Duration::from_millis(100));
             return;
         };
+        if placed.is_some_and(|placed| moved_away(placed, chart.chart.time_view())) {
+            self.range_jump.pending = None;
+            return;
+        }
         let older_wanted = chart.can_page_older(timeframe);
+        if scrolled_at == Some(first) {
+            // No new page since the last scroll, which left the span uncovered.
+            if older_wanted {
+                ctx.request_repaint_after(Duration::from_millis(100));
+            } else {
+                chart.chart.scroll_to_span(first, 0, candles);
+                self.range_jump.pending = None;
+            }
+            return;
+        }
         // Asking for a start before the oldest bar scrolls to it, which is what makes the chart
         // request the page before it.
         let start = range.start_ms(now_ms).unwrap_or(i64::MIN);
@@ -88,6 +112,10 @@ impl ChartWorkspace {
         match scrolled {
             Scrolled::Done => self.range_jump.pending = None,
             Scrolled::BeforeHistory if older_wanted => {
+                if let Some(pending) = &mut self.range_jump.pending {
+                    pending.scrolled_at = Some(first);
+                    pending.placed = Some(chart.chart.time_view());
+                }
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
             Scrolled::BeforeHistory | Scrolled::NoBars => {
@@ -99,12 +127,27 @@ impl ChartWorkspace {
     }
 }
 
+/// Whether the chart's view (bars scrolled back, bars shown) is no longer the one the range put
+/// there: the user panned or zoomed.
+fn moved_away(placed: (f64, usize), now: (f64, usize)) -> bool {
+    (placed.0 - now.0).abs() > 1.0 || placed.1 != now.1
+}
+
 #[cfg(test)]
 mod tests {
+    use super::moved_away;
+
     use crate::model::chart::range::TimeRange;
     use crate::model::{DataSource, InstrumentId, Timeframe};
     use crate::workspace::test_support::empty_workspace;
     use eframe::egui;
+
+    #[test]
+    fn a_pan_or_a_zoom_lets_go_of_the_range() {
+        assert!(!moved_away((0.0, 100), (0.4, 100)));
+        assert!(moved_away((0.0, 100), (12.0, 100)), "panned");
+        assert!(moved_away((0.0, 100), (0.0, 80)), "zoomed");
+    }
 
     #[test]
     fn a_range_button_puts_the_tab_on_a_suited_candle_length() {

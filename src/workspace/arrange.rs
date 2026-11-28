@@ -9,9 +9,59 @@ impl ChartWorkspace {
     /// Lays the charts out as `preset`, keeping their order (column by column, top to bottom).
     ///
     /// A preset with more slots than charts adds charts on the active chart's market (at the
-    /// tab's timeframe); one with fewer closes the last charts of the grid, as closing them by
-    /// hand does. A tab with no market chart has nothing to copy and only rearranges.
+    /// tab's timeframe); one with fewer closes the last charts of the grid, so it waits for the
+    /// same "Remove ...?" confirmation as closing them by hand (confirm_arrangement).
+    /// A tab with no market chart has nothing to copy and only rearranges.
     pub(super) fn arrange(&mut self, preset: &Arrangement, ctx: &egui::Context) {
+        if self.charts_closed_by(preset).is_empty() {
+            self.apply_arrangement(preset, ctx);
+        } else {
+            self.arranging = Some(*preset);
+        }
+    }
+
+    /// The charts a preset with fewer slots than the grid has would close, last ones first.
+    fn charts_closed_by(&self, preset: &Arrangement) -> Vec<u64> {
+        let mut order: Vec<u64> = self
+            .columns
+            .iter()
+            .flat_map(|column| column.chart_ids.iter().copied())
+            .collect();
+        order.split_off(preset.charts().min(order.len()))
+    }
+
+    /// The alert behind an arrangement that closes charts; nothing changes until it is confirmed.
+    pub(super) fn confirm_arrangement(&mut self, ctx: &egui::Context, preset: Arrangement) {
+        let names: Vec<String> = self
+            .charts_closed_by(&preset)
+            .into_iter()
+            .filter_map(|id| self.charts.iter().find(|chart| chart.id == id))
+            .map(|chart| chart.display_title())
+            .collect();
+        if names.is_empty() {
+            self.arranging = None;
+            return;
+        }
+        let title = format!("Remove {}?", names.join(", "));
+        let result = crate::ui::kit::confirm(
+            ctx,
+            egui::Id::new("arrange-removes-charts"),
+            &crate::ui::kit::Confirm {
+                icon: crate::ui::icons::Icon::Trash,
+                title: &title,
+                message: "These charts leave this tab. You can add them again from the symbol search.",
+                destructive: "Remove",
+            },
+        );
+        if result == Some(crate::ui::kit::ConfirmOutcome::Confirmed) {
+            self.apply_arrangement(&preset, ctx);
+        }
+        if result.is_some() {
+            self.arranging = None;
+        }
+    }
+
+    pub(super) fn apply_arrangement(&mut self, preset: &Arrangement, ctx: &egui::Context) {
         let slots = preset.charts();
         self.maximized = None;
         let mut order: Vec<u64> = self
@@ -105,6 +155,9 @@ mod tests {
         let first = workspace.charts[0].id;
 
         workspace.arrange(&preset(&[1, 1]), &ctx);
+        assert_eq!(workspace.charts.len(), 4, "closing charts waits for a yes");
+        assert_eq!(workspace.arranging, Some(preset(&[1, 1])));
+        workspace.apply_arrangement(&preset(&[1, 1]), &ctx);
         assert_eq!(shape(&workspace.columns), vec![1, 1]);
         assert_eq!(workspace.charts.len(), 2);
         assert_eq!(workspace.charts[0].id, first, "the first charts stay");
@@ -137,6 +190,22 @@ mod tests {
 
     fn item(symbol: &str) -> WatchlistInstrument {
         WatchlistInstrument::from_market(DataSource::Binance, symbol, symbol)
+    }
+
+    #[test]
+    fn undoing_a_market_change_brings_the_synced_charts_back_too() {
+        let ctx = egui::Context::default();
+        let mut workspace = one_chart(&ctx);
+        workspace.arrange(&preset(&[1, 1]), &ctx);
+        workspace.set_sync(ChartSyncSettings {
+            symbol: true,
+            ..ChartSyncSettings::DEFAULT
+        });
+        let first = workspace.charts[0].id;
+        assert!(workspace.replace_chart_market(first, &item("ETHUSDT"), &ctx));
+        assert_eq!(symbols(&workspace), vec!["ETHUSDT", "ETHUSDT"]);
+        workspace.undo(&ctx);
+        assert_eq!(symbols(&workspace), vec!["BTCUSDT", "BTCUSDT"]);
     }
 
     #[test]

@@ -219,6 +219,10 @@ compare strip under the chart's time axis and above script panes (28% of the hei
 points, only if the chart keeps 160), all on one scale (`PANE_GROUP`) with its own ticks and
 last-value tags in the axis column. Snapshots go through the same layout and paint path.
 
+Code that asks which scale an overlay is on reads `effective_scale()` / `in_pane()`, never the
+`scale` field alone (a New-pane overlay keeps its setting but draws on the pane's scale). An own-scale
+axis column is measured over the plot left after the columns of a first pass.
+
 Not done, and different from TradingView: the compare pane is one shared strip, not one pane per
 market, and it cannot be dragged, collapsed or maximized like a script pane; the pane has no
 crosshair ring (the overlay card still lists its values); the legend's right-click menu does not

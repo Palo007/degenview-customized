@@ -517,9 +517,12 @@ fn value_section(ui: &mut egui::Ui, state: &mut PriceAlertEditorState) {
         if focus {
             response.request_focus();
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            currency_menu(ui, &mut currency);
-        });
+        // A line's anchors are USD prices: its currency is not a choice.
+        if state.draft.line().is_none() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                currency_menu(ui, &mut currency);
+            });
+        }
     });
     state.draft.set_currency(currency);
     let offsets = state.draft.offset_options();

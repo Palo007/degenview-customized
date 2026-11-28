@@ -14,8 +14,13 @@ impl ChartWorkspace {
         self.maximized = self.resolved_focused_id();
     }
 
-    /// The chart the grid shows alone, if it is still there.
-    pub(super) fn maximized_chart(&self) -> Option<u64> {
+    /// The chart the grid shows alone, if it is still there and still the focused one. Focus
+    /// moving elsewhere (a watchlist click, Tab Linking, MCP) or a chart being added ends it, so
+    /// the grid never keeps showing a chart the user has left.
+    pub(super) fn maximized_chart(&mut self) -> Option<u64> {
+        if self.maximized.is_some() && self.maximized != self.resolved_focused_id() {
+            self.maximized = None;
+        }
         self.maximized
             .filter(|id| self.charts.iter().any(|chart| chart.id == *id))
     }
@@ -50,6 +55,21 @@ mod tests {
     }
 
     #[test]
+    fn focus_moving_to_another_chart_or_a_new_chart_restores_the_grid() {
+        let ctx = egui::Context::default();
+        let mut workspace = two_charts(&ctx);
+        workspace.toggle_maximized_focused();
+        let first = workspace.charts[0].id;
+        workspace.focus_chart(first);
+        assert_eq!(workspace.maximized_chart(), None);
+
+        workspace.toggle_maximized_focused();
+        assert!(workspace.maximized_chart().is_some());
+        workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, "SOLUSDT"), &ctx);
+        assert_eq!(workspace.maximized_chart(), None);
+    }
+
+    #[test]
     fn a_lone_chart_has_nothing_to_maximize() {
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(9);
@@ -70,7 +90,7 @@ mod tests {
 
         let mut workspace = two_charts(&ctx);
         workspace.toggle_maximized_focused();
-        workspace.arrange(&ARRANGEMENTS[0], &ctx);
+        workspace.apply_arrangement(&ARRANGEMENTS[0], &ctx);
         assert_eq!(workspace.maximized_chart(), None);
 
         let mut workspace = two_charts(&ctx);

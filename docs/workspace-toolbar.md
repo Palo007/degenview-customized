@@ -87,15 +87,17 @@ Time and Date range, each an info mark with a one-sentence tooltip and a switch 
 The menu stays open while a switch flips and closes on a preset.
 
 - A preset with more slots than charts adds charts on the active chart's market at the tab's
-  timeframe; fewer slots remove the last charts of the grid (`remove_chart`, without the header
-  ✕'s confirmation: the choice was the confirmation; a market's drawings stay with the market).
-  A tab with no market chart only rearranges (`workspace/arrange.rs`).
+  timeframe; fewer slots remove the last charts of the grid, after the same "Remove …?" alert as the header
+  ✕'s, naming the charts (`ChartWorkspace::arranging` holds the preset until it is answered;
+  Cancel changes nothing; a market's drawings stay with the market). A tab with no market chart
+  only rearranges (`workspace/arrange.rs`).
 - The switches are `ChartSyncSettings` (see [Linked charts](chart-sync.md)). Interval is shown on and
   dimmed: a tab has one timeframe, so every chart already shares it.
 
 - Alt+Enter (Option+Return) shows the focused chart alone in the grid and puts the grid back
   (`workspace/maximize.rs`). The state is the tab's `maximized` chart id: never saved, and ended by
-  closing or moving that chart, a new arrangement, or the key again. The grid draws only that chart;
+  closing or moving that chart, a new arrangement, focus moving to another chart (a watchlist
+  click, Tab Linking, MCP) or a chart being added, or the key again (`maximized_chart` checks). The grid draws only that chart;
   the others keep their data and keep refreshing. No toolbar button.
 
 ## Timeframe picker

@@ -369,6 +369,52 @@ fn percent_conditions_report_their_reference() {
     assert!(info.last_triggered_at.is_some());
 }
 
+#[test]
+fn a_line_alert_is_listed_as_one_and_takes_a_frequency_and_note() {
+    let line = crate::model::alert::LineTarget::new((0, 10.0), (1_000, 20.0), false, true, Some(3))
+        .expect("a line");
+    let alert = PriceAlert::new(
+        AlertAsset::new(
+            InstrumentId::new(DataSource::Binance, "BTCUSDT"),
+            "BTC",
+            "Bitcoin",
+        ),
+        AlertCondition::CrossesLineAbove { line },
+        NOW,
+    );
+    let id = alert.id;
+    let info = alert_info(&alert, None);
+    assert_eq!(info.condition, AlertConditionKind::CrossesLineAbove);
+    assert_eq!(info.target_price, None);
+
+    let (store, mut host) = alert_host();
+    command(
+        &store,
+        &mut host,
+        AlertRuntimeCommandPayload::Save {
+            alert: Box::new(alert),
+            baseline: None,
+        },
+    );
+    let book = WatchlistQuoteBook::default();
+    let mut edit = update(id);
+    edit.frequency = Some(AlertFrequency::EveryTime);
+    edit.note = Some("breakout".into());
+    let plan = plan_update_alert(&host, &book, &HashMap::new(), &edit, NOW).expect("allowed");
+    let UpdatePlan::Change { alert, .. } = plan else {
+        panic!("a change");
+    };
+    assert_eq!(alert.frequency, AlertFrequency::EveryTime);
+    assert!(alert.condition.line().is_some(), "still on its line");
+
+    let mut edit = update(id);
+    edit.crosses_above = Some(false);
+    assert!(matches!(
+        plan_update_alert(&host, &book, &HashMap::new(), &edit, NOW),
+        Err(McpError::Unsupported(_))
+    ));
+}
+
 pub(super) fn update(id: AlertId) -> AlertUpdate {
     AlertUpdate {
         alert_id: id,

@@ -17,6 +17,8 @@ use eframe::egui::{
 
 /// A step past any stack: bring to front and send to back move by this much and are clamped.
 const TO_EXTREME: i32 = 1_000_000;
+/// The width of the drawing menu's usual rows; longer level rows widen it.
+const MENU_WIDTH: f32 = 220.0;
 /// Font sizes the toolbar's size menu offers for a text box.
 const FONT_SIZES: [f32; 10] = [10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 32.0, 48.0];
 /// Stroke widths the toolbar's width menu offers.
@@ -540,7 +542,25 @@ impl DrawingLayer {
             .constrain(true)
             .show(ctx, |ui| {
                 kit::menu_frame().show(ui, |ui| {
-                    ui.set_width(220.0);
+                    // The usual rows fit 220 points; a Fibonacci drawing's level rows (ratio and
+                    // price) can be longer, and the menu is as wide as the longest of them.
+                    let levels: Vec<String> = frame
+                        .drawings
+                        .iter()
+                        .find(|drawing| ids.len() == 1 && drawing.id() == id && !drawing.locked())
+                        .map(|drawing| {
+                            fib_level_alerts(drawing, proj)
+                                .into_iter()
+                                .map(|(label, _)| label)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let rows: Vec<(&str, Option<&str>)> =
+                        levels.iter().map(|label| (label.as_str(), None)).collect();
+                    ui.set_width(
+                        kit::menu_width_for_rows(ui, &rows, MENU_WIDTH + kit::MENU_FRAME_MARGIN)
+                            - kit::MENU_FRAME_MARGIN,
+                    );
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     chosen = self.menu_items(ui, state.target, &ids, frame, proj);
                 });

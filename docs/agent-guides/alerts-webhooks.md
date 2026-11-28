@@ -15,7 +15,11 @@
   price itself for a fixed alert), so a line that climbs through a still price counts as a cross.
   Outside a line that is not extended the engine resets `previous_value`. Never read
   `condition.target()` for a line alert (it is `None`); use `level_at(now_ms)`. The app, not the
-  agent, keeps the copy in step with the drawing. Older builds read the tag as `Unsupported`.
+  agent, keeps the copy in step with the drawing: one save per finished drag (not per frame),
+  only for active or paused alerts, anchors compared in USD with `LineTarget::same_line`. A line
+  alert is always in USD (the draft locks the currency; the editor hides the choice), so no FX rate
+  touches its anchors. MCP lists it as `crosses_line_above`/`crosses_line_below` with no target
+  and lets only its frequency and note change. Older builds read the tag as `Unsupported`.
 - Unseen count comes from `alerts.lastSeenAt`, never an event flag (snapshot replacement rewrites
   events). `ui::alert::banner` shows over every workspace.
 - New-alert sheets opened from charts/watchlists belong to the requesting `ChartWorkspace` and send

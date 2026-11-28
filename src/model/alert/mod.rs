@@ -191,6 +191,19 @@ pub struct LineTarget {
 }
 
 impl LineTarget {
+    /// Whether `other` is the same line up to float noise in the prices: the anchors' times,
+    /// extensions and drawing match, and the prices differ by under a millionth.
+    pub fn same_line(&self, other: &Self) -> bool {
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1e-9);
+        self.a_time_ms == other.a_time_ms
+            && self.b_time_ms == other.b_time_ms
+            && self.extend_left == other.extend_left
+            && self.extend_right == other.extend_right
+            && self.drawing_id == other.drawing_id
+            && close(self.a_price, other.a_price)
+            && close(self.b_price, other.b_price)
+    }
+
     /// The line through two anchors; `None` for a vertical line (no price at its time), anchors
     /// at one time, or numbers that are not finite.
     pub fn new(

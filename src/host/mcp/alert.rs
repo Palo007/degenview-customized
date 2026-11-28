@@ -257,8 +257,12 @@ pub fn alert_info(alert: &PriceAlert, last_triggered_ms: Option<i64>) -> AlertIn
             Some(decimal(*percent)),
             Some(price(*reference)),
         ),
-        AlertCondition::CrossesLineAbove { .. } => (AlertConditionKind::CrossesAbove, None, None),
-        AlertCondition::CrossesLineBelow { .. } => (AlertConditionKind::CrossesBelow, None, None),
+        AlertCondition::CrossesLineAbove { .. } => {
+            (AlertConditionKind::CrossesLineAbove, None, None)
+        }
+        AlertCondition::CrossesLineBelow { .. } => {
+            (AlertConditionKind::CrossesLineBelow, None, None)
+        }
         AlertCondition::Unsupported { .. } => (AlertConditionKind::Unsupported, None, None),
     };
     AlertInfo {
@@ -425,18 +429,24 @@ pub fn plan_update_alert(
         existing.condition,
         AlertCondition::RisesBy { .. } | AlertCondition::FallsBy { .. }
     );
-    if existing.condition.target().is_none() {
+    let on_line = existing.condition.line().is_some();
+    if existing.condition.target().is_none() && !on_line {
         return Err(McpError::Unsupported(
             "This alert uses a condition this version of DegenView does not support".into(),
         ));
     }
-    if percentage
+    if (percentage || on_line)
         && (request.crosses_above.is_some()
             || request.target_text.is_some()
             || request.currency.is_some())
     {
         return Err(McpError::Unsupported(
-            "A percentage alert can only have its frequency and note changed".into(),
+            if on_line {
+                "An alert on a drawing line follows the drawing: only its frequency and note can be changed"
+            } else {
+                "A percentage alert can only have its frequency and note changed"
+            }
+            .into(),
         ));
     }
     let mut draft = PriceAlertDraft::new(

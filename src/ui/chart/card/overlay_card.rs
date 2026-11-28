@@ -231,7 +231,7 @@ impl ChartCard {
             .overlay_list()
             .iter()
             .filter_map(|overlay| match overlay.scale {
-                OverlayScale::Own(group) if group == overlay.id => {
+                OverlayScale::Own(group) if group == overlay.id && !overlay.in_pane() => {
                     Some((overlay.id, overlay.name()))
                 }
                 _ => None,

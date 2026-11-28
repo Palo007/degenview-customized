@@ -72,7 +72,7 @@ impl ChartWorkspace {
         let first_on_main_scale = !chart
             .overlays
             .iter()
-            .any(|overlay| overlay.scale == OverlayScale::Main);
+            .any(|overlay| overlay.effective_scale() == OverlayScale::Main);
         let switches = first_on_main_scale && chart.scale_mode == PriceScaleMode::Regular;
         self.remember_overlays(chart_id, switches.then_some(PriceScaleMode::Regular));
         let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;

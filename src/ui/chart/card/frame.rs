@@ -274,24 +274,38 @@ impl ChartCard {
         );
         // A compared market on a scale of its own has an axis column of its own, taken from the
         // card's width on the side it chose, so the plot and the panes keep clear of it.
-        let columns = {
+        // The bars the plot shows depend on its width, which the columns take from: a second
+        // pass measures them over the plot the first pass left (two cheap passes, no more).
+        let mut columns: Vec<(OwnAxis, f32)> = Vec::new();
+        for _ in 0..2 {
+            let taken = |side| -> f32 {
+                columns
+                    .iter()
+                    .filter(|(axis, _)| axis.side == side)
+                    .map(|(_, width)| *width)
+                    .sum()
+            };
             let provisional = Rect::from_min_max(
-                rect.min,
+                Pos2::new(rect.min.x + taken(AxisSide::Left), rect.min.y),
                 Pos2::new(
-                    rect.max.x,
+                    rect.max.x - taken(AxisSide::Right),
                     (rect.max.y - style.time_axis_height()).max(rect.min.y),
                 ),
             );
-            self.view(
-                framing,
-                bars,
-                (provisional, top_inset),
-                scale_mode,
-                chart_type,
-            )
-            .map(|view| self.own_axis_columns(painter, bars, &view, chart_type, style))
-            .unwrap_or_default()
-        };
+            columns = self
+                .view(
+                    framing,
+                    bars,
+                    (provisional, top_inset),
+                    scale_mode,
+                    chart_type,
+                )
+                .map(|view| self.own_axis_columns(painter, bars, &view, chart_type, style))
+                .unwrap_or_default();
+            if columns.is_empty() {
+                break;
+            }
+        }
         let side_width = |side| -> f32 {
             columns
                 .iter()

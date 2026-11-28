@@ -371,6 +371,8 @@ pub fn delete_alert(host: &AlertHost, id: AlertId) -> Result<Summary, McpError> 
     let condition = match info.condition {
         AlertConditionKind::CrossesAbove => "crosses above",
         AlertConditionKind::CrossesBelow => "crosses below",
+        AlertConditionKind::CrossesLineAbove => "crosses above the line",
+        AlertConditionKind::CrossesLineBelow => "crosses below the line",
         AlertConditionKind::RisesBy => "rises by",
         AlertConditionKind::FallsBy => "falls by",
         AlertConditionKind::Unsupported => "alert",
