@@ -3,6 +3,7 @@ mod background;
 mod commands;
 mod mcp;
 mod pine;
+mod repaint_log;
 mod session;
 mod tabs;
 mod window;
@@ -194,6 +195,7 @@ impl DegenViewApp {
         );
         crate::service::cache::control::launch(&creation.egui_ctx);
         native_bridge::install(&creation.egui_ctx);
+        repaint_log::install(&creation.egui_ctx);
         if crate::ui::window::chrome::rounded_corners()
             && let Some(render_state) = creation.wgpu_render_state.as_ref()
         {
