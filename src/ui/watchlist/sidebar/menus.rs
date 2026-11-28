@@ -95,47 +95,67 @@ pub(super) fn instrument_menu(
         state.prompt_new_list_with(item);
     });
 
-    if list.sections().next().is_some() {
-        let owner = list.owning_section(item.id).map(|section| section.id);
-        let row = kit::MenuRow {
-            icon: Some(Icon::Layers),
-            ..kit::MenuRow::new("Move to Section")
-        };
-        kit::menu_submenu(ui, row, SUBMENU_WIDTH, |ui| {
-            let none = kit::menu_row(
-                ui,
-                kit::MenuRow {
-                    checked: owner.is_none(),
-                    ..kit::MenuRow::new("No Section")
-                },
-            );
-            if none.clicked() {
-                actions.push(WatchlistAction::MoveToSection {
+    let owner = list.owning_section(item.id).map(|section| section.id);
+    let row = kit::MenuRow {
+        icon: Some(Icon::Layers),
+        ..kit::MenuRow::new("Move")
+    };
+    kit::menu_submenu(ui, row, SUBMENU_WIDTH, |ui| {
+        for (icon, label, to_top) in [
+            (Icon::ArrowUp, "Move to Top", true),
+            (Icon::ArrowDown, "Move to Bottom", false),
+        ] {
+            let edge = list.block_edge(item.id, to_top);
+            if kit::menu_item(ui, icon, label, edge.is_some(), false)
+                && let Some(before) = edge
+            {
+                actions.push(WatchlistAction::Move {
                     list: list.id,
-                    entry: item.id,
-                    section: None,
+                    mv: crate::model::watchlist::layout::Move {
+                        ids: vec![item.id],
+                        before,
+                    },
                 });
                 ui.close();
             }
-            for section in list.sections() {
-                let target = kit::menu_row(
-                    ui,
-                    kit::MenuRow {
-                        checked: owner == Some(section.id),
-                        ..kit::MenuRow::new(&section.title)
-                    },
-                );
-                if target.clicked() {
-                    actions.push(WatchlistAction::MoveToSection {
-                        list: list.id,
-                        entry: item.id,
-                        section: Some(section.id),
-                    });
-                    ui.close();
-                }
+        }
+        if list.sections().next().is_none() {
+            return;
+        }
+        kit::menu_separator(ui);
+        let none = kit::menu_row(
+            ui,
+            kit::MenuRow {
+                checked: owner.is_none(),
+                ..kit::MenuRow::new("No Section")
+            },
+        );
+        if none.clicked() {
+            actions.push(WatchlistAction::MoveToSection {
+                list: list.id,
+                entry: item.id,
+                section: None,
+            });
+            ui.close();
+        }
+        for section in list.sections() {
+            let target = kit::menu_row(
+                ui,
+                kit::MenuRow {
+                    checked: owner == Some(section.id),
+                    ..kit::MenuRow::new(&section.title)
+                },
+            );
+            if target.clicked() {
+                actions.push(WatchlistAction::MoveToSection {
+                    list: list.id,
+                    entry: item.id,
+                    section: Some(section.id),
+                });
+                ui.close();
             }
-        });
-    }
+        }
+    });
 
     let current = input.flags.get(&item.instrument.key()).copied();
     let row = kit::MenuRow {

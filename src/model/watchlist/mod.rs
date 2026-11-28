@@ -686,6 +686,28 @@ impl Watchlist {
         Ok(())
     }
 
+    /// Where "Move to Top" or "Move to Bottom" sends an instrument: the `before` for
+    /// `move_entry` that makes it the first or last row of its own block (its section, or the
+    /// rows above the first section). `None` when it is already there or is not an instrument.
+    pub fn block_edge(&self, entry_id: EntryId, to_top: bool) -> Option<Option<EntryId>> {
+        let index = self
+            .index_of(entry_id)
+            .filter(|index| self.is_instrument(*index))?;
+        let start = self.entries[..index]
+            .iter()
+            .rposition(|entry| entry.section().is_some())
+            .map_or(0, |header| header + 1);
+        let end = self.entries[index..]
+            .iter()
+            .position(|entry| entry.section().is_some())
+            .map_or(self.entries.len(), |offset| index + offset);
+        if to_top {
+            (index != start).then(|| Some(self.entries[start].id()))
+        } else {
+            (index + 1 != end).then(|| self.entries.get(end).map(WatchlistEntry::id))
+        }
+    }
+
     /// Moves several entries together to sit before `before` (or at the end), keeping
     /// their relative order. Nothing moves if any id is unknown.
     pub fn move_entries(&mut self, ids: &[EntryId], before: Option<EntryId>) -> Result<()> {
@@ -1022,6 +1044,32 @@ mod tests {
         ids.push(doge.id);
         list.add(doge, None).unwrap();
         (list, ids)
+    }
+
+    #[test]
+    fn block_edge_moves_within_its_own_block() {
+        // BTC ETH [Majors] SOL XRP [Watching] DOGE
+        let (mut list, ids) = sample();
+        assert_eq!(list.block_edge(ids[0], true), None, "BTC is already first");
+        assert_eq!(list.block_edge(ids[0], false), Some(Some(ids[2])));
+        assert_eq!(list.block_edge(ids[4], true), Some(Some(ids[3])));
+        assert_eq!(list.block_edge(ids[4], false), None, "XRP is already last");
+        assert_eq!(list.block_edge(ids[6], true), None, "DOGE is alone");
+        assert_eq!(
+            list.block_edge(ids[2], true),
+            None,
+            "a section is not moved this way"
+        );
+
+        let before = list.block_edge(ids[4], true).unwrap();
+        list.move_entry(ids[4], before).unwrap();
+        let before = list.block_edge(ids[0], false).unwrap();
+        list.move_entry(ids[0], before).unwrap();
+        let order: Vec<EntryId> = list.entries.iter().map(WatchlistEntry::id).collect();
+        assert_eq!(
+            order,
+            [ids[1], ids[0], ids[2], ids[4], ids[3], ids[5], ids[6]]
+        );
     }
 
     #[test]
