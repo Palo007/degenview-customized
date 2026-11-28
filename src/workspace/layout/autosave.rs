@@ -81,6 +81,10 @@ impl ChartWorkspace {
         dirty: bool,
         enabled: bool,
     ) {
+        // An indicator dialog's live preview is not part of the layout until OK: wait for it.
+        if self.script_popover.is_some() {
+            return;
+        }
         let mut state = std::mem::take(&mut self.layout.autosave);
         let step = state.step(dirty, enabled, || self.layout_snapshot(), Instant::now());
         self.layout.autosave = state;
@@ -89,6 +93,15 @@ impl ChartWorkspace {
             AutosaveStep::Wait(remaining) => ctx.request_repaint_after(remaining),
             AutosaveStep::Save => self.layout.autosave.failed = !self.save_active(false),
         }
+    }
+
+    /// The periodic save: like [`Self::flush_autosave`], but a chart with an indicator dialog open
+    /// is left alone (false), so the dialog stays open; its edits are saved after OK.
+    pub fn flush_autosave_unless_editing(&mut self) -> bool {
+        if self.script_popover.is_some() {
+            return false;
+        }
+        self.flush_autosave()
     }
 
     /// Writes a pending autosave now, before the layout changes or the app quits. False means

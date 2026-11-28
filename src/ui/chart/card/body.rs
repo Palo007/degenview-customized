@@ -282,7 +282,9 @@ impl ChartCard {
         let free = drawing.tool == crate::model::Tool::Cursor
             && !self.layer.is_over_drawing()
             && !navigation.drawing_claims
-            && !replay.selecting;
+            && !replay.selecting
+            // A double click on an indicator's line opens its settings; only free space maximizes.
+            && self.hovered_indicator.is_none();
         self.handle_pane_double_click(response, &navigation, free);
         regions
     }

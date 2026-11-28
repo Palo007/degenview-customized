@@ -487,6 +487,10 @@ impl eframe::App for DegenViewApp {
     /// was not called off. Only here is exit certain; starting it earlier left a second instance
     /// beside this one whenever the quit was cancelled or slow.
     fn on_exit(&mut self) {
+        // Quitting drops an open indicator dialog's preview and writes what is left.
+        self.tabs.each_chart(|workspace| {
+            workspace.flush_autosave();
+        });
         // Stops the MCP server and writes the activity log's last rows (they are otherwise
         // written about once a second, so a quit would lose the final moments).
         self.mcp.shutdown();
@@ -500,8 +504,10 @@ impl eframe::App for DegenViewApp {
             self.editor_themes.flush(&store);
         }
         // A layout with Autosave on is written before the session goes, even mid-debounce.
+        // eframe also calls this every 30 s while the app runs: a chart with an indicator dialog
+        // open waits, so the periodic save never closes the dialog under the user.
         self.tabs.each_chart(|workspace| {
-            workspace.flush_autosave();
+            workspace.flush_autosave_unless_editing();
         });
         self.save_session();
     }
