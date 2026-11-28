@@ -99,6 +99,26 @@ pub fn fitted_menu_rows<R>(
     rows: &[(&str, Option<&str>)],
     body: impl FnOnce(&mut Ui) -> R,
 ) -> Option<R> {
+    fitted_menu_rows_closing(
+        ui,
+        response,
+        align,
+        rows,
+        egui::PopupCloseBehavior::CloseOnClick,
+        body,
+    )
+}
+
+/// [`fitted_menu_rows`] with a chosen close behaviour: `CloseOnClickOutside` for a menu that
+/// holds a switch, which must not end the menu (its rows call `ui.close()` themselves).
+pub fn fitted_menu_rows_closing<R>(
+    ui: &Ui,
+    response: &egui::Response,
+    align: egui::RectAlign,
+    rows: &[(&str, Option<&str>)],
+    close_behavior: egui::PopupCloseBehavior,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
     // Menus hang off rows and cards drawn every frame: measure only once one is wanted.
     let wanted = response.clicked()
         || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(response));
@@ -107,6 +127,7 @@ pub fn fitted_menu_rows<R>(
     }
     let width = menu_width_for_rows(ui, rows, 0.0);
     egui::Popup::menu(response)
+        .close_behavior(close_behavior)
         .frame(menu_frame())
         .align(align)
         .gap(4.0)

@@ -2,6 +2,7 @@
 //! ported from `Pine/Model/*.swift`.
 
 pub mod drawings;
+pub mod plot_kind;
 pub mod style_overrides;
 pub mod visuals;
 

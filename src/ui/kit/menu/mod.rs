@@ -7,7 +7,7 @@ mod tests;
 
 pub(crate) use fit::{MENU_FRAME_MARGIN, MENU_MAX_HEIGHT, menu_width_for, menu_width_for_rows};
 pub use fit::{
-    fitted_context_menu, fitted_context_menu_min, fitted_menu, fitted_menu_rows, menu_fit,
+    fitted_context_menu, fitted_context_menu_min, fitted_menu, fitted_menu_rows, fitted_menu_rows_closing, menu_fit,
     menu_fit_rows,
 };
 pub use picker::{menu_picker, menu_picker_hinted};
