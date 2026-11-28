@@ -7,9 +7,15 @@ use crate::pine::inputs::pick::Plan;
 use crate::pine::syntax::token::Limits;
 use crate::pine_studio::library::registry::LibraryRegistry;
 
+mod note;
 mod pick;
 
-pub(super) use pick::{InputPick, PickClick, click_at};
+pub(super) use pick::{InputPick, PickClick, click_at, paint_marker};
+
+/// Shows the note bar of `pick`'s current step; true when Cancel was clicked.
+pub(super) fn show_note(ctx: &egui::Context, chart_id: u64, plot: Rect, pick: &InputPick) -> bool {
+    note::show(ctx, chart_id, plot, pick.step(), pick.position())
+}
 
 #[cfg(test)]
 mod tests;

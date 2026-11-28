@@ -35,6 +35,8 @@ pub(super) struct LiveOverlays<'a> {
     pub indicator_hit: Option<crate::ui::chart::indicator_strip::Kind>,
     /// A click on the plot while an input pick is under way.
     pub input_click: Option<script_inputs::PickClick>,
+    /// Cancel was clicked on the input pick's note bar.
+    pub input_cancelled: bool,
 }
 
 /// The widest a script tooltip gets before it wraps (inferred: TradingView does not document it).
@@ -75,6 +77,40 @@ impl Overlays for LiveOverlays<'_> {
                         view,
                         self.card.appearance.price_format(),
                         &|index| data.bar_open_time(index),
+                    );
+                }
+                if let Some(pick) = &self.card.input_pick {
+                    let bar = overlay::candle_at(
+                        position.x,
+                        layout.plot.left(),
+                        view.slot_width,
+                        view.lead,
+                        view.start,
+                        view.end,
+                    );
+                    let x = bar.map(|index| {
+                        layout.plot.left()
+                            + view.slot_width * ((index - view.start) as f32 + 0.5)
+                            + view.slot_width * view.lead
+                    });
+                    let time_text = bar.map(|index| {
+                        layout
+                            .style
+                            .clock(data.bar_open_time(index), self.card.shows_clock())
+                    });
+                    let price = view.scale.price(position.y);
+                    script_inputs::paint_marker(
+                        main_painter,
+                        layout.plot,
+                        layout.rect,
+                        &layout.style,
+                        pick.step().want,
+                        x,
+                        position.y,
+                        time_text.as_deref(),
+                        &view
+                            .scale
+                            .tag_label(self.card.appearance.price_format(), price),
                     );
                 }
             }
@@ -211,6 +247,11 @@ impl Overlays for LiveOverlays<'_> {
             )
         {
             self.navigation = Some(action);
+        }
+        if let Some(pick) = &self.card.input_pick
+            && script_inputs::show_note(self.ui.ctx(), self.chart_id, plot, pick)
+        {
+            self.input_cancelled = true;
         }
         let card = self.card.overlay_card(
             self.ui,

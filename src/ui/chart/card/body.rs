@@ -618,6 +618,7 @@ impl ChartCard {
             on_overlay_card: false,
             indicator_hit: None,
             input_click: None,
+            input_cancelled: false,
         };
         self.paint_frame(
             &painter,
@@ -653,8 +654,13 @@ impl ChartCard {
             on_overlay_card,
             indicator_hit,
             input_click,
+            input_cancelled,
             ..
         } = overlays;
+        if input_cancelled {
+            self.input_pick = None;
+            pointer.input_pick = Some(InputPickEnd::Cancelled);
+        }
         if let (Some(click), Some(pick)) = (input_click, self.input_pick.as_mut())
             && let Some(end) = pick.take(click)
         {
