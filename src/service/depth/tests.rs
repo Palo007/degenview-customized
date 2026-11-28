@@ -90,6 +90,7 @@ impl DepthVenue for Scripted {
             return Vec::new();
         };
         vec![Event::Book(BookEvent::Delta(Delta {
+            previous: None,
             first,
             last,
             levels: levels("99", "101"),
@@ -234,18 +235,41 @@ fn each_exchange_judges_its_book_by_its_own_rules() {
     assert!(!new_record(&market(Exchange::Bybit)).needs_snapshot());
 }
 
+#[test]
+fn a_perpetual_is_followed_by_its_own_venue() {
+    for exchange in [Exchange::Binance, Exchange::Bybit] {
+        let perp = Venue::new(exchange, Market::Perpetual);
+        let session = venue::for_venue(perp).session("BTCUSDT");
+        let spot = venue::for_venue(Venue::new(exchange, Market::Spot)).session("BTCUSDT");
+        assert_ne!(session.url, spot.url, "{exchange:?}");
+    }
+    // Binance's futures sockets keep the trades apart from the book; Bybit's carry both.
+    let trades = |exchange| {
+        venue::for_venue(Venue::new(exchange, Market::Perpetual))
+            .trade_session("BTCUSDT")
+            .is_some()
+    };
+    assert!(trades(Exchange::Binance));
+    assert!(!trades(Exchange::Bybit));
+    let record = |market| {
+        new_record(&DepthMarket {
+            venue: Venue::new(Exchange::Binance, market),
+            symbol: "BTCUSDT".to_owned(),
+        })
+    };
+    assert!(record(Market::Perpetual).needs_snapshot());
+}
+
 /// Listens to the real sockets of BTCUSDT until each venue has a book and a trade, and prints the
 /// best bid and ask and a trade of each. Run with
 /// `cargo test --lib service::depth::tests::live_books_fill -- --ignored --nocapture`.
 #[test]
 #[ignore = "needs the network"]
 fn live_books_fill() {
-    for exchange in [Exchange::Binance, Exchange::Bybit] {
+    for venue in Venue::ALL {
+        let exchange = venue.exchange;
         let market = DepthMarket {
-            venue: Venue {
-                exchange,
-                market: Market::Spot,
-            },
+            venue,
             symbol: "BTCUSDT".to_owned(),
         };
         let record = Arc::new(Mutex::new(new_record(&market)));

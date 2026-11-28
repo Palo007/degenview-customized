@@ -3,13 +3,19 @@
 
 use super::{DepthError, binance, bybit};
 use crate::model::depth::{BookSync, Event, Price, Snapshot};
-use crate::model::exchange::Exchange;
+use crate::model::exchange::{Exchange, Venue};
 use crate::service::net::ws::Session;
 
 pub trait DepthVenue: Send + Sync {
     /// The socket for the market `symbol` (the exchange's own name for it): the order book and
     /// the trades, with whatever must be sent once connected.
     fn session(&self, symbol: &str) -> Session;
+
+    /// A second socket for the trades, when the exchange keeps them apart from the book (Binance's
+    /// futures sockets are split by kind of stream); its messages go through [`Self::parse`] too.
+    fn trade_session(&self, _symbol: &str) -> Option<Session> {
+        None
+    }
 
     /// The smallest step the market's price moves in.
     fn tick_size(&self, symbol: &str) -> Result<Price, DepthError>;
@@ -28,10 +34,11 @@ pub trait DepthVenue: Send + Sync {
     fn parse(&self, text: &str) -> Vec<Event>;
 }
 
-/// The venue of `exchange`.
-pub fn for_exchange(exchange: Exchange) -> Box<dyn DepthVenue> {
+/// The venue that follows `venue`'s book: an exchange's spot or perpetual market.
+pub fn for_venue(venue: Venue) -> Box<dyn DepthVenue> {
+    let Venue { exchange, market } = venue;
     match exchange {
-        Exchange::Binance => Box::new(binance::Binance),
-        Exchange::Bybit => Box::new(bybit::Bybit),
+        Exchange::Binance => Box::new(binance::Binance { market }),
+        Exchange::Bybit => Box::new(bybit::Bybit { market }),
     }
 }

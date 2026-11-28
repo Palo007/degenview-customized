@@ -31,7 +31,7 @@ const SNAPSHOT_RETRY_AFTER: Duration = Duration::from_secs(2);
 
 /// An empty record of `market`, judging its exchange's book updates by that exchange's rules.
 pub fn new_record(market: &DepthMarket) -> DepthRecord {
-    DepthRecord::new(venue::for_exchange(market.venue.exchange).book_sync())
+    DepthRecord::new(venue::for_venue(market.venue).book_sync())
 }
 
 /// The running socket of one market; dropping it closes it.
@@ -48,8 +48,25 @@ impl DepthFeed {
         lease: Lease,
         repaint: Repaint,
     ) -> Self {
-        let venue = venue::for_exchange(market.venue.exchange);
+        let venue: Arc<dyn DepthVenue> = Arc::from(venue::for_venue(market.venue));
         let stream = Stream::new(lease, repaint);
+        // Where the exchange keeps the trades on a socket of their own, a thread follows it.
+        if let Some(session) = venue.trade_session(&market.symbol) {
+            let record = Arc::clone(&record);
+            let venue = Arc::clone(&venue);
+            stream.spawn(move |worker| {
+                worker.run(&session, |text| {
+                    let mut changed = false;
+                    for event in venue.parse(text) {
+                        changed |= lock(&record).apply(event, now_ms()) != SyncOutcome::Stale;
+                    }
+                    if changed {
+                        worker.wake();
+                    }
+                    true
+                });
+            });
+        }
         stream.spawn(move |worker| {
             Follower {
                 worker,

@@ -51,6 +51,9 @@ pub struct Snapshot {
 /// Changes to the book, covering the update ids `first..=last`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Delta {
+    /// The update id the exchange says came just before this one (Binance futures' `pu`), for
+    /// the exchanges that chain their updates; `None` for those that do not.
+    pub previous: Option<u64>,
     pub first: u64,
     pub last: u64,
     pub levels: Levels,

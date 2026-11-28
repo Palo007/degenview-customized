@@ -22,6 +22,7 @@ fn snapshot(id: u64) -> BookEvent {
 
 fn delta(first: u64, last: u64, bids: &[(&str, f64)], asks: &[(&str, f64)]) -> BookEvent {
     BookEvent::Delta(Delta {
+        previous: None,
         first,
         last,
         levels: levels(bids, asks),
@@ -181,4 +182,67 @@ fn a_dropped_connection_lets_the_book_go_for_both() {
             "a delta cannot be placed on the book that was let go"
         );
     }
+}
+
+fn chained(previous: u64, first: u64, last: u64) -> BookEvent {
+    BookEvent::Delta(Delta {
+        previous: Some(previous),
+        first,
+        last,
+        levels: levels(&[("99", 3.0)], &[]),
+    })
+}
+
+#[test]
+fn binance_futures_cannot_place_a_diff_before_a_snapshot() {
+    let mut sync = FuturesDiffStream::default();
+    assert!(sync.needs_snapshot());
+    assert_eq!(sync.judge(&chained(4, 5, 6)), Verdict::Gap);
+}
+
+#[test]
+fn binance_futures_drops_diffs_below_the_snapshot_and_starts_on_the_one_that_reaches_it() {
+    let mut sync = FuturesDiffStream::default();
+    assert_eq!(sync.judge(&snapshot(100)), Verdict::Replace);
+    assert!(!sync.needs_snapshot());
+    assert_eq!(sync.judge(&chained(80, 81, 99)), Verdict::Stale);
+    // A diff that ends exactly at the snapshot's id still counts: only `u < lastUpdateId` is old.
+    assert_eq!(sync.judge(&chained(90, 95, 100)), Verdict::Apply);
+    assert_eq!(sync.judge(&chained(100, 101, 104)), Verdict::Apply);
+}
+
+#[test]
+fn binance_futures_wants_the_first_diff_to_start_no_later_than_the_snapshot_id() {
+    let mut sync = FuturesDiffStream::default();
+    sync.judge(&snapshot(100));
+    assert_eq!(sync.judge(&chained(100, 101, 105)), Verdict::Gap);
+    assert!(sync.needs_snapshot());
+    assert!(!sync.is_synced());
+}
+
+#[test]
+fn binance_futures_rebuilds_the_book_when_a_diff_does_not_name_the_one_before() {
+    let mut sync = FuturesDiffStream::default();
+    sync.judge(&snapshot(100));
+    assert_eq!(sync.judge(&chained(99, 100, 110)), Verdict::Apply);
+    assert_eq!(sync.judge(&chained(110, 111, 120)), Verdict::Apply);
+    // pu 115 is not 120: a diff went missing.
+    assert_eq!(sync.judge(&chained(115, 121, 130)), Verdict::Gap);
+    assert!(sync.needs_snapshot());
+    // A diff with no `pu` cannot be chained either.
+    sync.judge(&snapshot(200));
+    sync.judge(&chained(199, 200, 210));
+    assert_eq!(
+        sync.judge(&delta(211, 212, &[("99", 1.0)], &[])),
+        Verdict::Gap
+    );
+}
+
+#[test]
+fn binance_futures_starts_over_after_a_dropped_connection() {
+    let mut sync = FuturesDiffStream::default();
+    sync.judge(&snapshot(100));
+    sync.reset();
+    assert!(sync.needs_snapshot());
+    assert_eq!(sync.judge(&chained(100, 101, 102)), Verdict::Gap);
 }

@@ -16,6 +16,7 @@ pub use state::BookViewState;
 
 use super::{MARGIN, footnote, footnote_height, usd};
 use crate::model::depth::{DepthSnapshot, Link};
+use crate::model::exchange::{Market, Venue};
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::kit::time_text::clock_time_seconds;
@@ -29,7 +30,7 @@ const MIN_PART: f32 = 120.0;
 /// The market the panel follows, and what its exchange has said of it.
 #[derive(Clone, Copy)]
 pub struct BookFeed<'a> {
-    pub exchange: &'a str,
+    pub venue: Venue,
     pub symbol: &'a str,
     pub snapshot: &'a DepthSnapshot,
 }
@@ -48,23 +49,23 @@ pub(super) fn show(ui: &mut Ui, state: &mut BookViewState, body: &BookBody<'_>) 
             area,
             Icon::List,
             "No order book",
-            "The order book follows the focused chart when it is on Binance or Bybit.",
+            "The order book follows the focused chart when it is a Binance or Bybit spot market, a Binance Futures chart, or a Binance or Bybit perpetual.",
         );
         return;
     };
     let waiting = match feed.snapshot.link {
         Link::Live => None,
         Link::Connecting => Some((
-            format!("Connecting to {}", feed.exchange),
+            format!("Connecting to {}", venue_name(feed.venue)),
             format!("Waiting for the {} book.", feed.symbol),
         )),
         Link::Reconnecting => Some((
-            format!("Reconnecting to {}", feed.exchange),
+            format!("Reconnecting to {}", venue_name(feed.venue)),
             "The book is shown again as soon as it is back.".to_owned(),
         )),
         Link::Unlisted => Some((
             "No order book".to_owned(),
-            format!("{} does not list {}.", feed.exchange, feed.symbol),
+            format!("{} does not list {}.", venue_name(feed.venue), feed.symbol),
         )),
     };
     if let Some((title, detail)) = waiting {
@@ -87,14 +88,27 @@ fn live(ui: &mut Ui, state: &mut BookViewState, feed: BookFeed<'_>) {
     footnote(ui, &note);
 }
 
+/// What the panel calls the market: `Binance`, or `Binance Perp` for its perpetual.
+fn venue_name(venue: Venue) -> String {
+    match venue.market {
+        Market::Spot => venue.exchange.name().to_owned(),
+        Market::Perpetual => format!("{} Perp", venue.exchange.name()),
+    }
+}
+
 fn footnote_text(feed: BookFeed<'_>) -> String {
     let since = feed.snapshot.tape.since_ms.map_or_else(
         || "No trades yet.".to_owned(),
         |since| format!("Traded since {}.", clock_time_seconds(Some(since))),
     );
     format!(
-        "{} spot, {}. Sizes are in the base coin. {since} Stack is size added or taken away over the last 10 seconds.",
-        feed.symbol, feed.exchange
+        "{} {}, {}. Sizes are in the base coin. {since} Stack is size added or taken away over the last 10 seconds.",
+        feed.symbol,
+        match feed.venue.market {
+            Market::Spot => "spot",
+            Market::Perpetual => "perpetual",
+        },
+        feed.venue.exchange.name()
     )
 }
 

@@ -97,9 +97,14 @@ markets on four venues are followed: Binance spot and USDⓈ-M perpetual, Bybit 
 ## Order book
 
 The DOM: the focused chart's market on **its own exchange**, as the exchange's book and trades.
-Read-only: nothing here places an order. Charts are spot, so these are spot books of **Binance** and
-**Bybit**; any other chart, a Binance Futures one included, shows "No order book". `market_of(source, symbol)` decides, through
-`InstrumentId::api_symbol()`.
+Read-only: nothing here places an order. The books are the spot markets of **Binance** and **Bybit**
+and their **perpetuals**: a Binance Futures chart (Binance USDⓈ-M), and a TradingView chart whose symbol is
+`BINANCE:<X>USDT.P`, `BINANCE:<X>USDC.P` or `BYBIT:<X>USDT.P` (`model::market::derivative` reads the kind;
+Bybit's linear book is the USDT contracts). Any other chart shows "No order book": a dated future
+(`BINANCE:BTCUSDT25Z2026`, `CME:BTC1!`), a coin-margined `.P`, another exchange. `market_of(source, symbol)` decides
+and returns the `Venue` (exchange and spot or perpetual) in the `DepthMarket` key, through
+`InstrumentId::api_symbol()`; the panel names the market (`Binance Perp`, and "BTCUSDT perpetual, Binance." in the
+footnote).
 
 ### Layers
 
@@ -113,7 +118,7 @@ To add an exchange (OKX, say), for the order book:
   of the two there (a diff stream with ids, or snapshot and deltas); otherwise reuse that `BookSync`.
 - A variant of `model::exchange::Exchange`, with its `name`.
 - `service/depth/<x>.rs`, a `DepthVenue` (session, tick size, `book_sync`, REST snapshot if needed,
-  parser), and its one line in `venue::for_exchange`.
+  parser), and its line in `venue::for_venue` (the venue holds its `Market`, spot or perpetual).
 - The `DataSource` that charts use for it, in `market_of` (`model/depth/market.rs`).
 
 The new variant is also an exhaustive `match` in `service/taker_flow/mod.rs`, and `Venue::ALL`
@@ -144,11 +149,15 @@ frame asks for a default.
 | Exchange | Socket | Book | Trades |
 | --- | --- | --- | --- |
 | Binance spot | `wss://stream.binance.com/stream?streams=<s>@depth@100ms/<s>@aggTrade` (combined: each message is `{"stream","data"}`; nothing sent) | REST `/api/v3/depth?symbol=&limit=5000` (`lastUpdateId`, 5,000 levels a side, 8-decimal strings) for the start; `depthUpdate` diffs with `U`, `u`, `b`, `a` | `aggTrade`: `p`, `q`, `T`, `m` (buyer is the maker: the taker sold) |
+| Binance USDⓈ-M perp | Two sockets, because the futures host splits streams by kind: `wss://fstream.binance.com/public/stream?streams=<s>@depth@100ms` (the book; a trade stream asked of it is silently not sent) and `wss://fstream.binance.com/market/stream?streams=<s>@aggTrade` (the trades; a depth stream asked of it is not sent either). `DepthVenue::trade_session` is the second one and `DepthFeed` runs a thread for it | REST `/fapi/v1/depth?symbol=&limit=1000` (`lastUpdateId`, 1,000 levels a side); `depthUpdate` diffs with `U`, `u` and `pu` (the previous `u`). Judged by `FuturesDiffStream`: drop `u < lastUpdateId`, the first applied has `U <= lastUpdateId <= u`, each next has `pu` equal to the last `u`, else a new snapshot | `aggTrade`, as spot |
 | Bybit spot | `wss://stream.bybit.com/v5/public/spot`, one subscribe for `orderbook.200.<SYMBOL>` and `publicTrade.<SYMBOL>` | `snapshot` then `delta`, `data.u` the update id, `data.b` and `data.a` | `publicTrade` rows: `T`, `S` (the taker's side), `v`, `p` |
+
+| Bybit linear perp | `wss://stream.bybit.com/v5/public/linear`, the same subscribe | as spot | as spot |
 
 Tick size: Binance `/api/v3/exchangeInfo?symbol=` (`PRICE_FILTER.tickSize`; HTTP 400 for an unknown
 symbol), Bybit `/v5/market/instruments-info?category=spot&symbol=` (`priceFilter.tickSize`; an empty
-list for an unknown one).
+list for an unknown one; `category=linear` for the perpetual). Binance futures: `/fapi/v1/exchangeInfo`, which has
+no per-symbol form (the whole list, once per feed), the symbol looked up in it; not found is "does not list".
 
 ### Keeping the book right (`BookSync`)
 
@@ -205,8 +214,8 @@ The footnote says what a size is: the base coin, price × size taken as dollars 
 - Liquidations on the chart, a per-asset filter, Bybit inverse, and an MCP tool.
 - Taker flow for the quote currencies other than USDT, for OKX, and for the whole market (the
   exchanges have no all-markets trade stream, so it is one asset at a time).
-- The order book for perpetual markets (charts are spot only), for the other exchanges (OKX, Kraken,
-  Coinbase, Gate.io, MEXC), and any click-to-trade.
+- The order book for dated futures, Bybit's USDC perpetuals (named `BTCPERP` there) and Binance COIN-M,
+  for the other exchanges (OKX, Kraken, Coinbase, Gate.io, MEXC), and any click-to-trade.
   Binance's book depth beyond 2,000 levels is dropped, and the pull/stack figures are not checked
   against a second source.
 - The panel is not remembered across restarts: a tab starts with it closed, like the Paper panel.

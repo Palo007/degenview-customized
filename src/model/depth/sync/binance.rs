@@ -58,3 +58,70 @@ impl BookSync for DiffStream {
         self.state = State::Waiting;
     }
 }
+
+#[derive(Debug, Default)]
+enum FuturesState {
+    /// No snapshot yet, or the chain broke: a diff cannot be placed.
+    #[default]
+    Waiting,
+    /// The snapshot is in, and the first diff that reaches it has not come.
+    Starting(u64),
+    /// The book holds every update up to this id, the `u` of the last diff applied.
+    Chained(u64),
+}
+
+/// Binance USDⓈ-M futures' local book. After the snapshot, diffs with a `u` below its
+/// `lastUpdateId` are dropped and the first one applied must have `U <= lastUpdateId <= u`; after
+/// that each diff names the one before it in `pu`, and a `pu` that is not the last `u` is a break
+/// in the chain: the book is rebuilt from a new snapshot.
+#[derive(Debug, Default)]
+pub struct FuturesDiffStream {
+    state: FuturesState,
+}
+
+impl BookSync for FuturesDiffStream {
+    fn judge(&mut self, event: &BookEvent) -> Verdict {
+        let delta = match event {
+            BookEvent::Snapshot(snapshot) => {
+                self.state = FuturesState::Starting(snapshot.id);
+                return Verdict::Replace;
+            }
+            BookEvent::Delta(delta) => delta,
+        };
+        match self.state {
+            FuturesState::Waiting => Verdict::Gap,
+            FuturesState::Starting(id) => {
+                if delta.last < id {
+                    Verdict::Stale
+                } else if delta.first > id {
+                    self.state = FuturesState::Waiting;
+                    Verdict::Gap
+                } else {
+                    self.state = FuturesState::Chained(delta.last);
+                    Verdict::Apply
+                }
+            }
+            FuturesState::Chained(last) => {
+                if delta.previous == Some(last) {
+                    self.state = FuturesState::Chained(delta.last);
+                    Verdict::Apply
+                } else {
+                    self.state = FuturesState::Waiting;
+                    Verdict::Gap
+                }
+            }
+        }
+    }
+
+    fn needs_snapshot(&self) -> bool {
+        matches!(self.state, FuturesState::Waiting)
+    }
+
+    fn is_synced(&self) -> bool {
+        !self.needs_snapshot()
+    }
+
+    fn reset(&mut self) {
+        self.state = FuturesState::Waiting;
+    }
+}

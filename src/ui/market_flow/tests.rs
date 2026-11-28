@@ -3,7 +3,7 @@ use crate::model::depth::{
     BookEvent, Delta, DepthRecord, DepthSnapshot, DiffStream, Event, Levels, Price,
     Snapshot as BookSnapshot, Trade as DepthTrade, View,
 };
-use crate::model::exchange::{Exchange, Venue};
+use crate::model::exchange::{Exchange, Market, Venue};
 use crate::model::liquidation::Tape;
 use crate::model::taker_flow::{Flow, Taker, Trade};
 use crate::ui::render_tests::Screen;
@@ -187,6 +187,7 @@ pub(in crate::ui::market_flow) fn live_book() -> DepthRecord {
     }
     // Two seconds ago: bid size stacked at three prices and an offer pulled at two.
     let change = Delta {
+        previous: None,
         first: 101,
         last: 101,
         levels: Levels {
@@ -219,7 +220,7 @@ pub(in crate::ui::market_flow) fn waiting_depth(link: crate::model::depth::Link)
 
 pub(in crate::ui::market_flow) fn feed(snapshot: &DepthSnapshot) -> BookFeed<'_> {
     BookFeed {
-        exchange: "Binance",
+        venue: Venue::new(Exchange::Binance, Market::Spot),
         symbol: "BTCUSDT",
         snapshot,
     }

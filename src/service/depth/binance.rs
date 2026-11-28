@@ -1,13 +1,20 @@
 //! Binance spot: one combined socket with the 100 ms depth diffs and the aggregated trades, a REST
 //! snapshot of 5,000 levels a side to start the book from, and the tick size from the exchange
 //! info.
+//!
+//! USDⓈ-M perpetuals are the same shapes on other hosts: the futures sockets are split by kind
+//! of stream, so the depth diffs are on `/public` and the aggregated trades on `/market`, two
+//! sockets (the second is [`DepthVenue::trade_session`]); the snapshot is `/fapi/v1/depth` of 1,000
+//! levels a side; the exchange info lists every symbol; and a diff names the one before it (`pu`).
 
 use super::DepthError;
 use super::levels;
 use super::venue::DepthVenue;
 use crate::model::depth::{
-    BookEvent, BookSync, Delta, DiffStream, Event, Levels, Price, Snapshot, Trade,
+    BookEvent, BookSync, Delta, DiffStream, Event, FuturesDiffStream, Levels, Price, Snapshot,
+    Trade,
 };
+use crate::model::exchange::Market;
 use crate::model::taker_flow::Taker;
 use crate::service::net::http::{self, Retry};
 use crate::service::net::ws::{Keepalive, Session};
@@ -17,15 +24,33 @@ use std::time::Duration;
 const HOST: &str = "stream.binance.com";
 const REST: &str = "https://api.binance.com/api/v3";
 const SNAPSHOT_LEVELS: u32 = 5_000;
+const FUTURES_HOST: &str = "fstream.binance.com";
+const FUTURES_REST: &str = "https://fapi.binance.com/fapi/v1";
+/// The most `/fapi/v1/depth` answers with at its weight of 20.
+const FUTURES_SNAPSHOT_LEVELS: u32 = 1_000;
 
-pub(super) struct Binance;
+pub(super) struct Binance {
+    pub market: Market,
+}
 
-impl DepthVenue for Binance {
-    fn session(&self, symbol: &str) -> Session {
-        let symbol = symbol.to_lowercase();
+impl Binance {
+    fn futures(&self) -> bool {
+        self.market == Market::Perpetual
+    }
+
+    fn rest(&self) -> &'static str {
+        if self.futures() { FUTURES_REST } else { REST }
+    }
+
+    /// A combined-stream socket of `streams` on the futures host under `path` (`public` or `market`).
+    fn futures_session(path: &str, streams: &str) -> Session {
+        Self::socket(FUTURES_HOST, &format!("/{path}/stream?streams={streams}"))
+    }
+
+    fn socket(host: &str, path_and_query: &str) -> Session {
         Session {
-            url: format!("wss://{HOST}/stream?streams={symbol}@depth@100ms/{symbol}@aggTrade"),
-            host: HOST.to_owned(),
+            url: format!("wss://{host}{path_and_query}"),
+            host: host.to_owned(),
             port: 443,
             subscribe: Vec::new(),
             // A thin market can be quiet for a long while: the ping says the socket is alive.
@@ -35,18 +60,51 @@ impl DepthVenue for Binance {
             reply: None,
         }
     }
+}
+
+impl DepthVenue for Binance {
+    fn session(&self, symbol: &str) -> Session {
+        let symbol = symbol.to_lowercase();
+        if self.futures() {
+            return Self::futures_session("public", &format!("{symbol}@depth@100ms"));
+        }
+        Self::socket(
+            HOST,
+            &format!("/stream?streams={symbol}@depth@100ms/{symbol}@aggTrade"),
+        )
+    }
+
+    fn trade_session(&self, symbol: &str) -> Option<Session> {
+        self.futures().then(|| {
+            Self::futures_session("market", &format!("{}@aggTrade", symbol.to_lowercase()))
+        })
+    }
 
     fn tick_size(&self, symbol: &str) -> Result<Price, DepthError> {
+        if self.futures() {
+            // The futures exchange info has no per-symbol form: it lists every contract.
+            let body = get(&format!("{FUTURES_REST}/exchangeInfo"), symbol)?;
+            return parse_futures_tick_size(&body, symbol);
+        }
         let body = get(&format!("{REST}/exchangeInfo?symbol={symbol}"), symbol)?;
         parse_tick_size(&body)
     }
 
     fn book_sync(&self) -> Box<dyn BookSync> {
-        Box::new(DiffStream::default())
+        if self.futures() {
+            Box::new(FuturesDiffStream::default())
+        } else {
+            Box::new(DiffStream::default())
+        }
     }
 
     fn snapshot(&self, symbol: &str) -> Result<Snapshot, DepthError> {
-        let url = format!("{REST}/depth?symbol={symbol}&limit={SNAPSHOT_LEVELS}");
+        let limit = if self.futures() {
+            FUTURES_SNAPSHOT_LEVELS
+        } else {
+            SNAPSHOT_LEVELS
+        };
+        let url = format!("{}/depth?symbol={symbol}&limit={limit}", self.rest());
         get(&url, symbol).and_then(|body| parse_snapshot(&body))
     }
 
@@ -67,8 +125,26 @@ fn get(url: &str, symbol: &str) -> Result<String, DepthError> {
 fn parse_tick_size(body: &str) -> Result<Price, DepthError> {
     let value: Value =
         serde_json::from_str(body).map_err(|_| DepthError::Parse("exchange info"))?;
-    value
-        .pointer("/symbols/0/filters")
+    price_filter(value.pointer("/symbols/0/filters"))
+}
+
+/// The futures exchange info, `{"symbols":[{"symbol":"BTCUSDT","filters":[…]},…]}`, in which
+/// `symbol` is looked for; one that is not there is not listed.
+fn parse_futures_tick_size(body: &str, symbol: &str) -> Result<Price, DepthError> {
+    let value: Value =
+        serde_json::from_str(body).map_err(|_| DepthError::Parse("exchange info"))?;
+    let listed = value
+        .get("symbols")
+        .and_then(Value::as_array)
+        .ok_or(DepthError::Parse("exchange info"))?
+        .iter()
+        .find(|entry| entry.get("symbol").and_then(Value::as_str) == Some(symbol))
+        .ok_or_else(|| DepthError::UnknownSymbol(symbol.to_owned()))?;
+    price_filter(listed.get("filters"))
+}
+
+fn price_filter(filters: Option<&Value>) -> Result<Price, DepthError> {
+    filters
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -104,6 +180,7 @@ fn parse_message(text: &str) -> Option<Event> {
     let data = value.get("data")?;
     match data.get("e")?.as_str()? {
         "depthUpdate" => Some(Event::Book(BookEvent::Delta(Delta {
+            previous: data.get("pu").and_then(Value::as_u64),
             first: data.get("U")?.as_u64()?,
             last: data.get("u")?.as_u64()?,
             levels: Levels {
@@ -136,6 +213,15 @@ mod tests {
     const DIFF: &str = r#"{"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1795199748000,"s":"BTCUSDT","U":157,"u":160,"b":[["59090.00000000","0.50000000"],["59089.99000000","0.00000000"]],"a":[["59090.01000000","6.31874000"]]}}"#;
     const TRADE: &str = r#"{"stream":"btcusdt@aggTrade","data":{"e":"aggTrade","E":1795199748100,"s":"BTCUSDT","a":12345,"p":"59090.01000000","q":"0.25000000","f":100,"l":105,"T":1795199748090,"m":false}}"#;
 
+    const SPOT: Binance = Binance {
+        market: Market::Spot,
+    };
+    const PERP: Binance = Binance {
+        market: Market::Perpetual,
+    };
+    const FUTURES_DIFF: &str = r#"{"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1795870130867,"T":1795870130866,"s":"BTCUSDT","ps":"BTCUSDT","U":12266816905434,"u":12266816912092,"pu":12266816905427,"b":[["59169.70","0.704"],["59169.60","0.000"]],"a":[["59169.80","1.342"]]}}"#;
+    const FUTURES_TRADE: &str = r#"{"stream":"btcusdt@aggTrade","data":{"e":"aggTrade","E":1795870164421,"a":3555611894,"s":"BTCUSDT","p":"59169.70","q":"0.050","nq":"0.050","f":8352797115,"l":8352797115,"T":1795870164271,"m":false,"st":1}}"#;
+
     fn price(text: &str) -> Price {
         Price::parse(text).unwrap()
     }
@@ -147,7 +233,7 @@ mod tests {
 
     #[test]
     fn one_combined_socket_carries_the_diffs_and_the_trades_and_nothing_is_sent() {
-        let session = Binance.session("BTCUSDT");
+        let session = SPOT.session("BTCUSDT");
         assert_eq!(
             session.url,
             "wss://stream.binance.com/stream?streams=btcusdt@depth@100ms/btcusdt@aggTrade"
@@ -159,7 +245,7 @@ mod tests {
 
     #[test]
     fn a_depth_update_is_a_delta_over_its_update_ids() {
-        let Event::Book(BookEvent::Delta(delta)) = only(Binance.parse(DIFF)) else {
+        let Event::Book(BookEvent::Delta(delta)) = only(SPOT.parse(DIFF)) else {
             panic!("not a delta");
         };
         assert_eq!((delta.first, delta.last), (157, 160));
@@ -172,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_buyer_who_was_not_the_maker_is_a_taker_buy() {
-        let Event::Trade(trade) = only(Binance.parse(TRADE)) else {
+        let Event::Trade(trade) = only(SPOT.parse(TRADE)) else {
             panic!("not a trade");
         };
         assert_eq!(trade.taker, Taker::Buy);
@@ -180,7 +266,7 @@ mod tests {
         assert_eq!(trade.size, 0.25);
         assert_eq!(trade.time_ms, 1795199748090);
         let sold = TRADE.replace(r#""m":false"#, r#""m":true"#);
-        let Event::Trade(trade) = only(Binance.parse(&sold)) else {
+        let Event::Trade(trade) = only(SPOT.parse(&sold)) else {
             panic!("not a trade");
         };
         assert_eq!(trade.taker, Taker::Sell);
@@ -198,7 +284,7 @@ mod tests {
             r#"{"stream":"x","data":{"e":"aggTrade","p":"1","q":"0","T":1,"m":true}}"#,
             r#"{"stream":"x","data":{"e":"aggTrade","p":"1","q":"1","m":true}}"#,
         ] {
-            assert!(Binance.parse(ignored).is_empty(), "{ignored}");
+            assert!(SPOT.parse(ignored).is_empty(), "{ignored}");
         }
     }
 
@@ -235,5 +321,99 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn the_perpetual_has_its_depth_and_its_trades_on_two_futures_sockets() {
+        let book = PERP.session("BTCUSDT");
+        assert_eq!(
+            book.url,
+            "wss://fstream.binance.com/public/stream?streams=btcusdt@depth@100ms"
+        );
+        assert_eq!(book.host, "fstream.binance.com");
+        assert!(book.subscribe.is_empty());
+        let trades = PERP.trade_session("BTCUSDT").unwrap();
+        assert_eq!(
+            trades.url,
+            "wss://fstream.binance.com/market/stream?streams=btcusdt@aggTrade"
+        );
+        assert!(SPOT.trade_session("BTCUSDT").is_none());
+    }
+
+    #[test]
+    fn a_futures_depth_update_carries_the_update_id_before_it() {
+        let Event::Book(BookEvent::Delta(delta)) = only(PERP.parse(FUTURES_DIFF)) else {
+            panic!("not a delta");
+        };
+        assert_eq!(delta.previous, Some(12266816905427));
+        assert_eq!((delta.first, delta.last), (12266816905434, 12266816912092));
+        assert_eq!(delta.levels.asks, [(price("59169.8"), 1.342)]);
+        let Event::Book(BookEvent::Delta(spot)) = only(SPOT.parse(DIFF)) else {
+            panic!("not a delta");
+        };
+        assert_eq!(spot.previous, None);
+    }
+
+    #[test]
+    fn a_futures_trade_is_read_like_a_spot_one() {
+        let Event::Trade(trade) = only(PERP.parse(FUTURES_TRADE)) else {
+            panic!("not a trade");
+        };
+        assert_eq!(trade.taker, Taker::Buy);
+        assert_eq!(trade.price, price("59169.7"));
+        assert_eq!(trade.size, 0.05);
+    }
+
+    #[test]
+    fn each_market_judges_its_book_by_its_own_chain() {
+        assert!(SPOT.book_sync().needs_snapshot());
+        let mut sync = PERP.book_sync();
+        let snapshot = BookEvent::Snapshot(Snapshot {
+            id: 100,
+            levels: Levels::default(),
+        });
+        sync.judge(&snapshot);
+        let straddling = |previous| {
+            BookEvent::Delta(Delta {
+                previous: Some(previous),
+                first: 100,
+                last: 110,
+                levels: Levels::default(),
+            })
+        };
+        sync.judge(&straddling(90));
+        // Spot's rule would take this one (it starts at the id after 110); the futures chain needs
+        // its `pu` to be 110.
+        let next = BookEvent::Delta(Delta {
+            previous: Some(105),
+            first: 111,
+            last: 120,
+            levels: Levels::default(),
+        });
+        sync.judge(&next);
+        assert!(sync.needs_snapshot());
+    }
+
+    #[test]
+    fn the_futures_snapshot_has_the_same_shape_as_the_spot_one() {
+        let body = r#"{"lastUpdateId":12266815108590,"E":1795870108584,"T":1795870108580,"bids":[["59179.70","5.330"]],"asks":[["59179.80","0.897"]]}"#;
+        let snapshot = parse_snapshot(body).unwrap();
+        assert_eq!(snapshot.id, 12266815108590);
+        assert_eq!(snapshot.levels.asks, [(price("59179.8"), 0.897)]);
+    }
+
+    #[test]
+    fn the_futures_tick_size_is_found_by_symbol_in_the_whole_list() {
+        let body = r#"{"symbols":[{"symbol":"ETHUSDT","filters":[{"filterType":"PRICE_FILTER","minPrice":"0.01","tickSize":"0.01"}]},{"symbol":"BTCUSDT","filters":[{"filterType":"PRICE_FILTER","minPrice":"261.10","maxPrice":"4529764","tickSize":"0.10"}]}]}"#;
+        assert_eq!(parse_futures_tick_size(body, "BTCUSDT"), Ok(price("0.1")));
+        assert_eq!(parse_futures_tick_size(body, "ETHUSDT"), Ok(price("0.01")));
+        assert_eq!(
+            parse_futures_tick_size(body, "DOGEUSDT"),
+            Err(DepthError::UnknownSymbol("DOGEUSDT".to_owned()))
+        );
+        assert!(matches!(
+            parse_futures_tick_size("nope", "BTCUSDT"),
+            Err(DepthError::Parse(_))
+        ));
     }
 }

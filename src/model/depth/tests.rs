@@ -27,6 +27,7 @@ fn book_of(bids: &[(&str, f64)], asks: &[(&str, f64)]) -> BookEvent {
 
 fn change(first: u64, bids: &[(&str, f64)], asks: &[(&str, f64)]) -> Event {
     Event::Book(BookEvent::Delta(Delta {
+        previous: None,
         first,
         last: first,
         levels: Levels {
@@ -446,6 +447,7 @@ fn a_gap_in_a_binance_stream_empties_the_ladder_until_a_snapshot() {
     record.apply(Event::Book(book_of(&[("99", 1.0)], &[("101", 1.0)])), NOW);
     assert_eq!(record.snapshot(following(), NOW).link, Link::Live);
     let skipped = Event::Book(BookEvent::Delta(Delta {
+        previous: None,
         first: 50,
         last: 51,
         levels: Levels::default(),
@@ -471,6 +473,7 @@ fn a_binance_book_waits_for_its_snapshot_then_places_the_diffs_that_follow_it() 
     assert!(!record.needs_snapshot());
     // The snapshot is at id 1: a diff that ended there is old, and one that begins at 2 follows.
     let old = Event::Book(BookEvent::Delta(Delta {
+        previous: None,
         first: 0,
         last: 1,
         levels: Levels {
@@ -628,7 +631,7 @@ fn the_book_keeps_the_nearest_levels_and_drops_zero_sizes() {
 }
 
 #[test]
-fn only_spot_markets_of_binance_and_bybit_have_a_book() {
+fn spot_markets_of_binance_and_bybit_and_their_perpetuals_have_a_book() {
     let btc = market_of(DataSource::Binance, "BTCUSDT").unwrap();
     assert_eq!(btc.venue, Venue::new(Exchange::Binance, Market::Spot));
     assert_eq!(btc.symbol, "BTCUSDT");
@@ -637,9 +640,9 @@ fn only_spot_markets_of_binance_and_bybit_have_a_book() {
         (eth.venue, eth.symbol.as_str()),
         (Venue::new(Exchange::Bybit, Market::Spot), "ETHUSDT")
     );
-    // Perpetual books are not modelled: Binance Futures has none.
+    let perp = market_of(DataSource::BinanceUsdm, "BTCUSDT").unwrap();
+    assert_eq!(perp.venue, Venue::new(Exchange::Binance, Market::Perpetual));
     for source in [
-        DataSource::BinanceUsdm,
         DataSource::Coinbase,
         DataSource::Kraken,
         DataSource::Alpaca,
