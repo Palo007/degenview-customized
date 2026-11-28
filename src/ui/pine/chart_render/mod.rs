@@ -299,8 +299,9 @@ impl PineLayer<'_> {
 
     // MARK: plot
 
-    /// Contiguous `plot()` segments. A missing value ends the segment so Pine gaps are not
-    /// bridged; the segment ending at a bar takes that bar's colour.
+    /// Contiguous `plot()` segments. A line joins across a missing value unless the plot is one of
+    /// the "with breaks" styles, where the missing value ends the segment; the segment ending at a
+    /// bar takes that bar's colour.
     pub fn draw_plots(&self, painter: &Painter) {
         for output in self
             .pine
@@ -322,6 +323,38 @@ impl PineLayer<'_> {
                 self.draw_discrete_plot(painter, output, &point, &color);
             }
         }
+        self.draw_price_lines(painter);
+    }
+
+    /// `plot(trackprice = true)`: a dotted line across the chart at the plot's last value, in
+    /// the colour of the last bar.
+    fn draw_price_lines(&self, painter: &Painter) {
+        for output in self
+            .pine
+            .plots
+            .iter()
+            .filter(|o| o.track_price && o.display & DISPLAY_PANE != 0)
+        {
+            let Some(value) = output.values.last().copied().flatten() else {
+                continue;
+            };
+            let color = output
+                .colors
+                .last()
+                .copied()
+                .flatten()
+                .unwrap_or(output.color);
+            if !is_visible(color) {
+                continue;
+            }
+            let y = self.y(value);
+            stroke_path(
+                painter,
+                &[Pos2::new(self.plot.min.x, y), Pos2::new(self.plot.max.x, y)],
+                Stroke::new(1.0, rgba(color)),
+                dash_pattern(crate::pine::outputs::LineStyle::Dotted),
+            );
+        }
     }
 
     fn draw_line_plot(
@@ -332,34 +365,44 @@ impl PineLayer<'_> {
         color: &dyn Fn(usize) -> u32,
     ) {
         let count = self.count();
+        let bridge = !output.breaks;
+        // The next bar after `j` that has a value: the very next one with breaks, else any.
+        let next_of = |j: usize| -> Option<(usize, Pos2)> {
+            if bridge {
+                (j + 1..count).find_map(|k| point(k).map(|p| (k, p)))
+            } else {
+                (j + 1 < count).then(|| point(j + 1).map(|p| (j + 1, p)))?
+            }
+        };
+        let mut first = true;
         let mut i = 0;
         while i < count {
             let Some(start) = point(i) else {
                 i += 1;
                 continue;
             };
-            let run_color = if i + 1 < count {
-                color(i + 1)
-            } else {
-                color(i)
+            let run_color = match next_of(i) {
+                Some((k, _)) => color(k),
+                None => color(i),
             };
             let mut path = vec![start];
             // Where the value is new: a run's first bar when no earlier run owns it (a run that
             // follows another starts on that one's last bar), and each bar whose value differs.
-            let mut changes = if i == 0 || point(i - 1).is_none() {
-                vec![start]
+            let starts_here = if bridge {
+                first
             } else {
-                Vec::new()
+                i == 0 || point(i - 1).is_none()
             };
+            first = false;
+            let mut changes = if starts_here { vec![start] } else { Vec::new() };
             let mut j = i;
             let mut previous = start;
             let stepped = matches!(
                 output.style,
                 PlotStyle::Stepline | PlotStyle::SteplineDiamond
             );
-            while j + 1 < count
-                && let Some(next) = point(j + 1)
-                && color(j + 1) == run_color
+            while let Some((k, next)) = next_of(j)
+                && color(k) == run_color
             {
                 if stepped {
                     path.push(Pos2::new(next.x, previous.y));
@@ -369,14 +412,14 @@ impl PineLayer<'_> {
                 }
                 path.push(next);
                 previous = next;
-                j += 1;
+                j = k;
             }
             if is_visible(run_color) {
                 stroke_path(
                     painter,
                     &path,
                     Stroke::new(output.line_width as f32, rgba(run_color)),
-                    &[],
+                    dash_pattern(output.line_style),
                 );
                 if output.style == PlotStyle::SteplineDiamond {
                     let radius = (output.line_width as f32 * 2.0).max(DIAMOND_RADIUS);
@@ -399,7 +442,7 @@ impl PineLayer<'_> {
     ) {
         let base = self.y(output.hist_base);
         if output.style == PlotStyle::Area {
-            self.draw_area(painter, point, color, base);
+            self.draw_area(painter, output, point, color, base);
             return;
         }
         let width = if output.style == PlotStyle::Columns {
@@ -439,22 +482,33 @@ impl PineLayer<'_> {
         paint_mesh(painter, mesh);
     }
 
-    /// A filled strip under each contiguous run of values. Each segment between two bars takes
-    /// the colour of the bar it ends on (as TradingView does), so a per-bar `color=` changes the
-    /// tint along the run and does not depend on which bars are in view.
+    /// A filled strip under each contiguous run of values, with the top edge stroked as a line
+    /// over it (width and dash of the plot). Each segment between two bars takes the colour of
+    /// the bar it ends on (as TradingView does), so a per-bar `color=` changes the tint along
+    /// the run and does not depend on which bars are in view. A missing value joins the two
+    /// neighbours unless the plot is `areabr`.
     fn draw_area(
         &self,
         painter: &Painter,
+        output: &PlotOutput,
         point: &dyn Fn(usize) -> Option<Pos2>,
         color: &dyn Fn(usize) -> u32,
         base: f32,
     ) {
         let count = self.count();
         let mut mesh = Mesh::default();
-        for i in 1..count {
-            let (Some(a), Some(b)) = (point(i - 1), point(i)) else {
+        // The top edge, split where the colour changes.
+        let mut edges: Vec<(Vec<Pos2>, u32)> = Vec::new();
+        let mut previous: Option<Pos2> = None;
+        for i in 0..count {
+            let Some(b) = point(i) else {
+                if output.breaks {
+                    previous = None;
+                }
                 continue;
             };
+            let a = previous.replace(b);
+            let Some(a) = a else { continue };
             let bar_color = color(i);
             if !is_visible(bar_color) {
                 continue;
@@ -465,8 +519,22 @@ impl PineLayer<'_> {
                 [a, b, Pos2::new(b.x, base), Pos2::new(a.x, base)],
                 [tint; 4],
             );
+            match edges.last_mut() {
+                Some((path, edge_color)) if *edge_color == bar_color && path.last() == Some(&a) => {
+                    path.push(b);
+                }
+                _ => edges.push((vec![a, b], bar_color)),
+            }
         }
         paint_mesh(painter, mesh);
+        for (path, edge_color) in edges {
+            stroke_path(
+                painter,
+                &path,
+                Stroke::new(output.line_width as f32, rgba(edge_color)),
+                dash_pattern(output.line_style),
+            );
+        }
     }
 
     // MARK: plotcandle and plotbar
@@ -681,7 +749,7 @@ impl PineLayer<'_> {
             stroke_path(
                 painter,
                 &[Pos2::new(self.plot.min.x, y), Pos2::new(self.plot.max.x, y)],
-                Stroke::new(1.0, rgba(line.color)),
+                Stroke::new(line.width as f32, rgba(line.color)),
                 dash_pattern(line.style),
             );
         }
@@ -1645,10 +1713,13 @@ mod tests {
     #[test]
     fn a_gap_splits_a_line_plot_into_two_segments() {
         let mut output = empty();
-        output.plots.push(plot_output(
-            vec![Some(100.0), Some(101.0), None, Some(103.0), Some(104.0)],
-            PlotStyle::Line,
-        ));
+        output.plots.push(PlotOutput {
+            breaks: true,
+            ..plot_output(
+                vec![Some(100.0), Some(101.0), None, Some(103.0), Some(104.0)],
+                PlotStyle::Line,
+            )
+        });
         let candles = candles(5);
         let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
         let layer = layer(&output, &candles, &x, &y);
@@ -1669,6 +1740,152 @@ mod tests {
             0,
             "display.none is not drawn"
         );
+    }
+
+    fn gappy(style: PlotStyle, breaks: bool) -> VisualOutput {
+        let mut output = empty();
+        output.plots.push(PlotOutput {
+            breaks,
+            ..plot_output(
+                vec![Some(100.0), Some(101.0), None, Some(103.0), Some(104.0)],
+                style,
+            )
+        });
+        output
+    }
+
+    fn paths_of(output: &VisualOutput) -> Vec<Vec<Pos2>> {
+        let candles = candles(5);
+        let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
+        let layer = layer(output, &candles, &x, &y);
+        shapes_of(|painter| layer.draw_plots(painter))
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Path(path) => Some(path.points),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_plain_line_joins_across_a_gap() {
+        let paths = paths_of(&gappy(PlotStyle::Line, false));
+        assert_eq!(paths.len(), 1);
+        assert_eq!(
+            paths[0].len(),
+            4,
+            "the bar after the gap is joined to the one before"
+        );
+    }
+
+    #[test]
+    fn a_stepline_with_breaks_keeps_its_gap() {
+        assert_eq!(paths_of(&gappy(PlotStyle::Stepline, true)).len(), 2);
+        // Without breaks it steps across: horizontal to the next value's x, then vertical.
+        let paths = paths_of(&gappy(PlotStyle::Stepline, false));
+        assert_eq!(paths.len(), 1);
+        assert!(paths[0].contains(&Pos2::new(x_of(3), y_of(101.0))));
+    }
+
+    #[test]
+    fn an_area_joins_across_a_gap_and_draws_its_top_line() {
+        let joined = shapes_of({
+            let output = gappy(PlotStyle::Area, false);
+            let candles = candles(5);
+            move |painter| {
+                let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
+                layer(&output, &candles, &x, &y).draw_plots(painter);
+            }
+        });
+        let tops: Vec<_> = joined
+            .iter()
+            .filter(|s| matches!(s, Shape::Path(_)))
+            .collect();
+        assert_eq!(tops.len(), 1, "one top line over the joined area");
+        let meshes = joined
+            .iter()
+            .filter(|s| matches!(s, Shape::Mesh(_)))
+            .count();
+        assert_eq!(meshes, 1);
+        assert_eq!(
+            paths_of(&gappy(PlotStyle::Area, true)).len(),
+            2,
+            "areabr keeps the gap"
+        );
+    }
+
+    #[test]
+    fn a_dashed_plot_paints_dash_segments() {
+        let mut output = gappy(PlotStyle::Line, false);
+        output.plots[0].line_style = LineStyle::Dashed;
+        let candles = candles(5);
+        let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
+        let layer = layer(&output, &candles, &x, &y);
+        let shapes = shapes_of(|painter| layer.draw_plots(painter));
+        assert!(shapes.len() > 1);
+        assert!(
+            shapes
+                .iter()
+                .all(|s| matches!(s, Shape::LineSegment { .. }))
+        );
+    }
+
+    fn price_line_ys(output: &VisualOutput) -> Vec<f32> {
+        let candles = candles(5);
+        let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
+        let layer = layer(output, &candles, &x, &y);
+        shapes_of(|painter| layer.draw_price_lines(painter))
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::LineSegment { points, .. } => Some(points[0].y),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_price_line_sits_at_the_last_value() {
+        let mut output = gappy(PlotStyle::Line, false);
+        output.plots[0].track_price = true;
+        let ys = price_line_ys(&output);
+        assert!(!ys.is_empty());
+        assert!(ys.iter().all(|y| *y == y_of(104.0)));
+    }
+
+    #[test]
+    fn no_price_line_when_the_last_value_is_na() {
+        let mut output = gappy(PlotStyle::Line, false);
+        output.plots[0].track_price = true;
+        output.plots[0].values[4] = None;
+        assert!(price_line_ys(&output).is_empty());
+        output.plots[0].values[4] = Some(104.0);
+        output.plots[0].track_price = false;
+        assert!(price_line_ys(&output).is_empty());
+    }
+
+    #[test]
+    fn an_hline_draws_at_its_width() {
+        let candles = candles(3);
+        let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
+        let mut output = VisualOutput {
+            bar_count: 3,
+            ..empty()
+        };
+        output.hlines.push(HorizontalLine {
+            value: 100.0,
+            width: 3,
+            style: LineStyle::Solid,
+            ..HorizontalLine::default()
+        });
+        let layer = layer(&output, &candles, &x, &y);
+        let shapes = shapes_of(|painter| layer.draw_horizontal_lines(painter));
+        assert!(!shapes.is_empty());
+        for shape in shapes {
+            let Shape::Path(path) = shape else {
+                panic!("a solid line is one path");
+            };
+            assert_eq!(path.stroke.width, 3.0);
+        }
     }
 
     #[test]

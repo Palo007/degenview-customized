@@ -109,12 +109,14 @@ impl PineLayer<'_> {
                                 shapes.rects.push(self.under_area(next, output.hist_base));
                             }
                         }
-                        None => {
+                        // A plain style joins across the gap, so the segment is there to hit.
+                        None if output.breaks => {
                             previous = None;
                             if !path.is_empty() {
                                 shapes.paths.push(std::mem::take(&mut path));
                             }
                         }
+                        None => {}
                     }
                 }
                 if !path.is_empty() {
@@ -195,8 +197,9 @@ mod tests {
     }
 
     #[test]
-    fn a_gap_in_a_plot_is_not_bridged() {
+    fn a_gap_in_a_plot_with_breaks_is_not_bridged() {
         let output = PlotOutput {
+            breaks: true,
             values: vec![Some(10.0), Some(10.0), None, Some(10.0), Some(10.0)],
             color: 0xff00_00ff,
             display: DISPLAY_PANE,
@@ -234,5 +237,43 @@ mod tests {
         // Between the runs (x = 50) there is nothing.
         assert!(!shapes.hit(Pos2::new(50.0, 90.0), LINE_REACH));
         assert!(shapes.hit(Pos2::new(20.0, 90.0), LINE_REACH));
+    }
+
+    #[test]
+    fn a_click_on_a_bridged_segment_hits_the_plot() {
+        let pine = VisualOutput {
+            plots: vec![PlotOutput {
+                values: vec![Some(10.0), Some(10.0), None, Some(10.0), Some(10.0)],
+                display: DISPLAY_PANE,
+                ..PlotOutput::default()
+            }],
+            ..VisualOutput::default()
+        };
+        let candles: Vec<Kline> = (0..5)
+            .map(|_| Kline {
+                open_time: 0,
+                close_time: 0,
+                open: 1.0,
+                high: 1.0,
+                low: 1.0,
+                close: 1.0,
+                volume: 0.0,
+            })
+            .collect();
+        let x = |i: i64| 10.0 + 20.0 * i as f32;
+        let y = |value: f64| 100.0 - value as f32;
+        let layer = PineLayer {
+            pine: &pine,
+            candles: &candles,
+            tail: 0,
+            in_pane: false,
+            plot: region(),
+            slot_width: 20.0,
+            x_for_index: &x,
+            y_for: &y,
+        };
+        let shapes = layer.plot_shapes();
+        assert_eq!(shapes.paths.len(), 1);
+        assert!(shapes.hit(Pos2::new(50.0, 90.0), LINE_REACH));
     }
 }
