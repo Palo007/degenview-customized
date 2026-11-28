@@ -5,7 +5,7 @@
 //! Every control here is one the drawing honours: a tool shows exactly the controls its
 //! [`Features`](crate::model::fib::Features) list.
 
-use super::rows::{Page, color_check_row, color_well, pick_row, toggle_row};
+use super::rows::{Page, color_check_row, color_well, pick_row, stroke_well, toggle_row};
 use super::{DrawingProperties, Icon, Id, Ui, number_field};
 use crate::model::Tool;
 use crate::model::chart::kind::LineDash;
@@ -102,17 +102,13 @@ impl DrawingProperties {
                 kit::check_row(ui, "Trend line", &mut fib.trend_line, None);
                 let used = ui.cursor().left() - start;
                 ui.add_space((kit::LABEL_WIDTH - used).max(8.0));
-                color_well(ui, "Trend line color", &mut style.stroke.color);
-                ui.add_space(8.0);
-                let labels: Vec<String> =
-                    LineDash::ALL.iter().map(|d| d.label().to_owned()).collect();
-                let selected = LineDash::ALL
-                    .iter()
-                    .position(|d| *d == style.stroke.dash)
-                    .unwrap_or(0);
-                if let Some(index) = kit::menu_picker(ui, 100.0, &labels, selected, true) {
-                    style.stroke.dash = LineDash::ALL[index];
-                }
+                stroke_well(
+                    ui,
+                    "Trend line color",
+                    &mut style.stroke.color,
+                    Some(&mut style.stroke.width),
+                    Some(&mut style.stroke.dash),
+                );
             });
             ui.add_space(5.0);
         }

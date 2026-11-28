@@ -106,6 +106,82 @@ pub(super) fn color_card(ui: &mut Ui, title: &str, hint: Option<&str>, color: &m
     kit::prop_row(ui, title, hint, |ui| color_well(ui, title, color));
 }
 
+/// Applies what a stroke well changed to the colour, width and dash it was showing.
+pub(super) fn apply_stroke_edits(
+    edits: &[kit::StrokeEdit],
+    color: &mut Rgba,
+    width: Option<&mut f32>,
+    dash: Option<&mut LineDash>,
+) {
+    let (mut width, mut dash) = (width, dash);
+    for edit in edits {
+        match edit {
+            kit::StrokeEdit::Color(picked) => *color = picked.to_srgba_unmultiplied(),
+            kit::StrokeEdit::Width(picked) => {
+                if let Some(width) = width.as_deref_mut() {
+                    *width = *picked;
+                }
+            }
+            kit::StrokeEdit::Dash(picked) => {
+                if let Some(dash) = dash.as_deref_mut() {
+                    *dash = *picked;
+                }
+            }
+        }
+    }
+}
+
+/// The colour, thickness and line style of one line in one swatch: its popup holds all three.
+/// `None` for the width or dash leaves that row out.
+pub(super) fn stroke_well(
+    ui: &mut Ui,
+    title: &str,
+    color: &mut Rgba,
+    width: Option<&mut f32>,
+    dash: Option<&mut LineDash>,
+) {
+    let look = kit::StrokeLook {
+        color: Some(paint_color(*color)),
+        width: width.as_deref().copied(),
+        dash: dash.as_deref().copied(),
+    };
+    let edits = kit::stroke_well(ui, vec2(56.0, 28.0), title, &look, Alpha::OnlyBlend);
+    apply_stroke_edits(&edits, color, width, dash);
+}
+
+/// A card with a [`stroke_well`] for a line.
+pub(super) fn stroke_card(
+    ui: &mut Ui,
+    title: &str,
+    color: &mut Rgba,
+    width: Option<&mut f32>,
+    dash: Option<&mut LineDash>,
+) {
+    kit::prop_row(ui, title, None, |ui| {
+        stroke_well(ui, title, color, width, dash)
+    });
+}
+
+/// A check row with a [`stroke_well`] after its label: a border or a middle line that can be
+/// switched off.
+pub(super) fn stroke_check_row(
+    ui: &mut Ui,
+    title: &str,
+    color_title: &str,
+    enabled: &mut bool,
+    color: &mut Rgba,
+    width: Option<&mut f32>,
+    dash: Option<&mut LineDash>,
+) {
+    ui.add_space(5.0);
+    ui.horizontal(|ui| {
+        kit::check_row(ui, title, enabled, None);
+        ui.add_space(8.0);
+        stroke_well(ui, color_title, color, width, dash);
+    });
+    ui.add_space(5.0);
+}
+
 /// A colour card with the line's style beside the colour.
 pub(super) fn color_dash_card(ui: &mut Ui, title: &str, color: &mut Rgba, dash: &mut LineDash) {
     kit::prop_row(ui, title, None, |ui| {
@@ -125,4 +201,44 @@ pub(super) fn dash_card(ui: &mut Ui, title: &str, dash: &mut LineDash) {
         .map(|option| (*option, option.label()))
         .collect();
     pick_row(ui, title, None, &options, dash);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thickness_chip_sets_the_width_and_leaves_the_rest() {
+        let (mut color, mut width, mut dash) = ([1, 2, 3, 255], 1.0_f32, LineDash::Solid);
+        apply_stroke_edits(
+            &[kit::StrokeEdit::Width(3.0)],
+            &mut color,
+            Some(&mut width),
+            Some(&mut dash),
+        );
+        assert_eq!((color, width, dash), ([1, 2, 3, 255], 3.0, LineDash::Solid));
+        apply_stroke_edits(
+            &[
+                kit::StrokeEdit::Dash(LineDash::Dotted),
+                kit::StrokeEdit::Color(Color32::from_rgb(9, 8, 7)),
+            ],
+            &mut color,
+            Some(&mut width),
+            Some(&mut dash),
+        );
+        assert_eq!(
+            (color, width, dash),
+            ([9, 8, 7, 255], 3.0, LineDash::Dotted)
+        );
+    }
+
+    #[test]
+    fn a_width_outside_the_chips_stays_until_a_chip_is_picked() {
+        let (mut color, mut width) = ([1, 2, 3, 255], 8.0_f32);
+        apply_stroke_edits(&[], &mut color, Some(&mut width), None);
+        assert_eq!(width, 8.0);
+        // A well with no Thickness row cannot change the width.
+        apply_stroke_edits(&[kit::StrokeEdit::Width(2.0)], &mut color, None, None);
+        assert_eq!(width, 8.0);
+    }
 }

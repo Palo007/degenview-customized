@@ -2,7 +2,10 @@
 //! variant.
 
 use super::DrawingProperties;
-use super::rows::{Page, color_card, color_check_row, dash_card, pick_row, toggle_row};
+use super::rows::{
+    Page, color_card, color_check_row, dash_card, pick_row, stroke_card, stroke_check_row,
+    toggle_row,
+};
 use crate::model::drawings::style::{DrawingStyle, Emoji, LineEnd, StatsPosition};
 use crate::model::{Caps, Geometry, PitchforkVariant, Tool};
 use crate::ui::chart::settings::style::number_field;
@@ -71,39 +74,53 @@ impl DrawingProperties {
             };
             page.section(ui, title, None);
         }
+        let merged =
+            caps.has(Caps::COLOR) && (caps.has(Caps::WIDTH) || caps.has(Caps::DASH)) && !fib_trend;
         if caps.has(Caps::COLOR) && !fib_trend {
-            let title = if variant.is_some() {
-                "Median color"
-            } else if caps.has(Caps::WIDTH) {
-                "Line color"
-            } else {
-                "Color"
-            };
             // A wave's labels are in its line's colour until they are given one of their own.
             let labels_follow = caps.has(Caps::WAVE) && style.text.color == style.stroke.color;
-            color_card(ui, title, None, &mut style.stroke.color);
+            if merged {
+                let title = if variant.is_some() { "Median" } else { "Line" };
+                let stroke = &mut style.stroke;
+                stroke_card(
+                    ui,
+                    title,
+                    &mut stroke.color,
+                    caps.has(Caps::WIDTH).then_some(&mut stroke.width),
+                    caps.has(Caps::DASH).then_some(&mut stroke.dash),
+                );
+            } else {
+                let title = if variant.is_some() {
+                    "Median color"
+                } else {
+                    "Color"
+                };
+                color_card(ui, title, None, &mut style.stroke.color);
+            }
             // The marks and the marker carry their text in the same colour; a box has its own.
             if !caps.has(Caps::WIDTH) && !boxed || labels_follow {
                 style.text.color = style.stroke.color;
             }
         }
-        if caps.has(Caps::WIDTH) && !fib_trend {
-            let max = crate::model::drawings::style::MAX_STROKE_WIDTH as f64;
-            if let Some(width) = kit::prop_row(ui, "Thickness", None, |ui| {
-                number_field(
-                    ui,
-                    Id::new("drawing-width"),
-                    f64::from(style.stroke.width),
-                    1.0,
-                    1.0..=max,
-                    0,
-                )
-            }) {
-                style.stroke.width = width as f32;
+        if !merged && !fib_trend {
+            if caps.has(Caps::WIDTH) {
+                let max = crate::model::drawings::style::MAX_STROKE_WIDTH as f64;
+                if let Some(width) = kit::prop_row(ui, "Thickness", None, |ui| {
+                    number_field(
+                        ui,
+                        Id::new("drawing-width"),
+                        f64::from(style.stroke.width),
+                        1.0,
+                        1.0..=max,
+                        0,
+                    )
+                }) {
+                    style.stroke.width = width as f32;
+                }
             }
-        }
-        if caps.has(Caps::DASH) && !fib_trend {
-            dash_card(ui, "Line style", &mut style.stroke.dash);
+            if caps.has(Caps::DASH) {
+                dash_card(ui, "Line style", &mut style.stroke.dash);
+            }
         }
         if caps.has(Caps::FIB) {
             self.fib_level_rows(ui, &mut page, &mut style);
@@ -136,29 +153,15 @@ impl DrawingProperties {
             );
         }
         if boxed {
-            color_check_row(
+            stroke_check_row(
                 ui,
                 "Border",
                 "Border color",
-                &mut style.border.color,
                 &mut style.border.enabled,
+                &mut style.border.color,
+                Some(&mut style.border.width),
+                Some(&mut style.border.dash),
             );
-            if style.border.enabled {
-                let max = crate::model::drawings::style::MAX_STROKE_WIDTH as f64;
-                if let Some(width) = kit::prop_row(ui, "Border thickness", None, |ui| {
-                    number_field(
-                        ui,
-                        Id::new("drawing-border-width"),
-                        f64::from(style.border.width),
-                        1.0,
-                        1.0..=max,
-                        0,
-                    )
-                }) {
-                    style.border.width = width as f32;
-                }
-                dash_card(ui, "Border style", &mut style.border.dash);
-            }
         }
         if caps.has(Caps::EMOJI) {
             page.section(ui, "Emoji pin", None);
@@ -183,16 +186,15 @@ impl DrawingProperties {
             }
         }
         if caps.has(Caps::MIDDLE_LINE) {
-            color_check_row(
+            stroke_check_row(
                 ui,
                 "Middle line",
                 "Middle line color",
-                &mut style.middle_line.color,
                 &mut style.middle_line.enabled,
+                &mut style.middle_line.color,
+                None,
+                Some(&mut style.middle_line.dash),
             );
-            if style.middle_line.enabled {
-                dash_card(ui, "Middle line style", &mut style.middle_line.dash);
-            }
         }
         if caps.has(Caps::EXTEND) && !self.fib_has_extend_row() {
             page.section(ui, "Extend", None);
