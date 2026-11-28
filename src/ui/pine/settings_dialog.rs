@@ -9,6 +9,7 @@ use crate::model::pine::defaults::ScriptDefault;
 use crate::model::pine::instance::{PineInstance, StoredInput};
 use crate::pine::compiler;
 use crate::pine::compiler::program::InputSchema;
+use crate::pine::inputs::color_links::{ColorLink, color_links};
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow};
 use crate::pine::syntax::token::Limits;
 use crate::pine_studio::inputs::{self, InputValues};
@@ -16,7 +17,6 @@ use crate::pine_studio::library::registry::LibraryRegistry;
 use crate::ui::chart::visibility_form;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, DialogAction, DialogState, SettingsDialog};
-use crate::ui::theme;
 use eframe::egui::{self, Context, Id, Ui, vec2};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -77,6 +77,8 @@ pub struct PineSettingsDialog {
     title: String,
     schema: InputSchema,
     rows: Vec<StyleRow>,
+    /// The colour inputs that colour a plot, for the plots in `rows`.
+    links: Vec<ColorLink>,
     /// The instance as it was when the dialog opened: what Cancel puts back.
     original: PineInstance,
     inputs: InputValues,
@@ -103,6 +105,13 @@ impl PineSettingsDialog {
         } else {
             declared.to_owned()
         };
+        let links = color_links(&program.statements, &program.input_schema)
+            .into_iter()
+            .filter(|link| {
+                rows.iter()
+                    .any(|row| row.kind == link.kind && row.output_id == link.output_id)
+            })
+            .collect();
         let first = if program.input_schema.inputs.is_empty() {
             Tab::Style
         } else {
@@ -114,6 +123,7 @@ impl PineSettingsDialog {
             title,
             schema: program.input_schema,
             rows,
+            links,
             original: instance.clone(),
             inputs: instance.input_values(),
             style: instance.style_overrides.clone(),
@@ -196,7 +206,17 @@ impl PineSettingsDialog {
                     visibility_edited |= visibility_form::show(ui, &mut visibility);
                 }
                 Tab::Inputs => {
-                    for edit in inputs_form::show(ui, &self.schema, &inputs) {
+                    let linked = inputs_form::Linked {
+                        rows: &self.rows,
+                        links: &self.links,
+                        style: &style,
+                    };
+                    let edits = inputs_form::show_linked(ui, &self.schema, &inputs, &linked);
+                    if let Some(next) = edits.style {
+                        style = next;
+                        style_edited = true;
+                    }
+                    for edit in edits.inputs {
                         inputs::apply_edit(&mut inputs, &self.schema, edit);
                         inputs_edited = true;
                     }
@@ -336,6 +356,7 @@ mod tests {
     use crate::pine::outputs::LineStyle;
     use crate::pine::outputs::plot_kind::PlotKind;
     use crate::pine::outputs::style_overrides::StyleKind;
+    use crate::ui::theme;
     use eframe::egui::vec2;
     const WITH_INPUT: &str =
         "//@version=5\nindicator(\"X\")\nlen = input.int(14, \"Length\")\nplot(close)";
@@ -407,6 +428,42 @@ mod tests {
         assert_eq!(dialog.state.tab, Tab::Style);
         let dialog = PineSettingsDialog::open(1, &instance(WITH_INPUT), vec![row()]);
         assert_eq!(dialog.state.tab, Tab::Inputs);
+    }
+
+    const LINKED: &str = "//@version=5\nindicator(\"X\")\nup = input.color(color.green, \"Up\")\nplot(close, color = close > open ? up : na)";
+    const REASSIGNED: &str = "//@version=5\nindicator(\"X\")\nc = input.color(color.red, \"C\")\nc := color.blue\nplot(close, color = c)";
+
+    fn links_of(source: &str) -> Vec<ColorLink> {
+        let program = compiler::compile(source, Limits::default(), &LibraryRegistry);
+        color_links(&program.statements, &program.input_schema)
+    }
+
+    #[test]
+    fn a_colour_input_that_colours_a_plot_is_linked_only_to_plots_the_dialog_lists() {
+        let links = links_of(LINKED);
+        assert_eq!(links.len(), 1);
+        let site = links[0].output_id;
+        let plot = StyleRow {
+            output_id: site,
+            ..row()
+        };
+        let dialog = PineSettingsDialog::open(1, &instance(LINKED), vec![plot]);
+        assert_eq!(dialog.links, links);
+        let dialog = PineSettingsDialog::open(1, &instance(LINKED), Vec::new());
+        assert!(dialog.links.is_empty());
+        assert!(links_of(REASSIGNED).is_empty());
+    }
+
+    #[test]
+    fn the_inputs_tab_of_a_linked_script_draws_without_edits() {
+        let site = links_of(LINKED)[0].output_id;
+        let plot = StyleRow {
+            output_id: site,
+            ..row()
+        };
+        let mut dialog = PineSettingsDialog::open(1, &instance(LINKED), vec![plot]);
+        dialog.state.tab = Tab::Inputs;
+        assert_eq!(draw(&mut dialog), Outcome::Open(None));
     }
 
     #[test]

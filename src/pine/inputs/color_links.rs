@@ -2,11 +2,6 @@
 //! ternary of it, or `color.new` of it). The Inputs tab shows the stroke controls of those plots
 //! next to the colour. Pure: it reads the program's statements and input schema.
 
-#![allow(
-    dead_code,
-    reason = "read by the Style and Inputs tabs in later slices"
-)]
-
 use crate::pine::compiler::is_named_constant;
 use crate::pine::compiler::program::{InputSchema, InputValue};
 use crate::pine::outputs::style_overrides::StyleKind;
