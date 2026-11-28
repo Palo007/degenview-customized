@@ -91,7 +91,7 @@ content they act on.
 | Menus (`menu/`) | see Menus above, plus `menu_picker` (outlined pull-down) |
 | Buttons (`button`) | `push_button`, `sheet_button`, `footer_button`, `large_button`, `large_prominent_button`, `neutral_button` (32 pt: a near-white / near-black plate for a window's main action, or a quiet fill; `busy`), `tinted_button`, `cta_button`, `destructive_sheet_button`, `destructive_button` (red text), `open_button` (opens a URL), `hover_button` |
 | Fields (`field`) | `field` (labelled, with a reveal eye for secrets), `search_field`, `plain_field`, `input_frame`, `field_frame`, `FIELD_HEIGHT`; saving as typed: `Autosave` (`autosave`) |
-| Form controls (`form`) | `switch`, `paint_switch`, `segmented`, `segments` (per-choice tooltip and disabled, focus ring), `stepper`, `color_well`; by path `ruler` (a dial of sliding ticks) |
+| Form controls (`form`) | `switch`, `paint_switch`, `segmented`, `segments` (per-choice tooltip and disabled, focus ring), `stepper`, `color_well` (colour only), `stroke_well` (the same swatch as a line sample, whose popup adds Thickness 1-4 and Line style; each part optional); by path `ruler` (a dial of sliding ticks) |
 | Cards (`card`) | `card_frame`, `CARD_RADIUS`, `paint_card_badge`, `paint_well`, `divider` (hairline across), `panel_divider` (a docked panel's separator line) |
 | Pages (`page`) | `empty_state`, `footer_bar`, `notice_card` |
 | Dialogs (`confirm`) | `confirm`, `alert`, `notice` over `kit::dialog` |

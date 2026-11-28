@@ -184,6 +184,10 @@ anchors, or an anchor to the latest bar).
   the value area dimmer; the point of control (optionally run on to the edge of the chart) and the value area's
   high and low as lines. Each line has its own style (solid, dashed or dotted): `ProfileOptions::poc_dash` (default
   solid) and `value_area_dash` (default dashed, as they were drawn before). Old saved profiles load with these defaults.
+- The fixed range and anchored profiles have a Style tab (tab order Inputs, Style, Coordinates, Visibility) holding the
+  look and colours, as on TradingView. The point of control and value area colours use `kit::stroke_well`, whose
+  popup sets thickness and line style: `ProfileOptions::poc_width` (default 1.5) and `value_area_width` (default 1).
+  An older app that re-saves a profile drops these two widths.
 
 **What the data can and cannot say.** A bar carries one volume and a range, not the trades inside it. TradingView
 refines a profile with lower-timeframe bars (down to one second, stepping through 1, 5, 15, 30, 60, 240 minutes and a day until

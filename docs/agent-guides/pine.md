@@ -519,8 +519,8 @@ failures with original code; never copy corpus scripts into the repository.
 
 ## Indicator settings dialog
 
-`ui/pine/settings_dialog.rs` (`PineSettingsDialog`) is the one dialog for an applied script: tabs Inputs,
-Style (when the script draws styleable outputs) and Visibility, on the shared `kit::SettingsDialog`
+`ui/pine/settings_dialog.rs` (`PineSettingsDialog`) is the one dialog for an applied script: tabs Inputs (only when the
+script has inputs), Style (always; with no styleable output it says so) and Visibility, on the shared `kit::SettingsDialog`
 shell. Rules:
 
 - Inputs layout comes from the pure model in `ui/pine/inputs/layout`: inputs sit under their `group`
@@ -535,6 +535,15 @@ shell. Rules:
   over). A saved default is applied only where a person adds a script (picker, Pine Studio's Add to
   Chart: `apply_saved_default`), never inside `add_pine_instance_to`, so MCP and agent adds run with
   exactly the inputs they pass.
+- Style beside the colour: each plot and hline row has a `kit::stroke_well` (the colour popup with
+  Thickness 1-4 and Line style) and, on plots, a plot-type button (`ui/pine/plot_type_menu.rs`, the 11
+  `PlotKind`s and a Price line switch). `ui/pine/style_controls.rs` turns their edits into overrides, keyed
+  `{kind}.{id}.{attr}` with `attr` one of `visible`, `color`, `width`, `linestyle`, `plotstyle`,
+  `priceline`; a value equal to the script's own is not stored. A colour input that colours a plot
+  (`pine/inputs/color_links.rs`: the plot's `color` is that input, a ternary of it or `color.new` of it,
+  and the script never reassigns it) shows the same controls on the Inputs tab
+  (`inputs_form::show_linked`); picking its colour also drops the linked rows' `color` override so the pick
+  shows. A plot whose colour the script sets bar by bar gets a neutral swatch with no colour grid.
 - Visibility is `PineInstance.visibility` (the drawings' `Visibility`, default every timeframe). Every
   place that decides "this instance runs and draws" asks `PineInstance::shows_on(timeframe)`; the
   raw `visible` flag is the legend eye. `ui/chart/visibility_form.rs` is shared with the drawing
