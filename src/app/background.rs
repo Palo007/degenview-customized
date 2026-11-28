@@ -24,7 +24,12 @@ impl DegenViewApp {
         let focused = self.tabs.focused_tab();
         for (broker, notice) in notices {
             let prefs = self.broker_host.prefs(broker);
-            if !prefs.notify {
+            if !prefs.notify
+                || !crate::model::broker::ticket::shown_with(
+                    self.trading_hub.chart_prefs().rejections_only,
+                    notice.kind,
+                )
+            {
                 continue;
             }
             let name = degenview_brokers::registry::by_id(broker)

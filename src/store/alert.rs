@@ -3,6 +3,7 @@
 //! `UnseenAlertsStore.swift`.
 
 use crate::model::alert::feed::LAST_SEEN_KEY;
+use crate::model::alert::pane::{self, AlertPanePrefs};
 use crate::model::alert::{
     AlertCommandRejection, AlertNotificationSettings, AlertPersistenceSnapshot,
     AlertRuntimeCommand, AlertRuntimeHealth, AlertTriggerEvent, PriceAlert,
@@ -24,6 +25,15 @@ impl Document for PriceAlert {
 }
 
 impl Store {
+    /// The alerts pane's filters, sort and columns; the defaults when nothing is saved.
+    pub fn alert_pane_prefs(&self) -> AlertPanePrefs {
+        self.setting(pane::KEY).unwrap_or_default()
+    }
+
+    pub fn set_alert_pane_prefs(&self, prefs: &AlertPanePrefs) -> rusqlite::Result<()> {
+        self.set_setting(pane::KEY, prefs)
+    }
+
     /// `None` until a runtime has saved once. An unreadable row or setting must stop the runtime
     /// from replacing the snapshot with incomplete data.
     pub fn load_alert_snapshot(&self) -> rusqlite::Result<Option<AlertPersistenceSnapshot>> {

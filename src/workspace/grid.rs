@@ -341,6 +341,7 @@ impl ChartWorkspace {
         self.reserve_escape_for_favorites_menu(ui.ctx());
         let mut paper_actions = Vec::new();
         let mut quick_trade = None;
+        let mut quick_size: Option<u64> = None;
         let mut live_actions = Vec::new();
         let mut live_trade = None;
         let mut context_request: Option<(u64, ui::ContextRequest)> = None;
@@ -757,7 +758,11 @@ impl ChartWorkspace {
                                             {
                                                 hover_update = Some((chart_id, anchor, Some(pane)));
                                             }
-                                            if let Some(request) = pointer.context.clone() {
+                                            if let Some(request) = pointer
+                                                .plus_menu
+                                                .clone()
+                                                .or_else(|| pointer.context.clone())
+                                            {
                                                 context_request = Some((chart_id, request));
                                             }
                                             if let (Some(x_fraction), Some(price)) =
@@ -793,6 +798,9 @@ impl ChartWorkspace {
                                 }
                                 if let Some(change) = drawn.inner.inner.watchlist_change {
                                     watchlist_changes.push((chart_id, change));
+                                }
+                                if drawn.inner.inner.quick_size {
+                                    quick_size = Some(chart_id);
                                 }
                                 if let Some(side) = drawn.inner.inner.quick_trade {
                                     let reference_price =
@@ -972,15 +980,11 @@ impl ChartWorkspace {
         }
         let paper_failures = Self::apply_paper_overlay_actions(paper_host, paper_actions);
         self.trade.report_paper_messages(&paper_failures);
-        if let Some((_, side, _)) = quick_trade {
-            self.start_order(
-                match side {
-                    crate::model::paper::PaperOrderSide::Buy => degenview_brokers::Side::Buy,
-                    crate::model::paper::PaperOrderSide::Sell => degenview_brokers::Side::Sell,
-                },
-                Some(crate::trading::model::OrderClass::Market),
-                None,
-            );
+        if let Some((chart_id, side, _)) = quick_trade {
+            self.quick_market_order(paper_host, chart_id, side);
+        }
+        if let Some(chart_id) = quick_size {
+            self.open_market_ticket(paper_host, chart_id);
         }
         if let Some((chart_id, select)) = drawing_select {
             if select.is_empty() {

@@ -58,6 +58,9 @@ impl ChartWorkspace {
         if !typing && ui.input_mut(|input| shortcut::HIDE_DRAWINGS.consume(input)) {
             self.tools.toggle_hide_all();
         }
+        if !typing && ui.input_mut(|input| shortcut::HIDE_POSITIONS.consume(input)) {
+            self.trade.toggle_lines_hidden();
+        }
         // TradingView's Alt+R and Alt+W, and the sidebar's own toggle. Option+letter types a
         // character on a Mac, so a text field keeps them.
         if !typing && ui.input_mut(|input| shortcut::RESET_CHART_VIEW.consume(input)) {
@@ -75,6 +78,13 @@ impl ChartWorkspace {
         // Alt+A starts an alert on the focused chart's market, like the toolbar's Alert.
         if !typing && ui.input_mut(|input| shortcut::CREATE_ALERT.consume(input)) {
             self.create_alert_for_focused_chart();
+        }
+        // Alt+Shift+S / Alt+Shift+B: sell or buy at the crosshair price, as the "+" menu's rows.
+        if !typing && ui.input_mut(|input| shortcut::SELL_AT_CURSOR.consume(input)) {
+            self.request_order_at_cursor(crate::model::paper::PaperOrderSide::Sell);
+        }
+        if !typing && ui.input_mut(|input| shortcut::BUY_AT_CURSOR.consume(input)) {
+            self.request_order_at_cursor(crate::model::paper::PaperOrderSide::Buy);
         }
         self.handle_navigation_keys(ui);
         // Alt (Option) and a letter arm a line tool, like the strip's tile does. Option+letter

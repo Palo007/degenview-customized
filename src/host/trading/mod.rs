@@ -28,6 +28,7 @@ use crate::trading::backend::TradingBackend;
 use crate::trading::broker::backend::BrokerBackend;
 use crate::trading::model::VenueInfo;
 use crate::trading::paper::backend::PaperBackend;
+use crate::trading::prefs::{ChartTradingPrefs, KEY as CHART_PREFS_KEY, ORDER_SIZES_KEY};
 use crate::trading::task::Task;
 
 /// The venues the user enabled, as their ids (`paper`, or a broker's id).
@@ -59,6 +60,11 @@ pub struct TradingHub {
     paper: Arc<Mutex<PaperHost>>,
     store: Option<SharedStore>,
     choices: Mutex<Choices>,
+    /// How positions and orders look and behave on charts, for every venue.
+    chart_prefs: Mutex<ChartTradingPrefs>,
+    /// The last order size used on each market (instrument key), read once and kept here so no
+    /// frame reads the store.
+    order_sizes: Mutex<std::collections::BTreeMap<String, f64>>,
     /// One backend per venue, built once: they hold only handles, and the screens ask for one every
     /// frame.
     backends: Vec<(TradingVenue, Arc<dyn TradingBackend>)>,
@@ -90,6 +96,14 @@ impl TradingHub {
         let last_used = store
             .as_ref()
             .and_then(|store| store.lock().ok()?.setting::<String>(LAST_USED_KEY));
+        let chart_prefs: ChartTradingPrefs = store
+            .as_ref()
+            .and_then(|store| store.lock().ok()?.setting(CHART_PREFS_KEY))
+            .unwrap_or_default();
+        let order_sizes: std::collections::BTreeMap<String, f64> = store
+            .as_ref()
+            .and_then(|store| store.lock().ok()?.setting(ORDER_SIZES_KEY))
+            .unwrap_or_default();
         let first_run = saved.is_none();
         let mut enabled: BTreeSet<String> = saved.unwrap_or_default().into_iter().collect();
         if first_run && paper_was_used(&lock(&paper)) {
@@ -110,6 +124,8 @@ impl TradingHub {
             paper,
             store,
             choices: Mutex::new(Choices { enabled, last_used }),
+            chart_prefs: Mutex::new(chart_prefs),
+            order_sizes: Mutex::new(order_sizes),
             backends,
         });
         if first_run {
@@ -140,6 +156,42 @@ impl TradingHub {
     /// Applies and saves the paper-trading choices through `store`, which the caller holds.
     pub fn set_paper_prefs(&self, store: &Store, prefs: PaperPrefs) -> rusqlite::Result<()> {
         lock(&self.paper).set_prefs(store, prefs)
+    }
+
+    /// How positions and orders look and behave on charts (Settings ▸ Trading).
+    pub fn chart_prefs(&self) -> ChartTradingPrefs {
+        *lock(&self.chart_prefs)
+    }
+
+    /// Applies and saves the chart choices through `store`, which the caller holds. They apply even
+    /// when the save fails.
+    pub fn set_chart_prefs(&self, store: &Store, prefs: ChartTradingPrefs) -> rusqlite::Result<()> {
+        *lock(&self.chart_prefs) = prefs;
+        store.set_setting(CHART_PREFS_KEY, &prefs)
+    }
+
+    /// The last size ordered on the market `key`, if any.
+    pub fn order_size(&self, key: &str) -> Option<f64> {
+        lock(&self.order_sizes).get(key).copied()
+    }
+
+    /// Remembers `size` as the last one used on `key` and saves it. A size that cannot be ordered
+    /// is ignored.
+    pub fn remember_order_size(&self, key: &str, size: f64) {
+        if !crate::trading::prefs::valid_size(size) {
+            return;
+        }
+        let snapshot = {
+            let mut sizes = lock(&self.order_sizes);
+            if sizes.get(key) == Some(&size) {
+                return;
+            }
+            sizes.insert(key.to_owned(), size);
+            sizes.clone()
+        };
+        if let Some(Ok(store)) = self.store.as_ref().map(|store| store.lock()) {
+            let _ = store.set_setting(ORDER_SIZES_KEY, &snapshot);
+        }
     }
 
     pub fn brokers(&self) -> &Arc<BrokerHost> {

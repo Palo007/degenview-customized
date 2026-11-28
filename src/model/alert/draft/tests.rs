@@ -194,6 +194,20 @@ fn the_hint_warns_when_the_price_is_already_past_the_level() {
 }
 
 #[test]
+fn a_draft_follows_a_line_past_its_end_unless_the_line_runs_on() {
+    let line = |extend_right| {
+        crate::model::alert::LineTarget::new((0, 10.0), (1_000, 20.0), false, extend_right, Some(1))
+            .expect("a line")
+    };
+    let mut ending = state().on_line(line(false));
+    assert_eq!(ending.follow_past_end(), Some(true));
+    ending.set_follow_past_end(false);
+    assert_eq!(ending.follow_past_end(), Some(false));
+    assert_eq!(state().on_line(line(true)).follow_past_end(), Some(false));
+    assert_eq!(state().follow_past_end(), None);
+}
+
+#[test]
 fn a_draft_on_a_line_stays_in_usd() {
     let line =
         crate::model::alert::LineTarget::new((0, 10.0), (1_000, 20.0), false, false, Some(1))

@@ -15,6 +15,8 @@ pub const AUTO_DISMISS_MS: i64 = 6_000;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Banner {
     pub id: u64,
+    /// The alert that fired, so a click on the text can open its chart.
+    pub alert_id: crate::model::alert::AlertId,
     pub text: String,
     pub shown_at_ms: i64,
 }
@@ -61,6 +63,7 @@ impl AlertBannerState {
         }
         self.price = Some(Banner {
             id: event.id,
+            alert_id: event.alert_id,
             text: price_banner_text(event),
             shown_at_ms: now_ms,
         });
@@ -90,32 +93,47 @@ impl AlertBannerState {
     }
 }
 
-/// Paints the banner if one is up, centred at the top, and expires an old one.
-pub fn show(ctx: &egui::Context, state: &mut AlertBannerState, now_ms: i64) {
+/// What a frame of the banner did.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BannerOutcome {
+    pub dismissed: bool,
+    /// The alert whose banner text was clicked.
+    pub opened: Option<crate::model::alert::AlertId>,
+}
+
+/// Paints the banner if one is up, centred at the top, and expires an old one. A click on the
+/// text reports the alert in `opened` and dismisses the banner.
+pub fn show(ctx: &egui::Context, state: &mut AlertBannerState, now_ms: i64) -> BannerOutcome {
     state.expire(now_ms);
     if state.is_empty() {
-        return;
+        return BannerOutcome::default();
     }
+    let mut outcome = BannerOutcome::default();
     let mut dismiss_price = false;
     egui::Area::new(Id::new("alert-banners"))
         .order(egui::Order::Foreground)
         .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 8.0))
         .show(ctx, |ui| {
             if let Some(banner) = state.price.as_ref() {
-                dismiss_price = capsule(ui, banner);
+                let (dismissed, opened) = capsule(ui, banner);
+                dismiss_price = dismissed || opened;
+                outcome.opened = opened.then_some(banner.alert_id);
             }
         });
+    outcome.dismissed = dismiss_price;
     if dismiss_price {
         state.dismiss_price();
     }
     if let Some(ms) = state.next_expiry_in(now_ms) {
         ctx.request_repaint_after(Duration::from_millis(ms.max(50) as u64));
     }
+    outcome
 }
 
-/// One capsule; returns whether its close button was clicked.
-fn capsule(ui: &mut egui::Ui, banner: &Banner) -> bool {
+/// One capsule; returns whether its close button was clicked and whether its text was.
+fn capsule(ui: &mut egui::Ui, banner: &Banner) -> (bool, bool) {
     let mut dismissed = false;
+    let mut opened = false;
     egui::Frame::new()
         .fill(theme::pick(
             Color32::from_rgb(31, 36, 40),
@@ -134,12 +152,21 @@ fn capsule(ui: &mut egui::Ui, banner: &Banner) -> bool {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 icons::inline(ui, Icon::BellFill, 14.0, kit::ORANGE);
-                ui.label(kit::text(
-                    &banner.text,
-                    kit::size::BODY,
-                    kit::REGULAR,
-                    theme::text_primary(),
-                ));
+                let text = ui.add(
+                    egui::Label::new(kit::text(
+                        &banner.text,
+                        kit::size::BODY,
+                        kit::REGULAR,
+                        theme::text_primary(),
+                    ))
+                    .sense(egui::Sense::click()),
+                );
+                if text
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    opened = true;
+                }
                 if icons::button(ui, Icon::Xmark, 18.0, theme::text_secondary(), "Dismiss")
                     .clicked()
                 {
@@ -147,7 +174,7 @@ fn capsule(ui: &mut egui::Ui, banner: &Banner) -> bool {
                 }
             });
         });
-    dismissed
+    (dismissed, opened)
 }
 
 #[cfg(test)]
@@ -183,6 +210,7 @@ mod tests {
         assert!(state.show_price(&event(1), &AlertNotificationSettings::default(), 100));
         assert_eq!(state.price().unwrap().text, "BTC reached $70,000.00");
         assert_eq!(state.price().unwrap().id, 1);
+        assert_eq!(state.price().unwrap().alert_id, 1);
     }
 
     #[test]

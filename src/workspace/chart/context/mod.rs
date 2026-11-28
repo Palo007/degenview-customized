@@ -22,7 +22,7 @@ use crate::model::chart::template::ApplyScope;
 use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::{arrange, folders, layout};
 use crate::model::overlay::OverlayCommand;
-use crate::model::paper::{PaperOrderSide, PaperOrderType};
+use crate::model::paper::{PaperOrderRole, PaperOrderSide, PaperOrderType};
 use crate::model::session_stats;
 use crate::ui::ContextRequest;
 use crate::ui::chart::context_menu::{self, MenuState, Outcome};
@@ -54,6 +54,14 @@ pub(in crate::workspace) struct Notice {
     at: Instant,
 }
 
+/// A paper quick order the user is asked to confirm before it is placed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::workspace) struct PendingOrder {
+    chart_id: u64,
+    order: chart::context::QuickOrder,
+    price: f64,
+}
+
 /// Everything the chart menus keep between frames.
 #[derive(Default)]
 pub(in crate::workspace) struct ContextState {
@@ -69,6 +77,11 @@ pub(in crate::workspace) struct ContextState {
     pub(in crate::workspace) logs: crate::workspace::pine::logs::PineLogsPane,
     /// A bulk indicator removal waiting for its confirmation.
     confirm_remove_indicators: Option<u64>,
+    /// A quick order waiting for its one short confirmation (one-click trading is off).
+    confirm_order: Option<PendingOrder>,
+    /// Alt+Shift+S / Alt+Shift+B pressed: run the sell or buy row the crosshair price would
+    /// offer, at the next frame that has the paper host.
+    order_at_cursor: Option<PaperOrderSide>,
     /// The template dialogs opened from the menu, and the chart they act on.
     templates: TemplateState,
     templates_chart: Option<u64>,
@@ -176,6 +189,146 @@ impl ChartWorkspace {
         }
     }
 
+    /// Alt+Shift+S / Alt+Shift+B: the sell or buy row of the chart menu at the crosshair price.
+    pub(in crate::workspace) fn request_order_at_cursor(&mut self, side: PaperOrderSide) {
+        self.context.order_at_cursor = Some(side);
+    }
+
+    /// Runs what [`Self::request_order_at_cursor`] asked: the instant quick order on that side at
+    /// the crosshair price (a limit or a stop, by which side of the last price it is), under the
+    /// one-click rules. Nothing happens without a crosshair on the focused chart.
+    fn run_order_at_cursor(&mut self, host: &mut PaperHost, side: PaperOrderSide) {
+        let Some(chart_id) = self.resolved_focused_id() else {
+            return;
+        };
+        let Some((_, anchor, None)) = self
+            .context
+            .hover
+            .clone()
+            .filter(|(hover, _, _)| *hover == chart_id)
+        else {
+            return;
+        };
+        let Some(index) = self.chart_index(chart_id) else {
+            return;
+        };
+        if !self.charts[index].is_market() {
+            return;
+        }
+        match self.suggested_orders(index, anchor.price) {
+            Some(orders) => {
+                if let Some(order) = orders.into_iter().find(|order| order.side == side) {
+                    self.run_quick_order(host, index, order, anchor.price);
+                }
+            }
+            None => self.say(
+                "Move the crosshair away from the last price to order there.",
+                true,
+            ),
+        }
+    }
+
+    /// The two orders a price suggests on a chart, from its last price and tick.
+    fn suggested_orders(
+        &self,
+        index: usize,
+        price: f64,
+    ) -> Option<[chart::context::QuickOrder; 2]> {
+        let last = displayed_candles(&self.charts[index].candles, self.replay.cut_ms())
+            .last()
+            .map(|candle| candle.close)?;
+        let tick = Self::paper_instrument(&self.charts[index]).tick_size;
+        chart::context::suggest_orders(price, last, tick)
+    }
+
+    /// An order at a price with the one-click rules: a live broker or a missing paper account opens
+    /// the ticket, one-click trading places it at the remembered size, otherwise a short
+    /// confirmation asks first.
+    fn run_quick_order(
+        &mut self,
+        host: &mut PaperHost,
+        index: usize,
+        order: chart::context::QuickOrder,
+        price: f64,
+    ) {
+        let chart_id = self.charts[index].id;
+        if self.trade.is_live_venue() || host.snapshot().selected_account_id.is_none() {
+            self.open_ticket(host, index, Some((order.side, order.kind)), price);
+        } else if self.trade.chart_prefs().one_click {
+            self.place_quick_order(host, index, order, price);
+        } else {
+            self.context.confirm_order = Some(PendingOrder {
+                chart_id,
+                order,
+                price,
+            });
+        }
+    }
+
+    /// The "+" button: opens the order ticket on that chart's market at the clicked price, as a
+    /// limit or a stop by which side of the last price it is.
+    pub(in crate::workspace) fn open_order_at_price(
+        &mut self,
+        host: &mut PaperHost,
+        chart_id: u64,
+        price: f64,
+    ) {
+        let Some(index) = self.chart_index(chart_id) else {
+            return;
+        };
+        let suggestion = self
+            .suggested_orders(index, price)
+            .map(|[first, _]| (first.side, first.kind));
+        self.open_ticket(host, index, suggestion, price);
+    }
+
+    /// A header BUY / SELL pill: a market order at the remembered size under the one-click rules.
+    pub(in crate::workspace) fn quick_market_order(
+        &mut self,
+        host: &mut PaperHost,
+        chart_id: u64,
+        side: PaperOrderSide,
+    ) {
+        let Some(index) = self.chart_index(chart_id) else {
+            return;
+        };
+        let last = displayed_candles(&self.charts[index].candles, self.replay.cut_ms())
+            .last()
+            .map(|candle| candle.close);
+        let order = chart::context::QuickOrder {
+            side,
+            kind: PaperOrderType::Market,
+        };
+        if self.trade.is_live_venue() || host.snapshot().selected_account_id.is_none() {
+            self.open_ticket(
+                host,
+                index,
+                Some((side, PaperOrderType::Market)),
+                last.unwrap_or(f64::NAN),
+            );
+        } else if self.trade.chart_prefs().one_click {
+            self.place_quick_order(host, index, order, last.unwrap_or(f64::NAN));
+        } else {
+            self.context.confirm_order = Some(PendingOrder {
+                chart_id,
+                order,
+                price: last.unwrap_or(f64::NAN),
+            });
+        }
+    }
+
+    /// The size between the header pills: the order ticket, as a market buy.
+    pub(in crate::workspace) fn open_market_ticket(&mut self, host: &mut PaperHost, chart_id: u64) {
+        if let Some(index) = self.chart_index(chart_id) {
+            self.open_ticket(
+                host,
+                index,
+                Some((PaperOrderSide::Buy, PaperOrderType::Market)),
+                f64::NAN,
+            );
+        }
+    }
+
     /// Hands the workspace the price alerts the app holds.
     pub fn set_price_alerts(&mut self, alerts: &[PriceAlert]) {
         if self.context.alerts != alerts {
@@ -254,16 +407,8 @@ impl ChartWorkspace {
         } else {
             Self::paper_access(chart)
         };
-        let quantity = if paper == PaperAccess::Unsupported {
-            String::new()
-        } else {
-            crate::model::paper::ticket::TicketDraft::opening(
-                instrument.clone(),
-                last_price,
-                PaperOrderSide::Buy,
-            )
-            .quantity_text
-        };
+        let lines_offered =
+            chart.is_market() && (paper == PaperAccess::Available || live.is_some());
         let applied = BuiltIn::ALL
             .iter()
             .filter(|indicator| indicator.applied(&chart.indicators))
@@ -276,7 +421,6 @@ impl ChartWorkspace {
             alerts_supported: chart.is_market() && ui::supports_alerts(chart.source),
             paper,
             live,
-            quantity,
             drawings: chart.drawings.iter().filter(|d| is_lockable(d)).count(),
             // The compared markets count as indicators here, and go with them.
             indicators: applied + chart.chart.pine_instances().len() + chart.overlays.len(),
@@ -287,6 +431,7 @@ impl ChartWorkspace {
             stats_open: self.context.stats_chart == Some(chart.id),
             explain_range: chart.is_market() && self.copilot.can_run(),
             scale_mode: chart.scale_mode,
+            positions_hidden: lines_offered.then(|| self.trade.lines_hidden()),
             ..Facts::default()
         };
         match &context.target {
@@ -311,6 +456,38 @@ impl ChartWorkspace {
                     .iter()
                     .find(|alert| alert.id == *id)
                     .map(|alert| alert.state);
+            }
+            chart::context::Target::Position { key } => {
+                facts.position = chart
+                    .chart
+                    .paper
+                    .positions
+                    .iter()
+                    .find(|(position, _)| position.instrument.key == *key)
+                    .map(|(position, _)| chart::context::PositionFacts {
+                        side: if position.side().is_long() {
+                            PaperOrderSide::Buy
+                        } else {
+                            PaperOrderSide::Sell
+                        },
+                        quantity: crate::model::paper::format::quantity(
+                            position.quantity(),
+                            &position.instrument,
+                        ),
+                        entry: crate::model::paper::format::price(
+                            position.average_entry_price,
+                            &position.instrument,
+                        ),
+                        protected: [PaperOrderRole::TakeProfit, PaperOrderRole::StopLoss]
+                            .into_iter()
+                            .all(|role| {
+                                chart.chart.paper.orders.iter().any(|order| {
+                                    order.role == role
+                                        && order.account_id == position.account_id
+                                        && order.instrument.key == *key
+                                })
+                            }),
+                    });
             }
             chart::context::Target::Order { id } => {
                 facts.order = chart
@@ -367,6 +544,9 @@ impl ChartWorkspace {
     ) -> Vec<WorkspaceAction> {
         let mut actions = self.apply_alert_moves();
         self.apply_scale_requests();
+        if let Some(side) = self.context.order_at_cursor.take() {
+            self.run_order_at_cursor(host, side);
+        }
         if let Some(mut open) = self.context.menu.take() {
             match self.context_facts(ctx, &open.context, &open.templates) {
                 // The chart closed while the menu was up: it goes with it.
@@ -398,6 +578,7 @@ impl ChartWorkspace {
             }
         }
         self.confirm_indicators_removal(ctx);
+        self.confirm_quick_order(ctx, host);
         self.show_template_dialogs(ctx);
         self.poll_snapshot(ctx);
         self.show_snapshot_sheets(ctx);
@@ -453,21 +634,16 @@ impl ChartWorkspace {
             }
             Command::Paste => self.paste(ctx, &context),
             Command::AddAlert => self.start_alert(&context, host),
+            Command::DrawHorizontalLine => self.draw_horizontal_line(&context, index),
             Command::QuickOrder(order) => {
+                // A menu row opens the ticket with the side, price and type filled in.
                 if let Some(price) = context.price() {
                     self.open_ticket(host, index, Some((order.side, order.kind)), price);
                 }
             }
             Command::AddOrder => {
                 if let Some(price) = context.price() {
-                    let last = displayed_candles(&self.charts[index].candles, self.replay.cut_ms())
-                        .last()
-                        .map(|candle| candle.close);
-                    let tick = Self::paper_instrument(&self.charts[index]).tick_size;
-                    let suggestion = last
-                        .and_then(|last| chart::context::suggest_orders(price, last, tick))
-                        .map(|[first, _]| (first.side, first.kind));
-                    self.open_ticket(host, index, suggestion, price);
+                    self.open_order_at_price(host, chart_id, price);
                 }
             }
             Command::ToggleTimeLock => {
@@ -487,6 +663,7 @@ impl ChartWorkspace {
             Command::ToggleSessionStats => {
                 self.context.stats_chart = toggled(self.context.stats_chart, chart_id);
             }
+            Command::TogglePositionLines => self.trade.toggle_lines_hidden(),
             Command::ExplainRange => {
                 for other in &mut self.charts {
                     other.chart.set_explain_armed(false);
@@ -608,7 +785,35 @@ impl ChartWorkspace {
                     self.trade.report_paper_messages(&failures);
                 }
             }
+            Command::ReversePosition(key) => {
+                let account = self.charts[index]
+                    .chart
+                    .paper
+                    .positions
+                    .iter()
+                    .find(|(position, _)| position.instrument.key == key)
+                    .map(|(position, _)| position.account_id);
+                if let Some(account_id) = account {
+                    let failures = Self::apply_paper_overlay_actions(
+                        host,
+                        vec![PaperOverlayAction::ReversePosition {
+                            account_id,
+                            instrument_key: key,
+                        }],
+                    );
+                    self.trade.report_paper_messages(&failures);
+                }
+            }
+            Command::ProtectPosition(key) => {
+                let actions = Self::default_protection(host, &key);
+                if !actions.is_empty() {
+                    let failures = Self::apply_paper_overlay_actions(host, actions);
+                    self.trade.report_paper_messages(&failures);
+                }
+            }
             Command::ShowPaperPanel => self.trade.open_panel(),
+            Command::OpenTradingSettings => actions.push(WorkspaceAction::OpenTradingSettings),
+            Command::NoOverlap => {}
         }
         actions
     }
@@ -653,11 +858,121 @@ impl ChartWorkspace {
             price,
             last,
             line,
+            timeframe: Some(self.timeframe.label()),
         });
     }
 
     /// Starts an order in the sheet at a price on the chart, for the user to review. `pending` is the
     /// side and type the price suggests; without it the order starts as a market order.
+    /// One-click trading: places the pending order the menu row names at the clicked price with
+    /// the ticket's default quantity, without opening the ticket.
+    fn place_quick_order(
+        &mut self,
+        host: &mut PaperHost,
+        index: usize,
+        order: chart::context::QuickOrder,
+        price: f64,
+    ) {
+        if self.replay.is_active() {
+            self.say("Paper orders are not available during replay.", true);
+            return;
+        }
+        let chart = &self.charts[index];
+        if Self::paper_access(chart) == PaperAccess::Unsupported {
+            self.say("Paper trading is not available for this chart.", true);
+            return;
+        }
+        let instrument = Self::paper_instrument(chart);
+        let key = Self::order_key(chart);
+        let quantity = Some(self.trade.order_size(&key))
+            .filter(|size| crate::trading::prefs::valid_size(*size));
+        let (Some(quantity), Some(account_id)) = (quantity, host.snapshot().selected_account_id)
+        else {
+            self.say("Set a default order size in Settings ▸ Trading.", true);
+            return;
+        };
+        let price = crate::model::paper::ticket::rounded_to_tick(price, &instrument);
+        let request = crate::model::paper::PaperOrderRequest {
+            account_id,
+            instrument,
+            side: order.side,
+            kind: order.kind,
+            quantity,
+            limit_price: (order.kind == PaperOrderType::Limit).then_some(price),
+            stop_price: (order.kind == PaperOrderType::Stop).then_some(price),
+            time_in_force: Default::default(),
+            take_profit: None,
+            stop_loss: None,
+        };
+        match host.submit(request) {
+            Ok(_) => self.trade.remember_order_size(&key, quantity),
+            Err(error) => {
+                host.clear_error();
+                self.trade.report_paper_messages(&[error.to_string()]);
+            }
+        }
+    }
+
+    /// The key a market's last order size is remembered under: its source and symbol.
+    pub(in crate::workspace) fn order_key(chart: &Chart) -> String {
+        format!(
+            "{}:{}",
+            chart.source.watchlist_slug().to_lowercase(),
+            chart.symbol
+        )
+    }
+
+    /// The one short confirmation of a quick order while one-click trading is off.
+    fn confirm_quick_order(&mut self, ctx: &Context, host: &mut PaperHost) {
+        let Some(pending) = self.context.confirm_order else {
+            return;
+        };
+        let Some(index) = self.chart_index(pending.chart_id) else {
+            self.context.confirm_order = None;
+            return;
+        };
+        let chart = &self.charts[index];
+        let format = chart.chart.appearance().price_format();
+        let size = self.trade.order_size(&Self::order_key(chart));
+        let side = match pending.order.side {
+            PaperOrderSide::Buy => "Buy",
+            PaperOrderSide::Sell => "Sell",
+        };
+        let message = if pending.order.kind == PaperOrderType::Market {
+            format!(
+                "{side} {} {} at market on paper.",
+                crate::trading::prefs::compact_size(size),
+                chart.symbol,
+            )
+        } else {
+            format!(
+                "{side} {} {} @ {} {} on paper.",
+                crate::trading::prefs::compact_size(size),
+                chart.symbol,
+                format.format(pending.price),
+                chart::context::kind_word(pending.order.kind),
+            )
+        };
+        let result = ui::kit::confirm(
+            ctx,
+            Id::new(("quick-order", self.id)),
+            &ui::kit::Confirm {
+                icon: ui::icons::Icon::Bolt,
+                title: "Place this order?",
+                message: &message,
+                destructive: side,
+            },
+        );
+        match result {
+            Some(ui::kit::ConfirmOutcome::Confirmed) => {
+                self.context.confirm_order = None;
+                self.place_quick_order(host, index, pending.order, pending.price);
+            }
+            Some(ui::kit::ConfirmOutcome::Cancelled) => self.context.confirm_order = None,
+            None => {}
+        }
+    }
+
     fn open_ticket(
         &mut self,
         _host: &mut PaperHost,
@@ -665,6 +980,27 @@ impl ChartWorkspace {
         pending: Option<(PaperOrderSide, PaperOrderType)>,
         price: f64,
     ) {
+        if self.trade.is_live_venue() {
+            // A broker keeps its own review and confirmation in the ticket.
+            use degenview_brokers::model::ticket::TicketKind as Kind;
+            let (side, kind) = pending.unwrap_or((PaperOrderSide::Buy, PaperOrderType::Market));
+            let request = chart::context::LiveOrderRequest {
+                side: match side {
+                    PaperOrderSide::Buy => degenview_brokers::Side::Buy,
+                    PaperOrderSide::Sell => degenview_brokers::Side::Sell,
+                },
+                kind: match kind {
+                    PaperOrderType::Market => Kind::Market,
+                    PaperOrderType::Limit => Kind::Limit,
+                    PaperOrderType::Stop | PaperOrderType::StopLimit => Kind::StopLimit,
+                },
+                price: (kind != PaperOrderType::Market && price.is_finite())
+                    .then(|| price.to_string().parse::<degenview_brokers::Decimal>().ok())
+                    .flatten(),
+            };
+            self.open_live_ticket(index, request);
+            return;
+        }
         if self.replay.is_active() {
             self.say("Paper orders are not available during replay.", true);
             return;
@@ -801,6 +1137,37 @@ impl ChartWorkspace {
             None => (None, None),
         };
         self.place_clip(&clip, chart_id, at, at_pane.as_ref());
+    }
+
+    /// The "+" menu's horizontal line: one line at the captured price, one undo step.
+    fn draw_horizontal_line(&mut self, context: &ChartContext, index: usize) {
+        let chart = &self.charts[index];
+        let (Some(price), true) = (context.price(), chart.is_market()) else {
+            return;
+        };
+        // The line's time is only where its handle sits: the click's, else the last candle's.
+        let time_ms = context.time_ms.or_else(|| {
+            displayed_candles(&chart.candles, self.replay.cut_ms())
+                .last()
+                .map(|candle| candle.open_time)
+        });
+        let Some(time_ms) = time_ms else {
+            return;
+        };
+        let id = chart.next_drawing_id;
+        let chart_id = chart.id;
+        let Some(drawing) = Drawing::build(
+            crate::model::Tool::HorizontalLine,
+            id,
+            &[crate::model::Anchor { time_ms, price }],
+            crate::model::Tool::HorizontalLine.default_style(),
+        ) else {
+            return;
+        };
+        self.charts[index].next_drawing_id += 1;
+        self.apply_drawing_commands(chart_id, vec![DrawingCommand::Add(drawing)]);
+        self.tools.reveal_all();
+        self.tools.select(chart_id, vec![id]);
     }
 
     /// Paste from the menu: the copy waiting in the app clipboard, at the clicked point.
@@ -1032,10 +1399,15 @@ impl ChartWorkspace {
             {
                 continue;
             }
+            // Only the geometry follows the drawing; the alert's own choice stays.
+            let kept = LineTarget {
+                follow_past_end: line.follow_past_end,
+                ..current
+            };
             let condition = if alert.condition.crosses_above() {
-                AlertCondition::CrossesLineAbove { line: current }
+                AlertCondition::CrossesLineAbove { line: kept }
             } else {
-                AlertCondition::CrossesLineBelow { line: current }
+                AlertCondition::CrossesLineBelow { line: kept }
             };
             let mut moved = alert.clone();
             moved.condition = condition;

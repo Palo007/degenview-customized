@@ -27,11 +27,19 @@ pub(in crate::workspace) struct TradeSide {
     /// The order sheet beside the chart. Open and closed with the orders panel, and by its own ✕.
     sheet_visible: bool,
     sheet: SheetState,
+    /// Position and order lines are hidden on this tab's charts (context menu, Alt+Shift+H). Saved
+    /// with the tab; Settings ▸ Trading ▸ positions and orders stays the master switch.
+    lines_hidden: bool,
     /// Where this tab's trading happens: paper, or a connected broker with real money. Not
     /// saved: a tab always starts on paper.
     venue: TradingVenue,
     broker_panel: BrokerPanelState,
     paper_panel: PaperPanel,
+    /// Last order sizes per market while the tab has no hub (it saves nowhere).
+    sizes: std::collections::BTreeMap<String, f64>,
+    /// Tests set the chart choices a hub would hold.
+    #[cfg(test)]
+    pub(in crate::workspace) prefs_override: Option<crate::trading::prefs::ChartTradingPrefs>,
 }
 
 impl TradeSide {
@@ -40,6 +48,57 @@ impl TradeSide {
         if self.hub.is_none() {
             self.hub = Some(Arc::clone(hub));
         }
+    }
+
+    /// How orders and positions look and behave on charts (Settings ▸ Trading); the defaults
+    /// until the tab has a hub.
+    pub(in crate::workspace) fn chart_prefs(&self) -> crate::trading::prefs::ChartTradingPrefs {
+        #[cfg(test)]
+        if let Some(prefs) = self.prefs_override {
+            return prefs;
+        }
+        self.hub
+            .as_ref()
+            .map(|hub| hub.chart_prefs())
+            .unwrap_or_default()
+    }
+
+    /// The size a quick order on the market `key` uses: the last one used there, else the default
+    /// from Settings ▸ Trading.
+    pub(in crate::workspace) fn order_size(&self, key: &str) -> f64 {
+        self.hub
+            .as_ref()
+            .and_then(|hub| hub.order_size(key))
+            .or_else(|| self.sizes.get(key).copied())
+            .unwrap_or_else(|| self.chart_prefs().default_order_size)
+    }
+
+    /// Remembers the size just ordered on the market `key`.
+    pub(in crate::workspace) fn remember_order_size(&mut self, key: &str, size: f64) {
+        if !crate::trading::prefs::valid_size(size) {
+            return;
+        }
+        self.sizes.insert(key.to_owned(), size);
+        if let Some(hub) = &self.hub {
+            hub.remember_order_size(key, size);
+        }
+    }
+
+    /// Whether this tab trades at a broker rather than on paper.
+    pub(in crate::workspace) fn is_live_venue(&self) -> bool {
+        self.venue.is_live()
+    }
+
+    pub(in crate::workspace) fn lines_hidden(&self) -> bool {
+        self.lines_hidden
+    }
+
+    pub(in crate::workspace) fn set_lines_hidden(&mut self, hidden: bool) {
+        self.lines_hidden = hidden;
+    }
+
+    pub(in crate::workspace) fn toggle_lines_hidden(&mut self) {
+        self.lines_hidden = !self.lines_hidden;
     }
 
     pub(in crate::workspace) fn is_panel_open(&self) -> bool {
@@ -134,6 +193,9 @@ impl ChartWorkspace {
             actions.extend(panel_actions);
             for event in events {
                 self.apply_panel_event(event, &mut actions);
+            }
+            if let Some(open) = self.trade.paper_panel.take_open_request() {
+                self.open_market_of_row(open, ui.ctx());
             }
         }
         actions

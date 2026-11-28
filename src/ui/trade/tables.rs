@@ -22,6 +22,8 @@ pub enum OrderAction {
     Edit(String),
     /// An order sent whose answer was lost: look it up.
     Check(String),
+    /// The row itself was clicked (only where the table is asked to be openable).
+    Open(String),
 }
 
 /// What the bar under the table was used for.
@@ -133,6 +135,19 @@ pub fn orders(
     selected: &mut BTreeSet<String>,
     allow_edit: bool,
 ) -> Vec<OrderAction> {
+    orders_with(ui, scope, rows, selected, allow_edit, false)
+}
+
+/// `orders`; with `openable` a click on a row (not on its checkbox or buttons) asks to open
+/// that order's market.
+pub fn orders_with(
+    ui: &mut egui::Ui,
+    scope: &str,
+    rows: &[OrderRow],
+    selected: &mut BTreeSet<String>,
+    allow_edit: bool,
+    openable: bool,
+) -> Vec<OrderAction> {
     selected.retain(|id| rows.iter().any(|row| &row.id == id && row.can_cancel));
     if rows.is_empty() {
         empty_orders(ui);
@@ -146,114 +161,125 @@ pub fn orders(
     };
     let mut actions = Vec::new();
     let mut toggled = None;
-    grid::show(ui, scope, cols, rows.len(), |ui, index, column| {
-        let row = &rows[index];
-        let weak = theme::text_secondary();
-        let primary = theme::text_primary();
-        let dim = if row.working || row.unconfirmed {
-            primary
-        } else {
-            weak
-        };
-        // The trigger column is only there for some tables: line the rest up behind it.
-        let column = if !trigger && column >= 5 {
-            column + 1
-        } else {
-            column
-        };
-        match column {
-            0 if row.can_cancel => {
-                let mut on = selected.contains(&row.id);
-                if ui
-                    .add(egui::Checkbox::without_text(&mut on))
-                    .on_hover_text("Select to cancel several orders at once")
-                    .changed()
-                {
-                    toggled = Some(row.id.clone());
+    let opened = grid::show_with(
+        ui,
+        scope,
+        cols,
+        rows.len(),
+        openable,
+        |ui, index, column| {
+            let row = &rows[index];
+            let weak = theme::text_secondary();
+            let primary = theme::text_primary();
+            let dim = if row.working || row.unconfirmed {
+                primary
+            } else {
+                weak
+            };
+            // The trigger column is only there for some tables: line the rest up behind it.
+            let column = if !trigger && column >= 5 {
+                column + 1
+            } else {
+                column
+            };
+            match column {
+                0 if row.can_cancel => {
+                    let mut on = selected.contains(&row.id);
+                    if ui
+                        .add(egui::Checkbox::without_text(&mut on))
+                        .on_hover_text("Select to cancel several orders at once")
+                        .changed()
+                    {
+                        toggled = Some(row.id.clone());
+                    }
                 }
-            }
-            1 => {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if let Some(source) = row.source {
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
-                    kit::chart_icon(ui, rect, &row.market, source, false);
-                }
-                ui.add(
-                    egui::Label::new(kit::text(&row.market, 12.5, kit::SEMIBOLD, dim)).truncate(),
-                );
-            }
-            2 => grid::tag(
-                ui,
-                if row.side == Side::Buy { "BUY" } else { "SELL" },
-                side_color(row.side),
-            ),
-            3 => {
-                grid::text_cell(ui, &row.kind, weak);
-                if let Some(tag) = &row.tag {
-                    grid::tag(
-                        ui,
-                        tag.label,
-                        if tag.tone == Tone::Good {
-                            theme::UP
-                        } else {
-                            theme::DOWN
-                        },
+                1 => {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if let Some(source) = row.source {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+                        kit::chart_icon(ui, rect, &row.market, source, false);
+                    }
+                    ui.add(
+                        egui::Label::new(kit::text(&row.market, 12.5, kit::SEMIBOLD, dim))
+                            .truncate(),
                     );
                 }
-            }
-            4 => grid::figure(ui, &price_text(row), dim),
-            5 => grid::figure(
-                ui,
-                &row.trigger.map_or_else(|| "—".to_owned(), figure),
-                if row.trigger.is_some() { dim } else { weak },
-            ),
-            6 => grid::figure(ui, &filled_text(row), dim),
-            7 => {
-                let RowStatus { label, tone } = &row.status;
-                kit::status_badge(ui, label, badge_tone(*tone));
-            }
-            8 => grid::figure(ui, &clock_time_seconds(row.created_ms), weak),
-            9 if row.unconfirmed => {
-                let clicked = kit::sheet_button(ui, "Check", false, true)
+                2 => grid::tag(
+                    ui,
+                    if row.side == Side::Buy { "BUY" } else { "SELL" },
+                    side_color(row.side),
+                ),
+                3 => {
+                    grid::text_cell(ui, &row.kind, weak);
+                    if let Some(tag) = &row.tag {
+                        grid::tag(
+                            ui,
+                            tag.label,
+                            if tag.tone == Tone::Good {
+                                theme::UP
+                            } else {
+                                theme::DOWN
+                            },
+                        );
+                    }
+                }
+                4 => grid::figure(ui, &price_text(row), dim),
+                5 => grid::figure(
+                    ui,
+                    &row.trigger.map_or_else(|| "—".to_owned(), figure),
+                    if row.trigger.is_some() { dim } else { weak },
+                ),
+                6 => grid::figure(ui, &filled_text(row), dim),
+                7 => {
+                    let RowStatus { label, tone } = &row.status;
+                    kit::status_badge(ui, label, badge_tone(*tone));
+                }
+                8 => grid::figure(ui, &clock_time_seconds(row.created_ms), weak),
+                9 if row.unconfirmed => {
+                    let clicked = kit::sheet_button(ui, "Check", false, true)
                     .on_hover_text(
                         "Look the order up at the venue; sends it again only if it is not there",
                     )
                     .clicked();
-                if clicked {
-                    actions.push(OrderAction::Check(row.id.clone()));
-                }
-            }
-            9 if row.working => {
-                if allow_edit {
-                    let hint = row.edit_hint.as_deref();
-                    let pencil = ui
-                        .add_enabled_ui(row.can_edit, |ui| {
-                            icons::button(
-                                ui,
-                                Icon::Pencil,
-                                20.0,
-                                theme::text_secondary(),
-                                hint.unwrap_or("Edit price or size"),
-                            )
-                        })
-                        .inner;
-                    if pencil.clicked() {
-                        actions.push(OrderAction::Edit(row.id.clone()));
+                    if clicked {
+                        actions.push(OrderAction::Check(row.id.clone()));
                     }
                 }
-                let cross = ui
-                    .add_enabled_ui(row.can_cancel, |ui| {
-                        icons::button(ui, Icon::Xmark, 20.0, kit::RED, "Cancel order")
-                    })
-                    .inner;
-                if cross.clicked() {
-                    actions.push(OrderAction::Cancel(row.id.clone()));
+                9 if row.working => {
+                    if allow_edit {
+                        let hint = row.edit_hint.as_deref();
+                        let pencil = ui
+                            .add_enabled_ui(row.can_edit, |ui| {
+                                icons::button(
+                                    ui,
+                                    Icon::Pencil,
+                                    20.0,
+                                    theme::text_secondary(),
+                                    hint.unwrap_or("Edit price or size"),
+                                )
+                            })
+                            .inner;
+                        if pencil.clicked() {
+                            actions.push(OrderAction::Edit(row.id.clone()));
+                        }
+                    }
+                    let cross = ui
+                        .add_enabled_ui(row.can_cancel, |ui| {
+                            icons::button(ui, Icon::Xmark, 20.0, kit::RED, "Cancel order")
+                        })
+                        .inner;
+                    if cross.clicked() {
+                        actions.push(OrderAction::Cancel(row.id.clone()));
+                    }
                 }
+                _ => {}
             }
-            _ => {}
-        }
-    });
+        },
+    );
+    if let Some(row) = opened.and_then(|index| rows.get(index)) {
+        actions.push(OrderAction::Open(row.id.clone()));
+    }
     if let Some(id) = toggled
         && !selected.remove(&id)
     {

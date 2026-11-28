@@ -219,7 +219,10 @@ impl ChartWorkspace {
             && crate::ui::supports_alerts(chart.source)
         {
             self.alerts
-                .request(AlertRequest::market(Self::alert_asset(chart)));
+                .request(
+                AlertRequest::market(Self::alert_asset(chart))
+                    .on_timeframe(&self.timeframe.label()),
+            );
         }
     }
 

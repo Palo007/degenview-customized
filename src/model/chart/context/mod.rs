@@ -22,6 +22,9 @@ pub enum Target {
     /// The plot with nothing interactive under it.
     Background,
     PriceAxis,
+    /// The "+" button on the price axis side of the crosshair: alert, orders and a line at the
+    /// crosshair price.
+    PlusButton,
     TimeAxis,
     /// A script's own pane (`instance` is the Pine instance id).
     Pane {
@@ -131,6 +134,18 @@ pub struct OrderFacts {
     pub cancelable: bool,
 }
 
+/// The position a position menu was opened on, for its heading and the rows that need to know.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PositionFacts {
+    pub side: PaperOrderSide,
+    /// The size as the chart writes it ("1,000").
+    pub quantity: String,
+    /// The average entry price as the chart writes it ("6.474").
+    pub entry: String,
+    /// Both a take profit and a stop loss already protect it.
+    pub protected: bool,
+}
+
 /// The chart's current state, for labels and eligibility.
 #[derive(Clone, Debug)]
 pub struct Facts {
@@ -144,8 +159,6 @@ pub struct Facts {
     pub paper: PaperAccess,
     /// Live trading at a broker, when one is the active venue (then paper entries are not offered).
     pub live: Option<LiveFacts>,
-    /// The ticket's default quantity text, empty when it has none (never assumed to be 1).
-    pub quantity: String,
     /// Drawings a Remove would delete (the user's, not the ruler).
     pub drawings: usize,
     /// Applied built-in indicators plus script instances.
@@ -164,6 +177,10 @@ pub struct Facts {
     pub pane: Option<PaneFacts>,
     pub alert: Option<AlertState>,
     pub order: Option<OrderFacts>,
+    pub position: Option<PositionFacts>,
+    /// Position and order lines can show on this chart: `Some(hidden)` offers the row that hides
+    /// or shows them, `None` (a chart with nothing to trade) offers none.
+    pub positions_hidden: Option<bool>,
 }
 
 impl Default for Facts {
@@ -176,7 +193,6 @@ impl Default for Facts {
             alerts_supported: true,
             paper: PaperAccess::Available,
             live: None,
-            quantity: String::new(),
             drawings: 0,
             indicators: 0,
             clipboard: false,
@@ -190,6 +206,8 @@ impl Default for Facts {
             pane: None,
             alert: None,
             order: None,
+            position: None,
+            positions_hidden: None,
         }
     }
 }
@@ -201,6 +219,10 @@ pub enum Hint {
     Paste,
     ResetChartView,
     GoToDate,
+    CreateAlert,
+    SellAtCursor,
+    BuyAtCursor,
+    HorizontalLine,
 }
 
 /// What choosing an entry asks the workspace to do.
@@ -209,6 +231,8 @@ pub enum Command {
     CopyPrice,
     Paste,
     AddAlert,
+    /// Add a horizontal line at the captured price.
+    DrawHorizontalLine,
     QuickOrder(QuickOrder),
     AddOrder,
     /// Open the live order ticket at a broker, filled in from the click.
@@ -217,6 +241,8 @@ pub enum Command {
     ToggleTable,
     ToggleObjectTree,
     ToggleSessionStats,
+    /// Hide or show the position, order and bracket lines of this chart workspace.
+    TogglePositionLines,
     /// Arm the one-shot drag that picks a range for a new co-pilot chat.
     ExplainRange,
     ApplyTemplate(u64),
@@ -247,7 +273,15 @@ pub enum Command {
     DeleteAlert(AlertId),
     CancelOrder(u64),
     ClosePosition(String),
+    /// Close the position (the key) and open the opposite one of the same size.
+    ReversePosition(String),
+    /// Add the take profit and stop loss the position (the key) lacks, 1% from its entry.
+    ProtectPosition(String),
     ShowPaperPanel,
+    /// Open Settings ▸ Trading.
+    OpenTradingSettings,
+    /// The disabled "No overlapping orders and positions" row; never runs.
+    NoOverlap,
 }
 
 /// The glyph of a row that cannot be told from its command (a submenu has none).
@@ -397,7 +431,7 @@ fn side_word(side: PaperOrderSide) -> &'static str {
     }
 }
 
-fn kind_word(kind: PaperOrderType) -> &'static str {
+pub fn kind_word(kind: PaperOrderType) -> &'static str {
     match kind {
         PaperOrderType::Limit => "limit",
         PaperOrderType::Stop => "stop",
@@ -466,11 +500,12 @@ pub fn menu(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     match &context.target {
         Target::Background => background(context, facts),
         Target::PriceAxis => price_axis(facts),
+        Target::PlusButton => plus_button(context, facts),
         Target::TimeAxis => time_axis(),
         Target::Pane { instance } => pane(*instance, facts),
         Target::Alert { id } => alert(*id, facts),
         Target::Order { id } => order(*id, facts),
-        Target::Position { key } => position(key),
+        Target::Position { key } => position(key, facts),
     }
 }
 
@@ -541,45 +576,36 @@ fn live_items(context: &ChartContext, facts: &Facts, live: &LiveFacts) -> Vec<It
     items
 }
 
-fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
+/// The "Add alert" row, of the background menu.
+fn alert_item(context: &ChartContext, facts: &Facts) -> Option<Item> {
+    if !facts.alerts_supported {
+        return None;
+    }
+    let price = context.price();
+    let symbol = &context.symbol;
+    let label = price.map_or_else(
+        || format!("Add alert on {symbol}…"),
+        |p| format!("Add alert on {symbol} at {}…", facts.price_format.format(p)),
+    );
+    Some(
+        Item::new(Command::AddAlert, label)
+            .hint(Hint::CreateAlert)
+            .disabled_unless(price.is_some(), NO_PRICE)
+            .disabled_unless(!facts.replay, IN_REPLAY),
+    )
+}
+
+/// The order rows: a broker's live rows, or the paper quick orders and "Add order…".
+fn order_items(context: &ChartContext, facts: &Facts) -> Vec<Item> {
     let price = context.price();
     let format = facts.price_format;
     let shown = |price: f64| format.format(price);
     let symbol = &context.symbol;
-
-    let copy = Item::new(
-        Command::CopyPrice,
-        price.map_or_else(
-            || "Copy price".to_owned(),
-            |p| format!("Copy price {}", shown(p)),
-        ),
-    )
-    .disabled_unless(price.is_some(), NO_PRICE);
-    let paste = Item::new(Command::Paste, "Paste")
-        .hint(Hint::Paste)
-        .disabled_unless(facts.clipboard, NOTHING_TO_PASTE);
-
-    let mut trading = Vec::new();
-    if facts.alerts_supported {
-        let label = price.map_or_else(
-            || format!("Add alert on {symbol}…"),
-            |p| format!("Add alert on {symbol} at {}…", shown(p)),
-        );
-        trading.push(
-            Item::new(Command::AddAlert, label)
-                .disabled_unless(price.is_some(), NO_PRICE)
-                .disabled_unless(!facts.replay, IN_REPLAY),
-        );
-    }
+    let mut items = Vec::new();
     if let Some(live) = &facts.live {
-        trading.extend(live_items(context, facts, live));
+        items.extend(live_items(context, facts, live));
     } else if facts.paper != PaperAccess::Unsupported {
         let reason = facts.replay.then_some(IN_REPLAY);
-        let quantity = if facts.quantity.is_empty() {
-            String::new()
-        } else {
-            format!("{} ", facts.quantity)
-        };
         let suggestions = price
             .zip(facts.last_price)
             .and_then(|(clicked, last)| suggest_orders(clicked, last, facts.tick));
@@ -590,7 +616,7 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
                     Item::new(
                         Command::QuickOrder(order),
                         format!(
-                            "{} {quantity}{symbol} @ {} {}",
+                            "{} {symbol} @ {} {}",
                             side_word(order.side),
                             shown(clicked),
                             kind_word(order.kind)
@@ -623,7 +649,15 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
                     .disabled_unless(false, if price.is_some() { NO_MARKET } else { NO_PRICE })
                 }
             };
-            trading.push(match reason {
+            let hint = match &item.command {
+                Some(Command::QuickOrder(order)) => Some(match order.side {
+                    PaperOrderSide::Sell => Hint::SellAtCursor,
+                    PaperOrderSide::Buy => Hint::BuyAtCursor,
+                }),
+                _ => None,
+            };
+            let item = hint.map_or(item.clone(), |hint| item.hint(hint));
+            items.push(match reason {
                 Some(reason) => item.disabled_unless(false, reason),
                 None => item,
             });
@@ -633,11 +667,60 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
             |p| format!("Add order on {symbol} at {}…", shown(p)),
         );
         let add = Item::new(Command::AddOrder, label).disabled_unless(price.is_some(), NO_PRICE);
-        trading.push(match reason {
+        items.push(match reason {
             Some(reason) => add.disabled_unless(false, reason),
             None => add,
         });
     }
+
+    items
+}
+
+/// The alert, order and horizontal-line rows the background menu and the "+" menu share.
+fn trading_items(context: &ChartContext, facts: &Facts) -> Vec<Item> {
+    let price = context.price();
+    let shown = |price: f64| facts.price_format.format(price);
+    let mut trading = Vec::new();
+    trading.extend(alert_item(context, facts));
+    trading.extend(order_items(context, facts));
+    trading.push(
+        Item::new(
+            Command::DrawHorizontalLine,
+            price.map_or_else(
+                || "Draw horizontal line".to_owned(),
+                |p| format!("Draw horizontal line at {}", shown(p)),
+            ),
+        )
+        .hint(Hint::HorizontalLine)
+        .disabled_unless(price.is_some(), NO_PRICE)
+        .disabled_unless(!facts.replay, IN_REPLAY),
+    );
+    trading
+}
+
+/// The menu of the "+" button: just the trading rows at the crosshair price.
+fn plus_button(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
+    grouped(vec![trading_items(context, facts)])
+}
+
+fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
+    let price = context.price();
+    let format = facts.price_format;
+    let shown = |price: f64| format.format(price);
+
+    let copy = Item::new(
+        Command::CopyPrice,
+        price.map_or_else(
+            || "Copy price".to_owned(),
+            |p| format!("Copy price {}", shown(p)),
+        ),
+    )
+    .disabled_unless(price.is_some(), NO_PRICE);
+    let paste = Item::new(Command::Paste, "Paste")
+        .hint(Hint::Paste)
+        .disabled_unless(facts.clipboard, NOTHING_TO_PASTE);
+
+    let trading = trading_items(context, facts);
 
     let cursor = vec![
         Item::new(
@@ -661,6 +744,16 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
             Item::new(Command::ExplainRange, "Explain a range with co-pilot…")
                 .disabled_unless(!facts.replay, IN_REPLAY),
         );
+    }
+    if let Some(hidden) = facts.positions_hidden {
+        utilities.push(Item::new(
+            Command::TogglePositionLines,
+            if hidden {
+                "Show positions and orders"
+            } else {
+                "Hide positions and orders"
+            },
+        ));
     }
     utilities.push(template_submenu(facts));
 
@@ -820,14 +913,34 @@ fn order(id: u64, facts: &Facts) -> Vec<Entry> {
                 .destructive(),
         ],
         vec![Item::new(Command::ShowPaperPanel, "Show in Paper panel")],
+        vec![Item::new(Command::OpenTradingSettings, "Trading settings…")],
     ])
 }
 
-fn position(key: &str) -> Vec<Entry> {
-    grouped(vec![
-        vec![Item::new(Command::ClosePosition(key.to_owned()), "Close position").destructive()],
+fn position(key: &str, facts: &Facts) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    if let Some(position) = &facts.position {
+        entries.push(Entry::Heading(format!(
+            "{} {} @{}",
+            position.side.badge_text(),
+            position.quantity,
+            position.entry
+        )));
+    }
+    let protected = facts.position.as_ref().is_some_and(|position| position.protected);
+    entries.extend(grouped(vec![
+        vec![
+            Item::new(Command::ProtectPosition(key.to_owned()), "Protect position")
+                .disabled_unless(!protected, "Already protected"),
+            Item::new(Command::ClosePosition(key.to_owned()), "Close position"),
+            Item::new(Command::ReversePosition(key.to_owned()), "Reverse position"),
+            Item::new(Command::NoOverlap, "No overlapping orders and positions")
+                .disabled_unless(false, "Orders and positions at the same price are not stacked"),
+        ],
         vec![Item::new(Command::ShowPaperPanel, "Show in Paper panel")],
-    ])
+        vec![Item::new(Command::OpenTradingSettings, "Trading settings…")],
+    ]));
+    entries
 }
 
 // MARK: Validity
@@ -870,7 +983,7 @@ pub fn check(context: &ChartContext, live: &Live) -> Result<(), Stale> {
         return Err(Stale::ChartChanged);
     }
     let present = match &context.target {
-        Target::Background | Target::PriceAxis | Target::TimeAxis => true,
+        Target::Background | Target::PriceAxis | Target::PlusButton | Target::TimeAxis => true,
         Target::Pane { instance } => live.instances.contains(instance),
         Target::Alert { id } => live.alerts.contains(id),
         Target::Order { id } => live.orders.contains(id),

@@ -146,6 +146,7 @@ old output). Finished worktrees are where the disk goes.
 - [Architecture](docs/architecture.md) — module map, data flow.
 - [Chart types](docs/chart-types.md) — construction rules, Pine semantics.
 - [Chart cursors](docs/chart-cursors.md) — the cursor modes and the capability table that decides what each shows.
+- [Alerts on Windows](docs/alerts-on-windows.md) — settings a user needs for alert toasts and sound; the notifier.
 - [Chart navigation](docs/chart-navigation.md) — viewport, pan/axis gestures, older history, unverified items.
 - [Price scale modes](docs/price-scale.md) — Regular, Percent, Indexed to 100, Logarithmic; reference price, ticks, corner menu, persistence.
 - [Linked charts](docs/chart-sync.md) — position/zoom sync between a workspace's charts.

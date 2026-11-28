@@ -34,6 +34,16 @@ fn local_tables_and_garbage_project_to_nothing() {
 }
 
 #[test]
+fn an_alerts_timeframe_stays_on_this_mac() {
+    let mut with = alert("Active", true, 90.0, 10);
+    with["timeframe"] = json!("1h");
+    assert_eq!(
+        project_row("price_alert", "5", &row(with)),
+        project_row("price_alert", "5", &row(alert("Active", true, 90.0, 10)))
+    );
+}
+
+#[test]
 fn alert_runtime_churn_does_not_change_the_projection() {
     let quiet = project_row("price_alert", "5", &row(alert("Active", true, 90.0, 10)));
     let churned = project_row(

@@ -496,6 +496,42 @@ mod tests {
     }
 
     #[test]
+    fn a_line_that_ended_fires_on_its_continuation_when_following() {
+        let build = |follow| {
+            let mut line = crate::model::alert::LineTarget::new(
+                (T0 - 3 * 3_600_000, 100.0),
+                (T0 - 3_600_000, 110.0),
+                false,
+                false,
+                None,
+            )
+            .unwrap();
+            line.follow_past_end = follow;
+            engine_with(
+                AlertCondition::CrossesLineAbove { line },
+                AlertFrequency::Once,
+            )
+            .0
+        };
+        // The line climbs 5 per hour, so it stands at 115 at T0.
+        let run = |engine: &mut AlertEngine| {
+            let first = engine.process(&quote("BTCUSDT", 114.0, T0, "a"), None, None);
+            let second = engine.process(&quote("BTCUSDT", 116.0, T0 + 1_000, "b"), None, None);
+            (first.len(), second)
+        };
+        let (before, fired) = run(&mut build(true));
+        assert_eq!(before, 0);
+        assert_eq!(fired.len(), 1);
+        assert!(
+            (fired[0].target - 115.0).abs() < 0.01,
+            "{}",
+            fired[0].target
+        );
+        let (_, none) = run(&mut build(false));
+        assert!(none.is_empty());
+    }
+
+    #[test]
     fn a_line_that_is_not_extended_does_not_fire_past_its_end() {
         let (mut engine, _) = rising(false, AlertFrequency::EveryTime, true);
         let fired = |engine: &mut AlertEngine, price: f64, second: i64, tag: &str| {

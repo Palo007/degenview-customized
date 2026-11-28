@@ -15,6 +15,26 @@ use crate::ui::window::tab_bar;
 use eframe::egui;
 
 impl DegenViewApp {
+    /// A script alert from the Alerts pane: set its state, or delete it when `state` is `None`.
+    fn change_script_alert(&mut self, id: u64, state: Option<PineAlertState>) {
+        let Ok(store) = self.store.lock() else {
+            return;
+        };
+        let mut subscriptions = store.pine_subscriptions();
+        match state {
+            Some(state) => {
+                for s in subscriptions.iter_mut().filter(|s| s.id == id) {
+                    s.state = state;
+                }
+            }
+            None => subscriptions.retain(|s| s.id != id),
+        }
+        let _ = store.replace_pine_subscriptions(&subscriptions);
+        if let Ok(mut host) = self.pine_host.lock() {
+            host.reload(&store);
+        }
+    }
+
     pub(super) fn process_commands(&mut self, ctx: &egui::Context) {
         native_bridge::set_edit_menu(
             self.with_focused_pine_studio(|pine| pine.edit_menu())
@@ -130,10 +150,27 @@ impl DegenViewApp {
                 AppAction::OpenSnapshotSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_snapshots);
                 }
+                AppAction::OpenTradingSettings => {
+                    self.open_settings_page(ctx, SettingsHost::open_trading);
+                }
                 AppAction::OpenEditorThemeSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_editor_themes);
                 }
                 AppAction::OpenAlerts => self.alerts.open_window(ctx),
+                AppAction::OpenAlert(id) => self.open_alert_chart(ctx, id),
+                AppAction::SetAlertPanePrefs(prefs) => {
+                    if let Ok(store) = self.store.lock() {
+                        let _ = store.set_alert_pane_prefs(&prefs);
+                    }
+                }
+                AppAction::PauseScript(id) => self.change_script_alert(id, Some(PineAlertState::Paused)),
+                AppAction::RearmScript(id) => self.change_script_alert(id, Some(PineAlertState::Active)),
+                AppAction::DeleteScript(id) => self.change_script_alert(id, None),
+                AppAction::OpenNotificationSettings => {
+                    if let Ok(mut host) = self.settings_host.lock() {
+                        host.set_open(true);
+                    }
+                }
                 AppAction::SavePriceAlert { alert, baseline } => {
                     if let Ok(store) = self.store.lock() {
                         self.alerts

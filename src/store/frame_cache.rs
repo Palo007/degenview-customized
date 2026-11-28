@@ -10,6 +10,7 @@
 use super::Store;
 use super::chart::template::default_look::DefaultTemplate;
 use crate::model::Timeframe;
+use crate::model::alert::pane::AlertPanePrefs;
 use crate::model::alert::pine::PineAlertSubscription;
 use crate::model::drawings::favorites::{BarPrefs, Favorite};
 use crate::model::pine::defaults::PineDefaults;
@@ -119,6 +120,8 @@ pub(crate) struct FrameCaches {
     /// The scripts' saved defaults, which the indicator dialog's Defaults menu reads for its
     /// enabled states.
     pine_defaults: ChangeCached<PineDefaults>,
+    /// The alerts pane's filters, sort and columns, which the pane reads every frame.
+    alert_pane_prefs: ChangeCached<AlertPanePrefs>,
 }
 
 impl Store {
@@ -176,6 +179,13 @@ impl Store {
         self.frame_caches
             .favorites_bar
             .get(self.change_stamp(), || self.favorites_bar())
+    }
+
+    /// The alerts pane's saved choices, read again only after a write.
+    pub fn alert_pane_prefs_cached(&self) -> Arc<AlertPanePrefs> {
+        self.frame_caches
+            .alert_pane_prefs
+            .get(self.change_stamp(), || self.alert_pane_prefs())
     }
 
     /// `pine_defaults`, read again only after a write.

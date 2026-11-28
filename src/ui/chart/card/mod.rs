@@ -95,8 +95,10 @@ pub struct ChartCardAction {
     /// CoinMarketCap charts have no settings sheet, so removal lives in the header.
     pub remove_requested: bool,
     pub indicator_action: Option<indicator_strip::Action>,
-    /// A header SELL / BUY pill was clicked: open the order ticket on that side.
+    /// A header SELL / BUY pill was clicked: place a market order on that side (one-click rules).
     pub quick_trade: Option<PaperOrderSide>,
+    /// The size between the header pills was clicked: open the order ticket.
+    pub quick_size: bool,
     /// A live SELL / BUY pill was pressed: open the live ticket on that side.
     pub live_trade: Option<degenview_brokers::Side>,
     pub toggle_favorite: bool,
@@ -143,6 +145,9 @@ use view::{Framing, View};
 pub struct ChartPointer {
     /// A right-click the chart's menu should answer (a drawing's own menu answers its clicks).
     pub context: Option<ContextRequest>,
+    /// The "+" button at the crosshair was clicked: the menu to open, with the crosshair's price
+    /// and time taken at the click.
+    pub plus_menu: Option<ContextRequest>,
     pub clicked: bool,
     pub hover_x_fraction: Option<f64>,
     /// The time (ms) under the pointer, on a chart whose slots are time.
@@ -407,6 +412,10 @@ pub struct ChartCard {
     /// The alerts that follow a sloped drawing line, drawn as dashes along it.
     sloped_alerts: Vec<crate::model::alert::line::SlopedAlertLine>,
     alert_menu: Option<lines::LineMenu>,
+    /// Where the crosshair's "+" button would be this frame, set while the crosshair is drawn,
+    /// and the one that was live (shown and clickable) at the last frame.
+    plus_candidate: std::cell::Cell<Option<plus_button::PlusButton>>,
+    plus_live: Option<plus_button::PlusButton>,
     /// The market the alert tags are dragged on, and the tags dropped on a new level since the
     /// workspace last took them.
     alert_market: lines::Market,
@@ -510,6 +519,8 @@ impl Default for ChartCard {
             alert_lines: Vec::new(),
             sloped_alerts: Vec::new(),
             alert_menu: None,
+            plus_candidate: std::cell::Cell::new(None),
+            plus_live: None,
             alert_market: lines::Market::default(),
             alert_moves: Vec::new(),
             alert_open: std::collections::HashSet::new(),
@@ -890,6 +901,7 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
+mod plus_button;
 mod price_scale;
 mod scripts;
 mod session;

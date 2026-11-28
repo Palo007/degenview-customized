@@ -9,8 +9,8 @@ use crate::model::paper::engine::PaperTradingEngine;
 use crate::model::paper::prefs::{KEY as PREFS_KEY, PaperPrefs};
 use crate::model::paper::{
     PaperAccountMetrics, PaperAccountSettings, PaperCurrency, PaperOrderChanges, PaperOrderRequest,
-    PaperOrderSide, PaperOrderType, PaperPosition, PaperQuote, PaperTimeInForce, PaperTradingError,
-    PaperTradingSnapshot,
+    PaperOrderRole, PaperOrderSide, PaperOrderType, PaperPosition, PaperQuote, PaperTimeInForce,
+    PaperTradingError, PaperTradingSnapshot,
 };
 use crate::service::sound::{Sound, Sounder};
 use crate::store::sync::Elsewhere;
@@ -344,6 +344,19 @@ impl PaperHost {
     ) -> Result<(), PaperHostError> {
         let account = self.account_of_order(order_id);
         self.apply_for(account, move |engine| engine.modify(order_id, changes))
+    }
+
+    /// Adds a take profit or stop loss to a position, or moves the one it has.
+    pub fn protect_position(
+        &mut self,
+        account_id: u64,
+        instrument_key: &str,
+        role: PaperOrderRole,
+        price: f64,
+    ) -> Result<u64, PaperHostError> {
+        self.apply_for(Some(account_id), |engine| {
+            engine.protect_position(account_id, instrument_key, role, price)
+        })
     }
 
     pub fn move_order(&mut self, order_id: u64, price: f64) -> Result<(), PaperHostError> {

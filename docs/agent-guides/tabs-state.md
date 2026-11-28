@@ -56,6 +56,9 @@
 
 ## Windows and tabs
 
+- `PersistedWorkspace.positions_hidden` (default false, omitted when false) is whether the tab hides position, order and bracket lines on its charts (chart menu "Hide positions and orders", Alt+Shift+H; `TradeSide::lines_hidden`). Without it the lines follow Settings ▸ Trading ▸ positions and orders, and draw whether or not the trading panel is open.
+- `PersistedWorkspace.alerts_pane` (default false, omitted when false) is whether the Alerts pane is docked; its list preferences are the local setting `alerts.pane`, not tab state.
+
 - Every tab kind's top bar is the shared `ui::kit::bar` (44 pt, `theme::chrome()`); see [Workspace toolbar](../workspace-toolbar.md). macOS's View menu (between Edit and Window) opens the Pine Studio and Portfolio tabs.
 - Tabs are app-owned on every OS; native automatic tabbing off. Each deferred viewport renders one
   `TabWindow` with `ui::window::tab_bar` as title bar. The coordinator window stays hidden.

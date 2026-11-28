@@ -76,6 +76,8 @@ impl ChartCard {
                         Pos2::new(plot.right() + 3.0, y - half),
                         Pos2::new(rect.right() - 3.0, y + half),
                     );
+                    self.plus_candidate
+                        .set(Some(super::plus_button::PlusButton::at(plot, y, crosshair)));
                     painter.rect_filled(price_tag, 3.0, Color32::from_gray(79));
                     price_text::paint(
                         painter,

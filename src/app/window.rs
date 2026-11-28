@@ -70,6 +70,9 @@ pub(super) struct WindowEnv {
     pub(super) trading_hub: Arc<crate::host::trading::TradingHub>,
     pub(super) alert_host: Arc<Mutex<AlertHost>>,
     pub(super) alert_fx: SharedFxRates,
+    /// The banner of the alert that just fired, drawn by every tab window (the root viewport is
+    /// hidden).
+    pub(super) alert_banner: super::alert::SharedBanner,
     pub(super) app_actions: Arc<Mutex<Vec<AppAction>>>,
     pub(super) session_save_error: SessionSaveError,
     pub(super) updates: UpdateHost,
@@ -257,6 +260,13 @@ fn show_window(
     ui.push_id(window.active, |ui| {
         show_tab(ui, env, window.active, &content, chart_info);
     });
+    let banner = crate::ui::alert::banner::show(&ctx, &mut lock(&env.alert_banner), now_ms());
+    if let Some(alert_id) = banner.opened
+        && let Ok(mut pending) = env.app_actions.lock()
+    {
+        pending.push(AppAction::OpenAlert(alert_id));
+        ctx.request_repaint();
+    }
 }
 
 /// Says the open tabs could not be saved, with the raw error to copy into a bug report. Only the
@@ -352,6 +362,7 @@ impl DegenViewApp {
             trading_hub: Arc::clone(&self.trading_hub),
             alert_host: Arc::clone(self.alerts.host()),
             alert_fx: self.alerts.fx_shared().clone(),
+            alert_banner: Arc::clone(self.alerts.banner()),
             app_actions: Arc::clone(&self.actions),
             session_save_error: self.session.error().clone(),
             updates: self.updates.clone(),

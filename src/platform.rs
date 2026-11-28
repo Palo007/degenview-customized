@@ -88,6 +88,12 @@ pub const fn has_system_notifications() -> bool {
     cfg!(target_os = "macos")
 }
 
+/// Whether alerts can raise an operating-system notification (macOS Notification Center, the
+/// Windows notification area).
+pub const fn has_os_notifications() -> bool {
+    cfg!(any(target_os = "macos", windows))
+}
+
 /// Opens the OS file browser on `path`, selecting it where the OS can.
 pub fn reveal_in_file_manager(path: &std::path::Path) {
     // Snapshot tests save files on platforms without a save panel; they must not open windows.

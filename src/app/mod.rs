@@ -54,6 +54,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 fn open_system_settings(pane: &str) {
+    // Windows has one notification page, whatever pane the caller names.
+    #[cfg(windows)]
+    let _ = pane;
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer")
+        .arg("ms-settings:notifications")
+        .spawn();
+    #[cfg(not(windows))]
     let _ = std::process::Command::new("/usr/bin/open")
         .arg(format!("x-apple.systempreferences:{pane}"))
         .spawn();
@@ -85,9 +93,21 @@ enum AppAction {
     OpenAiSettings,
     /// Open Settings on the Snapshots page.
     OpenSnapshotSettings,
+    /// Open Settings on the Trading page.
+    OpenTradingSettings,
     /// Open Settings on the Pine Studio page, where the editor's themes are.
     OpenEditorThemeSettings,
     OpenAlerts,
+    /// A banner or a notification was clicked: open this price alert's chart.
+    OpenAlert(crate::model::alert::AlertId),
+    /// The Alerts pane saved its list preferences.
+    SetAlertPanePrefs(crate::model::alert::pane::AlertPanePrefs),
+    /// A script alert was paused, re-armed or deleted from the Alerts pane.
+    PauseScript(u64),
+    RearmScript(u64),
+    DeleteScript(u64),
+    /// Open Settings on the Notifications page.
+    OpenNotificationSettings,
     /// The price-alert sheet in a chart window saved an alert.
     SavePriceAlert {
         alert: Box<crate::model::alert::PriceAlert>,
@@ -446,7 +466,7 @@ impl eframe::App for DegenViewApp {
         self.sync_viewports(ctx);
         self.sync_settings_viewport(ctx);
         self.sync_alerts_viewport(ctx);
-        self.tick_alerts();
+        self.tick_alerts(ctx);
         // Runs once per frame (not in `ui`, which also fires for the root viewport).
         self.tick_pine();
         self.tick_mcp(ctx);
@@ -471,7 +491,6 @@ impl eframe::App for DegenViewApp {
         if self.session.is_due() {
             self.save_session();
         }
-        self.alerts.show_banner(ctx, now_ms());
         // A slow heartbeat: work that finishes elsewhere (fetches, Pine, MCP, quotes) wakes the app
         // itself, so idle frames only serve time-based checks such as the session save.
         ctx.request_repaint_after(IDLE_HEARTBEAT);
@@ -483,8 +502,7 @@ impl eframe::App for DegenViewApp {
         self.sync_viewports(&ctx);
         self.sync_settings_viewport(&ctx);
         self.sync_alerts_viewport(&ctx);
-        self.tick_alerts();
-        self.alerts.show_banner(&ctx, now_ms());
+        self.tick_alerts(&ctx);
         if !std::mem::replace(&mut self.root_hidden, true) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }

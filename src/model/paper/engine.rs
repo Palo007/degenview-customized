@@ -486,15 +486,114 @@ impl PaperTradingEngine {
     }
 
     pub fn unrealized_pnl(&self, position: &PaperPosition) -> f64 {
-        let Some(liquidation) = self.liquidation_price(position) else {
-            return 0.0;
+        self.liquidation_price(position)
+            .map_or(0.0, |mark| pnl_at(position, mark))
+    }
+
+    /// Adds a take profit (a limit exit) or stop loss (a stop exit) to an open position, sized to
+    /// the whole position, or moves the one that already protects it. The price must be on the
+    /// profit side of the mark for a take profit and on the loss side for a stop loss. Returns the
+    /// protection order's id.
+    pub fn protect_position(
+        &mut self,
+        account_id: u64,
+        instrument_key: &str,
+        role: PaperOrderRole,
+        price: f64,
+    ) -> Result<u64, PaperTradingError> {
+        let Some(position) = self
+            .snapshot
+            .positions
+            .iter()
+            .find(|position| {
+                position.account_id == account_id && position.instrument.key == instrument_key
+            })
+            .cloned()
+        else {
+            // There is no position error; the nearest is the order that would have protected it.
+            return Err(PaperTradingError::OrderNotFound);
         };
-        let difference = if position.signed_quantity >= 0.0 {
-            liquidation - position.average_entry_price
+        if role == PaperOrderRole::Entry {
+            return Err(PaperTradingError::InvalidTransition);
+        }
+        let mark = self
+            .liquidation_price(&position)
+            .ok_or(PaperTradingError::NoMarketData)?;
+        let long = position.signed_quantity > 0.0;
+        let above = (role == PaperOrderRole::TakeProfit) == long;
+        if above != (price > mark) || price == mark {
+            let (name, side) = match (role, long) {
+                (PaperOrderRole::TakeProfit, true) => ("take profit", "above"),
+                (PaperOrderRole::TakeProfit, false) => ("take profit", "below"),
+                (_, true) => ("stop loss", "below"),
+                (_, false) => ("stop loss", "above"),
+            };
+            return Err(PaperTradingError::ProtectionOnWrongSide(format!(
+                "A {} on a {} position must be {} the current price.",
+                name,
+                if long { "long" } else { "short" },
+                side
+            )));
+        }
+        validate_price(price, &position.instrument)?;
+        let working = |order: &&PaperOrder| {
+            order.account_id == account_id
+                && order.instrument.key == instrument_key
+                && order.status.is_working()
+        };
+        if let Some(existing) = self
+            .snapshot
+            .orders
+            .iter()
+            .filter(working)
+            .find(|order| order.role == role)
+            .map(|order| order.id)
+        {
+            let changes = if role == PaperOrderRole::TakeProfit {
+                PaperOrderChanges {
+                    limit_price: Some(price),
+                    ..PaperOrderChanges::default()
+                }
+            } else {
+                PaperOrderChanges {
+                    stop_price: Some(price),
+                    ..PaperOrderChanges::default()
+                }
+            };
+            self.modify(existing, changes)?;
+            return Ok(existing);
+        }
+        let group = self
+            .snapshot
+            .orders
+            .iter()
+            .filter(working)
+            .find(|order| order.role != PaperOrderRole::Entry)
+            .and_then(|order| order.oco_group_id)
+            .unwrap_or_else(|| self.mint());
+        let side = if long {
+            PaperOrderSide::Sell
         } else {
-            position.average_entry_price - liquidation
+            PaperOrderSide::Buy
         };
-        difference * position.quantity() * position.instrument.point_value
+        let kind = if role == PaperOrderRole::TakeProfit {
+            PaperOrderType::Limit
+        } else {
+            PaperOrderType::Stop
+        };
+        Ok(self.append_bracket_child(
+            BracketTarget {
+                account_id,
+                instrument: &position.instrument,
+                side,
+                parent_id: None,
+            },
+            group,
+            kind,
+            price,
+            role,
+            position.quantity(),
+        ))
     }
 
     // MARK: Execution
@@ -793,9 +892,20 @@ impl PaperTradingEngine {
             return;
         }
         let group = self.mint();
+        let side = if parent.side == PaperOrderSide::Buy {
+            PaperOrderSide::Sell
+        } else {
+            PaperOrderSide::Buy
+        };
+        let target = BracketTarget {
+            account_id: parent.account_id,
+            instrument: &parent.instrument,
+            side,
+            parent_id: Some(parent.id),
+        };
         if let Some(price) = take_profit {
             self.append_bracket_child(
-                parent,
+                target,
                 group,
                 PaperOrderType::Limit,
                 price,
@@ -805,7 +915,7 @@ impl PaperTradingEngine {
         }
         if let Some(price) = stop_loss {
             self.append_bracket_child(
-                parent,
+                target,
                 group,
                 PaperOrderType::Stop,
                 price,
@@ -817,23 +927,18 @@ impl PaperTradingEngine {
 
     fn append_bracket_child(
         &mut self,
-        parent: &PaperOrder,
+        target: BracketTarget<'_>,
         group: u64,
         kind: PaperOrderType,
         price: f64,
         role: PaperOrderRole,
         quantity: f64,
-    ) {
-        let side = if parent.side == PaperOrderSide::Buy {
-            PaperOrderSide::Sell
-        } else {
-            PaperOrderSide::Buy
-        };
+    ) -> u64 {
         let child = PaperOrder {
             id: self.mint(),
-            account_id: parent.account_id,
-            instrument: parent.instrument.clone(),
-            side,
+            account_id: target.account_id,
+            instrument: target.instrument.clone(),
+            side: target.side,
             kind,
             original_quantity: quantity,
             filled_quantity: 0.0,
@@ -843,7 +948,7 @@ impl PaperTradingEngine {
             time_in_force: PaperTimeInForce::GoodTilCanceled,
             status: PaperOrderStatus::Working,
             role,
-            parent_order_id: Some(parent.id),
+            parent_order_id: target.parent_id,
             oco_group_id: Some(group),
             stop_triggered: false,
             reserved_margin: 0.0,
@@ -851,12 +956,14 @@ impl PaperTradingEngine {
             created_at: now_ms(),
             updated_at: now_ms(),
         };
+        let id = child.id;
         self.snapshot.orders.push(child.clone());
         self.event(
             child,
             PaperOrderEventKind::Accepted,
             format!("PAPER {role:?} protection activated"),
         );
+        id
     }
 
     fn cancel_oco_counterpart(&mut self, order_id: u64, group: Option<u64>) {
@@ -1233,6 +1340,25 @@ impl PaperTradingEngine {
 }
 
 // MARK: Pure helpers
+
+/// Where a protection order goes: whose position, and which side closes it.
+#[derive(Clone, Copy)]
+struct BracketTarget<'a> {
+    account_id: u64,
+    instrument: &'a PaperInstrument,
+    side: PaperOrderSide,
+    parent_id: Option<u64>,
+}
+
+/// The profit or loss `position` would show with the market at `price`.
+pub fn pnl_at(position: &PaperPosition, price: f64) -> f64 {
+    let difference = if position.signed_quantity >= 0.0 {
+        price - position.average_entry_price
+    } else {
+        position.average_entry_price - price
+    };
+    difference * position.quantity() * position.instrument.point_value
+}
 
 fn side_label(side: PaperOrderSide) -> &'static str {
     match side {
@@ -1803,5 +1929,170 @@ mod tests {
             .unwrap();
         assert!(engine.snapshot().positions.is_empty());
         assert!(working_protection(&engine).is_empty());
+    }
+
+    fn long_position() -> (PaperTradingEngine, u64) {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 100.0)).unwrap();
+        engine
+            .submit(request(account, PaperOrderType::Market, 2.0))
+            .unwrap();
+        (engine, account)
+    }
+
+    fn assert_sound(engine: &PaperTradingEngine) {
+        assert_eq!(engine.snapshot().integrity_issues(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_take_profit_on_a_long_is_sized_to_the_position_with_no_parent() {
+        let (mut engine, account) = long_position();
+        let id = engine
+            .protect_position(
+                account,
+                "Binance:BTCUSDT",
+                PaperOrderRole::TakeProfit,
+                120.0,
+            )
+            .unwrap();
+        let order = find(&engine, id);
+        assert_eq!(order.original_quantity, 2.0);
+        assert_eq!(order.side, PaperOrderSide::Sell);
+        assert_eq!(order.kind, PaperOrderType::Limit);
+        assert_eq!(order.limit_price, Some(120.0));
+        assert_eq!(order.parent_order_id, None);
+        assert_sound(&engine);
+    }
+
+    #[test]
+    fn a_stop_loss_on_a_short_above_the_mark_is_created() {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 100.0)).unwrap();
+        engine
+            .submit(PaperOrderRequest {
+                side: PaperOrderSide::Sell,
+                ..request(account, PaperOrderType::Market, 1.0)
+            })
+            .unwrap();
+        let id = engine
+            .protect_position(account, "Binance:BTCUSDT", PaperOrderRole::StopLoss, 110.0)
+            .unwrap();
+        let order = find(&engine, id);
+        assert_eq!(order.side, PaperOrderSide::Buy);
+        assert_eq!(order.kind, PaperOrderType::Stop);
+        assert_eq!(order.stop_price, Some(110.0));
+        assert_sound(&engine);
+    }
+
+    #[test]
+    fn protection_on_the_wrong_side_or_without_a_position_is_refused() {
+        let (mut engine, account) = long_position();
+        for (role, price, word) in [
+            (PaperOrderRole::TakeProfit, 90.0, "above"),
+            (PaperOrderRole::StopLoss, 110.0, "below"),
+        ] {
+            let error = engine
+                .protect_position(account, "Binance:BTCUSDT", role, price)
+                .unwrap_err();
+            assert!(matches!(error, PaperTradingError::ProtectionOnWrongSide(_)));
+            assert!(error.message().contains(word), "{}", error.message());
+        }
+        assert_eq!(
+            engine.protect_position(account, "Binance:ETHUSDT", PaperOrderRole::StopLoss, 1.0),
+            Err(PaperTradingError::OrderNotFound)
+        );
+        assert!(working_protection(&engine).is_empty());
+    }
+
+    #[test]
+    fn a_second_take_profit_moves_the_first() {
+        let (mut engine, account) = long_position();
+        let first = engine
+            .protect_position(
+                account,
+                "Binance:BTCUSDT",
+                PaperOrderRole::TakeProfit,
+                120.0,
+            )
+            .unwrap();
+        let second = engine
+            .protect_position(
+                account,
+                "Binance:BTCUSDT",
+                PaperOrderRole::TakeProfit,
+                130.0,
+            )
+            .unwrap();
+        assert_eq!(first, second);
+        assert_eq!(find(&engine, first).limit_price, Some(130.0));
+        assert_eq!(working_protection(&engine).len(), 1);
+        assert_sound(&engine);
+    }
+
+    #[test]
+    fn added_protection_is_one_oco_pair_and_a_fill_cancels_the_other() {
+        let (mut engine, account) = long_position();
+        let tp = engine
+            .protect_position(
+                account,
+                "Binance:BTCUSDT",
+                PaperOrderRole::TakeProfit,
+                120.0,
+            )
+            .unwrap();
+        let sl = engine
+            .protect_position(account, "Binance:BTCUSDT", PaperOrderRole::StopLoss, 90.0)
+            .unwrap();
+        assert!(find(&engine, tp).oco_group_id.is_some());
+        assert_eq!(
+            find(&engine, tp).oco_group_id,
+            find(&engine, sl).oco_group_id
+        );
+        assert_sound(&engine);
+        engine.process(quote("Binance:BTCUSDT", 125.0)).unwrap();
+        assert_eq!(find(&engine, tp).status, PaperOrderStatus::Filled);
+        assert_eq!(find(&engine, sl).status, PaperOrderStatus::Canceled);
+        assert_sound(&engine);
+    }
+
+    #[test]
+    fn a_partial_close_shrinks_added_protection() {
+        let (mut engine, account) = long_position();
+        engine
+            .protect_position(
+                account,
+                "Binance:BTCUSDT",
+                PaperOrderRole::TakeProfit,
+                120.0,
+            )
+            .unwrap();
+        engine
+            .protect_position(account, "Binance:BTCUSDT", PaperOrderRole::StopLoss, 90.0)
+            .unwrap();
+        engine
+            .submit(PaperOrderRequest {
+                side: PaperOrderSide::Sell,
+                ..request(account, PaperOrderType::Market, 1.0)
+            })
+            .unwrap();
+        let protection = working_protection(&engine);
+        assert_eq!(protection.len(), 2);
+        assert!(
+            protection
+                .iter()
+                .all(|order| order.original_quantity == 1.0)
+        );
+        assert_sound(&engine);
+    }
+
+    #[test]
+    fn pnl_at_matches_the_unrealized_pnl_at_the_mark() {
+        let (mut engine, _) = long_position();
+        engine.process(quote("Binance:BTCUSDT", 110.0)).unwrap();
+        let position = engine.snapshot().positions[0].clone();
+        let bid = engine.snapshot().quotes["Binance:BTCUSDT"].bid.unwrap();
+        assert_eq!(engine.unrealized_pnl(&position), pnl_at(&position, bid));
+        assert!(pnl_at(&position, 110.0) > 0.0);
+        assert!(pnl_at(&position, 90.0) < 0.0);
     }
 }

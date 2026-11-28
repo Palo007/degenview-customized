@@ -323,3 +323,7 @@ product before calling any of them final.
   before; they were not exercised by panning tests beyond the shared geometry.
 - Not driven in the running app: all of the above was exercised through egui's input pipeline in
   tests, not with a physical mouse.
+
+## Showing an alert
+
+Clicking a row of the Alerts pane (or a Log row) opens its chart: a chart of the workspace already on the market is focused, else the focused chart switches to the market as the symbol picker does (a new chart when none is focused), and the tab goes to the alert interval when it has one. Once the chart has candles (10 s at most, then a notice) the view centres the alert: a line alert scrolls to its time span (a line judged past its end is shown up to now), a level alert goes to the newest bars, a log row scrolls to the trigger time. Then `ChartCard::frame_prices` brings the prices into the vertical range: nothing changes when the bars on screen already cover them, otherwise the range is placed by hand (autoscale off, as after a vertical pan), centred on them, never smaller than now. Script alerts focus the chart they run on. Code: `workspace/alerts_pane.rs` (`advance_alert_open`), `model/alert/pane` (`target_of`).

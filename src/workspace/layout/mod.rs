@@ -51,6 +51,8 @@ impl ChartWorkspace {
             custom_title: self.custom_title.clone(),
             link: self.link,
             copilot: self.copilot.persisted(),
+            alerts_pane: self.alerts_pane.open,
+            positions_hidden: self.trade.lines_hidden(),
         }
     }
 

@@ -21,7 +21,8 @@ use crate::model::broker::ticket::display;
 use crate::ui::accessibility;
 use crate::ui::broker::badge::LIVE;
 use crate::ui::chart::card::PriceScale;
-use crate::ui::paper::chart_trading::{Drag, Pill, marker};
+use crate::trading::prefs::ChartTradingPrefs;
+use crate::ui::paper::chart_trading::{Drag, MarkerStyle, Pill, marker};
 use crate::ui::theme;
 
 /// One working order, as a line.
@@ -69,6 +70,8 @@ pub struct BrokerCardState {
     pub lines: Vec<OrderLine>,
     /// In: the market's price step, to put a dropped line on it.
     pub price_increment: Option<Decimal>,
+    /// In: how Settings ▸ Trading wants lines and the SELL / BUY pills drawn.
+    pub prefs: ChartTradingPrefs,
     /// Out: what the user did to the lines.
     pub actions: Vec<BrokerOverlayAction>,
 }
@@ -76,7 +79,7 @@ pub struct BrokerCardState {
 impl BrokerCardState {
     /// Whether the header has pills to show (a live venue with a market to trade).
     pub fn pills_visible(&self) -> bool {
-        self.order_entry.is_some()
+        self.order_entry.is_some() && self.prefs.buy_sell_buttons
     }
 
     pub(in crate::ui) fn show_markers(
@@ -85,9 +88,10 @@ impl BrokerCardState {
         plot: Rect,
         scale: &PriceScale,
     ) -> Vec<BrokerOverlayAction> {
-        if !self.show_lines || self.lines.is_empty() {
+        if !self.show_lines || !self.prefs.positions_and_orders || self.lines.is_empty() {
             return Vec::new();
         }
+        let style = MarkerStyle::from_prefs(&self.prefs);
         let mut actions = Vec::new();
         let esc = ui.input(|input| input.key_pressed(egui::Key::Escape));
         for line in &self.lines {
@@ -106,7 +110,7 @@ impl BrokerCardState {
             let y = dragging.unwrap_or_else(|| scale.y(line.price));
             let shown = landing.map_or_else(|| line.price_text.clone(), display);
             let pill = line_pill(line, &shown);
-            let result = marker(ui, plot, y, &pill, id, line.can_edit);
+            let result = marker(ui, plot, y, &pill, id, line.can_edit, style);
             if result.closed && line.can_cancel {
                 ui.ctx().data_mut(|data| data.remove::<f32>(id.with("y")));
                 actions.push(BrokerOverlayAction::Cancel(line.id.clone()));

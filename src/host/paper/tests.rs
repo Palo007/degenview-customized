@@ -365,6 +365,48 @@ fn quotes_and_fills_persist_together() {
 }
 
 #[test]
+fn protection_added_to_a_position_is_saved_and_reloaded() {
+    let store = store();
+    let mut host = PaperHost::load(store.clone());
+    let id = account(&mut host);
+    host.process_quote(PaperQuote {
+        instrument_key: "Binance:BTCUSDT".into(),
+        bid: Some(49_999.0),
+        ask: Some(50_001.0),
+        last: Some(50_000.0),
+        timestamp: now_ms(),
+        is_market_open: true,
+    })
+    .unwrap();
+    host.submit(market_request(id)).unwrap();
+    let key = "Binance:BTCUSDT";
+    let wrong = host.protect_position(id, key, PaperOrderRole::TakeProfit, 40_000.0);
+    assert!(matches!(
+        wrong,
+        Err(PaperHostError::Engine(
+            PaperTradingError::ProtectionOnWrongSide(_)
+        ))
+    ));
+    let tp = host
+        .protect_position(id, key, PaperOrderRole::TakeProfit, 55_000.0)
+        .unwrap();
+    host.protect_position(id, key, PaperOrderRole::StopLoss, 45_000.0)
+        .unwrap();
+
+    let reloaded = PaperHost::load(store);
+    let order = reloaded
+        .snapshot()
+        .orders
+        .iter()
+        .find(|order| order.id == tp)
+        .expect("saved");
+    assert_eq!(order.role, PaperOrderRole::TakeProfit);
+    assert_eq!(order.limit_price, Some(55_000.0));
+    assert!(order.status.is_working());
+    assert_eq!(reloaded.snapshot().orders, host.snapshot().orders);
+}
+
+#[test]
 fn a_quote_that_crosses_a_working_order_persists_the_fill() {
     let store = store();
     let mut host = PaperHost::load(store.clone());

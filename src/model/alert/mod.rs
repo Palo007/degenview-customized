@@ -9,6 +9,7 @@ pub mod feed;
 pub mod line;
 pub mod message;
 pub mod notification;
+pub mod pane;
 pub mod pine;
 
 use crate::model::watchlist::new_id;
@@ -185,6 +186,11 @@ pub struct LineTarget {
     /// Whether the line runs on after its later anchor.
     #[serde(default)]
     pub extend_right: bool,
+    /// Whether the alert judges the line as extended right although the drawing is not: a line
+    /// drawn between two past swings then keeps watching its continuation. Not part of the
+    /// line's geometry, so `same_line` ignores it and a drag of the drawing keeps it.
+    #[serde(default)]
+    pub follow_past_end: bool,
     /// The drawing it was made from, so moving the drawing moves the alert.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawing_id: Option<u64>,
@@ -220,6 +226,7 @@ impl LineTarget {
             b_price: b.1,
             extend_left,
             extend_right,
+            follow_past_end: false,
             drawing_id,
         })
     }
@@ -232,7 +239,7 @@ impl LineTarget {
         );
         let reaches = (first..=last).contains(&at_ms)
             || (at_ms < first && self.extend_left)
-            || (at_ms > last && self.extend_right);
+            || (at_ms > last && (self.extend_right || self.follow_past_end));
         if !reaches || self.a_time_ms == self.b_time_ms {
             return None;
         }
@@ -510,6 +517,10 @@ pub struct PriceAlert {
     /// The webhook body with `{{placeholders}}`; `None` sends the default template.
     #[serde(default)]
     pub webhook_message: Option<String>,
+    /// The timeframe of the chart the alert was made from, as the stable string layouts save
+    /// (`1h`, `1D`). `None` for an alert made elsewhere. Local only: not synced.
+    #[serde(default)]
+    pub timeframe: Option<String>,
 }
 
 fn yes() -> bool {
@@ -533,6 +544,7 @@ impl PriceAlert {
             updated_at_ms: now_ms,
             webhook_endpoint_ids: Vec::new(),
             webhook_message: None,
+            timeframe: None,
         }
     }
 
@@ -917,6 +929,21 @@ mod tests {
             Some(4),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_followed_line_has_a_price_after_its_end_and_the_flag_defaults_off() {
+        let mut line = rising_line(false, false);
+        assert_eq!(line.price_at(3_000), None);
+        line.follow_past_end = true;
+        assert_eq!(line.price_at(3_000), Some(300.0));
+        assert_eq!(line.price_at(999), None, "only the right end continues");
+        let json = r#"{"a_time_ms":1,"a_price":1.0,"b_time_ms":2,"b_price":2.0}"#;
+        assert!(
+            !serde_json::from_str::<LineTarget>(json)
+                .unwrap()
+                .follow_past_end
+        );
     }
 
     #[test]

@@ -417,11 +417,11 @@ fn the_account_stays_out_of_a_snapshot_unless_asked_for() {
     assert!(only_snapshot.is_empty(), "{only_snapshot:?}");
     let missing = only_live.join("\n");
     assert!(
-        missing.contains("Long") || missing.contains("LONG") || missing.contains("BUY"),
-        "the position's pill is left out: {missing}"
+        missing.contains("+12.50 USD"),
+        "the position's label is left out: {missing}"
     );
     assert!(
-        !missing.contains("230"),
+        !missing.contains("Text \"230"),
         "an alert is the chart's, not the account's, and stays"
     );
 }

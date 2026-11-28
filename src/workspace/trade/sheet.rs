@@ -80,7 +80,12 @@ impl ChartWorkspace {
             confirm_resting,
             replay: self.replay_blocks_trading(),
         };
-        for action in order_sheet::show(ui, &mut self.trade.sheet, &input) {
+        let shown = order_sheet::show(ui, &mut self.trade.sheet, &input);
+        if let Some((market, size)) = self.trade.sheet.take_sent() {
+            self.trade
+                .remember_order_size(&format!("{}:{}", market.source, market.symbol), size);
+        }
+        for action in shown {
             self.apply_sheet_action(&hub, &all, action, &mut actions);
         }
         actions

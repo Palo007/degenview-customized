@@ -2,6 +2,8 @@
 
 ## Alerts
 
+- Getting alerts on Windows (settings, Focus assist, sound): [docs/alerts-on-windows.md](../alerts-on-windows.md). The Windows notifier is `service::alert::windows_notifications`.
+
 - `AlertHost` owns in-app price alerts: loads persistence, drains `alert_command`, exposes the
   evaluated snapshot. The embedded login-item alert agent (`host/alert/runtime.rs`) runs the same
   host while the app is closed; exactly one process owns evaluation (a file lock).
@@ -19,9 +21,12 @@
   only for active or paused alerts, anchors compared in USD with `LineTarget::same_line`. A line
   alert is always in USD (the draft locks the currency; the editor hides the choice), so no FX rate
   touches its anchors. MCP lists it as `crosses_line_above`/`crosses_line_below` with no target
-  and lets only its frequency and note change. Older builds read the tag as `Unsupported`.
+  and lets only its frequency and note change. `follow_past_end` judges the line as extended right
+  (on by default for a line that is not); `same_line` ignores it and the follow rewrite keeps it. Older builds read the tag as `Unsupported`.
 - Unseen count comes from `alerts.lastSeenAt`, never an event flag (snapshot replacement rewrites
-  events). `ui::alert::banner` shows over every workspace.
+  events). `ui::alert::banner` is drawn by every tab window from the shared `WindowEnv::alert_banner`,
+  never by the hidden root viewport; the app plays `Sound::AlertTriggered` when the system
+  notification carries no sound (`in_app_sound_due`).
 - New-alert sheets opened from charts/watchlists belong to the requesting `ChartWorkspace` and send
   save/webhook actions back as `WorkspaceAction`s; only Alerts-window edits host the sheet there.
 - An open sheet holds `alert_editor::quote_owner` demand and gets the current quote each frame,
@@ -44,5 +49,12 @@
   row before sending so each trigger reaches each endpoint once. No retries or redirects.
 - Persisted alert/webhook fields need serde defaults for missing older fields: undecodable alert
   rows are dropped when the snapshot is rewritten.
+- Alerts pane: pure rules in `model::alert::pane` (rows, counts, sort, bulk lists), prefs `alerts.pane`
+  (local, read through `alert_pane_prefs_cached`). `PriceAlert.timeframe` is local-only: never in the
+  sync projection. The docked pane view is `ui::alert::pane`; `workspace::alerts_pane` docks it and
+  maps its actions (bulk actions become one `SetAlertState`/`DeleteAlert`/script action per id). The
+  app pushes alerts and history into the workspace only while the pane is open and only when
+  `host.snapshot().revision` moved (`alert_feed_stale`); scripts, muted ids and prefs are read from
+  the store's frame caches. The rail bell toggles the pane; "Open Alerts window…" opens the window.
 
 Full flow: [architecture](../architecture/alerts-webhooks.md).

@@ -511,6 +511,8 @@ fn orders_tab(
             OrderAction::Cancel(id) => {
                 request_cancel(state, commands, vec![id], context.confirm_single_cancel);
             }
+            // Broker rows are not openable (see `orders_with`).
+            OrderAction::Open(_) => {}
         }
     }
 

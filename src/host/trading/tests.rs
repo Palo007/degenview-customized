@@ -396,3 +396,23 @@ fn the_settings_that_hold_the_choices_stay_on_this_mac() {
         assert_eq!(setting_policy(key), SettingPolicy::Local, "{key}");
     }
 }
+
+#[test]
+fn the_last_order_size_is_remembered_per_market_and_survives_a_restart() {
+    let rig = Rig::new();
+    let hub = rig.hub();
+    assert_eq!(hub.order_size("binance:BTCUSDT"), None);
+    hub.remember_order_size("binance:BTCUSDT", 2.5);
+    hub.remember_order_size("alpaca:AAPL", 10.0);
+    hub.remember_order_size("alpaca:AAPL", 0.0);
+    hub.remember_order_size("alpaca:AAPL", f64::NAN);
+    assert_eq!(hub.order_size("binance:BTCUSDT"), Some(2.5));
+    assert_eq!(
+        hub.order_size("alpaca:AAPL"),
+        Some(10.0),
+        "an invalid size changes nothing"
+    );
+    let again = rig.hub();
+    assert_eq!(again.order_size("binance:BTCUSDT"), Some(2.5));
+    assert_eq!(again.order_size("kraken:ETHUSD"), None);
+}

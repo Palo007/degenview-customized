@@ -1,7 +1,8 @@
 //! Paper trading on charts: quotes handed to the paper host, portfolio cards and chart orders.
 
 use crate::host::paper::PaperHost;
-use crate::model::paper::{PaperCurrency, PaperInstrument, PaperQuote};
+use crate::model::paper::ticket::rounded_to_tick;
+use crate::model::paper::{PaperCurrency, PaperInstrument, PaperOrderRole, PaperQuote};
 use crate::model::watchlist::quote::{Freshness, WatchlistQuote, evaluate_freshness};
 use crate::model::{DataSource, InstrumentId};
 use crate::ui::paper::chart_trading::PaperOverlayAction;
@@ -80,17 +81,23 @@ impl ChartWorkspace {
                 .iter()
                 .find(|account| account.id == id)
         });
-        let enabled = self.trade.panel_visible
-            && !self.trade.venue.is_live()
+        // Not tied to the panel: positions, orders and brackets stay on the charts with it closed.
+        let enabled = !self.trade.venue.is_live()
             && self.trade.paper_panel.show_trading_on_charts()
             && account.is_some();
         let currency = account.map_or(PaperCurrency::Usd, |account| account.base_currency);
+        let prefs = self.trade.chart_prefs();
         for chart in &mut self.charts {
+            chart.chart.paper.prefs = prefs;
+            chart.chart.live.prefs = prefs;
             let key = Self::paper_instrument(chart).key;
             let chart_enabled =
                 enabled && chart.is_market() && Self::supports_paper_trading(chart.source);
             chart.chart.paper.trading_enabled = chart_enabled;
-            chart.chart.paper.show_markers = chart_enabled;
+            chart.chart.paper.order_size = crate::trading::prefs::compact_size(
+                self.trade.order_size(&Self::order_key(chart)),
+            );
+            chart.chart.paper.show_markers = chart_enabled && !self.trade.lines_hidden;
             chart.chart.paper.currency = currency;
             chart.chart.paper.positions = host
                 .snapshot()
@@ -130,6 +137,55 @@ impl ChartWorkspace {
         source.supports_paper_trading()
     }
 
+    /// The take profit and stop loss a position (the key) lacks, 1% from its entry on the profit
+    /// and the loss side. A price the market has already passed is refused by the engine and
+    /// reported like any other failure.
+    pub(in crate::workspace) fn default_protection(
+        host: &PaperHost,
+        key: &str,
+    ) -> Vec<PaperOverlayAction> {
+        let snapshot = host.snapshot();
+        let Some(position) = snapshot
+            .positions
+            .iter()
+            .find(|position| Some(position.account_id) == snapshot.selected_account_id)
+            .filter(|position| position.instrument.key == key)
+            .or_else(|| {
+                snapshot
+                    .positions
+                    .iter()
+                    .find(|position| position.instrument.key == key)
+            })
+        else {
+            return Vec::new();
+        };
+        let long = position.signed_quantity > 0.0;
+        [PaperOrderRole::TakeProfit, PaperOrderRole::StopLoss]
+            .into_iter()
+            .filter(|role| {
+                !snapshot.orders.iter().any(|order| {
+                    order.role == *role
+                        && order.account_id == position.account_id
+                        && order.instrument.key == key
+                        && order.status.is_working()
+                })
+            })
+            .map(|role| {
+                let up = (role == PaperOrderRole::TakeProfit) == long;
+                let factor = if up { 1.01 } else { 0.99 };
+                PaperOverlayAction::Protect {
+                    account_id: position.account_id,
+                    instrument_key: key.to_owned(),
+                    role,
+                    price: rounded_to_tick(
+                        position.average_entry_price * factor,
+                        &position.instrument,
+                    ),
+                }
+            })
+            .collect()
+    }
+
     /// Runs what the chart overlay asked for and returns why any of it failed, for the panel to
     /// show: the host keeps only its last error, which a following success would clear.
     pub(in crate::workspace) fn apply_paper_overlay_actions(
@@ -143,10 +199,22 @@ impl ChartWorkspace {
                     account_id,
                     instrument_key,
                 } => host.close_position(account_id, &instrument_key).map(drop),
+                PaperOverlayAction::ReversePosition {
+                    account_id,
+                    instrument_key,
+                } => host.reverse_position(account_id, &instrument_key).map(drop),
                 PaperOverlayAction::ModifyOrder { order_id, price } => {
                     host.move_order(order_id, price)
                 }
                 PaperOverlayAction::CancelOrder(id) => host.cancel(id),
+                PaperOverlayAction::Protect {
+                    account_id,
+                    instrument_key,
+                    role,
+                    price,
+                } => host
+                    .protect_position(account_id, &instrument_key, role, price)
+                    .map(drop),
             };
             if let Err(error) = result {
                 failures.push(error.to_string());
@@ -365,6 +433,35 @@ mod tests {
         chart.candles = vec![candle(1_000, close)];
         chart.last_data_ms = Some(crate::model::watchlist::now_ms());
         workspace
+    }
+
+    #[test]
+    fn chart_cards_draw_positions_with_the_panel_closed_unless_hidden() {
+        let mut workspace = workspace_with_alpaca_chart(Timeframe::HOUR_1, 10.0);
+        let host = PaperHost::load(workspace.store.clone());
+        assert!(!workspace.trade.panel_visible);
+        workspace.configure_paper_cards(&host);
+        let has_account = host.snapshot().selected_account_id.is_some();
+        let card = &workspace.charts[0].chart.paper;
+        assert_eq!(card.show_markers, has_account);
+        assert_eq!(card.trading_enabled, has_account);
+        workspace.trade.toggle_lines_hidden();
+        workspace.configure_paper_cards(&host);
+        let card = &workspace.charts[0].chart.paper;
+        assert!(!card.show_markers);
+        assert_eq!(card.trading_enabled, has_account);
+        workspace.trade.toggle_lines_hidden();
+        workspace.configure_paper_cards(&host);
+        assert_eq!(workspace.charts[0].chart.paper.show_markers, has_account);
+    }
+
+    #[test]
+    fn an_untracked_market_is_not_priced_with_the_panel_closed() {
+        let mut workspace = workspace_with_alpaca_chart(Timeframe::HOUR_1, 10.0);
+        let mut host = PaperHost::load(workspace.store.clone());
+        workspace.sync_paper_quotes(&mut host);
+        let key = PaperInstrument::chart("AAPL", "AAPL", DataSource::Alpaca).key;
+        assert!(!host.snapshot().quotes.contains_key(&key));
     }
 
     fn book_quote(workspace: &ChartWorkspace, quote: WatchlistQuote) {

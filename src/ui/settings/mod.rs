@@ -16,4 +16,5 @@ pub mod provider_card;
 pub mod snapshots;
 pub mod storage;
 pub mod sync;
+pub mod trading;
 pub mod window;

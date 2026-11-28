@@ -90,7 +90,11 @@ pub(super) fn show_tab(
         TabContent::Chart(workspace) => {
             if let Ok(host) = env.alert_host.lock() {
                 workspace.set_unseen_alerts(host.unseen().count());
-                workspace.set_price_alerts(&host.snapshot().alerts);
+                let snapshot = host.snapshot();
+                workspace.set_price_alerts(&snapshot.alerts);
+                if workspace.alerts_pane_open() && workspace.alert_feed_stale(snapshot.revision) {
+                    workspace.set_alert_feed(snapshot.revision, &snapshot.alerts, &snapshot.history);
+                }
             }
             env.alert_fx
                 .with(|rates| workspace.set_alert_fx_rates(rates));
@@ -113,6 +117,11 @@ pub(super) fn show_tab(
                     WorkspaceAction::OpenPineScripts => AppAction::OpenPine,
                     WorkspaceAction::OpenPineSource(target) => AppAction::OpenPineSource(target),
                     WorkspaceAction::OpenAlerts => AppAction::OpenAlerts,
+                    WorkspaceAction::SetAlertPanePrefs(prefs) => AppAction::SetAlertPanePrefs(prefs),
+                    WorkspaceAction::PauseScript(id) => AppAction::PauseScript(id),
+                    WorkspaceAction::RearmScript(id) => AppAction::RearmScript(id),
+                    WorkspaceAction::DeleteScript(id) => AppAction::DeleteScript(id),
+                    WorkspaceAction::OpenNotificationSettings => AppAction::OpenNotificationSettings,
                     WorkspaceAction::SavePriceAlert { alert, baseline } => {
                         AppAction::SavePriceAlert { alert, baseline }
                     }
@@ -123,6 +132,7 @@ pub(super) fn show_tab(
                     WorkspaceAction::OpenAlpacaSettings => AppAction::OpenAlpacaSettings,
                     WorkspaceAction::OpenBrokerSettings => AppAction::OpenBrokerSettings,
                     WorkspaceAction::OpenSnapshotSettings => AppAction::OpenSnapshotSettings,
+                    WorkspaceAction::OpenTradingSettings => AppAction::OpenTradingSettings,
                     WorkspaceAction::OpenAiSettings => AppAction::OpenAiSettings,
                     WorkspaceAction::SetAlertState { id, state } => {
                         AppAction::SetAlertState { id, state }

@@ -469,7 +469,7 @@ fn pill_span(card: &ChartCard, width: f32) -> (f32, f32) {
                 action = said;
             }
         }
-        if action.quick_trade.is_some() || action.live_trade.is_some() {
+        if action.quick_trade.is_some() || action.quick_size || action.live_trade.is_some() {
             pressed.push(x);
         }
         x += 1.0;

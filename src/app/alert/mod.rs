@@ -22,9 +22,10 @@ use crate::pine::runtime::state::AlertEvent;
 use crate::service::alert::background_service::BackgroundAlertService;
 use crate::service::alert::macos_notifications::Notifier;
 use crate::service::market::fx_rates::FxRateService;
+use crate::service::sound::{Sound, Sounder, SystemSounder};
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::{SharedStore, Store};
-use crate::ui::alert::banner::{self, AlertBannerState};
+use crate::ui::alert::banner::AlertBannerState;
 use eframe::egui;
 use fx::AlertFxFeed;
 use registration::{AlertRegistration, AlertRuntimeControl};
@@ -40,8 +41,11 @@ pub(super) struct AlertCoordinator {
     registration: AlertRegistration,
     fx: AlertFxFeed,
     window: AlertsWindow,
-    banner: AlertBannerState,
+    banner: SharedBanner,
 }
+
+/// The banner state the tab windows draw; written by the alert tick on the app thread.
+pub(super) type SharedBanner = Arc<Mutex<AlertBannerState>>;
 
 impl AlertCoordinator {
     /// Registers the background service now if any price alert exists (else only asks how it
@@ -66,7 +70,7 @@ impl AlertCoordinator {
             registration: AlertRegistration::new(notifier, service, control),
             fx: AlertFxFeed::new(fx_rates),
             window: AlertsWindow::default(),
-            banner: AlertBannerState::default(),
+            banner: SharedBanner::default(),
         }
     }
 
@@ -107,13 +111,15 @@ impl AlertCoordinator {
     ) {
         if let Ok(host) = self.host.lock() {
             host.dispatch_pine(fired, store, handle, &**self.registration.notifier(), now);
+            if !fired.is_empty() {
+                chime(host.settings());
+            }
         }
     }
 
-    /// Takes the banner's expired messages away and draws the rest.
-    pub(super) fn show_banner(&mut self, ctx: &egui::Context, now: i64) {
-        self.banner.expire(now);
-        banner::show(ctx, &mut self.banner, now);
+    /// The banner the tab windows draw.
+    pub(super) fn banner(&self) -> &SharedBanner {
+        &self.banner
     }
 
     /// An active alert is priced in a currency other than the dollar.
@@ -134,7 +140,7 @@ impl AlertCoordinator {
         quote_book: &WatchlistQuoteBook,
         quote_coordinator: &WatchlistQuoteCoordinator,
         charts_need_fx: impl FnOnce() -> bool,
-    ) {
+    ) -> bool {
         if self.fx.poll() {
             self.runner.invalidate_quotes();
         }
@@ -171,20 +177,50 @@ impl AlertCoordinator {
             let store = lock(store);
             lock(&self.host).reload_from_store(&store, now)
         };
-        if !events.is_empty()
-            && let Ok(host) = self.host.lock()
-        {
-            for event in &events {
-                self.banner.show_price(event, host.settings(), now);
-            }
+        if events.is_empty() {
+            return false;
         }
+        let Ok(host) = self.host.lock() else {
+            return false;
+        };
+        feed_banner(&self.banner, &events, host.settings(), now);
+        chime(host.settings());
+        true
+    }
+}
+
+/// Puts what fired into the shared banner (a newer event replaces an older one).
+fn feed_banner(
+    banner: &SharedBanner,
+    events: &[crate::model::alert::AlertTriggerEvent],
+    settings: &crate::model::alert::AlertNotificationSettings,
+    now: i64,
+) {
+    let mut banner = lock(banner);
+    for event in events {
+        banner.show_price(event, settings, now);
+    }
+}
+
+/// The alert ids a notifier reported as clicked (ids that are not numbers are dropped).
+fn clicked_alert_ids(clicked: &[String]) -> Vec<crate::model::alert::AlertId> {
+    clicked.iter().filter_map(|id| id.parse().ok()).collect()
+}
+
+/// Plays the alert sound when the system's own notification does not carry one.
+fn chime(settings: &crate::model::alert::AlertNotificationSettings) {
+    if crate::model::alert::notification::in_app_sound_due(
+        settings,
+        crate::platform::has_system_notifications(),
+    ) {
+        SystemSounder.play(Sound::AlertTriggered);
     }
 }
 
 impl DegenViewApp {
-    pub(super) fn tick_alerts(&mut self) {
+    pub(super) fn tick_alerts(&mut self, ctx: &egui::Context) {
         let tabs = &self.tabs;
-        self.alerts.tick(
+        let fired = self.alerts.tick(
             &self.store,
             &self.quote_book,
             &self.quote_coordinator,
@@ -196,6 +232,74 @@ impl DegenViewApp {
                 })
             },
         );
+        if fired {
+            self.tabs.repaint_windows(ctx);
+        }
+        let clicked = clicked_alert_ids(&self.notifier.take_clicked());
+        if !clicked.is_empty()
+            && let Ok(mut actions) = self.actions.lock()
+        {
+            actions.extend(clicked.into_iter().map(super::AppAction::OpenAlert));
+            ctx.request_repaint();
+        }
+    }
+
+    /// Opens the chart of a price alert whose banner or notification was clicked: the focused
+    /// chart tab, else the newest one, else a new tab for its market. Nothing for a deleted alert.
+    pub(super) fn open_alert_chart(
+        &mut self,
+        ctx: &egui::Context,
+        alert_id: crate::model::alert::AlertId,
+    ) {
+        let Some(target) = self.alerts.host().lock().ok().and_then(|host| {
+            host.snapshot()
+                .alerts
+                .iter()
+                .find(|alert| alert.id == alert_id)
+                .map(|alert| crate::model::alert::pane::target_of(alert, None, now_ms()))
+        }) else {
+            return;
+        };
+        let is_chart = |content: &TabContent| matches!(content, TabContent::Chart(_));
+        let focused = self.tabs.focused_tab();
+        let tab = self
+            .tabs
+            .shared()
+            .content(focused)
+            .filter(|content| content.lock().is_ok_and(|content| is_chart(&content)))
+            .map(|_| focused)
+            .or_else(|| {
+                self.tabs.slots().iter().rev().find_map(|slot| {
+                    slot.content
+                        .lock()
+                        .ok()
+                        .filter(|content| is_chart(content))
+                        .map(|content| content.id())
+                })
+            });
+        let tab = match tab {
+            Some(tab) => tab,
+            None => {
+                let market = &target.market;
+                let item = crate::model::watchlist::WatchlistInstrument::from_market(
+                    market.source,
+                    &market.symbol,
+                    &market.symbol,
+                );
+                self.add_watchlist_tab(item, ctx);
+                match self.tabs.find(is_chart) {
+                    Some(tab) => tab,
+                    None => return,
+                }
+            }
+        };
+        if let Some(content) = self.tabs.shared().content(tab)
+            && let Ok(mut content) = content.lock()
+            && let TabContent::Chart(workspace) = &mut *content
+        {
+            workspace.open_alert_target(target, ctx);
+        }
+        self.tabs.show(ctx, tab);
     }
 
     /// Shows the Alerts window while it is open.
@@ -219,5 +323,16 @@ impl DegenViewApp {
                 app_actions: Arc::clone(&self.actions),
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod clicked_tests {
+    use super::clicked_alert_ids;
+
+    #[test]
+    fn clicked_ids_become_alert_ids() {
+        let clicked = ["7".to_owned(), "x".to_owned(), "12".to_owned()];
+        assert_eq!(clicked_alert_ids(&clicked), vec![7, 12]);
     }
 }

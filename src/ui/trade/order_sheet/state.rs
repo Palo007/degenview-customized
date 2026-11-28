@@ -35,6 +35,8 @@ pub struct SheetState {
     pub(super) stage: Stage,
     pub(super) notice: Option<(String, bool, Instant)>,
     pub(super) cancels: Vec<Task<CancelResult>>,
+    /// The market and size of the order just sent, until the workspace has remembered the size.
+    sent: Option<(MarketRef, f64)>,
     /// Whether the open-orders list is unfolded; none until the user folds it either way.
     pub(super) orders_open: Option<bool>,
     /// Where the Buy/Sell button was drawn last frame, for the tests that press it.
@@ -56,6 +58,7 @@ impl Default for SheetState {
             stage: Stage::Editing,
             notice: None,
             cancels: Vec::new(),
+            sent: None,
             orders_open: None,
             #[cfg(test)]
             button: None,
@@ -66,6 +69,21 @@ impl Default for SheetState {
 }
 
 impl SheetState {
+    /// Notes the order that was just sent, so its size can be remembered for the market.
+    pub(super) fn note_sent(&mut self, market: &MarketRef) {
+        if self.draft.spend_in_quote {
+            return;
+        }
+        if let Ok(size) = self.draft.size_text.trim().replace(',', "").parse::<f64>() {
+            self.sent = Some((market.clone(), size));
+        }
+    }
+
+    /// The market and size of an order sent since the last call.
+    pub fn take_sent(&mut self) -> Option<(MarketRef, f64)> {
+        self.sent.take()
+    }
+
     /// Starts an order from somewhere else (a header pill, a click on the chart): the side, and a
     /// price where there is one. What was typed for another order is replaced.
     pub fn start(&mut self, side: Side, class: Option<OrderClass>, price: Option<Decimal>) {

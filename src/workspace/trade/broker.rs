@@ -125,7 +125,7 @@ impl ChartWorkspace {
                 live.bid = None;
                 live.ask = None;
             }
-            live.show_lines = show_lines;
+            live.show_lines = show_lines && !self.trade.lines_hidden;
             live.lines = lines
                 .orders
                 .into_iter()

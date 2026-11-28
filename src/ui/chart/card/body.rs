@@ -361,14 +361,14 @@ impl ChartCard {
 /// chart). Returns the pane under the pointer and the pointer's height, for its own line and tag.
 pub(super) fn report_hover(
     pointer: &mut ChartPointer,
-    response: &Response,
+    hover: Option<Pos2>,
     plot: Rect,
     panes: &[(u64, Rect)],
     view: &View,
     projection: &Projection,
     time: Option<TimeAxis>,
 ) -> Option<(u64, f32)> {
-    let position = response.hover_pos()?;
+    let position = hover?;
     let in_plot = plot.contains(position);
     let pane = panes
         .iter()
@@ -455,6 +455,8 @@ impl ChartCard {
         }
         let line = source.is_line_chart();
         let mut pointer = ChartPointer::default();
+        let previous_plus = self.plus_live;
+        self.plus_candidate.set(None);
         let available = ui.available_size();
         let size = Vec2::new(available.x.max(1.0), available.y.max(50.0));
         let (response, painter) = ui.allocate_painter(size, Sense::click_and_drag());
@@ -649,6 +651,19 @@ impl ChartCard {
         pointer.overlay_action = overlay_action;
         pointer.on_overlay_card = on_overlay_card;
         self.layer = layer;
+        // The "+" button: only while nothing else owns the pointer. Registered here, after the
+        // plot's click-and-drag sense, so a press on it is the button's and never a pan.
+        self.plus_live = self.plus_candidate.take().filter(|_| {
+            drawing.tool == crate::model::Tool::Cursor
+                && !self.layer.claims_drag()
+                && self.gesture.is_none()
+                && !replay.selecting
+        });
+        if let Some(button) = self.plus_live
+            && let Some(request) = self.show_plus_button(ui, &painter, button, chart_id)
+        {
+            pointer.plus_menu = Some(request);
+        }
         if layout.main_visible && self.cursor.caps().highlights {
             let now = ui.input(|input| input.time);
             self.paint_demonstration(&painter, plot, &projection, now);
@@ -683,9 +698,19 @@ impl ChartCard {
             .filter(|(_, spec)| !spec.collapsed)
             .map(|(((id, _), rect), _)| (*id, *rect))
             .collect();
+        // Over the button the plot is not hovered (the button is above it), so the crosshair would
+        // go and take the button with it: the pointer there reads as the crosshair line's own.
+        let over_plus = previous_plus
+            .filter(|button| {
+                response.hover_pos().is_none() && ui.rect_contains_pointer(button.rect)
+            })
+            .and_then(|button| {
+                let at = ui.input(|input| input.pointer.hover_pos())?;
+                Some(Pos2::new(at.x, button.rect.center().y))
+            });
         self.pane_hover = body::report_hover(
             &mut pointer,
-            &response,
+            over_plus.or(response.hover_pos()),
             plot,
             &open_panes,
             &view,

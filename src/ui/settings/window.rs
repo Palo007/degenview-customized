@@ -26,7 +26,7 @@ pub const SIDEBAR_WIDTH: f32 = 224.0;
 /// The Settings window: the sidebar and a 616-point page.
 pub const WINDOW_SIZE: Vec2 = Vec2::new(840.0, 600.0);
 /// The smallest the window can be made: tall enough for every sidebar row.
-pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 500.0);
+pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 530.0);
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum SettingsSection {
@@ -35,6 +35,7 @@ pub enum SettingsSection {
     PineStudio,
     Alpaca,
     Brokers,
+    Trading,
     CoinMarketCap,
     Ai,
     Notifications,
@@ -49,11 +50,12 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Appearance,
         Self::PineStudio,
         Self::Alpaca,
         Self::Brokers,
+        Self::Trading,
         Self::CoinMarketCap,
         Self::Ai,
         Self::Notifications,
@@ -80,6 +82,7 @@ impl SettingsSection {
             Self::PineStudio => "Pine Studio",
             Self::Alpaca => "Alpaca",
             Self::Brokers => "Brokers",
+            Self::Trading => "Trading",
             Self::CoinMarketCap => "CoinMarketCap",
             Self::Ai => "AI Assistant",
             Self::Notifications => "Notifications",
@@ -101,6 +104,7 @@ impl SettingsSection {
             Self::PineStudio => Color32::from_rgb(172, 142, 104),
             Self::Alpaca => Color32::from_rgb(255, 159, 10),
             Self::Brokers => Color32::from_rgb(255, 112, 67),
+            Self::Trading => Color32::from_rgb(255, 149, 0),
             Self::CoinMarketCap => Color32::from_rgb(10, 132, 255),
             Self::Ai => Color32::from_rgb(255, 214, 10),
             Self::Notifications => Color32::from_rgb(48, 209, 88),
@@ -122,6 +126,7 @@ impl SettingsSection {
             Self::PineStudio => "pinestudio",
             Self::Alpaca => "alpaca",
             Self::Brokers => "brokers",
+            Self::Trading => "trading",
             Self::CoinMarketCap => "coinmarketcap",
             Self::Ai => "ai",
             Self::Notifications => "notifications",
@@ -148,7 +153,9 @@ pub enum SettingsAction {
     SetTabTitleStyle(crate::model::tab::title::TabTitleStyle),
     /// A switch on the Notifications page changed: the whole new settings value.
     UpdateNotifications(AlertNotificationSettings),
-    /// The paper-trading card on the Notifications page changed.
+    /// A choice on the Trading page changed: the whole new chart-trading value.
+    SetChartTradingPrefs(crate::trading::prefs::ChartTradingPrefs),
+    /// The Execution sound row on the Trading page (or the Brokers page) changed.
     SetPaperPrefs(crate::model::paper::prefs::PaperPrefs),
     RetryRegistration,
     OpenLoginItems,
@@ -282,7 +289,7 @@ impl NotificationSwitch {
     /// The switches this platform can honour: macOS Notifications exists only on macOS.
     pub fn available() -> impl Iterator<Item = Self> {
         Self::ALL.into_iter().filter(|switch| {
-            *switch != Self::MacosNotifications || platform::has_system_notifications()
+            *switch != Self::MacosNotifications || platform::has_os_notifications()
         })
     }
 
@@ -291,6 +298,7 @@ impl NotificationSwitch {
             Self::Delivery => "Price Alert Delivery",
             Self::Sound => "Sound",
             Self::InAppBanners => "In-App Banners",
+            Self::MacosNotifications if cfg!(windows) => "Windows Notifications",
             Self::MacosNotifications => "macOS Notifications",
         }
     }
@@ -302,6 +310,9 @@ impl NotificationSwitch {
             }
             Self::Sound => "Play an alert sound when a notification is delivered.",
             Self::InAppBanners => "Show alerts inside DegenView while the app is open.",
+            Self::MacosNotifications if cfg!(windows) => {
+                "Show alerts in the Windows notification area and Action Center."
+            }
             Self::MacosNotifications => {
                 "Send alerts through Notification Center, including in the background."
             }
@@ -345,6 +356,7 @@ impl SettingsSection {
             Self::PineStudio => Icon::AngleBrackets,
             Self::Alpaca => Icon::ChartLine,
             Self::Brokers => Icon::ArrowLeftRight,
+            Self::Trading => Icon::ChartUptrend,
             Self::CoinMarketCap => Icon::Gauge,
             Self::Ai => Icon::Sparkles,
             Self::Notifications => Icon::BellBadge,
@@ -463,13 +475,22 @@ pub fn show(
                 section,
                 "Connect a broker to trade for real from your charts. Paper trading is separate.",
                 |ui| {
-                    if let Some(prefs) = crate::ui::settings::brokers::body(
+                    crate::ui::settings::brokers::body(ui, &mut state.brokers, input.trading_hub);
+                },
+            );
+        }
+        SettingsSection::Trading => {
+            page_shell(
+                &mut page,
+                section,
+                "How orders and positions behave and look on charts.",
+                |ui| {
+                    crate::ui::settings::trading::body(
                         ui,
-                        &mut state.brokers,
-                        input.trading_hub,
-                    ) {
-                        actions.push(SettingsAction::SetPaperPrefs(prefs));
-                    }
+                        input.trading_hub.chart_prefs(),
+                        input.trading_hub.paper_prefs(),
+                        &mut actions,
+                    )
                 },
             );
         }
@@ -791,23 +812,21 @@ fn notifications_page(ui: &mut egui::Ui, input: &SettingsInput, actions: &mut Ve
         }
     });
 
-    section(ui, "Paper trading", None, |ui| {
-        card::card(
-            ui,
-            Icon::SpeakerWave,
-            "Fill sound",
-            Some("Play a sound when a paper order is filled."),
-            |ui| {
-                let prefs = input.trading_hub.paper_prefs();
-                let mut value = prefs.fill_sound;
-                if card::switch(ui, &mut value) {
-                    actions.push(SettingsAction::SetPaperPrefs(
-                        crate::model::paper::prefs::PaperPrefs { fill_sound: value },
-                    ));
-                }
-            },
-        );
-    });
+    if cfg!(windows) {
+        section(ui, "Windows", None, |ui| {
+            card::card(
+                ui,
+                Icon::MacWindow,
+                "Windows notification settings",
+                Some("Banners, sounds and Do not disturb are set in Windows."),
+                |ui| {
+                    if kit::push_button(ui, None, "Open", true).clicked() {
+                        actions.push(SettingsAction::OpenNotificationSettings);
+                    }
+                },
+            );
+        });
+    }
 
     // The background agent, Login Items and the permission prompt are macOS services.
     if !platform::has_system_notifications() {
@@ -1291,9 +1310,11 @@ mod tests {
             assert_eq!(switch.set(&off, true), base);
         }
         assert!(NotificationSwitch::Delivery.hint().contains("armed alerts"));
-        assert_eq!(
-            NotificationSwitch::MacosNotifications.title(),
+        let system = if cfg!(target_os = "windows") {
+            "Windows Notifications"
+        } else {
             "macOS Notifications"
-        );
+        };
+        assert_eq!(NotificationSwitch::MacosNotifications.title(), system);
     }
 }

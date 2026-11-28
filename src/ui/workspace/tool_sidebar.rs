@@ -56,6 +56,8 @@ pub struct ToolSidebarInput {
     pub has_market: bool,
     /// Alerts fired since the Alerts window was last looked at.
     pub unseen_alerts: usize,
+    /// The docked Alerts pane is open, so the bell shows active.
+    pub alerts_open: bool,
     /// What the charts share of horizontal navigation.
     pub sync: ChartSyncSettings,
     /// The layout holds more than one chart to link; the Link charts tile only shows then.
@@ -544,8 +546,12 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
         &Tile {
             icon: Icon::Bell,
             label: &bell_label,
-            tooltip: "View Price Alerts",
-            active: Active::Off,
+            tooltip: "Alerts",
+            active: if input.alerts_open {
+                Active::Tinted
+            } else {
+                Active::Off
+            },
             tint: None,
             enabled: true,
             badge: input.unseen_alerts,
@@ -1241,6 +1247,7 @@ mod tests {
                 paper_open: paper,
                 has_market: market,
                 unseen_alerts: unseen,
+                alerts_open: false,
                 sync: ChartSyncSettings {
                     horizontal_position: replay,
                     horizontal_zoom: false,
@@ -1283,6 +1290,7 @@ mod tests {
             paper_open: false,
             has_market: true,
             unseen_alerts: 0,
+            alerts_open: false,
             sync: ChartSyncSettings::default(),
             can_link: true,
             unlinkable: Vec::new(),

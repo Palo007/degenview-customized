@@ -69,6 +69,8 @@ fn persisted_session_round_trips() {
             custom_title: None,
             link: None,
             copilot: Default::default(),
+            alerts_pane: false,
+            positions_hidden: false,
         })],
     };
     let encoded = serde_json::to_string(&session).expect("serialize session");

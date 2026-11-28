@@ -178,7 +178,9 @@ impl PriceAlertDraft {
     /// A draft on a sloped line, which the alert follows; the sheet only asks which way the price
     /// has to cross it. The line's anchors are USD prices, so the alert is in USD and the
     /// currency stays there (see `set_currency`).
-    pub fn on_line(mut self, line: LineTarget) -> Self {
+    pub fn on_line(mut self, mut line: LineTarget) -> Self {
+        // A line that ends is followed past its end unless the user says otherwise.
+        line.follow_past_end = !line.extend_right;
         self.line = Some(line);
         self.set_currency(AlertCurrency::Usd);
         self
@@ -187,6 +189,17 @@ impl PriceAlertDraft {
     /// The sloped line this alert watches, if it watches one.
     pub fn line(&self) -> Option<&LineTarget> {
         self.line.as_ref()
+    }
+
+    /// Whether the alert keeps watching the line past its end; `None` when it is not a line alert.
+    pub fn follow_past_end(&self) -> Option<bool> {
+        self.line.as_ref().map(|line| line.follow_past_end)
+    }
+
+    pub fn set_follow_past_end(&mut self, follow: bool) {
+        if let Some(line) = self.line.as_mut() {
+            line.follow_past_end = follow;
+        }
     }
 
     pub fn is_new(&self) -> bool {

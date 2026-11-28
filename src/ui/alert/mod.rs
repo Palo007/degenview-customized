@@ -4,6 +4,7 @@ pub mod art;
 pub mod banner;
 pub mod center;
 pub mod editor;
+pub mod pane;
 pub(in crate::ui) mod lines;
 pub mod pine_editor;
 pub mod script_list;

@@ -19,6 +19,8 @@ pub(super) struct AlertRequest {
     pub(super) last: Option<f64>,
     /// A sloped drawing line to watch instead of a price.
     pub(super) line: Option<LineTarget>,
+    /// The chart's timeframe, kept on the alert that is saved from the sheet.
+    pub(super) timeframe: Option<String>,
 }
 
 impl AlertRequest {
@@ -28,7 +30,13 @@ impl AlertRequest {
             price: None,
             last: None,
             line: None,
+            timeframe: None,
         }
+    }
+
+    pub(super) fn on_timeframe(mut self, timeframe: &str) -> Self {
+        self.timeframe = Some(timeframe.to_owned());
+        self
     }
 }
 
@@ -45,6 +53,8 @@ pub(super) struct AlertUi {
     editor: Option<PriceAlertEditorState>,
     /// USD → currency rates for the sheet's currency menu, pushed in by the app.
     fx_rates: HashMap<AlertCurrency, f64>,
+    /// The timeframe the open sheet's new alert is saved with.
+    editor_timeframe: Option<String>,
 }
 
 impl AlertUi {
@@ -55,6 +65,7 @@ impl AlertUi {
 
     /// Opens the sheet on an existing alert, to edit it.
     pub(super) fn edit(&mut self, alert: &PriceAlert) {
+        self.editor_timeframe = None;
         self.editor = Some(PriceAlertEditorState::new(
             alert.asset.clone(),
             Some(alert.clone()),
@@ -120,6 +131,7 @@ impl ChartWorkspace {
     pub(super) fn show_alert_editor(&mut self, ctx: &egui::Context) -> Vec<WorkspaceAction> {
         let owner = editor::quote_owner(self.id);
         if let Some(request) = self.alerts.request.take() {
+            self.alerts.editor_timeframe = request.timeframe;
             let mut editor = PriceAlertEditorState::new(request.asset, None, None);
             if let Some(line) = request.line {
                 editor.draft = editor.draft.on_line(line);
@@ -161,7 +173,10 @@ impl ChartWorkspace {
         let mut actions = Vec::new();
         let mut finished = false;
         match editor::show(ctx, state, &endpoints, now_ms()) {
-            Some(PriceAlertEditorOutcome::Save(alert)) => {
+            Some(PriceAlertEditorOutcome::Save(mut alert)) => {
+                if alert.timeframe.is_none() {
+                    alert.timeframe = self.alerts.editor_timeframe.take();
+                }
                 actions.push(WorkspaceAction::SavePriceAlert {
                     alert,
                     baseline: state.draft.current_price(),

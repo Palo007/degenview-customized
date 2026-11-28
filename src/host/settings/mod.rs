@@ -131,6 +131,12 @@ impl SettingsHost {
         self.open = true;
     }
 
+    /// Opens Settings on the Trading page (a position line's menu, "Trading settings…").
+    pub fn open_trading(&mut self) {
+        self.state.section = crate::ui::settings::window::SettingsSection::Trading;
+        self.open = true;
+    }
+
     /// Opens Settings on the Pine Studio page, where the editor's themes are (the Pine Studio's
     /// Theme menu, "Configure Themes…").
     pub fn open_editor_themes(&mut self) {
@@ -297,6 +303,9 @@ impl SettingsHost {
                 SettingsAction::SetPaperPrefs(prefs) => {
                     // Applied in memory even when the save fails, like the theme.
                     let _ = trading_hub.set_paper_prefs(store, prefs);
+                }
+                SettingsAction::SetChartTradingPrefs(prefs) => {
+                    let _ = trading_hub.set_chart_prefs(store, prefs);
                 }
                 SettingsAction::RetryRegistration => {
                     out.push(SettingsHostAction::RetryRegistration);

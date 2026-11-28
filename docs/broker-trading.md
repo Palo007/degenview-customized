@@ -145,6 +145,7 @@ descriptor's `market_source`: a Coinbase chart for Coinbase) gets live controls;
 left alone, and the menu says why instead of trading a similar market. The rules are pure
 (`model/broker/chart.rs`); `workspace/trade/broker.rs` fills each card each frame.
 
+* **The chart's "+" button** opens a menu at the crosshair price (alert, Sell/Buy @ price limit|stop, Add order…, horizontal line). Its Sell/Buy rows, like those of the chart's right-click menu, show no size and open this ticket prefilled with side, price and order type; nothing is placed, and a broker confirms as for any ticket. Only the paper header SELL / BUY pills and Alt+Shift+S / B are instant (one-click, remembered size), and on a broker venue they only open the ticket.
 * **Header SELL / BUY** show the broker's own best bid and ask (read for as long as a card shows them,
   every two seconds, never for a chart nobody is looking at: `BrokerHost::want_quote`, which hands it to
   the connection's `BrokerRuntime::want_quote`; the cache and the freshness rule are the crate's
@@ -175,6 +176,17 @@ left alone, and the menu says why instead of trading a similar market. The rules
 * Live orders are **never** drawn into a shared snapshot of the chart.
 * Every window showing the market draws the same lines from the same snapshot; an order placed in
   one appears in all of them, once, and a cancel updates every one.
+
+## Settings ▸ Trading
+
+One page, one value: `trading::prefs::ChartTradingPrefs` (setting `trading.chart`, local, never synced), held by `TradingHub::chart_prefs()` and saved as each row changes (`SettingsAction::SetChartTradingPrefs`). Paper and every broker read the same value.
+
+- Apply to both venues: buy/sell buttons, positions and orders, reverse button, trading controls, profit and loss value (positions, brackets), extended price lines, alignment.
+- One-click trading (on by default) is for paper. It never skips a broker's confirmation: a live market order, an edit and Cancel always ask.
+- Execution sound edits `PaperPrefs.fill_sound` (paper only; it moved here from Notifications).
+- **Chart prefs on the chart**: `TradeSide::chart_prefs` is copied into each paper and live card (`PaperCardState.prefs`, `BrokerCardState.prefs`) every frame, so a change shows at once. `positions_and_orders` off draws no lines; `alignment`, `extended_lines` and `controls` (always or near the line) shape every line, paper and live; `buy_sell_buttons` off hides the header SELL / BUY pills of both venues. A paper position line is `qty | P&L` (`model/paper/display.rs`, mode from `pnl_positions`) with Close and, when `reverse_button` is on, Reverse; live order lines keep their own look. One-click is paper only and on by default: the instant orders (the header SELL / BUY pills and Alt+Shift+S / B; Alt+Shift+S / B place the limit or stop the crosshair price suggests, e.g. "Buy AVAXUSDT.P @ 6.482 stop") place one order at once, sized by the last size used on that market (`TradingHub::order_size`, setting `trading.orderSizes`, remembered whenever the ticket sends an order or a quick order places one, kept in memory so no frame reads the store), else `ChartTradingPrefs.default_order_size` (Settings ▸ Trading ▸ Default order size, 1). With one-click off they ask one short confirmation (`ContextState.confirm_order`); with no paper account yet they open the ticket. The menu rows ("Sell/Buy <market> @ <price> limit|stop", "Add order on … at …", in the right-click menu and the "+" menu) never place anything and show no size: they always open the ticket prefilled. A live account is never instant. The rows grey ("Set a default order size in Settings") only when the size is not a positive number. Settings ▸ Brokers no longer holds the fill-sound switch.
+- **Row click opens the chart**: in the paper panel a click on a position row or a working-order row (not on its Close, More, checkbox or cancel widgets) opens that market: `grid::show_with(.., clickable, ..)` returns the pressed row (the row is the bottom-most widget, cells' own widgets win, labels are made non-selectable so they do not take the press; pointing hand on hover); positions emit `PaperTableAction::OpenMarket`, orders `OrderAction::Open` via `tables::orders_with(.., openable)`. `PaperPanel::take_open_request` hands a `MarketOpen` (market and the entry, limit or stop price) to `ChartWorkspace::open_market_of_row`, which is the alert-open path (`start_alert_open` with `Focus::Level(price)`): focus a chart showing the market, else switch the focused chart (`replace_chart_market`), then `frame_prices` once bars exist. Live broker rows are not openable: their rows carry a display market and an optional source, not a chart symbol, so they are skipped.
+- Show only rejection notifications filters live notices by `NoticeKind` (`model::broker::ticket::shown_with`), never by text.
 
 ## Trying it without an account
 

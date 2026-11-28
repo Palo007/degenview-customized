@@ -82,6 +82,7 @@ pub(super) fn show(
     match outcome {
         Some(dialog::Outcome::Accepted) => {
             state.stage = Stage::Sending(backend.submit(market, &state.draft, &reviewed));
+            state.note_sent(market);
         }
         Some(_) => state.stage = Stage::Editing,
         None => {}

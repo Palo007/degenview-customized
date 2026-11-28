@@ -192,6 +192,7 @@ pub fn base_symbol(instrument: &PaperInstrument) -> String {
     instrument.source.base_asset(&instrument.symbol)
 }
 
+#[cfg(test)]
 /// Whole-unit instruments (stocks) start at one share; fractional ones start empty, where a
 /// default of "1" would be a full coin.
 pub fn initial_quantity_text(instrument: &PaperInstrument) -> String {
@@ -255,6 +256,7 @@ impl TicketDraft {
 
     /// A fresh ticket for `side`: the quantity default, and the reference price in both price
     /// fields (rounded to a tick) so a limit or stop starts at the market.
+    #[cfg(test)]
     pub fn opening(
         instrument: PaperInstrument,
         reference_price: Option<f64>,

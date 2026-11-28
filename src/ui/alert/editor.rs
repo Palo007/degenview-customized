@@ -234,6 +234,27 @@ fn form(
                 theme::text_secondary(),
             );
         }
+        if state.draft.line().is_some_and(|line| !line.extend_right) {
+            ui.add_space(12.0);
+            let mut follow = state.draft.follow_past_end().unwrap_or(false);
+            ui.horizontal(|ui| {
+                ui.label(kit::text(
+                    "Keep following the line past its end",
+                    size::SUBHEADLINE + 1.0,
+                    kit::REGULAR,
+                    theme::text_primary(),
+                ));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    kit::switch(ui, &mut follow, "Keep following the line past its end");
+                });
+            });
+            state.draft.set_follow_past_end(follow);
+            hint(
+                ui,
+                "Off: the alert stops where the line ends.",
+                theme::text_secondary(),
+            );
+        }
     } else {
         hint(ui, state.draft.direction.blurb(), theme::text_secondary());
         ui.add_space(18.0);

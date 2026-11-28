@@ -22,7 +22,7 @@ impl ChartCard {
     ) {
         let header_rect = ui.max_rect();
         let header_width = ui.available_width();
-        let paper_price = if self.paper.trading_enabled {
+        let paper_price = if self.paper.trading_enabled && self.paper.prefs.buy_sell_buttons {
             candles
                 .last()
                 .map(|last| self.appearance.price_format().format(last.close))
@@ -32,7 +32,7 @@ impl ChartCard {
         let live_pills = self.live.pills_visible();
         let reserved = 108.0
             + paper_price.as_deref().map_or(0.0, |price_text| {
-                chart_trading::quick_trade_width(ui, price_text) + 8.0
+                chart_trading::quick_trade_width(ui, price_text, &self.paper.order_size) + 8.0
             })
             + if live_pills {
                 crate::ui::broker::chart_trading::quick_trade_width(
@@ -230,13 +230,22 @@ impl ChartCard {
                         }
                     }
                     if let Some(price_text) = &paper_price
-                        && let Some(side) = pills_beside_star(
+                        && let Some(clicked) = pills_beside_star(
                             ui,
-                            chart_trading::quick_trade_width(ui, price_text),
-                            |ui| chart_trading::quick_trade_buttons(ui, price_text),
+                            chart_trading::quick_trade_width(ui, price_text, &self.paper.order_size),
+                            |ui| {
+                                chart_trading::quick_trade_buttons(
+                                    ui,
+                                    price_text,
+                                    &self.paper.order_size,
+                                )
+                            },
                         )
                     {
-                        action.quick_trade = Some(side);
+                        match clicked {
+                            chart_trading::QuickTrade::Side(side) => action.quick_trade = Some(side),
+                            chart_trading::QuickTrade::Size => action.quick_size = true,
+                        }
                     }
                     if let Some(entry) = self.live.order_entry
                         // Live pills: the broker's own bid and ask, never the chart's last price.

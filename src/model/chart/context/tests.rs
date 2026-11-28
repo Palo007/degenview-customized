@@ -38,7 +38,6 @@ fn facts() -> Facts {
     Facts {
         last_price: Some(118_000.0),
         tick: 0.01,
-        quantity: "0.5".to_owned(),
         drawings: 17,
         indicators: 5,
         clipboard: true,
@@ -114,10 +113,11 @@ fn the_background_menu_carries_the_clicked_price_and_symbol() {
     assert_eq!(labels[0], "Copy price 118,151");
     assert_eq!(labels[1], "Paste");
     assert_eq!(labels[2], "Add alert on BTCUSD at 118,151…");
-    assert_eq!(labels[3], "Sell 0.5 BTCUSD @ 118,151 limit");
-    assert_eq!(labels[4], "Buy 0.5 BTCUSD @ 118,151 stop");
+    assert_eq!(labels[3], "Sell BTCUSD @ 118,151 limit");
+    assert_eq!(labels[4], "Buy BTCUSD @ 118,151 stop");
     assert_eq!(labels[5], "Add order on BTCUSD at 118,151…");
-    assert_eq!(labels[6], "Lock vertical cursor line by time");
+    assert_eq!(labels[6], "Draw horizontal line at 118,151");
+    assert_eq!(labels[7], "Lock vertical cursor line by time");
     assert!(labels.contains(&"Remove 17 drawings".to_owned()));
     assert!(labels.contains(&"Remove 5 indicators".to_owned()));
     assert_eq!(labels.last().unwrap(), "Settings…");
@@ -127,16 +127,8 @@ fn the_background_menu_carries_the_clicked_price_and_symbol() {
 fn below_the_market_the_entries_flip() {
     let menu = menu(&context(Some(117_000.0)), &facts());
     let labels = labels(&menu);
-    assert_eq!(labels[3], "Buy 0.5 BTCUSD @ 117,000 limit");
-    assert_eq!(labels[4], "Sell 0.5 BTCUSD @ 117,000 stop");
-}
-
-#[test]
-fn quantity_is_never_invented() {
-    let mut facts = facts();
-    facts.quantity.clear();
-    let menu = menu(&context(Some(118_150.0)), &facts);
-    assert_eq!(labels(&menu)[3], "Sell BTCUSD @ 118,150 limit");
+    assert_eq!(labels[3], "Buy BTCUSD @ 117,000 limit");
+    assert_eq!(labels[4], "Sell BTCUSD @ 117,000 stop");
 }
 
 #[test]
@@ -529,6 +521,21 @@ fn a_filled_order_cannot_be_cancelled() {
 }
 
 #[test]
+fn the_menu_offers_to_hide_and_show_positions_and_orders_only_where_there_is_something_to_trade() {
+    let background = context(Some(5.0));
+    let mut facts = facts();
+    assert!(find(&menu(&background, &facts), &Command::TogglePositionLines).is_none());
+    facts.positions_hidden = Some(false);
+    let shown = menu(&background, &facts);
+    let row = find(&shown, &Command::TogglePositionLines).expect("row");
+    assert_eq!(row.label, "Hide positions and orders");
+    facts.positions_hidden = Some(true);
+    let hidden = menu(&background, &facts);
+    let row = find(&hidden, &Command::TogglePositionLines).expect("row");
+    assert_eq!(row.label, "Show positions and orders");
+}
+
+#[test]
 fn a_position_menu_closes_that_position() {
     let mut pill = context(Some(5.0));
     pill.target = Target::Position {
@@ -536,6 +543,33 @@ fn a_position_menu_closes_that_position() {
     };
     let menu = menu(&pill, &facts());
     assert!(find(&menu, &Command::ClosePosition("binance:BTCUSD".to_owned())).is_some());
+}
+
+#[test]
+fn a_position_menu_has_a_heading_and_the_trading_rows() {
+    use crate::model::chart::context::PositionFacts;
+    for (side, word) in [(PaperOrderSide::Buy, "BUY"), (PaperOrderSide::Sell, "SELL")] {
+        let mut pill = context(Some(5.0));
+        pill.target = Target::Position {
+            key: "binance:BTCUSD".to_owned(),
+        };
+        let mut facts = facts();
+        facts.position = Some(PositionFacts {
+            side,
+            quantity: "1,000".to_owned(),
+            entry: "6.474".to_owned(),
+            protected: false,
+        });
+        let menu = menu(&pill, &facts);
+        assert_eq!(
+            menu.first(),
+            Some(&Entry::Heading(format!("{word} 1,000 @6.474")))
+        );
+        let key = "binance:BTCUSD".to_owned();
+        assert!(find(&menu, &Command::ReversePosition(key)).is_some());
+        assert!(find(&menu, &Command::OpenTradingSettings).is_some());
+        assert!(!find(&menu, &Command::NoOverlap).unwrap().is_enabled());
+    }
 }
 
 fn live() -> Live {
@@ -744,4 +778,88 @@ fn without_live_facts_the_menu_is_the_paper_menu_it_was() {
             .iter()
             .any(|item| matches!(item.command, Some(Command::QuickOrder(_))))
     );
+}
+
+#[test]
+fn the_menus_rows_carry_the_hints_of_their_shortcuts() {
+    let menu = menu(&context(Some(118_150.0)), &facts());
+    let hint = |command: &Command| find(&menu, command).and_then(|item| item.hint);
+    assert_eq!(hint(&Command::AddAlert), Some(Hint::CreateAlert));
+    assert_eq!(
+        hint(&Command::DrawHorizontalLine),
+        Some(Hint::HorizontalLine)
+    );
+    let sell = Command::QuickOrder(QuickOrder {
+        side: PaperOrderSide::Sell,
+        kind: PaperOrderType::Limit,
+    });
+    let buy = Command::QuickOrder(QuickOrder {
+        side: PaperOrderSide::Buy,
+        kind: PaperOrderType::Stop,
+    });
+    assert_eq!(hint(&sell), Some(Hint::SellAtCursor));
+    assert_eq!(hint(&buy), Some(Hint::BuyAtCursor));
+    assert_eq!(hint(&Command::AddOrder), None, "Shift+T types on the chart");
+}
+
+#[test]
+fn the_background_menu_keeps_the_alert_and_the_line() {
+    let menu = menu(&context(Some(118_150.0)), &facts());
+    let labels = labels(&menu);
+    assert!(labels.contains(&"Add alert on BTCUSD at 118,150…".to_owned()), "{labels:?}");
+    assert!(labels.contains(&"Draw horizontal line at 118,150".to_owned()), "{labels:?}");
+}
+
+#[test]
+fn in_replay_the_backgrounds_alert_and_line_are_greyed() {
+    let facts = Facts {
+        replay: true,
+        ..facts()
+    };
+    let menu = menu(&context(Some(118_150.0)), &facts);
+    for command in [Command::AddAlert, Command::DrawHorizontalLine] {
+        let item = find(&menu, &command).expect("row");
+        assert_eq!(item.disabled, Some(IN_REPLAY));
+    }
+}
+
+fn plus_context(price: Option<f64>) -> ChartContext {
+    ChartContext {
+        target: Target::PlusButton,
+        ..context(price)
+    }
+}
+
+#[test]
+fn the_plus_menu_has_the_alert_the_orders_and_the_line_without_a_size() {
+    let menu = menu(&plus_context(Some(118_151.0)), &facts());
+    let labels = labels(&menu);
+    assert_eq!(
+        labels,
+        [
+            "Add alert on BTCUSD at 118,151…",
+            "Sell BTCUSD @ 118,151 limit",
+            "Buy BTCUSD @ 118,151 stop",
+            "Add order on BTCUSD at 118,151…",
+            "Draw horizontal line at 118,151",
+        ]
+    );
+    assert!(!menu.iter().any(|entry| matches!(entry, Entry::Separator)));
+}
+
+#[test]
+fn the_plus_menu_rows_carry_their_hints_and_stay_enabled_with_one_click_on() {
+    let menu = menu(&plus_context(Some(118_151.0)), &facts());
+    for command in [Command::AddAlert, Command::DrawHorizontalLine] {
+        assert!(find(&menu, &command).expect("row").is_enabled());
+    }
+    let quick: Vec<_> = menu
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Item(item) if matches!(item.command, Some(Command::QuickOrder(_))) => Some(item),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(quick.len(), 2);
+    assert!(quick.iter().all(|item| item.is_enabled() && item.hint.is_some()));
 }

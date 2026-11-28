@@ -77,8 +77,23 @@ pub fn show(
     scope: &str,
     cols: &[Col],
     rows: usize,
-    mut cell: impl FnMut(&mut Ui, usize, usize),
+    cell: impl FnMut(&mut Ui, usize, usize),
 ) {
+    show_with(ui, scope, cols, rows, false, cell);
+}
+
+/// `show`, with rows that can be clicked when `clickable`: a pointing hand over the row, and the
+/// index of the row that was pressed anywhere a cell's own widget (button, checkbox) did not take
+/// the press.
+pub fn show_with(
+    ui: &mut Ui,
+    scope: &str,
+    cols: &[Col],
+    rows: usize,
+    clickable: bool,
+    mut cell: impl FnMut(&mut Ui, usize, usize),
+) -> Option<usize> {
+    let mut clicked = None;
     let area_height = table_height(ui);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), area_height), Sense::hover());
     let frame = area.shrink2(vec2(MARGIN_X, MARGIN_Y));
@@ -108,13 +123,25 @@ pub fn show(
                 .show_rows(ui, ROW_HEIGHT, rows, |ui, range| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     for index in range {
-                        row(ui, cols, &spans, content_width, index, frame, &mut cell);
+                        if row(
+                            ui,
+                            cols,
+                            &spans,
+                            content_width,
+                            index,
+                            frame,
+                            clickable,
+                            &mut cell,
+                        ) {
+                            clicked = Some(index);
+                        }
                     }
                 });
         });
     // The border goes over the rows, so a square zebra band never pokes out of a rounded corner.
     ui.painter()
         .rect_stroke(frame, RADIUS, stroke, egui::StrokeKind::Inside);
+    clicked
 }
 
 fn header(ui: &mut Ui, cols: &[Col], spans: &[(f32, f32)], width: f32, frame_top: f32) {
@@ -161,6 +188,7 @@ fn header(ui: &mut Ui, cols: &[Col], spans: &[(f32, f32)], width: f32, frame_top
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn row(
     ui: &mut Ui,
     cols: &[Col],
@@ -168,11 +196,24 @@ fn row(
     width: f32,
     index: usize,
     frame: Rect,
+    clickable: bool,
     cell: &mut impl FnMut(&mut Ui, usize, usize),
-) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::hover());
+) -> bool {
+    // The row is the bottom-most widget: a button or checkbox in a cell is added after it and
+    // takes the press, so the row only sees a press on bare ground.
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width, ROW_HEIGHT),
+        if clickable {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     if !ui.is_rect_visible(rect) {
-        return;
+        return false;
+    }
+    if clickable && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let hovered = ui.rect_contains_pointer(rect.intersect(frame));
     let fill = if hovered {
@@ -222,6 +263,10 @@ fn row(
         ui.scope_builder(UiBuilder::new().max_rect(bounds).layout(layout), |ui| {
             ui.set_clip_rect(bounds.intersect(ui.clip_rect()));
             ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+            if clickable {
+                // A selectable label would take the press for text selection.
+                ui.style_mut().interaction.selectable_labels = false;
+            }
             cell(ui, index, column);
         });
     }
@@ -229,6 +274,7 @@ fn row(
     // height), and a scope moves the cursor to its own end: the next row would start half a row
     // too high. Always continue from the row's own bottom.
     ui.advance_cursor_after_rect(rect);
+    clickable && response.clicked()
 }
 
 // MARK: Cells
@@ -277,6 +323,67 @@ mod tests {
         assert!((spans[2].1 - (80.0 + 100.0 / 3.0)).abs() < 1e-3);
         let last = spans.last().unwrap();
         assert!((last.0 + last.1 - 330.0).abs() < 1e-3, "fills the width");
+    }
+
+    /// Draws a one-row table (a button in column A) for a frame with `events`; the row clicked.
+    fn frame(
+        ctx: &egui::Context,
+        clickable: bool,
+        events: Vec<egui::Event>,
+    ) -> (Option<usize>, bool) {
+        let mut raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 400.0))),
+            events,
+            ..Default::default()
+        };
+        raw.focused = true;
+        let (mut clicked, mut pressed) = (None, false);
+        let mut output = ctx.run_ui(raw, |ui| {
+            clicked = show_with(ui, "t", &COLS, 1, clickable, |ui, _, column| {
+                if column == 0 && ui.button("x").clicked() {
+                    pressed = true;
+                }
+            });
+        });
+        output.textures_delta.clear();
+        (clicked, pressed)
+    }
+
+    fn click_at(ctx: &egui::Context, clickable: bool, at: egui::Pos2) -> (Option<usize>, bool) {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(ctx, clickable, vec![egui::Event::PointerMoved(at)]);
+        frame(ctx, clickable, vec![button(true)]);
+        frame(ctx, clickable, vec![button(false)])
+    }
+
+    // The first row sits under the margin and the header band.
+    const ROW_Y: f32 = 8.0 + HEADER_HEIGHT + ROW_HEIGHT / 2.0;
+
+    #[test]
+    fn a_press_on_bare_row_ground_is_a_row_click() {
+        let ctx = egui::Context::default();
+        let (clicked, _) = click_at(&ctx, true, pos2(700.0, ROW_Y));
+        assert_eq!(clicked, Some(0));
+    }
+
+    #[test]
+    fn a_press_on_a_button_in_the_row_is_not_a_row_click() {
+        let ctx = egui::Context::default();
+        let (clicked, pressed) = click_at(&ctx, true, pos2(12.0 + 14.0 + 4.0, ROW_Y));
+        assert!(pressed, "the button got the press");
+        assert_eq!(clicked, None);
+    }
+
+    #[test]
+    fn rows_that_are_not_clickable_never_report_a_click() {
+        let ctx = egui::Context::default();
+        let (clicked, _) = click_at(&ctx, false, pos2(700.0, ROW_Y));
+        assert_eq!(clicked, None);
     }
 
     #[test]

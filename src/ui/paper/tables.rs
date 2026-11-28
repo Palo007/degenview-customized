@@ -92,6 +92,12 @@ pub enum PaperTableAction {
         instrument_key: String,
     },
     CancelOrder(u64),
+    /// A row was clicked: show this market on a chart, with `price` (the position's entry, the
+    /// order's limit or stop) in view.
+    OpenMarket {
+        market: crate::model::InstrumentId,
+        price: Option<f64>,
+    },
 }
 
 // MARK: Metrics strip
@@ -296,11 +302,12 @@ pub fn positions_table(
         col("Realized", 100.0, 1.0, true),
         col("", 104.0, 0.0, true),
     ];
-    grid::show(
+    let opened = grid::show_with(
         ui,
         "paper-positions",
         &COLS,
         input.positions.len(),
+        true,
         |ui, row, column| {
             let position = &input.positions[row];
             let weak = theme::text_secondary();
@@ -399,8 +406,22 @@ pub fn positions_table(
             }
         },
     );
+    if let Some(position) = opened.and_then(|row| input.positions.get(row)) {
+        actions.push(open_market(
+            &position.instrument,
+            Some(position.average_entry_price),
+        ));
+    }
     reverse_dialog(ui.ctx(), state, input.positions, &mut actions);
     actions
+}
+
+/// The action for a click on the row of `instrument`, framing `price`.
+pub fn open_market(instrument: &PaperInstrument, price: Option<f64>) -> PaperTableAction {
+    PaperTableAction::OpenMarket {
+        market: crate::model::InstrumentId::new(instrument.source, instrument.symbol.clone()),
+        price,
+    }
 }
 
 fn reverse_dialog(
@@ -741,6 +762,17 @@ mod tests {
         instrument.tick_size = 0.01;
         instrument.quantity_increment = 0.001;
         instrument
+    }
+
+    #[test]
+    fn a_row_click_asks_for_the_instruments_market_and_price() {
+        let action = open_market(&instrument(), Some(42.5));
+        let PaperTableAction::OpenMarket { market, price } = action else {
+            panic!("expected OpenMarket");
+        };
+        assert_eq!(market.symbol, instrument().symbol);
+        assert_eq!(market.source, instrument().source);
+        assert_eq!(price, Some(42.5));
     }
 
     fn order(filled: f64, original: f64) -> PaperOrder {

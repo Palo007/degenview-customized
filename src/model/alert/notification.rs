@@ -36,6 +36,12 @@ pub fn banners_enabled(settings: &AlertNotificationSettings) -> bool {
     settings.delivery_enabled && settings.in_app_banners_enabled
 }
 
+/// Whether the app plays its own alert sound: delivery and sound are on and the system's
+/// notification does not already carry one (macOS does).
+pub fn in_app_sound_due(settings: &AlertNotificationSettings, system_carries_sound: bool) -> bool {
+    settings.delivery_enabled && settings.sound_enabled && !system_carries_sound
+}
+
 /// "BTC price alert" / "Delayed BTC price alert" for one that was seen late.
 pub fn price_alert_title(event: &AlertTriggerEvent) -> String {
     let symbol = &event.asset.symbol;
@@ -166,6 +172,19 @@ pub fn failed(attempted: &AlertDeliveryRecord, error: &str, now_ms: i64) -> Aler
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_app_chimes_only_when_delivery_and_sound_are_on_and_the_system_does_not() {
+        let settings = |delivery, sound| AlertNotificationSettings {
+            delivery_enabled: delivery,
+            sound_enabled: sound,
+            ..AlertNotificationSettings::default()
+        };
+        assert!(in_app_sound_due(&settings(true, true), false));
+        assert!(!in_app_sound_due(&settings(true, true), true));
+        assert!(!in_app_sound_due(&settings(true, false), false));
+        assert!(!in_app_sound_due(&settings(false, true), false));
+    }
     use crate::model::alert::{AlertAsset, AlertCurrency};
     use crate::model::{DataSource, InstrumentId};
 

@@ -187,6 +187,17 @@ pub fn decimal_places(increment: f64) -> usize {
     16
 }
 
+/// The size of an amount without its currency sign: `1,234.50` (zero and the sign are the caller's).
+pub fn amount(value: f64, currency: PaperCurrency) -> String {
+    let digits = currency.fraction_digits();
+    let magnitude = round_half_even(value.abs(), digits);
+    let text = format!("{magnitude:.digits$}");
+    match text.split_once('.') {
+        Some((whole, fraction)) => format!("{}.{fraction}", group(whole)),
+        None => group(&text),
+    }
+}
+
 /// `$1,234.50`, with half-even rounding to the currency's cents.
 pub fn money(value: f64, currency: PaperCurrency) -> String {
     let digits = currency.fraction_digits();
@@ -257,7 +268,7 @@ fn decimal(value: f64, increment: f64) -> String {
     )
 }
 
-fn round_half_even(value: f64, digits: usize) -> f64 {
+pub(super) fn round_half_even(value: f64, digits: usize) -> f64 {
     let scale = 10_f64.powi(digits as i32);
     let scaled = value * scale;
     let floor = scaled.floor();

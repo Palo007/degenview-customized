@@ -24,6 +24,12 @@ pub trait Notifier: Send + Sync {
     fn request_authorization(&self) -> Result<AlertNotificationPermission, String> {
         Ok(self.permission())
     }
+
+    /// The alert ids of notifications the user clicked since the last call. Only the Windows
+    /// notifier reports them; macOS brings the app forward on its own.
+    fn take_clicked(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 pub struct NullNotifier;
@@ -35,6 +41,16 @@ impl Notifier for NullNotifier {
 }
 
 pub fn default_notifier() -> Arc<dyn Notifier> {
+    #[cfg(windows)]
+    if !is_disabled() {
+        return match super::windows_notifications::WindowsNotifier::start() {
+            Ok(notifier) => Arc::new(notifier),
+            Err(error) => {
+                eprintln!("Windows notifications are unavailable: {error}");
+                Arc::new(NullNotifier)
+            }
+        };
+    }
     if is_disabled() || !platform::is_bundled() {
         Arc::new(NullNotifier)
     } else {

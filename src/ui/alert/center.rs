@@ -5,8 +5,9 @@
 
 use crate::model::alert::AlertNotificationPermission;
 use crate::model::alert::feed::day_sections;
+use crate::model::alert::pane::matches_search;
 use crate::model::alert::{
-    AlertAsset, AlertCondition, AlertCurrency, AlertDeliveryState, AlertEventOrigin,
+    AlertCondition, AlertCurrency, AlertDeliveryState, AlertEventOrigin,
     AlertFrequency, AlertId, AlertRuntimeHealth, AlertServiceState, AlertState, AlertTriggerEvent,
     PriceAlert,
 };
@@ -116,22 +117,6 @@ pub struct AlertCenterState {
 }
 
 // MARK: Pure derivations
-
-/// The search matches the symbol, the name and the provider's own id, ignoring case.
-pub fn matches_search(asset: &AlertAsset, search: &str) -> bool {
-    let needle = search.trim().to_lowercase();
-    if needle.is_empty() {
-        return true;
-    }
-    [
-        asset.symbol.as_str(),
-        asset.name.as_str(),
-        asset.instrument.symbol.as_str(),
-        asset.source().display_name(),
-    ]
-    .iter()
-    .any(|field| field.to_lowercase().contains(&needle))
-}
 
 /// Rules of a tab matching the search, newest-edited first.
 pub fn rules_for<'a>(alerts: &'a [PriceAlert], tab: AlertTab, search: &str) -> Vec<&'a PriceAlert> {
@@ -1286,7 +1271,7 @@ fn clear_dialog(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::alert::{AlertDeliveryRecord, AlertNotificationPermission};
+    use crate::model::alert::{AlertAsset, AlertDeliveryRecord, AlertNotificationPermission};
     use crate::model::{DataSource, InstrumentId};
 
     fn asset(symbol: &str, name: &str) -> AlertAsset {

@@ -145,6 +145,15 @@ pub struct PaperPanel {
     export_job: Option<crate::service::work_queue::Pending<ExportOutcome>>,
     /// Set by the header menu and the footer; taken at the end of the frame.
     export_requested: bool,
+    /// A row the user clicked: the workspace takes it and shows that market on a chart.
+    open_request: Option<MarketOpen>,
+}
+
+/// A market asked for by a click on a position or order row, and the price to bring into view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MarketOpen {
+    pub market: crate::model::InstrumentId,
+    pub price: Option<f64>,
 }
 
 impl Default for PaperPanel {
@@ -161,11 +170,17 @@ impl Default for PaperPanel {
             cached_view: None,
             export_job: None,
             export_requested: false,
+            open_request: None,
         }
     }
 }
 
 impl PaperPanel {
+    /// The market a clicked row asked for, once.
+    pub fn take_open_request(&mut self) -> Option<MarketOpen> {
+        self.open_request.take()
+    }
+
     pub fn show_trading_on_charts(&self) -> bool {
         self.show_trading_on_charts
     }
@@ -282,12 +297,13 @@ impl PaperPanel {
                         .iter()
                         .map(crate::trading::paper::backend::order_row)
                         .collect();
-                    let asked = crate::ui::trade::tables::orders(
+                    let asked = crate::ui::trade::tables::orders_with(
                         ui,
                         "paper-orders",
                         &rows,
                         &mut self.selected_orders,
                         false,
+                        true,
                     );
                     table_actions = asked
                         .into_iter()
@@ -295,6 +311,16 @@ impl PaperPanel {
                             crate::ui::trade::tables::OrderAction::Cancel(id) => {
                                 id.parse().ok().map(PaperTableAction::CancelOrder)
                             }
+                            crate::ui::trade::tables::OrderAction::Open(id) => id
+                                .parse::<u64>()
+                                .ok()
+                                .and_then(|id| working_orders.iter().find(|order| order.id == id))
+                                .map(|order| {
+                                    tables::open_market(
+                                        &order.instrument,
+                                        order.limit_price.or(order.stop_price),
+                                    )
+                                }),
                             _ => None,
                         })
                         .collect();
@@ -535,6 +561,10 @@ impl PaperPanel {
                     instrument_key,
                 } => host.reverse_position(account_id, &instrument_key).map(drop),
                 PaperTableAction::CancelOrder(id) => host.cancel(id),
+                PaperTableAction::OpenMarket { market, price } => {
+                    self.open_request = Some(MarketOpen { market, price });
+                    Ok(())
+                }
             };
             failures.extend(result.err());
         }

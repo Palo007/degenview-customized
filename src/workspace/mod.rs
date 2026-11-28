@@ -43,6 +43,7 @@ use undo::UndoHistory;
 use watchlist::WatchlistPane;
 
 mod alerts;
+mod alerts_pane;
 mod arrange;
 mod chart;
 mod copilot;
@@ -83,6 +84,14 @@ pub enum WorkspaceAction {
     /// Open the Pine Studio on the source of a Pine logs message.
     OpenPineSource(crate::model::pine::logs_view::SourceTarget),
     OpenAlerts,
+    /// The Alerts pane saved its list preferences.
+    SetAlertPanePrefs(crate::model::alert::pane::AlertPanePrefs),
+    /// A script alert was paused, re-armed or deleted from the Alerts pane.
+    PauseScript(u64),
+    RearmScript(u64),
+    DeleteScript(u64),
+    /// Open Settings on the Notifications page.
+    OpenNotificationSettings,
     /// The price-alert sheet's Save: queue the alert for the runtime. `baseline` is the price
     /// the sheet last showed.
     SavePriceAlert {
@@ -97,6 +106,8 @@ pub enum WorkspaceAction {
     OpenBrokerSettings,
     /// Open Settings on the Snapshots page (the camera menu's "Configure Snapshots…").
     OpenSnapshotSettings,
+    /// Open Settings on the Trading page.
+    OpenTradingSettings,
     /// Pause or resume a price alert (its line on a chart).
     SetAlertState {
         id: crate::model::alert::AlertId,
@@ -152,6 +163,12 @@ pub struct PersistedWorkspace {
     /// opened it, have none.
     #[serde(default, skip_serializing_if = "copilot::PersistedCopilot::is_default")]
     pub copilot: copilot::PersistedCopilot,
+    /// Whether the Alerts pane is docked. Rows from before it open without.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alerts_pane: bool,
+    /// Whether position and order lines are hidden on this tab's charts. Rows from before it show them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub positions_hidden: bool,
 }
 
 impl crate::store::Document for PersistedWorkspace {
@@ -224,6 +241,8 @@ pub struct ChartWorkspace {
     snapshots: Option<crate::host::snapshot::SnapshotHost>,
     /// The bell's count and the price-alert sheet.
     alerts: AlertUi,
+    /// The docked Alerts pane. Only its open flag is saved.
+    alerts_pane: alerts_pane::AlertsPane,
     /// What the empty page reads from the database and Keychain, loaded once per visit.
     empty_page: EmptyPageCache,
     /// Saved-layout persistence + the tab's relation to the layout library.
@@ -359,6 +378,7 @@ impl ChartWorkspace {
             snapshot: SnapshotState::default(),
             snapshots: None,
             alerts: AlertUi::default(),
+            alerts_pane: alerts_pane::AlertsPane::default(),
             empty_page: EmptyPageCache::default(),
             store,
             custom_title: None,
@@ -422,6 +442,8 @@ impl ChartWorkspace {
             custom_title,
             link,
             copilot,
+            alerts_pane,
+            positions_hidden,
         } = saved;
 
         // The layout may have been deleted (here or on another Mac) since the tab was saved.
@@ -448,6 +470,8 @@ impl ChartWorkspace {
         workspace.custom_title = custom_title.filter(|title| !title.trim().is_empty());
         workspace.link = link;
         workspace.copilot = copilot::CopilotPane::restored(copilot);
+        workspace.alerts_pane.open = alerts_pane;
+        workspace.trade.set_lines_hidden(positions_hidden);
         if let Some(view) = active_view {
             workspace.layout.set_active_view(view.id, view.name);
         }
@@ -624,6 +648,7 @@ impl ChartWorkspace {
         }
 
         self.advance_go_to_date(&ctx);
+        self.advance_alert_open(&ctx);
         self.advance_range(&ctx);
         self.tick_link_probation(&ctx);
         self.tick_overlays(&ctx);
@@ -672,6 +697,7 @@ impl ChartWorkspace {
             .inner;
         actions.extend(rail_actions);
 
+        actions.extend(self.show_alerts_pane(ui));
         self.show_watchlist_panel(ui, &ctx);
         self.show_market_flow_panel(ui, &ctx);
 
@@ -957,6 +983,8 @@ mod tests {
             custom_title: Some("Earnings".into()),
             link: Some(LinkColor::Orange),
             copilot: Default::default(),
+            alerts_pane: true,
+            positions_hidden: true,
         };
         let encoded = serde_json::to_string(&saved).expect("serialize workspace");
         let decoded: PersistedWorkspace =

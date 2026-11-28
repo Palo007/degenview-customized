@@ -86,3 +86,41 @@ fn a_registration_drops_the_status_query_started_before_it() {
     control.poll_service_status();
     assert_eq!(control.service_state, AlertServiceState::Enabled);
 }
+
+fn fired_event(id: u64) -> crate::model::alert::AlertTriggerEvent {
+    use crate::model::InstrumentId;
+    use crate::model::alert::{AlertAsset, AlertCurrency, AlertDeliveryRecord, AlertEventOrigin};
+    crate::model::alert::AlertTriggerEvent {
+        id,
+        alert_id: 1,
+        asset: AlertAsset::new(
+            InstrumentId::new(DataSource::Binance, "BTCUSDT"),
+            "BTC",
+            "Bitcoin",
+        ),
+        observed_value: 70_050.0,
+        target: 70_000.0,
+        currency: AlertCurrency::Usd,
+        timestamp_ms: 0,
+        quote_fingerprint: "f".into(),
+        origin: AlertEventOrigin::Live,
+        delivery: AlertDeliveryRecord::default(),
+        candle: None,
+    }
+}
+
+#[test]
+fn a_fired_alert_lands_in_the_shared_banner_unless_banners_are_off() {
+    let banner = SharedBanner::default();
+    let on = crate::model::alert::AlertNotificationSettings::default();
+    feed_banner(&banner, &[fired_event(9)], &on, 100);
+    assert_eq!(lock(&banner).price().map(|b| b.id), Some(9));
+
+    let off = SharedBanner::default();
+    let settings = crate::model::alert::AlertNotificationSettings {
+        in_app_banners_enabled: false,
+        ..on
+    };
+    feed_banner(&off, &[fired_event(9)], &settings, 100);
+    assert!(lock(&off).price().is_none());
+}

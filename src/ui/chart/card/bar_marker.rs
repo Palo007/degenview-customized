@@ -13,6 +13,7 @@ use crate::model::Timeframe;
 use crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT;
 #[cfg(test)]
 use crate::model::chart::canvas::TimeZone;
+use crate::model::chart::viewport::PriceRange;
 use crate::ui::chart::canvas::{self, CanvasStyle};
 use crate::ui::theme;
 use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Stroke, Vec2};
@@ -123,6 +124,56 @@ impl ChartCard {
         Scrolled::Done
     }
 
+    /// Brings the prices `lo..=hi` into the vertical range. When the bars on screen already
+    /// cover them nothing changes; otherwise the range is placed by hand (autoscale off, as after
+    /// a vertical pan), centred on them, at least as tall as it is now and 25% taller than they
+    /// are. A log scale works in log space and refuses prices at or below zero.
+    pub fn frame_prices(&mut self, lo: f64, hi: f64, candles: &[Kline], logarithmic: bool) {
+        let (lo, hi) = (lo.min(hi), lo.max(hi));
+        if !lo.is_finite() || !hi.is_finite() {
+            return;
+        }
+        if logarithmic && lo <= 0.0 {
+            return;
+        }
+        let constructed = self.constructed.clone();
+        let candles = constructed
+            .as_ref()
+            .map_or(candles, |built| built.klines.as_slice());
+        let total = candles.len();
+        if total == 0 {
+            return;
+        }
+        let horizontal = self.viewport.horizontal;
+        let newest = (total as f64 - 1.0 - horizontal.right_offset)
+            .round()
+            .max(0.0) as usize;
+        let newest = newest.min(total - 1);
+        let oldest = newest.saturating_sub(horizontal.visible.saturating_sub(1));
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        for candle in &candles[oldest..=newest] {
+            low = low.min(candle.low);
+            high = high.max(candle.high);
+        }
+        let current = match self.viewport.vertical.manual {
+            Some(range) if range.is_valid(logarithmic) => range,
+            _ if low <= high => PriceRange::new(low, high),
+            _ => return,
+        };
+        if current.minimum <= lo && hi <= current.maximum {
+            return;
+        }
+        let space = |price: f64| if logarithmic { price.ln() } else { price };
+        let unspace = |value: f64| if logarithmic { value.exp() } else { value };
+        let (floor, ceiling) = (space(current.minimum), space(current.maximum));
+        let span = (ceiling - floor).max((space(hi) - space(lo)) * 1.25);
+        let centre = (space(lo) + space(hi)) / 2.0;
+        let range = PriceRange::new(unspace(centre - span / 2.0), unspace(centre + span / 2.0));
+        if range.is_valid(logarithmic) {
+            self.viewport.vertical.manual = Some(range);
+        }
+    }
+
     /// How many bars the view is scrolled back from the newest.
     #[cfg(test)]
     pub fn scrolled_back(&self) -> f64 {
@@ -212,6 +263,34 @@ mod tests {
                 volume: 1.0,
             })
             .collect()
+    }
+
+    #[test]
+    fn framing_prices_the_bars_cover_changes_nothing_and_others_recentre() {
+        let bars = candles(100);
+        let mut card = ChartCard::default();
+        card.frame_prices(100.0, 100.5, &bars, false);
+        assert!(card.prices_are_autoscaled());
+        card.frame_prices(150.0, 160.0, &bars, false);
+        let range = card.viewport.vertical.manual.expect("placed by hand");
+        assert!(range.minimum <= 150.0 && 160.0 <= range.maximum);
+        assert!(((range.minimum + range.maximum) / 2.0 - 155.0).abs() < 1e-9);
+        // Already inside the hand-placed range: left alone.
+        card.frame_prices(152.0, 153.0, &bars, false);
+        assert_eq!(card.viewport.vertical.manual, Some(range));
+    }
+
+    #[test]
+    fn framing_prices_on_a_log_scale_works_in_log_space() {
+        let bars = candles(100);
+        let mut card = ChartCard::default();
+        card.frame_prices(-1.0, 5.0, &bars, true);
+        assert!(card.prices_are_autoscaled(), "non-positive refused");
+        card.frame_prices(1000.0, 1000.0, &bars, true);
+        let range = card.viewport.vertical.manual.expect("placed by hand");
+        assert!(range.minimum > 0.0 && range.minimum < 1000.0 && range.maximum > 1000.0);
+        let (down, up) = (1000.0 / range.minimum, range.maximum / 1000.0);
+        assert!((down - up).abs() < 1e-6, "symmetric in log space");
     }
 
     #[test]

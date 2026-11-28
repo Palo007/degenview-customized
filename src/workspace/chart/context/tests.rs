@@ -281,8 +281,8 @@ fn add_alert_is_refused_for_a_market_without_alerts() {
 }
 
 #[test]
-fn a_quick_order_starts_the_order_in_the_sheet_and_places_no_order() {
-    let mut rig = Rig::new().with_account();
+fn without_an_account_a_quick_order_starts_the_order_in_the_sheet_and_places_no_order() {
+    let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
     let context = rig.open(chart, 120.0);
     rig.run(
@@ -305,6 +305,139 @@ fn a_quick_order_starts_the_order_in_the_sheet_and_places_no_order() {
         rig.host.snapshot().orders.is_empty(),
         "nothing is submitted"
     );
+}
+
+fn stock_chart(rig: &mut Rig, last: f64) -> u64 {
+    let id = rig
+        .workspace
+        .add_chart_for(&InstrumentId::new(DataSource::Alpaca, "AAPL"), &rig.ctx)
+        .chart_id;
+    rig.chart_mut(id).candles = (0..10).map(|index| kline(index, last)).collect();
+    id
+}
+
+#[test]
+fn one_click_places_exactly_one_order_with_the_default_quantity() {
+    let mut rig = Rig::new().with_account();
+    let chart = stock_chart(&mut rig, 100.0);
+    let index = rig.workspace.chart_index(chart).expect("chart");
+    let order = QuickOrder {
+        side: PaperOrderSide::Sell,
+        kind: PaperOrderType::Limit,
+    };
+    rig.workspace
+        .place_quick_order(&mut rig.host, index, order, 120.0);
+    let orders = rig.host.snapshot().orders.clone();
+    assert_eq!(orders.len(), 1, "{orders:?}");
+    assert_eq!(orders[0].original_quantity, 1.0, "the default order size");
+    assert_eq!(orders[0].limit_price, Some(120.0));
+    assert!(!rig.workspace.trade.is_sheet_open(), "no ticket opens");
+}
+
+#[test]
+fn a_menu_quick_order_opens_the_prefilled_ticket_with_one_click_on_or_off() {
+    let mut rig = Rig::new().with_account();
+    rig.workspace.trade.prefs_override = Some(crate::trading::prefs::ChartTradingPrefs {
+        one_click: false,
+        ..Default::default()
+    });
+    let chart = stock_chart(&mut rig, 100.0);
+    let context = rig.open(chart, 120.0);
+    rig.run(
+        context,
+        Command::QuickOrder(QuickOrder {
+            side: PaperOrderSide::Sell,
+            kind: PaperOrderType::Limit,
+        }),
+    );
+    assert!(rig.workspace.context.confirm_order.is_none(), "no confirmation");
+    assert!(rig.workspace.trade.is_sheet_open(), "the ticket opens");
+    let draft = &rig.workspace.trade.sheet().draft;
+    assert_eq!(draft.side, degenview_brokers::Side::Sell);
+    assert_eq!(draft.class, crate::trading::model::OrderClass::Limit);
+    assert_eq!(draft.price_text, "120");
+    assert!(rig.host.snapshot().orders.is_empty(), "nothing is placed");
+}
+
+#[test]
+fn a_quick_order_uses_the_last_size_of_the_market_then_the_default() {
+    let mut rig = Rig::new().with_account();
+    rig.workspace.trade.prefs_override = Some(crate::trading::prefs::ChartTradingPrefs {
+        default_order_size: 3.0,
+        ..Default::default()
+    });
+    let chart = stock_chart(&mut rig, 100.0);
+    let index = rig.workspace.chart_index(chart).expect("chart");
+    let order = QuickOrder {
+        side: PaperOrderSide::Buy,
+        kind: PaperOrderType::Stop,
+    };
+    rig.workspace
+        .place_quick_order(&mut rig.host, index, order, 130.0);
+    assert_eq!(
+        rig.host.snapshot().orders[0].original_quantity,
+        3.0,
+        "the default"
+    );
+    let key = ChartWorkspace::order_key(&rig.workspace.charts[index]);
+    rig.workspace.trade.remember_order_size(&key, 7.0);
+    rig.workspace
+        .place_quick_order(&mut rig.host, index, order, 131.0);
+    let orders = rig.host.snapshot().orders.clone();
+    assert_eq!(
+        orders.last().unwrap().original_quantity,
+        7.0,
+        "the remembered size"
+    );
+    assert_eq!(rig.workspace.trade.order_size(&key), 7.0);
+    assert_eq!(
+        rig.workspace.trade.order_size("alpaca:MSFT"),
+        3.0,
+        "another market"
+    );
+}
+
+#[test]
+fn the_reverse_action_reaches_the_paper_host() {
+    use crate::model::paper::PaperQuote;
+    let mut rig = Rig::new().with_account();
+    let account = rig.host.snapshot().selected_account_id.expect("account");
+    let instrument =
+        crate::model::paper::PaperInstrument::chart("AAPL", "AAPL", DataSource::Alpaca);
+    rig.host
+        .process_quote(PaperQuote {
+            instrument_key: instrument.key.clone(),
+            bid: None,
+            ask: None,
+            last: Some(100.0),
+            timestamp: crate::model::watchlist::now_ms(),
+            is_market_open: true,
+        })
+        .expect("quote");
+    rig.host
+        .submit(crate::model::paper::PaperOrderRequest {
+            account_id: account,
+            instrument: instrument.clone(),
+            side: PaperOrderSide::Buy,
+            kind: PaperOrderType::Market,
+            quantity: 2.0,
+            limit_price: None,
+            stop_price: None,
+            time_in_force: Default::default(),
+            take_profit: None,
+            stop_loss: None,
+        })
+        .expect("buy");
+    assert_eq!(rig.host.snapshot().positions[0].signed_quantity, 2.0);
+    let failures = ChartWorkspace::apply_paper_overlay_actions(
+        &mut rig.host,
+        vec![PaperOverlayAction::ReversePosition {
+            account_id: account,
+            instrument_key: instrument.key,
+        }],
+    );
+    assert!(failures.is_empty(), "{failures:?}");
+    assert_eq!(rig.host.snapshot().positions[0].signed_quantity, -2.0);
 }
 
 #[test]
@@ -2347,4 +2480,167 @@ fn an_orphan_with_the_same_instance_id_but_another_script_is_kept() {
     assert_eq!(rig.drawing_ids(chart), [1]);
     rig.workspace.undo(&rig.ctx);
     assert_eq!(rig.drawing_ids(chart), [1, 2]);
+}
+
+#[test]
+fn moving_a_line_keeps_the_alerts_choice_to_follow_it_past_its_end() {
+    use crate::model::alert::{AlertCondition, LineTarget};
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    let anchor = |time_ms, price| Anchor { time_ms, price };
+    rig.chart_mut(chart).drawings = vec![
+        Drawing::build(
+            Tool::TrendLine,
+            1,
+            &[anchor(1_000, 100.0), anchor(2_000, 110.0)],
+            Tool::TrendLine.default_style(),
+        )
+        .expect("trend line"),
+    ];
+    // The alert holds the line as it was before the drawing was dragged.
+    let mut old = LineTarget::new((1_000, 100.0), (2_000, 105.0), false, false, Some(1)).unwrap();
+    old.follow_past_end = true;
+    rig.workspace.set_price_alerts(&[alert_at(
+        7,
+        "BTCUSDT",
+        AlertCondition::CrossesLineAbove { line: old },
+    )]);
+    let actions = rig.workspace.follow_moved_lines(0);
+    let [action] = actions.as_slice() else {
+        panic!("{actions:?}")
+    };
+    let (alert, _) = moved(action);
+    let line = alert.condition.line().expect("still a line alert");
+    assert_eq!(line.b_price, 110.0, "the geometry follows the drawing");
+    assert!(line.follow_past_end, "the choice is kept");
+}
+
+#[test]
+fn draw_horizontal_line_adds_one_line_at_the_price_as_one_undo_step() {
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    let context = rig.open(chart, 120.0);
+    rig.run(context, Command::DrawHorizontalLine);
+    let drawings = &rig.chart_mut(chart).drawings;
+    assert_eq!(drawings.len(), 1);
+    let anchors = drawings[0].anchors();
+    assert_eq!(anchors.len(), 1);
+    assert_eq!(anchors[0].price, 120.0);
+    assert_eq!(drawings[0].tool(), Some(Tool::HorizontalLine));
+    rig.workspace.undo(&rig.ctx);
+    assert!(rig.drawing_ids(chart).is_empty(), "one undo removes it");
+}
+
+#[test]
+fn alt_shift_s_with_a_crosshair_above_the_market_places_the_sell_limit_at_once() {
+    let mut rig = Rig::new().with_account();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace.focus_chart(chart);
+    rig.workspace.note_hover(
+        chart,
+        Some(Anchor {
+            time_ms: 5 * 86_400_000,
+            price: 120.0,
+        }),
+        None,
+    );
+    rig.workspace.request_order_at_cursor(PaperOrderSide::Sell);
+    rig.workspace.show_context_ui(&rig.ctx, &mut rig.host);
+    let orders = rig.host.snapshot().orders.clone();
+    assert_eq!(orders.len(), 1, "{orders:?}");
+    assert_eq!(orders[0].side, PaperOrderSide::Sell);
+    assert_eq!(orders[0].limit_price, Some(120.0));
+    assert_eq!(orders[0].original_quantity, 1.0);
+    assert!(!rig.workspace.trade.is_sheet_open());
+}
+
+#[test]
+fn alt_shift_b_without_a_crosshair_on_the_chart_does_nothing() {
+    let mut rig = Rig::new().with_account();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace.focus_chart(chart);
+    rig.workspace.request_order_at_cursor(PaperOrderSide::Buy);
+    rig.workspace.show_context_ui(&rig.ctx, &mut rig.host);
+    assert!(!rig.workspace.trade.is_sheet_open());
+}
+
+#[test]
+fn the_plus_menu_buy_row_opens_the_ticket_and_places_nothing() {
+    let mut rig = Rig::new().with_account();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    let mut context = rig.open(chart, 90.0);
+    context.target = chart::context::Target::PlusButton;
+    rig.run(
+        context,
+        Command::QuickOrder(QuickOrder {
+            side: PaperOrderSide::Buy,
+            kind: PaperOrderType::Limit,
+        }),
+    );
+    assert!(rig.workspace.trade.is_sheet_open());
+    let draft = &rig.workspace.trade.sheet().draft;
+    assert_eq!(draft.side, degenview_brokers::Side::Buy);
+    assert_eq!(draft.price_text, "90");
+    assert!(rig.host.snapshot().orders.is_empty(), "nothing is placed");
+}
+
+#[test]
+fn a_header_pill_places_a_market_order_at_the_default_size_with_one_click() {
+    let mut rig = Rig::new().with_account();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace
+        .quick_market_order(&mut rig.host, chart, PaperOrderSide::Buy);
+    assert!(!rig.workspace.trade.is_sheet_open(), "no ticket opens");
+    let snapshot = rig.host.snapshot();
+    let quantity = snapshot
+        .positions
+        .first()
+        .map(|position| position.quantity().abs())
+        .or_else(|| snapshot.orders.first().map(|order| order.original_quantity));
+    assert_eq!(quantity, Some(1.0), "{snapshot:?}");
+}
+
+#[test]
+fn a_header_pill_asks_once_with_one_click_off_and_places_nothing() {
+    let mut rig = Rig::new().with_account();
+    rig.workspace.trade.prefs_override = Some(crate::trading::prefs::ChartTradingPrefs {
+        one_click: false,
+        ..Default::default()
+    });
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace
+        .quick_market_order(&mut rig.host, chart, PaperOrderSide::Sell);
+    assert!(rig.workspace.context.confirm_order.is_some());
+    assert!(!rig.workspace.trade.is_sheet_open());
+    assert!(rig.host.snapshot().orders.is_empty());
+    assert!(rig.host.snapshot().positions.is_empty());
+}
+
+#[test]
+fn a_header_pill_without_a_paper_account_opens_the_ticket() {
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace
+        .quick_market_order(&mut rig.host, chart, PaperOrderSide::Buy);
+    assert!(rig.workspace.trade.is_sheet_open());
+}
+
+#[test]
+fn the_size_between_the_pills_opens_the_ticket() {
+    let mut rig = Rig::new().with_account();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace.open_market_ticket(&mut rig.host, chart);
+    assert!(rig.workspace.trade.is_sheet_open());
+    assert!(rig.host.snapshot().orders.is_empty());
+}
+
+#[test]
+fn the_pills_write_the_remembered_size_compactly() {
+    let mut rig = Rig::new().with_account();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    let key = ChartWorkspace::order_key(&rig.workspace.charts[0]);
+    rig.workspace.trade.remember_order_size(&key, 1500.0);
+    rig.workspace.configure_paper_cards(&rig.host);
+    let _ = chart;
+    assert_eq!(rig.workspace.charts[0].chart.paper.order_size, "1.5K");
 }

@@ -70,11 +70,13 @@ the workspace keeps the text in `typed_timeframe` and the toolbar calls `timefra
 | Scroll back / forward (`CHART_SCROLL_LEFT`, `CHART_SCROLL_RIGHT`; TradingView's; the navigation buttons do the same) | ← / → | ← / → |
 | Zoom in / out (`CHART_ZOOM_IN`, `CHART_ZOOM_OUT`; TradingView's Ctrl+↑/↓, the ⌘ chord is ours; the navigation buttons do the same) | ⌘↑ / ⌘↓ | Ctrl+↑ / Ctrl+↓ |
 | Create an alert on the focused chart's market (`CREATE_ALERT`; TradingView's; the toolbar's Alert does the same) | ⌥A | Alt+A |
+| Sell / buy at the crosshair price: an instant quick order, no menu (`SELL_AT_CURSOR`, `BUY_AT_CURSOR`; TradingView's) | ⌥⇧S / ⌥⇧B | Alt+Shift+S / Alt+Shift+B |
 | Go to date: a sheet over the focused chart (`GO_TO_DATE`; TradingView's Alt+G, ⌥G is ours) | ⌥G | Alt+G |
 | Percent / logarithmic scale | ⌥P / ⌥L | Alt+P / Alt+L |
 | Invert the price scale | ⌥I | Alt+I |
 | Drawing tools | ⌥T ⌥H ⌥J ⌥V ⌥C ⌥F, Rectangle ⌥⇧R | Alt+T Alt+H Alt+J Alt+V Alt+C Alt+F, Rectangle Alt+Shift+R |
 | Hide drawings | ⌃⌥H | Ctrl+Alt+H |
+| Hide or show positions and orders on the tab's charts (`HIDE_POSITIONS`; TradingView has none; the chart menu row does the same) | ⌥⇧H | Alt+Shift+H |
 | Snapshot: save, copy image, copy link | ⌥⌘S, ⇧⌘S, ⌥S | Ctrl+Alt+S, Ctrl+Shift+S, Alt+S |
 | Undo / redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z |
 

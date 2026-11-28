@@ -91,6 +91,12 @@ pub struct NoticeText {
     pub identifier: String,
 }
 
+/// Whether a notice is shown: with "only rejections" on, only a rejected order. Decided on the
+/// notice's kind, never on its text.
+pub fn shown_with(rejections_only: bool, kind: NoticeKind) -> bool {
+    !rejections_only || kind == NoticeKind::Rejected
+}
+
 pub fn notice_text(notice: &Notice, broker: &str, spec: Option<&ProductSpec>) -> NoticeText {
     let order: &LiveOrder = &notice.order;
     let side = match order.side {
@@ -218,6 +224,22 @@ mod tests {
     }
 
     const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn only_rejections_hides_every_other_kind_of_notice() {
+        let kinds = [
+            NoticeKind::Accepted,
+            NoticeKind::PartiallyFilled,
+            NoticeKind::Filled,
+            NoticeKind::Cancelled,
+            NoticeKind::Rejected,
+            NoticeKind::Expired,
+        ];
+        for kind in kinds {
+            assert!(shown_with(false, kind));
+            assert_eq!(shown_with(true, kind), kind == NoticeKind::Rejected);
+        }
+    }
 
     fn spec() -> ProductSpec {
         ProductSpec {

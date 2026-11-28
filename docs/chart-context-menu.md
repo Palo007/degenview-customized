@@ -11,17 +11,47 @@ A right-click is answered by exactly one menu, chosen by what is under the point
 | Under the pointer | Menu |
 | --- | --- |
 | A drawing (Cursor tool, no gesture in progress) | The drawing menu (`ui::drawing::layer::menu`): Settings, Copy, Duplicate, style copy/paste, lock, hide, stacking order, vertices, Delete. |
-| A paper order or position tag | Cancel order / Close position, Show in Paper panel. |
+| A paper order tag | Cancel order, Show in Paper panel, Trading settings…. |
+| Utilities group, any chart with something to trade | "Hide positions and orders" / "Show positions and orders" (`Facts.positions_hidden`, `Command::TogglePositionLines`): per chart tab, saved with it; Alt+Shift+H does the same. Position, order and bracket lines draw with the trading panel closed (`configure_paper_cards` no longer reads `panel_visible`); close, reverse and TP/SL drags act through the host as before. |
+| A paper position line or its label | Heading `SIDE qty @ entry`, Protect position (greyed "Already protected" when both brackets exist), Close position, Reverse position, a greyed "No overlapping orders and positions" row, Show in Paper panel, Trading settings…. (`PositionFacts` in `model/chart/context`.) Protect position adds the missing take profit and stop loss 1% from the entry (above for a long's take profit, mirrored for the rest); a price the market already passed is refused and announced. |
 | A price alert's arrow or pill | Edit, Pause or Resume, Delete (the pause and play icons mark the toggle). |
 | A script's pane (its plot or its value axis) | Settings, Hide or Show, **Fit to visible data** (checked when on), **Reset scale** (greyed until the pane is zoomed or moved), Visual order, Pine logs, Open Pine Studio, Remove from chart. See [Script panes](price-scale.md#script-panes). |
 | The price axis | Reset price scale, then the four [price scale modes](price-scale.md) (Regular, Percent, Indexed to 100, Logarithmic; the active one checked). |
 | The time axis | Go to date… (Alt+G), Reset chart view. |
+| The "+" button on the crosshair line (a click, not a right-click) | Its own menu at that price (below): alert, Sell/Buy @ price, Add order…, horizontal line. |
 | Empty plot | The background menu (below). |
 
 A right-click never pans, draws, changes the tool or finishes anything else: drags and clicks that
 move the chart or draw are primary-button only. With a drawing tool armed or a gesture in
 progress, an empty-plot right-click opens nothing (a polyline still finishes on right-click, as
 before).
+
+### The + button
+
+The crosshair carries a bare "+" 12 px left of the plot's right edge, on the crosshair's price
+(`ui/chart/card/plus_button.rs`). It shows when the crosshair belongs to this chart and has axis
+tags, and not while a drawing tool is armed or a gesture is under way. It is registered after the
+plot's click-and-drag sense, so a press on it never pans, draws or selects (egui: the widget
+registered later wins). Over it the plot is not hovered, so `report_hover` reads the pointer as the
+crosshair line's own and the button stays. A click carries the button's price and time in a
+`ContextRequest` (`Target::PlusButton`; `ChartPointer::plus_menu`), so the pointer wandering
+afterwards changes nothing and the crosshair is not frozen. The workspace opens a `kit::fitted_menu`
+at the button with `trading_items`: "Add alert on <SYM> at <p>…" (Alt+A; "on <indicator>" where
+available), "Sell <SYM> @ <p> limit|stop" (Alt+Shift+S), "Buy <SYM> @ <p> limit|stop" (Alt+Shift+B),
+"Add order on <SYM> at <p>…" and "Draw horizontal line at <p>" (Alt+H). Sell and Buy rows show no
+size; a click opens the trading panel's order ticket prefilled with side, price and order type
+(`open_order_at_price` / `open_ticket`) and places nothing. The same rows of the right-click
+background menu do the same. On a broker venue the ticket is the live one with its own
+confirmation. The tooltip reads "Actions at <price>". `gallery_of_the_plus_menu` (ignored; set
+`DEGENVIEW_GALLERY_DIR`) draws it.
+
+**Instant orders.** Alt+Shift+S / Alt+Shift+B (`request_order_at_cursor`) place the quick order the
+crosshair price suggests, on the focused chart, without a menu (the menu rows only open the ticket;
+only these keys and the header pills are instant; one-click on: placed at the last size used on that market, else Settings ▸
+Trading ▸ Default order size; one-click off: one short confirmation; a live broker or no paper
+account: the ticket). The header BUY / SELL pills (`ChartTradingPrefs.buy_sell_buttons`) follow the
+same rules for a market order at the last price (`quick_market_order`), and show the size between
+them (`compact_size`, e.g. 1K); a click on the size opens the order ticket.
 
 ### The background menu
 
@@ -56,6 +86,20 @@ price under the click and the target. The price is read through the chart's own 
 `check`s the snapshot against the live workspace: the chart must still exist and still show the
 same market, and a pane, alert, order or position the menu was opened on must still be there.
 Otherwise nothing is done and a message says why.
+
+### Protecting a paper position
+
+A paper position's label has a TP chip above it and an SL chip below it (only while the pointer is on
+the label or its line, or controls are always on). Drag a chip: a ghost line follows the pointer on
+the tick grid, labelled `qty | P&L` (the P&L the position would have there, `pnl_at`); releasing adds
+a take profit (a limit exit) or stop loss (a stop exit) sized to the whole position through
+`PaperHost::protect_position`; Escape drops the drag. A chip is hidden while that protection exists.
+A protection line has a minus button ("Cancel take profit" / "Cancel stop loss", the existing cancel)
+and drags like any order marker (the existing modify). The engine's `protect_position` refuses a
+take profit on the loss side of the mark and a stop on the profit side
+(`PaperTradingError::ProtectionOnWrongSide`), moves an existing protection of that role instead of
+adding a second, and puts the new exit in the OCO group of the other one, with no parent order.
+Paper only: broker lines have no brackets (`docs/broker-trading.md`).
 
 ## Order types
 

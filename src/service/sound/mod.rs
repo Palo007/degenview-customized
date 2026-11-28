@@ -11,6 +11,8 @@
 pub enum Sound {
     /// A paper order was filled.
     OrderFilled,
+    /// A price or script alert fired.
+    AlertTriggered,
 }
 
 /// Plays sounds. A trait so the code deciding when to play can be tested without an audio device.
@@ -35,6 +37,7 @@ mod platform {
     fn name(sound: Sound) -> &'static objc2_foundation::NSString {
         match sound {
             Sound::OrderFilled => ns_string!("Glass"),
+            Sound::AlertTriggered => ns_string!("Funk"),
         }
     }
 
@@ -58,6 +61,7 @@ mod platform {
     fn alias(sound: Sound) -> &'static str {
         match sound {
             Sound::OrderFilled => "SystemNotification",
+            Sound::AlertTriggered => "SystemExclamation",
         }
     }
 
@@ -85,6 +89,7 @@ mod platform {
     fn theme_id(sound: Sound) -> &'static str {
         match sound {
             Sound::OrderFilled => "message",
+            Sound::AlertTriggered => "bell",
         }
     }
 

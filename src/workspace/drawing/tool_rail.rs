@@ -42,6 +42,7 @@ impl ChartWorkspace {
                 .iter()
                 .any(|chart| chart.is_market() && chart.source != DataSource::CoinMarketCap),
             unseen_alerts: self.alerts.unseen(),
+            alerts_open: self.alerts_pane.open,
             sync: self.sync,
             can_link: self.market_charts() > 1,
             unlinkable: self
@@ -52,7 +53,7 @@ impl ChartWorkspace {
                 .collect(),
             favorites,
         };
-        let mut actions = Vec::new();
+        let actions = Vec::new();
         for action in tool_sidebar::show(ui, &input) {
             match action {
                 ToolSidebarAction::Select(tool) => self.toggle_tool(tool),
@@ -80,7 +81,7 @@ impl ChartWorkspace {
                 ToolSidebarAction::TogglePaper => {
                     self.trade.toggle_panel();
                 }
-                ToolSidebarAction::OpenAlerts => actions.push(WorkspaceAction::OpenAlerts),
+                ToolSidebarAction::OpenAlerts => self.toggle_alerts_pane(),
                 ToolSidebarAction::SetSync(sync) => self.set_sync(sync),
                 ToolSidebarAction::ToggleFavorite(item) => self.toggle_favorite(item),
             }

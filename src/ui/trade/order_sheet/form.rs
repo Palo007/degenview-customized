@@ -303,6 +303,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
             state.stage = Stage::Confirming(binding.clone());
         } else {
             state.stage = Stage::Sending(backend.submit(market, &state.draft, &binding));
+            state.note_sent(market);
         }
     }
 

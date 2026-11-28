@@ -28,6 +28,7 @@ pub fn paint(ui: &Ui, rect: Rect, section: SettingsSection) {
         SettingsSection::PineStudio => art.pine_studio(),
         SettingsSection::Alpaca => art.alpaca(),
         SettingsSection::Brokers => art.brokers(),
+        SettingsSection::Trading => art.trading(),
         SettingsSection::CoinMarketCap => art.coinmarketcap(),
         SettingsSection::Ai => art.ai(),
         SettingsSection::Notifications => art.notifications(),
@@ -245,6 +246,28 @@ impl Art<'_> {
         let chip = Rect::from_min_size(card.left_top() + vec2(-7.0, -5.0), vec2(30.0, 12.0));
         self.chip(chip);
         self.glyph(Icon::ArrowLeftRight, chip.center(), 9.0, Color32::WHITE);
+    }
+
+    /// A position line with its pill, a take profit above and a stop loss below.
+    fn trading(&self) {
+        let card = self.scene();
+        let rows = [
+            (card.top() + 12.0, kit::GREEN, 11.0),
+            (card.top() + 24.0, ghost(), 17.0),
+            (card.top() + 36.0, kit::RED, 11.0),
+        ];
+        for (y, color, pill_width) in rows {
+            self.painter.hline(
+                card.left() + 9.0..=card.right() - 9.0,
+                y,
+                Stroke::new(1.3, color),
+            );
+            let pill = Rect::from_center_size(pos2(card.left() + 24.0, y), vec2(pill_width, 7.0));
+            self.painter.rect_filled(pill, 3.0, color);
+        }
+        let chip = Rect::from_min_size(card.left_top() + vec2(-7.0, -5.0), vec2(30.0, 12.0));
+        self.chip(chip);
+        self.glyph(Icon::ChartUptrend, chip.center(), 9.0, Color32::WHITE);
     }
 
     /// A gauge from red to green with its needle, and a coin.

@@ -2,6 +2,7 @@
 //! snapshot that persists them. Mirrors `PaperTradingModels.swift` with `Decimal` mapped
 //! to `f64`, `UUID` to `u64` and `Date` to epoch milliseconds.
 
+pub mod display;
 pub mod engine;
 pub mod export;
 pub mod format;
@@ -593,6 +594,8 @@ pub enum PaperTradingError {
         available: f64,
     },
     UnsupportedSymbol,
+    /// A take profit or stop loss on the wrong side of the current price; the text says which.
+    ProtectionOnWrongSide(String),
 }
 
 impl PaperTradingError {
@@ -601,7 +604,9 @@ impl PaperTradingError {
             Self::AccountNotFound => "Paper account not found.".to_owned(),
             Self::OrderNotFound => "Paper order not found.".to_owned(),
             Self::InvalidTransition => "The order can no longer be changed.".to_owned(),
-            Self::InvalidQuantity(message) | Self::InvalidPrice(message) => message.clone(),
+            Self::InvalidQuantity(message)
+            | Self::InvalidPrice(message)
+            | Self::ProtectionOnWrongSide(message) => message.clone(),
             Self::StaleMarketData => {
                 "Order cannot be simulated reliably because market data is stale.".to_owned()
             }

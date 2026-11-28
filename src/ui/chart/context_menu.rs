@@ -148,6 +148,10 @@ fn hint_label(hint: Hint) -> String {
         Hint::Paste => shortcut::PASTE.label(),
         Hint::ResetChartView => shortcut::RESET_CHART_VIEW.label(),
         Hint::GoToDate => shortcut::GO_TO_DATE.label(),
+        Hint::CreateAlert => shortcut::CREATE_ALERT.label(),
+        Hint::SellAtCursor => shortcut::SELL_AT_CURSOR.label(),
+        Hint::BuyAtCursor => shortcut::BUY_AT_CURSOR.label(),
+        Hint::HorizontalLine => shortcut::TOOL_HORIZONTAL_LINE.label(),
     }
 }
 
@@ -164,6 +168,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::CopyPrice => Icon::CopyDoc,
         Command::Paste => Icon::Clipboard,
         Command::AddAlert => Icon::Bell,
+        Command::DrawHorizontalLine => Icon::LineHorizontal,
         Command::QuickOrder(order) => match order.side {
             PaperOrderSide::Sell => Icon::ArrowDown,
             PaperOrderSide::Buy => Icon::ArrowUp,
@@ -173,6 +178,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::ToggleTable => Icon::List,
         Command::ToggleObjectTree => Icon::Layers,
         Command::ToggleSessionStats => Icon::ChartUptrend,
+        Command::TogglePositionLines => Icon::Eye,
         Command::ExplainRange => Icon::Sparkles,
         Command::ApplyTemplate(_) => Icon::Palette,
         Command::SaveTemplate => Icon::Plus,
@@ -187,6 +193,8 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::EditAlert(_) => Icon::Pencil,
         Command::PineLogs(_) => Icon::DocText,
         Command::CancelOrder(_) | Command::ClosePosition(_) => Icon::Xmark,
+        Command::ReversePosition(_) => Icon::ArrowLeftRight,
+        Command::OpenTradingSettings => Icon::Gear,
         _ => return None,
     })
 }
@@ -882,6 +890,49 @@ mod tests {
             }
             screen.save(name, last.expect("a frame"));
         }
+    }
+
+    /// `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_the_plus_menu -- --ignored`.
+    #[test]
+    #[ignore = "writes pictures; run by hand"]
+    fn gallery_of_the_plus_menu() {
+        use crate::model::chart::context::{ChartContext, Facts, Target, menu};
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        if gallery_dir().is_none() {
+            return;
+        }
+        let context = ChartContext {
+            chart_id: 1,
+            symbol: "BTCUSDT".to_owned(),
+            source: crate::model::DataSource::Binance,
+            time_ms: Some(1_700_000_000_000),
+            price: Some(118_151.0),
+            target: Target::PlusButton,
+        };
+        let facts = Facts {
+            last_price: Some(118_000.0),
+            tick: 0.01,
+            ..Facts::default()
+        };
+        let entries = menu(&context, &facts);
+        let mut screen = Screen::new(vec2(360.0, 220.0));
+        crate::ui::theme::apply(&screen.ctx, crate::ui::theme::AppTheme::Dark);
+        let mut state = MenuState::default();
+        let mut last = None;
+        for _ in 0..4 {
+            crate::ui::theme::sync(&screen.ctx);
+            last = Some(screen.run(Vec::new(), |ui| {
+                show(
+                    ui.ctx(),
+                    Id::new("plus-menu"),
+                    pos2(20.0, 20.0),
+                    &entries,
+                    &mut state,
+                    ui.ctx().content_rect(),
+                );
+            }));
+        }
+        screen.save("plus-menu", last.expect("a frame"));
     }
 
     #[test]

@@ -521,6 +521,17 @@ pub const GO_TO_DATE: Shortcut =
 pub const CREATE_ALERT: Shortcut =
     Shortcut::new(&[Chord::new(Key::A).alt()], &[Chord::new(Key::A).alt()]);
 
+/// Sell / buy at the crosshair price (a limit or stop order, whichever the price suggests):
+/// TradingView's Alt+Shift+S and Alt+Shift+B. The same chord on a Mac, like `TOOL_RECTANGLE`.
+pub const SELL_AT_CURSOR: Shortcut = Shortcut::new(
+    &[Chord::new(Key::S).alt().shift()],
+    &[Chord::new(Key::S).alt().shift()],
+);
+pub const BUY_AT_CURSOR: Shortcut = Shortcut::new(
+    &[Chord::new(Key::B).alt().shift()],
+    &[Chord::new(Key::B).alt().shift()],
+);
+
 /// The shortcut that arms `tool`, for the tools that have one.
 pub fn tool(tool: crate::model::Tool) -> Option<Shortcut> {
     match (tool.hotkey()?, tool.hotkey_shift()) {
@@ -564,6 +575,13 @@ pub const TOGGLE_COPILOT: Shortcut = Shortcut::new(
 pub const HIDE_DRAWINGS: Shortcut = Shortcut::new(
     &[Chord::new(Key::H).control().alt()],
     &[Chord::new(Key::H).control().alt()],
+);
+
+/// Hides or shows the position, order and bracket lines of the focused tab's charts. TradingView
+/// has none; Alt+Shift+H sits beside Alt+H (the horizontal line) and Ctrl+Alt+H (drawings).
+pub const HIDE_POSITIONS: Shortcut = Shortcut::new(
+    &[Chord::new(Key::H).alt().shift()],
+    &[Chord::new(Key::H).alt().shift()],
 );
 
 /// Saves the focused chart's snapshot as an image file.
@@ -692,7 +710,7 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 76] = [
+    pub(crate) const ALL: [(&str, Shortcut); 79] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),
@@ -748,6 +766,7 @@ pub(crate) mod tests {
         ("object tree", TOGGLE_OBJECT_TREE),
         ("co-pilot", TOGGLE_COPILOT),
         ("hide drawings", HIDE_DRAWINGS),
+        ("hide positions", HIDE_POSITIONS),
         ("snapshot download", SNAPSHOT_DOWNLOAD),
         ("snapshot copy image", SNAPSHOT_COPY_IMAGE),
         ("snapshot copy link", SNAPSHOT_COPY_LINK),
@@ -769,6 +788,8 @@ pub(crate) mod tests {
         ("zoom out", CHART_ZOOM_OUT),
         ("create alert", CREATE_ALERT),
         ("go to date", GO_TO_DATE),
+        ("sell at cursor", SELL_AT_CURSOR),
+        ("buy at cursor", BUY_AT_CURSOR),
     ];
 
     #[test]
