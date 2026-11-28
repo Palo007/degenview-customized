@@ -64,12 +64,7 @@ impl Overlays for LiveOverlays<'_> {
         view: &View,
     ) {
         if self.replay.selecting {
-            let synthetic_bars = data.synthetic();
-            let pick_time = |index: usize| {
-                synthetic_bars
-                    .and_then(|all| all.get(index))
-                    .map_or(data.bars[index].open_time, |bar| bar.open_time)
-            };
+            let pick_time = |index: usize| data.bar_open_time(index);
             self.card.handle_start_pick(
                 self.ui,
                 self.response,

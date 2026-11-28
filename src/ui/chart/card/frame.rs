@@ -56,6 +56,13 @@ impl FrameData<'_> {
     pub(super) fn synthetic(&self) -> Option<&[SyntheticBar]> {
         self.constructed.map(|built| built.series.bars.as_slice())
     }
+
+    /// The open time of bar `index`: a synthetic bar's own, else the candle's.
+    pub(super) fn bar_open_time(&self, index: usize) -> i64 {
+        self.synthetic()
+            .and_then(|all| all.get(index))
+            .map_or(self.bars[index].open_time, |bar| bar.open_time)
+    }
 }
 
 /// Where a frame's parts go.
