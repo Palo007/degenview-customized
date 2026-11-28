@@ -279,6 +279,15 @@ impl ChartCard {
                 "Vol".to_owned(),
                 crate::model::watchlist::quote::compact_number(candle.volume),
             ));
+            // The Volume MA beside it, once it has enough bars behind it.
+            if info.indicators.volume_ma_in_status
+                && let Some(average) = info.indicators.volume_ma.get(index).copied().flatten()
+            {
+                items.push((
+                    "Vol MA".to_owned(),
+                    crate::model::watchlist::quote::compact_number(average),
+                ));
+            }
         }
         // The market's own price, apart from the constructed bar's.
         if constructed.is_some()

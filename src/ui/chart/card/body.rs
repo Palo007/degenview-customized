@@ -643,7 +643,7 @@ impl ChartCard {
             drawing,
             indicator_hit,
             on_overlay_card,
-            &data.indicators.drawn(),
+            &data.indicators.drawn_on(self.timeframe),
         );
         let overlay_action = overlay_action.or(indicator_action);
         pointer.overlay_action = overlay_action;

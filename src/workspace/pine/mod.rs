@@ -1,6 +1,7 @@
 //! Pine scripts and built-in indicators on a chart: the views the app and MCP take, and applying, changing and removing them.
 
 pub(in crate::workspace) mod logs;
+mod volume;
 
 use super::ChartWorkspace;
 use super::chart::Chart;
@@ -712,6 +713,7 @@ impl ChartWorkspace {
     /// Closes the script dialog without keeping what it previewed. Used by anything that takes the
     /// dialog away (another popover, a layout switch, quitting).
     pub(super) fn cancel_script_dialog(&mut self) {
+        self.cancel_volume_dialog();
         let Some(dialog) = self.script_popover.take() else {
             return;
         };

@@ -293,6 +293,8 @@ pub struct IndicatorSeries {
     pub volume_growing: Vec<bool>,
     /// Volume's moving average; empty unless Volume and its average are on.
     pub volume_ma: Vec<Option<f64>>,
+    /// Whether the status line reads the average out beside the volume.
+    pub volume_ma_in_status: bool,
 }
 
 impl IndicatorSeries {
@@ -318,6 +320,7 @@ impl IndicatorSeries {
             if config.volume.show_ma {
                 series.volume_ma =
                     volume_sma(candles, config.volume.ma_length)[start..end].to_vec();
+                series.volume_ma_in_status = config.volume.values_in_status_line;
             }
         }
         if config.show_rsi {

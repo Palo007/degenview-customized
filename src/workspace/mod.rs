@@ -180,6 +180,8 @@ pub struct ChartWorkspace {
     settings_chart: Option<u64>,
     /// The Inputs and Style popover of an applied script, up beside its chip or settings row.
     script_popover: Option<PineSettingsDialog>,
+    /// The settings dialog of the Volume indicator, up for one chart.
+    volume_dialog: Option<crate::ui::chart::volume_dialog::VolumeSettingsDialog>,
     /// The settings of a compared market, up beside its row on the chart's overlay card.
     overlay_popover: Option<OverlaySettingsPopover>,
     /// The armed tool, the strip's options, the selection and the dialogs about drawings.
@@ -325,6 +327,7 @@ impl ChartWorkspace {
             overlay_hub: overlay::OverlayHub::new(),
             settings_chart: None,
             script_popover: None,
+            volume_dialog: None,
             overlay_popover: None,
             tools: DrawingTools::default(),
             removing_chart: None,
@@ -744,6 +747,7 @@ impl ChartWorkspace {
         }
         // Before the sheet, so the popover takes an Esc the sheet would otherwise act on.
         self.show_script_popover(&ctx);
+        self.show_volume_dialog(&ctx);
         self.show_overlay_popover(&ctx);
         self.show_drawing_properties(&ctx);
         self.confirm_drawings_removal(&ctx);

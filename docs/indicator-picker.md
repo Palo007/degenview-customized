@@ -117,11 +117,26 @@ selected, are measured each frame.
   and its legend row is lit. Selecting clears the drawing selection and selecting a drawing clears
   this. A click elsewhere on the chart, a press outside the card, or Esc lets go.
 - **Double click** opens the same settings the legend's row opens (`Action::ConfigureScript`,
-  anchored at the pointer; a built-in opens the chart's indicator settings).
+  anchored at the pointer; Volume opens its own dialog, other built-ins the chart's indicator
+  settings).
 - **Delete or Backspace** removes the selected indicator through the legend's own actions
   (`Action::RemoveScript` / `Action::Remove`), so it is one undo step. Not while a text field or a
   dialog has the keyboard (`egui_wants_keyboard_input`, `DrawingFrame::keys_blocked`).
 - Indicators the co-pilot added over MCP are ordinary instances, so all of this applies to them.
+
+## Volume's settings dialog
+
+Volume is the one built-in with a TradingView-style dialog (`ui/chart/volume_dialog.rs`; the
+workspace side, preview/Cancel/one undo step on OK, is `workspace/pine/volume.rs`). It opens from
+the strip's gear and name, the chip's Settings… item, and a double click on its bars or average
+(`Action::ConfigureVolume`). The settings are `VolumeSettings` in `IndicatorConfig.volume`:
+Inputs (MA Length, Color based on previous close), Style (Growing and Falling colours, an unset one
+follows the chart's up/down colour at the bars' translucency; the Volume MA line, off by default,
+amber `VOLUME_MA_COLOR`, with thickness and line style; Values in status line) and Visibility (the
+drawings' per-timeframe rows, applied through `IndicatorConfig::drawn_on(timeframe)`: use it, not
+`drawn()`, wherever a timeframe is at hand). The average shows as "Vol MA" after "Vol" in the
+header readout and the values tooltip. TradingView's Precision, Labels on price scale and Inputs in
+status line are not offered: the volume band has no scale of its own.
 - The selection is view state on the card (`selected_indicator`), not saved. Not covered: the
   Trend flips markers (no line), and a pane's own forced overlay plots are hit as the script's.
 - Tests: `card/indicator_pick_tests.rs` and `plot_hit.rs`.

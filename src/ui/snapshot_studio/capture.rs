@@ -184,7 +184,7 @@ impl ChartCapture {
     /// Whether any built-in indicator or script has something on the chart: what the Include
     /// toggle for indicators can switch off.
     pub fn has_indicators(&self) -> bool {
-        let drawn = self.parts.indicators.drawn();
+        let drawn = self.parts.indicators.drawn_on(Some(self.parts.timeframe));
         let built_in = drawn.show_volume
             || drawn.show_rsi
             || drawn.show_ema

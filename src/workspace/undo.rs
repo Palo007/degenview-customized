@@ -373,7 +373,7 @@ impl ChartWorkspace {
 
     /// A settings dialog previews on the chart; an undo then would fight its revert.
     fn settings_dialog_open(&self) -> bool {
-        self.script_popover.is_some() || self.tools.has_dialog()
+        self.script_popover.is_some() || self.volume_dialog.is_some() || self.tools.has_dialog()
     }
 
     /// Shows `item` on `chart_id` as one undo step: the market it had comes back, with the

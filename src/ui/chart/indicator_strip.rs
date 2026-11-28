@@ -35,6 +35,8 @@ pub enum Action {
     /// Open (or put away) a script's settings popover, pointing at the chip `Rect`.
     ConfigureScript(u64, Rect),
     OpenIndicatorSettings,
+    /// Open (or put away) Volume's settings dialog.
+    ConfigureVolume,
     /// Open the Pine logs pane on a script.
     OpenPineLogs(u64),
     /// Open (or put away) a compared market's settings popover, pointing at its row `Rect` on
@@ -187,7 +189,10 @@ impl Item {
     }
 
     fn has_settings(&self) -> bool {
-        matches!(self.kind, Kind::Script(_) | Kind::BuiltIn(BuiltIn::Ema))
+        matches!(
+            self.kind,
+            Kind::Script(_) | Kind::BuiltIn(BuiltIn::Ema | BuiltIn::Volume)
+        )
     }
 
     fn title_galley(&self, ui: &Ui, visible_color: Color32) -> Arc<Galley> {
@@ -500,6 +505,7 @@ fn row(
     if name_response.clicked() {
         match item.kind {
             Kind::BuiltIn(BuiltIn::Ema) => {}
+            Kind::BuiltIn(BuiltIn::Volume) => *action = Some(Action::ConfigureVolume),
             Kind::Script(script) => *action = Some(Action::ConfigureScript(script, rect)),
             Kind::BuiltIn(_) => *action = Some(Action::ToggleVisible(item.kind)),
         }
@@ -607,6 +613,11 @@ fn control_buttons(item: &Item) -> Vec<Control> {
             label: "Settings",
             action: Action::OpenIndicatorSettings,
         }),
+        Kind::BuiltIn(BuiltIn::Volume) => buttons.push(Control {
+            icon: Icon::Sliders,
+            label: "Settings",
+            action: Action::ConfigureVolume,
+        }),
         Kind::Script(id) => buttons.push(Control {
             icon: Icon::Sliders,
             label: "Settings",
@@ -682,6 +693,12 @@ fn item_menu(
         Kind::BuiltIn(BuiltIn::Ema) => {
             kit::menu_separator(ui);
             ema_menu(ui, config, action);
+        }
+        Kind::BuiltIn(BuiltIn::Volume) => {
+            if kit::menu_item(ui, Icon::Sliders, "Settings…", true, false) {
+                *action = Some(Action::ConfigureVolume);
+                ui.close();
+            }
         }
         Kind::Script(id) => {
             if kit::menu_item(ui, Icon::Sliders, "Settings…", true, false) {

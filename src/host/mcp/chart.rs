@@ -285,7 +285,7 @@ fn chart_info(workspace: &ChartWorkspace, chart: ChartSummary) -> ChartInfo {
             chart.chart_type.slug()
         }
         .to_owned(),
-        indicators: indicators_info(indicators),
+        indicators: indicators_info(indicators, workspace.timeframe()),
         panes: chart
             .panes
             .into_iter()
@@ -309,8 +309,8 @@ fn chart_info(workspace: &ChartWorkspace, chart: ChartSummary) -> ChartInfo {
 }
 
 /// What the chart draws now: applied and not hidden with its eye.
-fn indicators_info(config: IndicatorConfig) -> IndicatorsInfo {
-    let drawn = config.drawn();
+fn indicators_info(config: IndicatorConfig, timeframe: Timeframe) -> IndicatorsInfo {
+    let drawn = config.drawn_on(Some(timeframe));
     IndicatorsInfo {
         volume: drawn.show_volume,
         rsi: drawn.show_rsi,
@@ -339,7 +339,7 @@ pub fn apply_indicator(
                 IndicatorOutcome::Updated => IndicatorStatus::Updated,
                 IndicatorOutcome::AlreadyApplied => IndicatorStatus::AlreadyApplied,
             },
-            indicators: indicators_info(config),
+            indicators: indicators_info(config, workspace.timeframe()),
         }),
         Err(IndicatorError::NoSuchChart) => Err(McpError::NotFound(format!(
             "No chart {chart_id} in workspace {workspace_id}"
@@ -746,7 +746,7 @@ pub fn remove_indicator(
                 RemoveOutcome::Removed => IndicatorStatus::Removed,
                 RemoveOutcome::NotApplied => IndicatorStatus::NotApplied,
             },
-            indicators: indicators_info(config),
+            indicators: indicators_info(config, workspace.timeframe()),
         }),
         Err(_) => Err(no_chart(workspace, chart_id)),
     }

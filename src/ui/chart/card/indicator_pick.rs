@@ -6,6 +6,7 @@
 //! the drawing selection and the other way round.
 
 use super::ChartCard;
+use crate::model::BuiltIn;
 use crate::ui::chart::indicator_strip::{Action, Kind};
 use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::pine::chart_render::{LINE_REACH, PlotShapes};
@@ -113,6 +114,7 @@ pub(super) fn removal(kind: Kind) -> Action {
 /// indicator settings for a built-in.
 pub(super) fn settings(kind: Kind, pointer: Pos2) -> Action {
     match kind {
+        Kind::BuiltIn(BuiltIn::Volume) => Action::ConfigureVolume,
         Kind::BuiltIn(_) => Action::OpenIndicatorSettings,
         Kind::Script(id) => {
             Action::ConfigureScript(id, Rect::from_center_size(pointer, egui::Vec2::splat(1.0)))

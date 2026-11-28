@@ -765,7 +765,7 @@ impl ChartCard {
     /// The up and down colours of what the chart is drawing: the selected type's own where it has
     /// them, else the saved bullish/bearish palette. Volume bars, the last-price tag and the
     /// trend flips use them, so recolouring the bars recolours those too.
-    fn up_down_colors(&self) -> (Color32, Color32) {
+    pub fn up_down_colors(&self) -> (Color32, Color32) {
         let base = (
             opaque_rgba(self.appearance.bullish),
             opaque_rgba(self.appearance.bearish),

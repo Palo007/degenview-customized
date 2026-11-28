@@ -82,7 +82,7 @@ impl ChartWorkspace {
         enabled: bool,
     ) {
         // An indicator dialog's live preview is not part of the layout until OK: wait for it.
-        if self.script_popover.is_some() {
+        if self.script_popover.is_some() || self.volume_dialog.is_some() {
             return;
         }
         let mut state = std::mem::take(&mut self.layout.autosave);
@@ -98,7 +98,7 @@ impl ChartWorkspace {
     /// The periodic save: like [`Self::flush_autosave`], but a chart with an indicator dialog open
     /// is left alone (false), so the dialog stays open; its edits are saved after OK.
     pub fn flush_autosave_unless_editing(&mut self) -> bool {
-        if self.script_popover.is_some() {
+        if self.script_popover.is_some() || self.volume_dialog.is_some() {
             return false;
         }
         self.flush_autosave()

@@ -832,6 +832,7 @@ impl ChartWorkspace {
                         Action::ConfigureScript(id, anchor) => {
                             self.toggle_script_popover(chart_id, id, anchor);
                         }
+                        Action::ConfigureVolume => self.toggle_volume_dialog(chart_id),
                         Action::OpenPineLogs(id) => self.open_pine_logs(chart_id, Some(id)),
                         Action::ConfigureOverlay(id, anchor) => {
                             self.toggle_overlay_popover(chart_id, id, anchor);

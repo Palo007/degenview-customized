@@ -21,3 +21,4 @@ pub mod symbol_picker;
 pub mod table_view;
 pub mod type_menu;
 pub mod visibility_form;
+pub mod volume_dialog;
