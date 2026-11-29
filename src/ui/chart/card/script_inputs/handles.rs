@@ -36,8 +36,10 @@ impl ChartCard {
         &mut self,
         ctx: &egui::Context,
         chart_id: u64,
+        held: bool,
     ) -> Option<HandleSet> {
-        if self.input_pick.is_some() {
+        // A drawing tool, a replay or logs pick and Select portion own the pointer.
+        if held || self.input_pick.is_some() {
             return None;
         }
         let Some(Kind::Script(id)) = self.selected_indicator else {
@@ -116,6 +118,11 @@ pub(in crate::ui::chart::card) fn show(
     let line = Stroke::new(1.0, theme::with_alpha_byte(theme::text_secondary(), 110));
     let ctx = ui.ctx().clone();
     let escape = ui.input(|input| input.key_pressed(Key::Escape));
+    let (any_down, released) =
+        ui.input(|input| (input.pointer.any_down(), input.pointer.any_released()));
+    // No button down and none just released: a drag key left over is stale.
+    let idle = !any_down && !released;
+    // Past the right edge the pointer snaps to the last bar, for the tag and the saved value alike.
     let bar_at = |x: f32| {
         overlay::candle_at(
             x,
@@ -125,6 +132,11 @@ pub(in crate::ui::chart::card) fn show(
             view.start,
             view.end,
         )
+        .or_else(|| {
+            (x >= plot.right() - 0.5)
+                .then(|| view.end.checked_sub(1))
+                .flatten()
+        })
         .map(|index| data.bar_open_time(index))
     };
     let price_at = |y: f32| {
@@ -137,6 +149,9 @@ pub(in crate::ui::chart::card) fn show(
             if step.want != part {
                 continue;
             }
+            let id = Id::new(("input-handle", chart_id, set.instance_id, index));
+            let drag_key = id.with("drag");
+            let cancel_key = id.with("cancelled");
             let rest_x = time.map(|time| projection.x(time));
             let rest_y = price.map(|price| view.scale.y(price));
             let needs_x = part != Want::Price;
@@ -144,10 +159,19 @@ pub(in crate::ui::chart::card) fn show(
             if (needs_x && !rest_x.is_some_and(|x| plot.x_range().contains(x)))
                 || (needs_y && !rest_y.is_some_and(|y| plot.y_range().contains(y)))
             {
+                // Off the plot mid-drag: nothing may stay behind for the next press.
+                ctx.data_mut(|data| {
+                    data.remove::<Pos2>(drag_key);
+                    data.remove::<bool>(cancel_key);
+                });
                 continue;
             }
-            let id = Id::new(("input-handle", chart_id, set.instance_id, index));
-            let drag_key = id.with("drag");
+            if idle {
+                ctx.data_mut(|data| {
+                    data.remove::<Pos2>(drag_key);
+                    data.remove::<bool>(cancel_key);
+                });
+            }
             let dragged = ctx.data(|data| data.get_temp::<Pos2>(drag_key));
             let x = match (needs_x, dragged, rest_x) {
                 (true, Some(at), _) => at.x.clamp(plot.left(), plot.right()),
@@ -182,8 +206,18 @@ pub(in crate::ui::chart::card) fn show(
             } else {
                 (theme::text_secondary(), theme::surface())
             };
+            if touched.dragging && escape {
+                // Esc ends the drag where it was: the handle goes back, the release saves nothing,
+                // and the grid never sees the key.
+                ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape));
+                ctx.data_mut(|data| {
+                    data.insert_temp(cancel_key, true);
+                    data.remove::<Pos2>(drag_key);
+                });
+            }
+            let cancelled = ctx.data(|data| data.get_temp::<bool>(cancel_key)).unwrap_or(false);
             if touched.dragging {
-                if let Some(at) = touched.pos {
+                if let (Some(at), false) = (touched.pos, cancelled) {
                     ctx.data_mut(|data| data.insert_temp(drag_key, at));
                 }
                 ctx.set_cursor_icon(CursorIcon::Grabbing);
@@ -240,14 +274,22 @@ pub(in crate::ui::chart::card) fn show(
                 );
             }
             if !touched.dragging && touched.stopped {
-                ctx.data_mut(|data| data.remove::<Pos2>(drag_key));
+                ctx.data_mut(|data| {
+                    data.remove::<Pos2>(drag_key);
+                    data.remove::<bool>(cancel_key);
+                });
                 ctx.request_repaint();
-                if escape {
+                if escape || cancelled {
                     continue;
                 }
                 let Some(at) = touched.pos.or(dragged) else {
                     continue;
                 };
+                // The value saved is the one shown: the pointer clamped to the plot.
+                let at = Pos2::new(
+                    at.x.clamp(plot.left(), plot.right()),
+                    at.y.clamp(plot.top(), plot.bottom()),
+                );
                 let new_time = if needs_x { bar_at(at.x) } else { None };
                 let new_price = needs_y.then(|| price_at(at.y));
                 if needs_x && new_time.is_none() {

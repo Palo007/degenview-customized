@@ -257,7 +257,9 @@ fn drag(
 ) -> Vec<indicator_strip::Action> {
     let mut actions = Vec::new();
     let mut run = |harness: &mut Harness| {
-        actions.extend(harness.frame().1.overlay_action);
+        let pointer = harness.frame().1;
+        actions.extend(pointer.overlay_action);
+        actions.extend(pointer.input_move);
     };
     harness.pointer = Some(from);
     run(harness);
@@ -394,6 +396,121 @@ fn escape_during_a_drag_puts_it_back() {
     assert!(actions.is_empty(), "{actions:?}");
 }
 
+
+/// Presses a time handle at bar 30, moves to `to`, then runs `middle` and releases.
+fn drag_with(
+    harness: &mut Harness,
+    to: egui::Pos2,
+    middle: impl FnOnce(&mut Harness),
+) -> Vec<indicator_strip::Action> {
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let from = egui::pos2(bar_x(harness, probe.start + 30), probe.plot.bottom() + 10.0);
+    let mut actions = Vec::new();
+    let mut run = |harness: &mut Harness| {
+        let pointer = harness.frame().1;
+        actions.extend(pointer.overlay_action);
+        actions.extend(pointer.input_move);
+    };
+    harness.pointer = Some(from);
+    run(harness);
+    harness.button = Some(true);
+    run(harness);
+    harness.pointer = Some(to);
+    run(harness);
+    run(harness);
+    middle(harness);
+    run(harness);
+    harness.button = Some(false);
+    run(harness);
+    run(harness);
+    actions
+}
+
+#[test]
+fn a_release_past_the_right_edge_saves_the_last_bar() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let to = egui::pos2(probe.plot.right() + 40.0, probe.plot.bottom() + 10.0);
+    let actions = drag_with(&mut harness, to, |_| {});
+    let [indicator_strip::Action::SetScriptInputs(_, map)] = actions.as_slice() else {
+        panic!("one change expected, got {actions:?}");
+    };
+    assert_eq!(
+        map["s"],
+        InputValue::Int(harness.candles.last().unwrap().open_time)
+    );
+}
+
+#[test]
+fn escape_mid_drag_cancels_even_when_the_drag_goes_on() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let y = probe.plot.bottom() + 10.0;
+    let to = egui::pos2(bar_x(&harness, probe.start + 33), y);
+    let farther = egui::pos2(bar_x(&harness, probe.start + 36), y);
+    let actions = drag_with(&mut harness, to, |harness| {
+        harness.events.push(key(egui::Key::Escape));
+        harness.frame();
+        harness.pointer = Some(farther);
+        harness.frame();
+    });
+    assert!(actions.is_empty(), "{actions:?}");
+}
+
+#[test]
+fn a_drag_cut_short_by_a_deselect_leaves_no_stale_position() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let to = egui::pos2(bar_x(&harness, probe.start + 36), probe.plot.bottom() + 10.0);
+    let id = harness.card.selected_indicator;
+    let actions = drag_with(&mut harness, to, |harness| {
+        harness.card.selected_indicator = None;
+        harness.frame();
+    });
+    assert!(actions.is_empty(), "{actions:?}");
+    harness.card.selected_indicator = id;
+    harness.pointer = None;
+    for _ in 0..3 {
+        harness.frame();
+    }
+    let shown = texts(&mut harness);
+    let rest = clock(&harness, probe.start + 30);
+    let stale = clock(&harness, probe.start + 36);
+    assert!(shown.contains(&rest), "{rest} not among {shown:?}");
+    assert!(!shown.contains(&stale), "{stale} among {shown:?}");
+}
+
+#[test]
+fn no_handles_while_another_tool_or_a_pick_holds_the_chart() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let tag = clock(&harness, probe.start + 30);
+    harness.tool = crate::model::Tool::TrendLine;
+    let shown = texts(&mut harness);
+    assert!(!shown.contains(&tag), "{tag} among {shown:?}");
+    harness.tool = crate::model::Tool::Cursor;
+    harness.picking = true;
+    let shown = texts(&mut harness);
+    assert!(!shown.contains(&tag), "{tag} among {shown:?}");
+}
+
+#[test]
+fn a_leftover_logs_pick_kind_does_not_block_panning_an_input_pick() {
+    let mut harness = picking();
+    harness.card.set_pick_kind(crate::ui::replay::overlay::PickKind::LogsRange);
+    let before = harness.card.probe.expect("a frame was drawn").start;
+    let from = egui::pos2(bar_x(&harness, before + 15), centre_y(&harness));
+    harness.pointer = Some(from);
+    harness.frame();
+    harness.button = Some(true);
+    harness.frame();
+    harness.pointer = Some(from + egui::vec2(80.0, 0.0));
+    harness.frame();
+    harness.button = Some(false);
+    harness.frame();
+    assert_ne!(harness.card.probe.expect("a frame was drawn").start, before);
+}
+
 #[test]
 fn a_drag_on_a_handle_does_not_pan_or_scale() {
     let (mut harness, _) = selected_pivot();
@@ -442,7 +559,7 @@ plot(close)
                 card.begin_input_pick(input_plan(source));
             }
             let config = crate::model::IndicatorConfig::default();
-            let mut frame =
+            let frame =
                 |screen: &mut Screen, card: &mut ChartCard, events: Vec<egui::Event>| {
                     theme::sync(&screen.ctx);
                     screen.run(events, |ui| {

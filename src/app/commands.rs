@@ -217,16 +217,29 @@ impl DegenViewApp {
                     name,
                     source,
                 } => {
+                    // The focused chart tab takes the script; with none focused (the Pine Studio
+                    // is), the first chart tab does.
+                    let focused = self.tabs.focused_tab();
+                    let slots = self.tabs.slots();
+                    let chart_id_of = |tab: &crate::app::tabs::TabSlot| match tab
+                        .content
+                        .lock()
+                        .as_deref()
+                    {
+                        Ok(TabContent::Chart(workspace)) => Some(workspace.id()),
+                        _ => None,
+                    };
+                    let target = slots
+                        .iter()
+                        .find(|tab| chart_id_of(tab) == Some(focused))
+                        .or_else(|| slots.iter().find(|tab| chart_id_of(tab).is_some()));
                     let mut picking_tab = None;
-                    for tab in self.tabs.slots() {
-                        if let Ok(mut content) = tab.content.lock()
-                            && let TabContent::Chart(workspace) = &mut *content
-                        {
-                            if workspace.add_pine_on_focused(script_id.clone(), &name, &source) {
-                                picking_tab = Some(workspace.id());
-                            }
-                            break;
-                        }
+                    if let Some(tab) = target
+                        && let Ok(mut content) = tab.content.lock()
+                        && let TabContent::Chart(workspace) = &mut *content
+                        && workspace.add_pine_on_focused(script_id.clone(), &name, &source)
+                    {
+                        picking_tab = Some(workspace.id());
                     }
                     // The clicks are made on the chart, so bring its window forward.
                     if let Some(tab_id) = picking_tab {

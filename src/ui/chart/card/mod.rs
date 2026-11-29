@@ -164,6 +164,9 @@ pub struct ChartPointer {
     pub overlay_action: Option<indicator_strip::Action>,
     /// The pointer is on the overlay card, which takes it from the plot.
     pub on_overlay_card: bool,
+    /// A dragged input handle was released: the script's new inputs (never dropped for an
+    /// `overlay_action` of the same frame).
+    pub input_move: Option<indicator_strip::Action>,
     /// An input pick ended this frame: the values, or cancelled.
     pub input_pick: Option<InputPickEnd>,
 }

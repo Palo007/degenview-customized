@@ -753,6 +753,10 @@ impl ChartWorkspace {
                                                     overlay_action,
                                                 ));
                                             }
+                                            if let Some(moved) = pointer.input_move.take() {
+                                                commands
+                                                    .push(ChartCommand::Indicator(chart_id, moved));
+                                            }
                                             if let Some(end) = pointer.input_pick.take() {
                                                 commands.push(ChartCommand::InputPick(chart_id, end));
                                             }

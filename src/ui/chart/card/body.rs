@@ -264,7 +264,9 @@ impl ChartCard {
                 || self.zoom_claims_drag()
                 || self.explain_claims_drag()
                 || self.snapshot_select
-                || (replay.selecting && self.pick_kind == overlay::PickKind::LogsRange),
+                || (replay.selecting
+                    && self.input_pick.is_none()
+                    && self.pick_kind == overlay::PickKind::LogsRange),
             panes: layout
                 .pane_outputs
                 .iter()
@@ -595,7 +597,11 @@ impl ChartCard {
         );
         let pane_data = self.pane_surface_data(&layout, bars, &view);
         let mut layer = std::mem::take(&mut self.layer);
-        let input_handles = self.refresh_input_handles(ui.ctx(), chart_id);
+        let input_handles = self.refresh_input_handles(
+            ui.ctx(),
+            chart_id,
+            drawing.tool != crate::model::Tool::Cursor || replay.selecting || self.snapshot_select,
+        );
         let mut overlays = LiveOverlays {
             ui,
             response: &response,
@@ -726,8 +732,9 @@ impl ChartCard {
         {
             let mut merged = instance.input_values();
             merged.extend(moved.changes);
-            pointer.overlay_action = pointer.overlay_action.take().or(Some(
-                crate::ui::chart::indicator_strip::Action::SetScriptInputs(moved.instance_id, merged),
+            pointer.input_move = Some(crate::ui::chart::indicator_strip::Action::SetScriptInputs(
+                moved.instance_id,
+                merged,
             ));
         }
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));

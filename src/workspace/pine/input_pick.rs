@@ -13,6 +13,7 @@ pub(in crate::workspace) struct PendingScriptAdd {
     pub name: String,
     pub source: String,
     pub opens_settings: bool,
+    pub record_undo: bool,
 }
 
 /// What `add_script_by_person` did.
@@ -64,6 +65,7 @@ impl ChartWorkspace {
             name: name.to_owned(),
             source: source.to_owned(),
             opens_settings: plan.opens_settings,
+            record_undo,
         });
         if let Some(chart) = self.charts.iter_mut().find(|c| c.id == chart_id) {
             chart.chart.begin_input_pick(plan);
@@ -93,7 +95,7 @@ impl ChartWorkspace {
             pending.script_id,
             &pending.name,
             &pending.source,
-            true,
+            pending.record_undo,
         ) else {
             return;
         };
@@ -254,6 +256,15 @@ plot(close)
         assert!(workspace.history.can_undo());
         workspace.undo(&egui::Context::default());
         assert_eq!(instances(&workspace, a), 0);
+        assert!(!workspace.history.can_undo());
+    }
+
+    #[test]
+    fn a_pine_studio_add_is_not_an_undo_step_after_the_pick() {
+        let (mut workspace, a, _) = rig();
+        workspace.add_script_by_person(a, None, "Pivot", PIVOT, false);
+        workspace.finish_input_pick(a, InputPickEnd::Done(values()));
+        assert_eq!(instances(&workspace, a), 1);
         assert!(!workspace.history.can_undo());
     }
 
