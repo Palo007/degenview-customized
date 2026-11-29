@@ -42,7 +42,7 @@ an anchor needs the lines and the tags), and Esc or the tile brings it back.
   as placement): a bar's open, high, low or close on the price chart, an indicator's plotted value
   in a pane. The tags read the snapped point, as on TradingView.
 - **Pointer.** `ChartCard::set_cursor` (`navigation.rs`) maps the caps' `PointerShape` to the system
-  pointer over the plot, only when nothing else chose one (a drawing's Move or Grab, an alert tag):
+  pointer over the plot, only when nothing else chose one (a drawing's Move or Grab, an alert tag, a script's input handle: resize arrows, Move on a point, Grabbing while dragged; the Crosshair while a chart asks for an indicator's point, see [Interactive inputs](indicator-picker.md#interactive-inputs-confirm)):
   Cross the system crosshair, Arrow the platform arrow, Dot hides the system pointer
   (`CursorIcon::None`). The axes keep their resize arrows and a pan its grabbing hand.
 - **Dot.** egui has no custom cursor image, so the Dot is painted (`card/cursor.rs`): a 3 pt filled

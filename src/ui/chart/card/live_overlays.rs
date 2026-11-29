@@ -33,6 +33,14 @@ pub(super) struct LiveOverlays<'a> {
     pub on_overlay_card: bool,
     /// The indicator under the pointer this frame, when it may pick one.
     pub indicator_hit: Option<crate::ui::chart::indicator_strip::Kind>,
+    /// A click on the plot while an input pick is under way.
+    pub input_click: Option<script_inputs::PickClick>,
+    /// Cancel was clicked on the input pick's note bar.
+    pub input_cancelled: bool,
+    /// The selected script's drag handles to show.
+    pub input_handles: Option<script_inputs::HandleSet>,
+    /// A handle was dragged and released this frame.
+    pub input_move: Option<script_inputs::HandleMove>,
 }
 
 /// The widest a script tooltip gets before it wraps (inferred: TradingView does not document it).
@@ -63,13 +71,55 @@ impl Overlays for LiveOverlays<'_> {
         layout: &FrameLayout,
         view: &View,
     ) {
-        if self.replay.selecting {
-            let synthetic_bars = data.synthetic();
-            let pick_time = |index: usize| {
-                synthetic_bars
-                    .and_then(|all| all.get(index))
-                    .map_or(data.bars[index].open_time, |bar| bar.open_time)
-            };
+        if self.card.input_pick.is_some() {
+            if let Some(position) = self.response.hover_pos().filter(|at| layout.plot.contains(*at)) {
+                self.ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                if self.response.clicked() {
+                    self.input_click = script_inputs::click_at(
+                        position,
+                        layout.plot,
+                        view,
+                        self.card.appearance.price_format(),
+                        &|index| data.bar_open_time(index),
+                    );
+                }
+                if let Some(pick) = &self.card.input_pick {
+                    let bar = overlay::candle_at(
+                        position.x,
+                        layout.plot.left(),
+                        view.slot_width,
+                        view.lead,
+                        view.start,
+                        view.end,
+                    );
+                    let x = bar.map(|index| {
+                        layout.plot.left()
+                            + view.slot_width * ((index - view.start) as f32 + 0.5)
+                            + view.slot_width * view.lead
+                    });
+                    let time_text = bar.map(|index| {
+                        layout
+                            .style
+                            .clock(data.bar_open_time(index), self.card.shows_clock())
+                    });
+                    let price = view.scale.price(position.y);
+                    script_inputs::paint_marker(
+                        main_painter,
+                        layout.plot,
+                        layout.rect,
+                        &layout.style,
+                        pick.step().want,
+                        x,
+                        position.y,
+                        time_text.as_deref(),
+                        &view
+                            .scale
+                            .tag_label(self.card.appearance.price_format(), price),
+                    );
+                }
+            }
+        } else if self.replay.selecting {
+            let pick_time = |index: usize| data.bar_open_time(index);
             self.card.handle_start_pick(
                 self.ui,
                 self.response,
@@ -168,6 +218,22 @@ impl Overlays for LiveOverlays<'_> {
                 projection.x(time_ms)
             });
         }
+        if let Some(set) = &self.input_handles {
+            let format = self.card.appearance.price_format();
+            let projection = view.projection(plot, data.candles, format, self.ui.ctx());
+            let shows_clock = self.card.shows_clock();
+            self.input_move = script_inputs::show_handles(
+                self.ui,
+                self.chart_id,
+                layout,
+                view,
+                &projection,
+                data,
+                set,
+                format,
+                &|time| layout.style.clock(time, shows_clock),
+            );
+        }
         let alerts = lines::show(
             self.ui,
             plot,
@@ -201,6 +267,11 @@ impl Overlays for LiveOverlays<'_> {
             )
         {
             self.navigation = Some(action);
+        }
+        if let Some(pick) = &self.card.input_pick
+            && script_inputs::show_note(self.ui.ctx(), self.chart_id, plot, pick)
+        {
+            self.input_cancelled = true;
         }
         let card = self.card.overlay_card(
             self.ui,

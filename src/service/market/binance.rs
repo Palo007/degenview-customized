@@ -239,12 +239,39 @@ pub(in crate::service) fn clear_catalog() {
     USDM_BLOCKED.store(false, Ordering::Relaxed);
 }
 
+/// The spot market list, asking only for what the search reads. Plain `exchangeInfo` is 18 MB (every
+/// market ever listed, 3,700 of them, each with its filters and its permission sets); the
+/// `TRADING` ones without permission sets are 2.6 MB, the same pairs `parse_pairs` keeps. The
+/// futures endpoint takes no such filters and is asked plainly.
+const SPOT_EXCHANGE_INFO_QUERY: &str = "?symbolStatus=TRADING&showPermissionSets=false";
+
+/// What this one download may read: six times the 2.6 MB it is today, so listings can grow
+/// without breaking search, and far under the plain list. The shared 8 MiB limit stays for
+/// every other call.
+const EXCHANGE_INFO_MAX_BYTES: u64 = 16 * 1024 * 1024;
+
 fn download_pairs(endpoints: &Endpoints) -> Result<Vec<Pair>, ProviderError> {
-    let body = crate::service::net::http::get_text(
-        endpoints.exchange_info,
-        &[],
-        crate::service::net::http::Retry::Transient,
-    )?;
+    download_pairs_with(endpoints, |url, max_bytes| {
+        crate::service::net::http::get_text_with_limit(
+            url,
+            &[],
+            crate::service::net::http::Retry::Transient,
+            max_bytes,
+        )
+    })
+}
+
+/// `download_pairs` with the transport passed in, so a test sees the request without a network.
+fn download_pairs_with(
+    endpoints: &Endpoints,
+    get: impl FnOnce(&str, u64) -> Result<String, crate::service::net::http::Error>,
+) -> Result<Vec<Pair>, ProviderError> {
+    let url = if endpoints.perpetual_only {
+        endpoints.exchange_info.to_owned()
+    } else {
+        format!("{}{SPOT_EXCHANGE_INFO_QUERY}", endpoints.exchange_info)
+    };
+    let body = get(&url, EXCHANGE_INFO_MAX_BYTES)?;
     parse_pairs_for(&body, endpoints.perpetual_only)
 }
 
@@ -400,6 +427,45 @@ mod tests {
         let error = parse_klines(r#"{"code":-1121,"msg":"Invalid symbol."}"#)
             .expect_err("object must fail");
         assert_eq!(error, ProviderError::data("expected a candle array"));
+    }
+
+    #[test]
+    fn the_market_list_asks_for_trading_pairs_only_under_its_own_limit() {
+        use crate::service::net::http::Error;
+        let body = r#"{"symbols":[
+            {"symbol":"BTCUSDT","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT"}
+        ]}"#;
+        let mut asked = None;
+        let pairs = download_pairs_with(&SPOT, |url, max_bytes| {
+            asked = Some((url.to_owned(), max_bytes));
+            Ok(body.to_owned())
+        })
+        .expect("pairs");
+        assert_eq!(pairs.len(), 1);
+
+        let (url, max_bytes) = asked.expect("one request");
+        assert!(url.starts_with("https://api.binance.com/api/v3/exchangeInfo?"));
+        assert!(url.contains("symbolStatus=TRADING"));
+        assert!(url.contains("showPermissionSets=false"));
+        // Room for the list to grow past today's 2.6 MB, but not the shared limit's job.
+        assert!(max_bytes > 8 * 1024 * 1024);
+        assert!(max_bytes <= 32 * 1024 * 1024);
+
+        // The futures list takes no such filters.
+        let mut asked = None;
+        download_pairs_with(&USDM, |url, _| {
+            asked = Some(url.to_owned());
+            Ok(body.to_owned())
+        })
+        .expect("pairs");
+        assert_eq!(asked.as_deref(), Some(USDM.exchange_info));
+
+        // A too-large answer is still an error and not a partial list.
+        let too_big = download_pairs_with(&SPOT, |_, max_bytes| Err(Error::BodyTooLarge(max_bytes)));
+        assert_eq!(
+            too_big.expect_err("fails"),
+            ProviderError::from(Error::BodyTooLarge(EXCHANGE_INFO_MAX_BYTES))
+        );
     }
 
     #[test]

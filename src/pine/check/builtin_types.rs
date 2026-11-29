@@ -18,6 +18,7 @@ const FLOAT_SERIES: &[&str] = &[
     "ohlc4",
     "hlcc4",
     "ta.tr",
+    "ta.vwap",
     "strategy.position_size",
     "strategy.position_avg_price",
     "strategy.equity",
@@ -275,6 +276,16 @@ fn propagating_result(name: &str) -> Option<ValueType> {
         | "math.todegrees"
         | "math.toradians"
         | "math.round_to_mintick" => Some(ValueType::Float),
+        _ => None,
+    }
+}
+
+/// How many values a builtin returns when it returns a tuple (`ta.macd` gives three), None for the
+/// rest. The runtime builds each of these as a `RuntimeValue::Tuple` of that length.
+pub fn tuple_arity(name: &str) -> Option<usize> {
+    match name {
+        "ta.supertrend" => Some(2),
+        "ta.macd" | "ta.dmi" | "ta.bb" | "ta.kc" => Some(3),
         _ => None,
     }
 }

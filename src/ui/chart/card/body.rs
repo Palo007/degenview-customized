@@ -264,7 +264,9 @@ impl ChartCard {
                 || self.zoom_claims_drag()
                 || self.explain_claims_drag()
                 || self.snapshot_select
-                || (replay.selecting && self.pick_kind == overlay::PickKind::LogsRange),
+                || (replay.selecting
+                    && self.input_pick.is_none()
+                    && self.pick_kind == overlay::PickKind::LogsRange),
             panes: layout
                 .pane_outputs
                 .iter()
@@ -422,7 +424,12 @@ impl ChartCard {
             chart_id,
         };
         let _ = loading;
+        // An input pick holds the chart as a candle pick does (no drawing, pan claims or plus
+        // button); its click is its own and never `picked_ms`.
+        let caller_selecting = replay.selecting;
+        replay.selecting |= self.input_pick.is_some();
         let pointer = self.body_inner(ui, &args, drawing, replay);
+        replay.selecting = caller_selecting;
         self.end_sync_frame(source, candles);
         if let (Some(error), false, Some(rect)) = (error, candles.is_empty(), pointer.rect) {
             refresh_warning(ui, rect, error, source);
@@ -455,6 +462,15 @@ impl ChartCard {
         }
         let line = source.is_line_chart();
         let mut pointer = ChartPointer::default();
+        if self.input_pick.is_some()
+            && ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && !drawing.keys_blocked
+            && !ui.ctx().egui_wants_keyboard_input()
+        {
+            self.input_pick = None;
+            drawing.escape_consumed = true;
+            pointer.input_pick = Some(InputPickEnd::Cancelled);
+        }
         let previous_plus = self.plus_live;
         self.plus_candidate.set(None);
         let available = ui.available_size();
@@ -581,6 +597,11 @@ impl ChartCard {
         );
         let pane_data = self.pane_surface_data(&layout, bars, &view);
         let mut layer = std::mem::take(&mut self.layer);
+        let input_handles = self.refresh_input_handles(
+            ui.ctx(),
+            chart_id,
+            drawing.tool != crate::model::Tool::Cursor || replay.selecting || self.snapshot_select,
+        );
         let mut overlays = LiveOverlays {
             ui,
             response: &response,
@@ -603,6 +624,10 @@ impl ChartCard {
             overlay_action: None,
             on_overlay_card: false,
             indicator_hit: None,
+            input_click: None,
+            input_cancelled: false,
+            input_handles,
+            input_move: None,
         };
         self.paint_frame(
             &painter,
@@ -637,8 +662,21 @@ impl ChartCard {
             overlay_action,
             on_overlay_card,
             indicator_hit,
+            input_click,
+            input_cancelled,
+            input_move,
             ..
         } = overlays;
+        if input_cancelled {
+            self.input_pick = None;
+            pointer.input_pick = Some(InputPickEnd::Cancelled);
+        }
+        if let (Some(click), Some(pick)) = (input_click, self.input_pick.as_mut())
+            && let Some(end) = pick.take(click)
+        {
+            self.input_pick = None;
+            pointer.input_pick = Some(end);
+        }
         let indicator_action = self.handle_indicator_input(
             ui,
             &response,
@@ -689,6 +727,16 @@ impl ChartCard {
             .overlay_action
             .take()
             .or(removed.map(crate::ui::chart::indicator_strip::Action::RemoveScript));
+        if let Some(moved) = input_move
+            && let Some(instance) = self.instances.iter().find(|i| i.id == moved.instance_id)
+        {
+            let mut merged = instance.input_values();
+            merged.extend(moved.changes);
+            pointer.input_move = Some(crate::ui::chart::indicator_strip::Action::SetScriptInputs(
+                moved.instance_id,
+                merged,
+            ));
+        }
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
         let open_panes: Vec<(u64, Rect)> = layout
             .pane_outputs

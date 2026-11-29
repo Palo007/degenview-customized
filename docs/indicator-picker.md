@@ -124,6 +124,36 @@ selected, are measured each frame.
   dialog has the keyboard (`egui_wants_keyboard_input`, `DrawingFrame::keys_blocked`).
 - Indicators the co-pilot added over MCP are ordinary instances, so all of this applies to them.
 
+## Interactive inputs (confirm)
+
+A script's `input.time` and `input.price` with `confirm = true` are interactive (TradingView's
+meaning). Plain ones are not. `pine::inputs::pick` turns a compiled input schema into a plan; it
+knows no UI.
+
+- **Pick on add.** Adding a script from the indicator picker, a chart command or Pine Studio's Add to
+  Chart does not add it at once when it has such inputs: the chart shows a note bar (the input's
+  title, its tooltip, "1 of 3" and Cancel) and takes one click per step. A time input and a price
+  input with the same non-empty `inline` form one point step (one click sets both); others are a
+  step each, in declaration order. A time takes the clicked bar's open time (a click over blank
+  space is ignored); a price takes the height clicked, at the chart's shown precision. Esc or Cancel
+  adds nothing. The add is one undo step. The saved default is applied first and the picks override
+  it. A confirm input that is not a time or a price opens the script's settings after the add. MCP
+  adds, layouts, templates and undo never ask. The picker closes when a pick starts and the chart's
+  window comes forward.
+- **Handles.** A selected script shows its steps on the chart: a time tag and line, a price tag and
+  line, or a point with both tags. Drag one: nothing reruns while dragging, the value commits on
+  release as one undo step (`Action::SetScriptInputs`), and Esc puts it back. No handles while the
+  script's settings are open, when the script is hidden on this timeframe, or while a pick runs.
+  Pointer: resize arrows, Move on a point, Grabbing while dragged, Crosshair while picking.
+- **Code.** `pine::inputs::pick` (plan), `ui/chart/card/script_inputs/` (note bar, clicks, handles),
+  `workspace/pine/input_pick.rs` (begin and finish an add). Picks and handles always use the price
+  chart, also for scripts in their own pane.
+
+What TradingView does and what is our choice (unverified): only confirm inputs get handles; the
+script reruns on release rather than while dragging; a point step is titled by its time input;
+Cancel in the settings dialog opened after an add keeps the indicator; pane scripts pick on the
+price chart; Pine Studio's own preview never asks.
+
 ## Volume's settings dialog
 
 Volume is the one built-in with a TradingView-style dialog (`ui/chart/volume_dialog.rs`; the

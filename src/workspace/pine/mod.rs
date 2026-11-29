@@ -1,6 +1,7 @@
 //! Pine scripts and built-in indicators on a chart: the views the app and MCP take, and applying, changing and removing them.
 
 pub(in crate::workspace) mod logs;
+pub(in crate::workspace) mod input_pick;
 mod volume;
 
 use super::ChartWorkspace;
@@ -259,18 +260,21 @@ impl ChartWorkspace {
 
     /// Adds a Pine script to the focused chart, after the ones already there (the Pine
     /// Studio's "Add to Chart").
-    pub fn add_pine_on_focused(&mut self, script_id: Option<String>, name: &str, source: &str) {
-        if let Some(focused) = self.resolved_focused_id()
-            && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == focused)
-            && chart.takes_indicators()
-        {
-            let id = chart
-                .chart
-                .add_pine_instance(script_id.clone(), name, source);
-            if let Some(script_id) = script_id {
-                self.apply_saved_default(focused, id, &script_id);
-            }
-        }
+    ///
+    /// Returns whether the chart began asking for the script's points instead of adding it.
+    pub fn add_pine_on_focused(
+        &mut self,
+        script_id: Option<String>,
+        name: &str,
+        source: &str,
+    ) -> bool {
+        let Some(focused) = self.resolved_focused_id() else {
+            return false;
+        };
+        matches!(
+            self.add_script_by_person(focused, script_id, name, source, false),
+            input_pick::AddStart::Picking
+        )
     }
 
     /// Gives a script just added the inputs and style its user saved as its default. Not part of
@@ -345,9 +349,25 @@ impl ChartWorkspace {
         })
     }
 
+    /// Applies what the indicator picker asked for to the focused chart. The picker goes away when
+    /// the add made the chart ask for points: they are clicked on the chart behind it.
+    pub(in crate::workspace) fn apply_picker_output(&mut self, action: &ui::chart::indicator_strip::Action) {
+        let Some(chart_id) = self.resolved_focused_id() else {
+            return;
+        };
+        self.apply_indicator_action(chart_id, action);
+        if self
+            .charts
+            .iter()
+            .any(|chart| chart.id == chart_id && chart.chart.is_picking_inputs())
+        {
+            self.indicator_picker.close();
+        }
+    }
+
     /// Applies an "add or take off an indicator" action from a chart's menus or the indicator
     /// picker to `chart_id`, as one undo step. Returns whether the action was one of those and
-    /// changed the chart; every other `Action` is the caller's to handle.
+    /// changed the chart or started asking for its points; every other `Action` is the caller's to handle.
     pub fn apply_indicator_action(
         &mut self,
         chart_id: u64,
@@ -391,31 +411,30 @@ impl ChartWorkspace {
                 true
             }
             Action::AddScript(_) | Action::AddBundled(_) if !takes_indicators => false,
-            Action::AddScript(script) => self
-                .add_pine_instance_to(
+            Action::AddScript(script) => !matches!(
+                self.add_script_by_person(
                     chart_id,
-                    script.id.clone(),
+                    Some(script.id.clone()),
                     &script.name,
                     &script.source,
-                    &HashMap::new(),
                     true,
-                )
-                .map(|id| self.apply_saved_default(chart_id, id, &script.id))
-                .is_some(),
-            Action::AddBundled(indicator) => {
-                let script_id = crate::model::pine::bundled::script_id(indicator);
-                self.add_pine_instance_to(
+                ),
+                input_pick::AddStart::Refused
+            ),
+            Action::AddBundled(indicator) => !matches!(
+                self.add_script_by_person(
                     chart_id,
-                    script_id.clone(),
+                    Some(crate::model::pine::bundled::script_id(indicator)),
                     indicator.name,
                     indicator.source,
-                    &HashMap::new(),
                     true,
-                )
-                .map(|id| self.apply_saved_default(chart_id, id, &script_id))
-                .is_some()
-            }
+                ),
+                input_pick::AddStart::Refused
+            ),
             Action::RemoveScript(id) => self.remove_pine_instance_from(chart_id, *id),
+            Action::SetScriptInputs(id, inputs) => self
+                .change_pine_instance(chart_id, *id, Some(inputs), None)
+                .unwrap_or(false),
             _ => false,
         }
     }

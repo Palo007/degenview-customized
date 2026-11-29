@@ -22,6 +22,8 @@ enum ChartCommand {
     Settings(u64),
     Remove(u64),
     Indicator(u64, crate::ui::chart::indicator_strip::Action),
+    /// A chart's pick of a script's points ended.
+    InputPick(u64, crate::ui::InputPickEnd),
     Move {
         chart_id: u64,
         to_column: u64,
@@ -751,6 +753,13 @@ impl ChartWorkspace {
                                                     overlay_action,
                                                 ));
                                             }
+                                            if let Some(moved) = pointer.input_move.take() {
+                                                commands
+                                                    .push(ChartCommand::Indicator(chart_id, moved));
+                                            }
+                                            if let Some(end) = pointer.input_pick.take() {
+                                                commands.push(ChartCommand::InputPick(chart_id, end));
+                                            }
                                             if let Some(anchor) = pointer.hover_anchor {
                                                 hover_update = Some((chart_id, anchor, None));
                                             } else if let Some((pane, anchor)) =
@@ -872,6 +881,7 @@ impl ChartWorkspace {
         for command in commands {
             match command {
                 ChartCommand::Focus(chart_id) => self.focus_chart(chart_id),
+                ChartCommand::InputPick(chart_id, end) => self.finish_input_pick(chart_id, end),
                 ChartCommand::Remove(chart_id) => self.removing_chart = Some(chart_id),
                 ChartCommand::Settings(chart_id) => {
                     self.settings_state = ChartSettingsState::default();
@@ -899,7 +909,8 @@ impl ChartWorkspace {
                         | Action::Remove(_)
                         | Action::AddScript(_)
                         | Action::AddBundled(_)
-                        | Action::RemoveScript(_) => {
+                        | Action::RemoveScript(_)
+                        | Action::SetScriptInputs(..) => {
                             self.apply_indicator_action(chart_id, &action);
                         }
                         _ => {

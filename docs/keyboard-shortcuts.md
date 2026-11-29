@@ -64,6 +64,7 @@ the workspace keeps the text in `typed_timeframe` and the toolbar calls `timefra
 | Show or hide the chart co-pilot pane (`TOGGLE_COPILOT`; TradingView has none; the toolbar's Co-pilot button does the same) | ⌥⇧C | Alt+Shift+C |
 | In the Object tree: file the selected drawings in a new folder (`GROUP_DRAWINGS`; the same chord as the Pine editor's Find Next, each answers only where it has the keyboard) | ⌘G | Ctrl+G |
 | In the Object tree: select every drawing (`SELECT_ALL`) / end a drag or clear the selection | ⌘A / Esc | Ctrl+A / Esc |
+| While a chart asks for an indicator's point: cancel the add | Esc | Esc |
 | Timeframe | type a digit or `,` | type a digit or `,` |
 | Reset chart view (`RESET_CHART_VIEW`) | ⌥R | Alt+R |
 | Maximize the focused chart in the grid, and restore it (`MAXIMIZE_CHART`; TradingView's Alt+Enter, Option+Return on a Mac; not while typing; see [Tabs and state](agent-guides/tabs-state.md)) | ⌥Return | Alt+Enter |

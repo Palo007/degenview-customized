@@ -44,6 +44,8 @@ pub enum Action {
     ConfigureOverlay(OverlayId, Rect),
     /// Change a compared market.
     Overlay(OverlayCommand),
+    /// Change a script's inputs from the chart (a dragged handle); one undo step.
+    SetScriptInputs(u64, std::collections::HashMap<String, crate::pine::compiler::program::InputValue>),
 }
 
 struct Item {
@@ -124,7 +126,7 @@ pub fn set_open_script_popover(ctx: &egui::Context, script: Option<(u64, u64)>) 
     ctx.data_mut(|data| data.insert_temp(open_script_popover_id(), script));
 }
 
-fn open_script_popover(ctx: &egui::Context) -> Option<(u64, u64)> {
+pub(in crate::ui) fn open_script_popover(ctx: &egui::Context) -> Option<(u64, u64)> {
     ctx.data(|data| data.get_temp::<Option<(u64, u64)>>(open_script_popover_id()))
         .flatten()
 }
