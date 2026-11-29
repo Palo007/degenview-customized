@@ -269,12 +269,6 @@ fn page_url(id: &str, granularity: i64, window: Option<(i64, i64)>, now_ms: i64)
     }
 }
 
-/// Where paging back towards `end_ms` begins. No candle opens later than one bucket from now, and
-/// a page that lies wholly in the future comes back empty, which reads as the end of the history.
-fn first_upper(end_ms: i64, now_ms: i64, granularity: i64) -> i64 {
-    end_ms.min(now_ms.saturating_add(granularity * 1_000))
-}
-
 /// `[time s, low, high, open, close, volume]`, newest first.
 fn parse_page(body: &str, granularity: i64) -> Result<Vec<Kline>, ProviderError> {
     let value: Value = serde_json::from_str(body).map_err(ProviderError::data)?;
