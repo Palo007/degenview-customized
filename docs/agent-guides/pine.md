@@ -211,7 +211,9 @@
   `InputDefinition::control` gives the editor beyond the value type: `input.price` is a float;
   `symbol`/`session`/`text_area` and `timeframe` without `options` are strings with own controls
   (`pine_studio::inputs`). Stored values stay plain `InputValue`, so saved inputs are unchanged.
-  `display` is warned.
+  `display` is warned. `confirm` on `input.time` / `input.price` drives the chart pick on add and the
+  drag handles (`pine::inputs::pick`); see
+  [Interactive inputs](../indicator-picker.md#interactive-inputs-confirm).
 - `active`: compiled by `pine::inputs::activity` into `InputDefinition::active`, an expression over
   inputs declared above (by name) and script constants (folded to literals), evaluated by
   `InputSchema::is_active` on edited values with `compiler::constant_value` (also folds comparisons,
@@ -620,6 +622,8 @@ failures with original code; never copy corpus scripts into the repository.
 script has inputs), Style (always; with no styleable output it says so) and Visibility, on the shared `kit::SettingsDialog`
 shell. Rules:
 
+- The dialog also opens after an add when the script has other `confirm` inputs (not times or
+  prices) that the chart cannot ask for.
 - Inputs layout comes from the pure model in `ui/pine/inputs/layout`: inputs sit under their `group`
   heading, inputs with the same `inline` share a line, and a `tooltip` shows as an info icon.
 - Edits reach the chart live as a `Preview` (style at once, inputs after they settle, visibility at

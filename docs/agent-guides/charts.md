@@ -187,7 +187,9 @@ Read [chart overlays](../chart-overlays.md) first. Short rules:
 
 Indicator plots can be hovered, selected (click), opened (double click) and removed (Delete) on the
 canvas, with drawings winning under the pointer: see
-[Indicator catalog](../indicator-picker.md#picking-an-indicator-on-the-chart).
+[Indicator catalog](../indicator-picker.md#picking-an-indicator-on-the-chart). A selected script's
+`confirm` time and price inputs get drag handles: see
+[Interactive inputs](../indicator-picker.md#interactive-inputs-confirm).
 
 ## Context menus
 
