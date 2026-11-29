@@ -372,6 +372,7 @@ impl ChartCard {
     pub fn reset_view(&mut self) {
         self.viewport.reset();
         self.pane_scales.clear();
+        self.reset_own_ranges();
         self.gesture = None;
         self.newest_bar = None;
         self.forget_zoom_history();

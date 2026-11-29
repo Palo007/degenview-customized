@@ -21,7 +21,7 @@ use crate::model::overlay::align::{Aligned, Ohlc, align, align_ohlc};
 use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
 use crate::model::overlay::scale::{Mapping, OwnFit, legend_value, mappings};
 use crate::model::overlay::{
-    AxisSide, ChartOverlay, OverlayId, OverlayList, OverlayScale, OverlayStyle,
+    AxisSide, ChartOverlay, OverlayId, OverlayList, OverlayScale, OverlayStyle, PANE_GROUP,
 };
 use crate::model::{DataSource, Kline, PriceFormat, Timeframe};
 use crate::ui::chart::canvas::{self, CanvasStyle};
@@ -47,6 +47,9 @@ pub(super) struct OverlayState {
     /// Each overlay's values on the bars of the last view, so the several views of a frame (and
     /// an idle chart's every frame) align once.
     memo: Mutex<HashMap<OverlayId, Memo>>,
+    /// The range of each own scale the user zoomed by its axis, by group: autoscale is off for
+    /// those, and the range stays as the bars in view change. View state, not saved.
+    own_ranges: HashMap<OverlayId, OwnFit>,
 }
 
 struct Memo {
@@ -207,6 +210,14 @@ impl OverlayFrame<'_> {
     }
 }
 
+/// The own-scale group `overlay` is drawn on, the compare pane's included.
+fn own_group(overlay: &ChartOverlay) -> Option<OverlayId> {
+    match overlay.effective_scale() {
+        OverlayScale::Own(group) => Some(group),
+        OverlayScale::Main => None,
+    }
+}
+
 fn color32(color: Rgba) -> Color32 {
     Color32::from_rgba_unmultiplied(color.r, color.g, color.b, color.a)
 }
@@ -252,9 +263,30 @@ impl ChartCard {
         debug_assert_eq!(config.len(), feeds.len());
         let state = &mut self.overlay;
         lock(&state.memo).retain(|id, _| config.get(*id).is_some());
+        let groups: Vec<OverlayId> = config.iter().filter_map(own_group).collect();
+        state.own_ranges.retain(|group, _| groups.contains(group));
         state.config = config;
         state.feeds = feeds;
         state.stamp = Some((version, source, symbol.to_owned()));
+    }
+
+    /// The range an own scale shows after the user zoomed it, or `None` while it autoscales.
+    pub(super) fn own_range(&self, group: OverlayId) -> Option<OwnFit> {
+        self.overlay.own_ranges.get(&group).copied()
+    }
+
+    /// Fixes the range of own scale `group` (autoscale off), or with `None` puts it back to
+    /// autoscale.
+    pub(super) fn set_own_range(&mut self, group: OverlayId, range: Option<OwnFit>) {
+        match range {
+            Some(range) => self.overlay.own_ranges.insert(group, range),
+            None => self.overlay.own_ranges.remove(&group),
+        };
+    }
+
+    /// Every own scale back to autoscale.
+    pub(super) fn reset_own_ranges(&mut self) {
+        self.overlay.own_ranges.clear();
     }
 
     /// The chart's overlays, in visual order.
@@ -385,6 +417,14 @@ impl ChartCard {
             .into_iter()
             .zip(maps)
             .map(|((overlay, feed, values, ohlc), mapping)| {
+                // A scale the user zoomed keeps the range they left it at.
+                let mapping = match (mapping, own_group(overlay)) {
+                    (Mapping::Own(_), Some(group)) => state
+                        .own_ranges
+                        .get(&group)
+                        .map_or(mapping, |range| Mapping::Own(*range)),
+                    _ => mapping,
+                };
                 let state = if !supported {
                     LineState::Unsupported
                 } else if let OverlayStatus::Blocked(reason) = &feed.status {
@@ -471,6 +511,39 @@ impl ChartCard {
                 (axis, width + 14.0)
             })
             .collect()
+    }
+
+    /// Where the own scales' axes are this frame, each with the range its lines are drawn with:
+    /// the columns beside the plot, and the compare pane's axis right of the plot.
+    pub(super) fn own_axis_hits(
+        &self,
+        layout: &super::frame::FrameLayout,
+        bars: &[Kline],
+        view: &View,
+        chart_type: ChartType,
+    ) -> Vec<super::navigation::OwnAxisHit> {
+        if layout.own_columns.is_empty() && layout.overlay_pane.is_none() {
+            return Vec::new();
+        }
+        let frame =
+            self.overlay_frame(bars, view.start, view.end, chart_type, view.scale.reference);
+        let fits = frame.own_axes();
+        let beside = layout.own_columns.iter().filter_map(|(axis, column)| {
+            let fit = fits.iter().find(|fit| fit.group == axis.group)?.fit;
+            Some(super::navigation::OwnAxisHit {
+                group: axis.group,
+                rect: *column,
+                fit,
+            })
+        });
+        let pane = layout.overlay_pane.zip(frame.pane_fit()).map(|(pane, fit)| {
+            super::navigation::OwnAxisHit {
+                group: PANE_GROUP,
+                rect: Rect::from_min_max(Pos2::new(layout.plot.right(), pane.top()), pane.max),
+                fit,
+            }
+        });
+        beside.chain(pane).collect()
     }
 
     /// The widest tick label of `scale`.

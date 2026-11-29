@@ -279,8 +279,16 @@ impl ChartCard {
                 .map(|pane| pane.collapsed)
                 .collect(),
             maximized: layout.maximized.is_some(),
+            own_axes: view
+                .as_ref()
+                .map(|view| self.own_axis_hits(layout, bars, view, data.chart_type))
+                .unwrap_or_default(),
             response,
         };
+        #[cfg(test)]
+        {
+            self.own_axes_probe = navigation.own_axes.clone();
+        }
         drawing.escape_consumed |= self.handle_input(ui, &navigation);
         self.handle_axis_double_click(response, &navigation);
         let free = drawing.tool == crate::model::Tool::Cursor

@@ -314,6 +314,9 @@ pub struct ChartCard {
     /// What the last frame drew, for the tests that drive the chart by pointer.
     #[cfg(test)]
     probe: Option<Probe>,
+    /// The own-scale axes the last frame answered the pointer on, for the same tests.
+    #[cfg(test)]
+    own_axes_probe: Vec<navigation::OwnAxisHit>,
     /// What the overlay scripts need beyond the candles: slots past the last bar and prices the
     /// scale must reach. Set each frame before the view is built.
     script_extent: OverlayExtent,
@@ -484,6 +487,8 @@ impl Default for ChartCard {
             sync_change: None,
             #[cfg(test)]
             probe: None,
+            #[cfg(test)]
+            own_axes_probe: Vec::new(),
             script_extent: OverlayExtent::default(),
             layer: DrawingLayer::default(),
             paper: PaperCardState::default(),
@@ -943,6 +948,8 @@ mod indicator_tags_tests;
 mod news_tests;
 #[cfg(test)]
 mod overlay_tests;
+#[cfg(test)]
+mod own_scale_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

@@ -742,7 +742,7 @@ fn overlay_cost() {
 }
 
 /// Like `harness`, with `commands` applied to the overlays first.
-fn harness_with(
+pub(super) fn harness_with(
     markets: &[(&str, Vec<Kline>)],
     commands: &[crate::model::overlay::OverlayCommand],
 ) -> Harness {

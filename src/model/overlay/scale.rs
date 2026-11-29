@@ -93,6 +93,23 @@ impl OwnFit {
         let t = (value - self.low) / (self.high - self.low);
         OWN_MARGIN + t * (1.0 - 2.0 * OWN_MARGIN)
     }
+
+    /// The same centre showing `factor` times the span: below 1 zooms in. A factor that is not
+    /// a positive number, or a range that would no longer be one, leaves the fit as it is.
+    pub fn stretched(self, factor: f64) -> Self {
+        let centre = (self.low + self.high) / 2.0;
+        let half = (self.high - self.low) * factor / 2.0;
+        let fit = Self {
+            low: centre - half,
+            high: centre + half,
+        };
+        let valid = factor.is_finite()
+            && factor > 0.0
+            && fit.low.is_finite()
+            && fit.high.is_finite()
+            && fit.high > fit.low;
+        if valid { fit } else { self }
+    }
 }
 
 /// How one overlay's values become heights this frame.
@@ -293,5 +310,20 @@ mod tests {
         assert_eq!(mappings(&items, None), [Mapping::Unmapped]);
         assert_eq!(mappings(&items, Some(0.0)), [Mapping::Unmapped]);
         assert_eq!(mappings(&items, Some(f64::NAN)), [Mapping::Unmapped]);
+    }
+
+    #[test]
+    fn stretching_an_own_fit_keeps_its_centre_and_ignores_nonsense() {
+        let fit = OwnFit {
+            low: 100.0,
+            high: 200.0,
+        };
+        let zoomed = fit.stretched(0.5);
+        assert_eq!((zoomed.low, zoomed.high), (125.0, 175.0));
+        let wide = fit.stretched(2.0);
+        assert_eq!((wide.low, wide.high), (50.0, 250.0));
+        for factor in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(fit.stretched(factor), fit);
+        }
     }
 }

@@ -75,7 +75,8 @@ A script pane (an indicator in its own pane: RSI, MACD, any `overlay=false` scri
 axis of its own that the mode above never touches. The range it draws is
 `ui::pine::geometry::pane_value_range` over the bars in view (`PaneWindow`: the candles shown and the
 `tail` of bars after them, so scrolling back reads the bars on screen), then the user's zoom
-(`PaneScale`, view state: wheel or drag on the axis, double click to reset, not saved).
+(`PaneScale`, view state: wheel or drag on the axis, double click to reset, not saved). A compared
+market on a scale of its own zooms the same way on its own axis (see [Chart overlays](chart-overlays.md)).
 
 **Fit to visible data** (`PineInstance::pane_fit_visible`, per pane, default off, saved with the
 chart's script instances and so with the session and saved layouts; old rows decode as off) chooses what the

@@ -4,7 +4,8 @@
 //! the series, grid, indicators, Pine visuals, drawings and crosshair all follow from the same
 //! numbers. Which gesture a press starts is decided by where it lands: the plot pans the chart,
 //! the price axis stretches the price range, the time axis stretches the bars, and a script pane
-//! pans through time with the main chart.
+//! pans through time with the main chart. The axis of a compared market on a scale of its own
+//! stretches that scale alone (the card's own ranges, not the viewport).
 
 use super::ChartCard;
 use super::pane_scale::{PaneScale, PaneView};
@@ -12,6 +13,8 @@ use crate::model::Kline;
 use crate::model::chart::viewport::{
     ChartViewport, MIN_VISIBLE, PanGesture, PriceRange, VerticalViewport,
 };
+use crate::model::overlay::OverlayId;
+use crate::model::overlay::scale::OwnFit;
 use crate::ui::chart::buttons::NavAction;
 use crate::ui::pine::geometry::PaneFit;
 use eframe::egui::{self, CursorIcon, Pos2, Rect, Response};
@@ -64,6 +67,16 @@ impl Regions {
     }
 }
 
+/// The axis of one own scale on screen: beside the plot, or the compare pane's.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OwnAxisHit {
+    pub group: OverlayId,
+    /// Where a press or the wheel reaches it.
+    pub rect: Rect,
+    /// The range its lines are drawn with this frame.
+    pub fit: OwnFit,
+}
+
 /// A script pane a drag moves up and down: the pane, its zoom when the press came, and the
 /// height its values span.
 pub(super) struct PaneDrag {
@@ -86,6 +99,13 @@ pub(super) enum Kind {
     },
     /// Dragging a script pane's value axis: stretches that pane's range.
     PaneAxis { id: u64, origin: PaneScale },
+    /// Dragging an own scale's axis: stretches that scale's range from `origin`, the range shown
+    /// at the press; `previous` is the zoomed range it had (`None`: it autoscaled).
+    OwnAxis {
+        group: OverlayId,
+        origin: OwnFit,
+        previous: Option<OwnFit>,
+    },
     /// Dragging the price axis.
     PriceAxis { origin: VerticalViewport },
     /// Dragging the time axis.
@@ -130,6 +150,8 @@ pub(super) struct Navigation<'a> {
     pub collapsed: Vec<bool>,
     /// A pane fills the chart: no line can be moved.
     pub maximized: bool,
+    /// The axes of the own scales on screen.
+    pub own_axes: Vec<OwnAxisHit>,
     pub response: &'a Response,
 }
 
@@ -153,6 +175,14 @@ impl Navigation<'_> {
             })
     }
 
+    /// The own-scale axis under `point`.
+    fn own_axis_at(&self, point: Pos2) -> Option<OwnAxisHit> {
+        self.own_axes
+            .iter()
+            .find(|axis| axis.rect.contains(point))
+            .copied()
+    }
+
     /// The pane under `point`, with whether `point` is on its value axis.
     fn pane_at(&self, point: Pos2) -> Option<(u64, Rect, bool)> {
         if self.regions.of(point) != Region::Pane {
@@ -163,6 +193,23 @@ impl Navigation<'_> {
             .find(|(_, rect)| rect.contains(point))
             .map(|(id, rect)| (*id, *rect, point.x > self.regions.plot.right()))
     }
+}
+
+/// How much one frame of wheel and pinch stretches a value axis: below 1 shows a smaller span.
+fn axis_wheel_factor(delta: egui::Vec2, pinch: f32) -> f64 {
+    let mut factor = 1.0_f64;
+    if delta.y != 0.0 && delta.y.abs() >= delta.x.abs() {
+        factor *= f64::from((1.0 - delta.y * 0.004).clamp(0.5, 2.0));
+    }
+    if pinch.is_finite() && pinch > 0.0 && pinch != 1.0 {
+        factor *= f64::from((1.0 / pinch).clamp(0.5, 2.0));
+    }
+    factor
+}
+
+/// How much a drag of `dy` points down an axis stretches it: dragging up shows a smaller span.
+fn axis_drag_factor(dy: f32) -> f64 {
+    2_f64.powf(f64::from(dy) / f64::from(AXIS_POINTS_PER_DOUBLING))
 }
 
 /// The height a pane's values span: its rect less the room kept for the outermost labels.
@@ -261,6 +308,15 @@ impl ChartCard {
     fn scroll_and_zoom(&mut self, ui: &egui::Ui, nav: &Navigation<'_>) {
         let (delta, pinch) = ui.input(|input| (input.smooth_scroll_delta, input.zoom_delta()));
         let pointer = nav.response.hover_pos();
+        // Over an own scale's axis the wheel and a pinch stretch that scale alone, about its
+        // centre, and its autoscale goes off.
+        if let Some(axis) = pointer.and_then(|point| nav.own_axis_at(point)) {
+            let factor = axis_wheel_factor(delta, pinch);
+            if factor != 1.0 {
+                self.set_own_range(axis.group, Some(axis.fit.stretched(factor)));
+            }
+            return;
+        }
         let on_price_axis = nav.shown.is_some()
             && pointer.is_some_and(|point| nav.regions.of(point) == Region::PriceAxis);
         // Over a script pane's axis the wheel and a pinch stretch that pane's values instead.
@@ -268,13 +324,7 @@ impl ChartCard {
             .and_then(|point| nav.pane_at(point))
             .and_then(|(id, _, on_axis)| on_axis.then_some(id));
         if let Some(id) = pane_axis {
-            let mut factor = 1.0_f64;
-            if delta.y != 0.0 && delta.y.abs() >= delta.x.abs() {
-                factor *= f64::from((1.0 - delta.y * 0.004).clamp(0.5, 2.0));
-            }
-            if pinch.is_finite() && pinch > 0.0 && pinch != 1.0 {
-                factor *= f64::from((1.0 / pinch).clamp(0.5, 2.0));
-            }
+            let factor = axis_wheel_factor(delta, pinch);
             if factor != 1.0 {
                 let scale = PaneScale::stretched(self.pane_scale(id), factor);
                 self.set_pane_scale(id, scale);
@@ -344,7 +394,13 @@ impl ChartCard {
 
     fn begin_gesture(&mut self, nav: &Navigation<'_>, region: Region, origin_point: Option<Pos2>) {
         let start = self.viewport;
+        let own_axis = origin_point.and_then(|point| nav.own_axis_at(point));
         let kind = match region {
+            _ if let Some(axis) = own_axis => Kind::OwnAxis {
+                group: axis.group,
+                origin: axis.fit,
+                previous: self.own_range(axis.group),
+            },
             Region::Pane
                 if let Some((id, _, true)) = origin_point.and_then(|point| nav.pane_at(point)) =>
             {
@@ -420,13 +476,17 @@ impl ChartCard {
             }
             Kind::PaneAxis { id, origin } => {
                 // As on the price axis: dragging up stretches the lines taller.
-                let factor = 2_f64.powf(f64::from(dy) / f64::from(AXIS_POINTS_PER_DOUBLING));
-                let (id, scale) = (*id, PaneScale::stretched(*origin, factor));
+                let (id, scale) = (*id, PaneScale::stretched(*origin, axis_drag_factor(dy)));
                 self.set_pane_scale(id, scale);
+            }
+            Kind::OwnAxis { group, origin, .. } => {
+                // As on the price axis, for this scale's lines only.
+                let (group, range) = (*group, origin.stretched(axis_drag_factor(dy)));
+                self.set_own_range(group, Some(range));
             }
             Kind::PriceAxis { origin } => {
                 // Dragging up stretches the candles taller: a smaller span is shown.
-                let factor = 2_f64.powf(f64::from(dy) / f64::from(AXIS_POINTS_PER_DOUBLING));
+                let factor = axis_drag_factor(dy);
                 self.viewport
                     .vertical
                     .stretch(origin, factor, nav.logarithmic);
@@ -453,8 +513,17 @@ impl ChartCard {
                 } => Some((pane.id, pane.origin)),
                 _ => None,
             };
+            let own = match active.kind {
+                Kind::OwnAxis {
+                    group, previous, ..
+                } => Some((group, previous)),
+                _ => None,
+            };
             if let Some((id, origin)) = pane {
                 self.set_pane_scale(id, origin);
+            }
+            if let Some((group, previous)) = own {
+                self.set_own_range(group, previous);
             }
         }
     }
@@ -468,7 +537,7 @@ impl ChartCard {
                 ..
             }) => Some(CursorIcon::Grabbing),
             Some(ActiveGesture {
-                kind: Kind::PriceAxis { .. } | Kind::PaneAxis { .. },
+                kind: Kind::PriceAxis { .. } | Kind::PaneAxis { .. } | Kind::OwnAxis { .. },
                 ..
             }) => Some(CursorIcon::ResizeVertical),
             Some(ActiveGesture {
@@ -476,6 +545,13 @@ impl ChartCard {
                 ..
             }) => Some(CursorIcon::ResizeHorizontal),
             None if nav.drawing_claims => None,
+            None if nav
+                .response
+                .hover_pos()
+                .is_some_and(|point| nav.own_axis_at(point).is_some()) =>
+            {
+                Some(CursorIcon::ResizeVertical)
+            }
             None if nav
                 .response
                 .hover_pos()
@@ -515,7 +591,7 @@ impl ChartCard {
 
     /// A double click on an axis puts it back: the price axis to autoscale at its natural scale,
     /// the time axis to the newest bars at the natural spacing.
-    /// A script pane's axis goes back to the fit to its values.
+    /// A script pane's axis goes back to the fit to its values, an own scale's axis to autoscale.
     pub(super) fn handle_axis_double_click(&mut self, response: &Response, nav: &Navigation<'_>) {
         if !response.double_clicked_by(egui::PointerButton::Primary) {
             return;
@@ -530,6 +606,11 @@ impl ChartCard {
             if let Some(above) = index.checked_sub(1) {
                 self.set_pane_height(nav.panes[above].0, None);
             }
+            self.gesture = None;
+            return;
+        }
+        if let Some(axis) = nav.own_axis_at(point) {
+            self.set_own_range(axis.group, None);
             self.gesture = None;
             return;
         }

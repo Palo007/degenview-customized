@@ -223,6 +223,19 @@ Code that asks which scale an overlay is on reads `effective_scale()` / `in_pane
 `scale` field alone (a New-pane overlay keeps its setting but draws on the pane's scale). An own-scale
 axis column is measured over the plot left after the columns of a first pass.
 
+Zooming an own scale (as TradingView's price scale drag): a vertical drag on its axis column, or on
+the compare pane's axis, stretches that scale alone about its centre, 120 points up halving the
+span as on the main axis (drag up zooms in); the wheel and a pinch over it do the same. The first
+zoom turns that scale's autoscale off: its range stays as the bars in view change. A double click
+on the axis turns autoscale back on, Escape during the drag puts back what the press found, and
+Reset view (or another market) puts every own scale back. The candles, the main axis and the other
+own scales do not move. The range is kept per group (`OverlayState::own_ranges`, the pane's under
+`PANE_GROUP`), applied to the group's `Mapping::Own` in `overlay_frame`, so lines, ticks and tags
+read it; it is view state, not saved (lost on restart) and not synced. It is the same in every
+chart scale mode: an own scale is always linear in its market's price. Moving the line up and down
+by dragging the plot is not done. Hit-testing comes from `own_axis_hits` (`OwnAxisHit` in
+`navigation.rs`) and wins over the regions under it. Covered by `card/own_scale_tests.rs`.
+
 Not done, and different from TradingView: the compare pane is one shared strip, not one pane per
 market, and it cannot be dragged, collapsed or maximized like a script pane; the pane has no
 crosshair ring (the overlay card still lists its values); the legend's right-click menu does not

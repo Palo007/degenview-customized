@@ -761,7 +761,11 @@ impl ChartCard {
             style,
             main_tag_y,
         );
+        // The ticks follow the fit the lines were drawn with this frame (a zoomed range, or the
+        // bars in view), not the one the layout measured the column with.
+        let fits = overlay_frame.own_axes();
         for (axis, column) in &layout.own_columns {
+            let axis = fits.iter().find(|fit| fit.group == axis.group).unwrap_or(axis);
             self.paint_own_axis(painter, *column, plot, view, axis, style);
         }
         if let Some(pane) = layout.overlay_pane {
