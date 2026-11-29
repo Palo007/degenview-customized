@@ -37,6 +37,10 @@ pub(super) struct LiveOverlays<'a> {
     pub input_click: Option<script_inputs::PickClick>,
     /// Cancel was clicked on the input pick's note bar.
     pub input_cancelled: bool,
+    /// The selected script's drag handles to show.
+    pub input_handles: Option<script_inputs::HandleSet>,
+    /// A handle was dragged and released this frame.
+    pub input_move: Option<script_inputs::HandleMove>,
 }
 
 /// The widest a script tooltip gets before it wraps (inferred: TradingView does not document it).
@@ -213,6 +217,22 @@ impl Overlays for LiveOverlays<'_> {
             lines::show_sloped(self.ui, plot, scale, &self.card.sloped_alerts, |time_ms| {
                 projection.x(time_ms)
             });
+        }
+        if let Some(set) = &self.input_handles {
+            let format = self.card.appearance.price_format();
+            let projection = view.projection(plot, data.candles, format, self.ui.ctx());
+            let shows_clock = self.card.shows_clock();
+            self.input_move = script_inputs::show_handles(
+                self.ui,
+                self.chart_id,
+                layout,
+                view,
+                &projection,
+                data,
+                set,
+                format,
+                &|time| layout.style.clock(time, shows_clock),
+            );
         }
         let alerts = lines::show(
             self.ui,

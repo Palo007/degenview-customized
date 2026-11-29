@@ -336,6 +336,8 @@ pub struct ChartCard {
     pick_kind: overlay::PickKind,
     /// The interactive inputs of a script just added, asked for with clicks on the chart.
     input_pick: Option<script_inputs::InputPick>,
+    /// The steps of the selected script's interactive inputs, compiled once per (instance, source).
+    input_handles_cache: Option<(u64, String, Vec<crate::pine::inputs::pick::Step>)>,
     /// The bars a price-based chart type constructed from the candles, kept until the candles or
     /// the construction change. Restyling never rebuilds it.
     constructed: Option<Arc<ConstructedSeries>>,
@@ -490,6 +492,7 @@ impl Default for ChartCard {
             pine: ChartRuns::default(),
             pick_kind: overlay::PickKind::default(),
             input_pick: None,
+            input_handles_cache: None,
             constructed: None,
             drawn_type: ChartType::Candles,
             timeframe: None,

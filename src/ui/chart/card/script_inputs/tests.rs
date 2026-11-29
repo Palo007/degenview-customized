@@ -186,11 +186,226 @@ fn the_marker_tags_name_the_bar_and_price_under_the_pointer() {
     let clock = harness.candles[index].open_time;
     harness.pointer = Some(egui::pos2(bar_x(&harness, index), centre_y(&harness)));
     let (drawn, _) = harness.draw();
-    let expected = crate::ui::chart::canvas::CanvasStyle::resolve(&ChartCanvas::default()).clock(clock, true);
+    let expected =
+        crate::ui::chart::canvas::CanvasStyle::resolve(&ChartCanvas::default()).clock(clock, true);
     assert!(
         drawn.texts.iter().any(|(_, text, _)| *text == expected),
         "{expected} not among {:?}",
         drawn.texts.iter().map(|t| &t.1).collect::<Vec<_>>()
+    );
+}
+
+// MARK: Drag handles
+
+const LEVEL: &str = "//@version=6
+indicator(\"Level\", overlay = true)
+p = input.price(0.0, \"Alert level\", confirm = true)
+plot(close)
+";
+
+/// A chart with the PIVOT script selected, its inputs in view: `t` and `s` at bars 20 and 30,
+/// `p` in the middle of the price range.
+fn selected_pivot() -> (Harness, u64) {
+    let mut harness = Harness::new(ChartCanvas::default());
+    let id = harness.card.add_pine_instance(None, "Pivot", PIVOT);
+    wait_for_run(&mut harness, id);
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let values = HashMap::from([
+        (
+            "t".to_string(),
+            InputValue::Int(harness.candles[probe.start + 20].open_time),
+        ),
+        (
+            "s".to_string(),
+            InputValue::Int(harness.candles[probe.start + 30].open_time),
+        ),
+        (
+            "p".to_string(),
+            InputValue::Float((probe.minimum + probe.maximum) / 2.0),
+        ),
+    ]);
+    harness.card.set_pine_instance_inputs(id, &values);
+    wait_for_run(&mut harness, id);
+    harness.card.selected_indicator = Some(indicator_strip::Kind::Script(id));
+    for _ in 0..4 {
+        harness.frame();
+    }
+    (harness, id)
+}
+
+fn texts(harness: &mut Harness) -> Vec<String> {
+    harness
+        .draw()
+        .0
+        .texts
+        .into_iter()
+        .map(|(_, text, _)| text)
+        .collect()
+}
+
+fn clock(harness: &Harness, index: usize) -> String {
+    crate::ui::chart::canvas::CanvasStyle::resolve(&ChartCanvas::default())
+        .clock(harness.candles[index].open_time, true)
+}
+
+/// Presses at `from`, drags to `to` in steps and releases; every frame's overlay action.
+fn drag(
+    harness: &mut Harness,
+    from: egui::Pos2,
+    to: egui::Pos2,
+    escape: bool,
+) -> Vec<indicator_strip::Action> {
+    let mut actions = Vec::new();
+    let mut run = |harness: &mut Harness| {
+        actions.extend(harness.frame().1.overlay_action);
+    };
+    harness.pointer = Some(from);
+    run(harness);
+    harness.button = Some(true);
+    run(harness);
+    for step in 1..=4 {
+        harness.pointer = Some(from + (to - from) * (step as f32 / 4.0));
+        run(harness);
+    }
+    if escape {
+        harness.events.push(key(egui::Key::Escape));
+        run(harness);
+    }
+    harness.button = Some(false);
+    run(harness);
+    run(harness);
+    actions
+}
+
+#[test]
+fn a_selected_script_shows_its_point_and_axis_tags() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let shown = texts(&mut harness);
+    for index in [probe.start + 20, probe.start + 30] {
+        let expected = clock(&harness, index);
+        assert!(shown.contains(&expected), "{expected} not among {shown:?}");
+    }
+}
+
+#[test]
+fn an_unselected_script_shows_no_handles() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    harness.card.selected_indicator = None;
+    let shown = texts(&mut harness);
+    let expected = clock(&harness, probe.start + 30);
+    assert!(!shown.contains(&expected), "{expected} among {shown:?}");
+}
+
+#[test]
+fn no_handles_while_the_scripts_settings_are_open() {
+    let (mut harness, id) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    indicator_strip::set_open_script_popover(&harness.ctx, Some((1, id)));
+    let shown = texts(&mut harness);
+    let expected = clock(&harness, probe.start + 30);
+    assert!(!shown.contains(&expected), "{expected} among {shown:?}");
+}
+
+#[test]
+fn dragging_the_time_tag_snaps_to_a_bar_and_reports_one_change() {
+    let (mut harness, id) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let y = probe.plot.bottom() + 10.0;
+    let from = egui::pos2(bar_x(&harness, probe.start + 30), y);
+    let to = egui::pos2(bar_x(&harness, probe.start + 33), y);
+    let actions = drag(&mut harness, from, to, false);
+    let [indicator_strip::Action::SetScriptInputs(got, map)] = actions.as_slice() else {
+        panic!("one change expected, got {actions:?}");
+    };
+    assert_eq!(*got, id);
+    assert_eq!(
+        map["s"],
+        InputValue::Int(harness.candles[probe.start + 33].open_time)
+    );
+    assert_eq!(
+        map["t"],
+        InputValue::Int(harness.candles[probe.start + 20].open_time)
+    );
+}
+
+#[test]
+fn dragging_the_point_moves_time_and_price_together() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let from = egui::pos2(bar_x(&harness, probe.start + 20), probe.plot.center().y);
+    let to = egui::pos2(
+        bar_x(&harness, probe.start + 25),
+        probe.plot.center().y - 40.0,
+    );
+    let actions = drag(&mut harness, from, to, false);
+    let [indicator_strip::Action::SetScriptInputs(_, map)] = actions.as_slice() else {
+        panic!("one change expected, got {actions:?}");
+    };
+    assert_eq!(
+        map["t"],
+        InputValue::Int(harness.candles[probe.start + 25].open_time)
+    );
+    let InputValue::Float(price) = map["p"] else {
+        panic!("a price is a float");
+    };
+    assert!(price > (probe.minimum + probe.maximum) / 2.0);
+}
+
+#[test]
+fn dragging_the_price_line_reports_a_rounded_price() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    let id = harness.card.add_pine_instance(None, "Level", LEVEL);
+    wait_for_run(&mut harness, id);
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let mid = (probe.minimum + probe.maximum) / 2.0;
+    harness.card.set_pine_instance_inputs(
+        id,
+        &HashMap::from([("p".to_string(), InputValue::Float(mid))]),
+    );
+    wait_for_run(&mut harness, id);
+    harness.card.selected_indicator = Some(indicator_strip::Kind::Script(id));
+    for _ in 0..4 {
+        harness.frame();
+    }
+    let from = egui::pos2(probe.plot.right() + 20.0, probe.plot.center().y);
+    let to = egui::pos2(from.x, from.y + 30.0);
+    let actions = drag(&mut harness, from, to, false);
+    let [indicator_strip::Action::SetScriptInputs(_, map)] = actions.as_slice() else {
+        panic!("one change expected, got {actions:?}");
+    };
+    let InputValue::Float(price) = map["p"] else {
+        panic!("a price is a float");
+    };
+    assert!(price < mid);
+    let format = harness.card.appearance.price_format();
+    assert_eq!(price, format.plain(price).parse::<f64>().unwrap());
+}
+
+#[test]
+fn escape_during_a_drag_puts_it_back() {
+    let (mut harness, _) = selected_pivot();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let y = probe.plot.bottom() + 10.0;
+    let from = egui::pos2(bar_x(&harness, probe.start + 30), y);
+    let to = egui::pos2(bar_x(&harness, probe.start + 33), y);
+    let actions = drag(&mut harness, from, to, true);
+    assert!(actions.is_empty(), "{actions:?}");
+}
+
+#[test]
+fn a_drag_on_a_handle_does_not_pan_or_scale() {
+    let (mut harness, _) = selected_pivot();
+    let before = harness.card.probe.expect("a frame was drawn");
+    let y = before.plot.bottom() + 10.0;
+    let from = egui::pos2(bar_x(&harness, before.start + 30), y);
+    let to = egui::pos2(bar_x(&harness, before.start + 40), y);
+    drag(&mut harness, from, to, false);
+    let after = harness.card.probe.expect("a frame was drawn");
+    assert_eq!(
+        (before.start, before.minimum, before.maximum),
+        (after.start, after.minimum, after.maximum)
     );
 }
 
@@ -212,14 +427,20 @@ p = input.price(0.0, \"Alert level\", confirm = true, tooltip = \"Click where th
 plot(close)
 ";
     let candles = crate::ui::chart::card::canvas_tests::series(300);
-    for (shown, source, name) in [("point", PIVOT, "point"), ("price", PRICE, "price")] {
+    for (shown, source, name, asking) in [
+        ("point", PIVOT, "point", true),
+        ("price", PRICE, "price", true),
+        ("handles", PIVOT, "handles", false),
+    ] {
         for (look, appearance) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
             let mut screen = Screen::new(egui::vec2(760.0, 520.0));
             theme::apply(&screen.ctx, appearance);
             let mut card = ChartCard::default();
             card.set_timeframe(crate::model::Timeframe::HOUR_1);
             let id = card.add_pine_instance(None, name, source);
-            card.begin_input_pick(input_plan(source));
+            if asking {
+                card.begin_input_pick(input_plan(source));
+            }
             let config = crate::model::IndicatorConfig::default();
             let mut frame =
                 |screen: &mut Screen, card: &mut ChartCard, events: Vec<egui::Event>| {
@@ -260,12 +481,38 @@ plot(close)
                 frame(&mut screen, &mut card, Vec::new());
             }
             let probe = card.probe.expect("a frame was drawn");
+            if !asking {
+                let bar = |index: usize| candles[probe.start + index].open_time;
+                card.set_pine_instance_inputs(
+                    id,
+                    &HashMap::from([
+                        ("t".to_string(), InputValue::Int(bar(40))),
+                        ("s".to_string(), InputValue::Int(bar(70))),
+                        (
+                            "p".to_string(),
+                            InputValue::Float((probe.minimum + probe.maximum) / 2.0),
+                        ),
+                    ]),
+                );
+                card.selected_indicator = Some(indicator_strip::Kind::Script(id));
+                for _ in 0..200 {
+                    frame(&mut screen, &mut card, Vec::new());
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    if card.pine_status(id).is_some() {
+                        break;
+                    }
+                }
+                for _ in 0..3 {
+                    frame(&mut screen, &mut card, Vec::new());
+                }
+            }
             let x = probe.plot.left()
                 + probe.slot_width * ((probe.start + 40 - probe.start) as f32 + 0.5 + probe.lead);
             let at = egui::pos2(x, probe.plot.center().y - 40.0);
             frame(&mut screen, &mut card, vec![egui::Event::PointerMoved(at)]);
             let output = frame(&mut screen, &mut card, Vec::new());
-            screen.save(&format!("input-pick-{shown}-{look}"), output);
+            let file = if asking { "input-pick" } else { "input" };
+            screen.save(&format!("{file}-{shown}-{look}"), output);
         }
     }
 }

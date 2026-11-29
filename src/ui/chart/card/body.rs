@@ -595,6 +595,7 @@ impl ChartCard {
         );
         let pane_data = self.pane_surface_data(&layout, bars, &view);
         let mut layer = std::mem::take(&mut self.layer);
+        let input_handles = self.refresh_input_handles(ui.ctx(), chart_id);
         let mut overlays = LiveOverlays {
             ui,
             response: &response,
@@ -619,6 +620,8 @@ impl ChartCard {
             indicator_hit: None,
             input_click: None,
             input_cancelled: false,
+            input_handles,
+            input_move: None,
         };
         self.paint_frame(
             &painter,
@@ -655,6 +658,7 @@ impl ChartCard {
             indicator_hit,
             input_click,
             input_cancelled,
+            input_move,
             ..
         } = overlays;
         if input_cancelled {
@@ -717,6 +721,15 @@ impl ChartCard {
             .overlay_action
             .take()
             .or(removed.map(crate::ui::chart::indicator_strip::Action::RemoveScript));
+        if let Some(moved) = input_move
+            && let Some(instance) = self.instances.iter().find(|i| i.id == moved.instance_id)
+        {
+            let mut merged = instance.input_values();
+            merged.extend(moved.changes);
+            pointer.overlay_action = pointer.overlay_action.take().or(Some(
+                crate::ui::chart::indicator_strip::Action::SetScriptInputs(moved.instance_id, merged),
+            ));
+        }
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
         let open_panes: Vec<(u64, Rect)> = layout
             .pane_outputs
