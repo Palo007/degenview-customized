@@ -905,7 +905,8 @@ impl ChartWorkspace {
                         | Action::Remove(_)
                         | Action::AddScript(_)
                         | Action::AddBundled(_)
-                        | Action::RemoveScript(_) => {
+                        | Action::RemoveScript(_)
+                        | Action::SetScriptInputs(..) => {
                             self.apply_indicator_action(chart_id, &action);
                         }
                         _ => {

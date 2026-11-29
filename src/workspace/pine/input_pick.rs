@@ -354,4 +354,53 @@ plot(close)
         assert!(!picking(&workspace, a));
         assert!(picking(&workspace, b));
     }
+    fn picked_add() -> (ChartWorkspace, u64, u64) {
+        let (mut workspace, a, _) = rig();
+        workspace.apply_indicator_action(a, &Action::AddScript(script(PIVOT)));
+        workspace.finish_input_pick(a, InputPickEnd::Done(values()));
+        let id = workspace.charts[0].chart.pine_instances()[0].id;
+        (workspace, a, id)
+    }
+
+    fn dragged() -> Action {
+        let mut inputs = values();
+        inputs.insert("t".to_owned(), InputValue::Int(5));
+        Action::SetScriptInputs(0, inputs)
+    }
+
+    fn with_id(action: Action, id: u64) -> Action {
+        match action {
+            Action::SetScriptInputs(_, inputs) => Action::SetScriptInputs(id, inputs),
+            other => other,
+        }
+    }
+
+    #[test]
+    fn a_dragged_input_is_one_undo_step() {
+        let (mut workspace, a, id) = picked_add();
+        assert!(workspace.apply_indicator_action(a, &with_id(dragged(), id)));
+        let t = |w: &ChartWorkspace| w.charts[0].chart.pine_instances()[0].input_values()["t"].clone();
+        assert_eq!(t(&workspace), InputValue::Int(5));
+        workspace.undo(&egui::Context::default());
+        assert_eq!(t(&workspace), InputValue::Int(1));
+        assert_eq!(instances(&workspace, a), 1);
+    }
+
+    #[test]
+    fn an_unchanged_drag_records_nothing() {
+        let (mut workspace, a, id) = picked_add();
+        assert!(workspace.apply_indicator_action(a, &with_id(dragged(), id)));
+        let depth = workspace.history.can_undo();
+        assert!(!workspace.apply_indicator_action(a, &with_id(dragged(), id)));
+        assert_eq!(workspace.history.can_undo(), depth);
+        workspace.undo(&egui::Context::default());
+        let t = workspace.charts[0].chart.pine_instances()[0].input_values()["t"].clone();
+        assert_eq!(t, InputValue::Int(1));
+    }
+
+    #[test]
+    fn a_drag_for_a_removed_instance_does_nothing() {
+        let (mut workspace, a, id) = picked_add();
+        assert!(!workspace.apply_indicator_action(a, &with_id(dragged(), id + 100)));
+    }
 }

@@ -432,6 +432,9 @@ impl ChartWorkspace {
                 input_pick::AddStart::Refused
             ),
             Action::RemoveScript(id) => self.remove_pine_instance_from(chart_id, *id),
+            Action::SetScriptInputs(id, inputs) => self
+                .change_pine_instance(chart_id, *id, Some(inputs), None)
+                .unwrap_or(false),
             _ => false,
         }
     }
