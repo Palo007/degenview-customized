@@ -365,7 +365,7 @@ tr.hide{display:none}
   <div>
     <div class="eyebrow">Gap analysis · draft</div>
     <h1>DegenView vs TradingView — gap analysis</h1>
-    <p class="meta">Report · 25 November 2026, updated 28 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
+    <p class="meta">Report · 25 November 2026, updated 29 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
   </div>
   <div class="top-tools"></div>
 </header>
@@ -377,6 +377,7 @@ tr.hide{display:none}
 </div>
 
 <div class="callout ok">
+  <p><b>Update, 29 November 2026:</b> interactive Pine inputs are built and merged into main, and tried in the running app. A script with <code>input.time(..., confirm = true)</code> or <code>input.price(..., confirm = true)</code> asks for clicks on the chart when you add it, with a note bar at the bottom. A selected indicator shows its time and price points as labels you drag; one drag is one undo step. An indicator can now also be selected by its lines, boxes and labels, not only its plots. Also merged from upstream: many Pine <code>ta.*</code> results now match TradingView (<code>ta.stdev</code>/<code>ta.variance</code> with <code>biased = false</code>, the <code>ta.supertrend</code> tuple, na bars, the first bar of true range, <code>timeframe.change</code>), Coinbase charts no longer lag up to five minutes, and Binance search works again.</p>
   <p><b>Update, 28 November 2026:</b> layout menu with grid presets and "Sync in layout", Alt+Enter maximize, time-range buttons, perpetual order books (Binance, Bybit), alerts on sloped lines and Fibonacci levels, and compare overlays with Area/Candles, new pane and own axis are built and merged into main. Not yet tried in the running app.</p>
   <p><b>Update, 27 November 2026:</b> chart keys (← → scroll, Ctrl+↑/↓ zoom, Alt+A alert, Alt+Shift+R rectangle), Go to date (Alt+G), Invert scale (Alt+I) and "Extend right" on the fixed range volume profile are built, on branch chart-keys-tier2. Not yet tried in the running app.</p>
   <p><b>Update, 25 November 2026:</b> time-axis labels and the crosshair time tag now continue into the empty space right of the newest bar, like TradingView.</p>
@@ -385,7 +386,7 @@ tr.hide{display:none}
 <section id="s1">
   <h2><span class="num">1</span> How big is the gap?</h2>
   <div class="stats">
-    <div><span class="stat">45/90 <small>parity rows</small></span></div>
+    <div><span class="stat">46/91 <small>parity rows</small></span></div>
     <div><span class="stat">25 <small>partial</small></span></div>
     <div><span class="stat">8 <small>missing</small></span></div>
     <div><span class="stat">12 <small>DegenView-only (ahead)</small></span></div>
@@ -395,10 +396,10 @@ tr.hide{display:none}
 <tr><td>Markets and data</td><td class="n">3</td><td class="n">5</td><td class="n">3</td><td class="n">4</td></tr>
 <tr><td>Chart, scales and navigation</td><td class="n">18</td><td class="n">7</td><td class="n">0</td><td class="n">1</td></tr>
 <tr><td>Drawing tools</td><td class="n">6</td><td class="n">6</td><td class="n">0</td><td class="n">1</td></tr>
-<tr><td>Indicators and Pine Script</td><td class="n">7</td><td class="n">3</td><td class="n">2</td><td class="n">4</td></tr>
+<tr><td>Indicators and Pine Script</td><td class="n">8</td><td class="n">3</td><td class="n">2</td><td class="n">4</td></tr>
 <tr><td>Alerts and trading</td><td class="n">4</td><td class="n">2</td><td class="n">1</td><td class="n">1</td></tr>
 <tr><td>Keys, app and platform</td><td class="n">7</td><td class="n">2</td><td class="n">2</td><td class="n">1</td></tr>
-    <tr><td><b>Total</b></td><td class="n"><b>45</b></td><td class="n"><b>25</b></td><td class="n"><b>8</b></td><td class="n"><b>12</b></td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>46</b></td><td class="n"><b>25</b></td><td class="n"><b>8</b></td><td class="n"><b>12</b></td></tr>
   </table>
 </section>
 
@@ -502,8 +503,9 @@ tr.hide{display:none}
 <tr data-s="parity"><td>Indicators</td><td>Settings dialog: Inputs, Style, Visibility, saved defaults, template menu</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28 (branch feat/tv-settings-dialogs, not released): same dialog shape as drawings, live preview, one undo step, per-timeframe visibility. docs/indicator-picker.md</td></tr>
 <tr data-s="parity"><td>Pine</td><td>Plot types and styles (step line, histogram, area, columns, circles, cross), line style, price line, gap joining</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28: plot-type menu, linestyle, trackprice, breaks, hline width, "Connect points" for circles and crosses; overrides saved per plot. docs/agent-guides/pine.md</td></tr>
 <tr data-s="parity"><td>Pine</td><td>Inputs form with group, inline and tooltip</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28: laid out like TradingView; Pine Studio can open the inputs in a movable window. docs/agent-guides/pine.md</td></tr>
+<tr data-s="parity"><td>Pine</td><td>Interactive inputs: <code>input.time</code> / <code>input.price</code> with <code>confirm = true</code> picked on the chart, then dragged</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-29, tried in the app. Click-to-pick with a note bar when the indicator is added (Esc cancels the add); drag labels on the axes while the indicator is selected; time+price with the same inline is one point. Inferred, not checked on TV: labels only for confirm inputs, script reruns on release. docs/indicator-picker.md</td></tr>
 <tr data-s="missing"><td>Indicators</td><td>Community script library</td><td>Tens of thousands</td><td><span class="chip bad">Missing</span></td><td>None, by design (no account). LuxAlgo scripts cannot ship under GPL (indicator-picker.md:97)</td></tr>
-<tr data-s="partial"><td>Pine</td><td>Pine Script v6 runtime</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Runs locally; ~295 community scripts in the corpus test (AGENTS.md). Unsupported items warn, never silently. pine.md:7</td></tr>
+<tr data-s="partial"><td>Pine</td><td>Pine Script v6 runtime</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Runs locally; ~295 community scripts in the corpus test (AGENTS.md). Unsupported items warn, never silently. 2026-11-29: many ta.* results brought in line with TradingView (stdev/variance biased, supertrend tuple, na bars, true range first bar, flat windows). pine.md:7; changes/ta-*.md</td></tr>
 <tr data-s="parity"><td>Pine</td><td>request.security</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/agent-guides/pine.md:185</td></tr>
 <tr data-s="parity"><td>Pine</td><td>request.footprint and volume rows</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/pine-footprint.md; not inside request.security (PINE4034)</td></tr>
 <tr data-s="missing"><td>Pine</td><td>request.financial, earnings, economic</td><td>Yes</td><td><span class="chip bad">Missing</span></td><td>Not found in docs. Unverified</td></tr>
@@ -578,7 +580,7 @@ tr.hide{display:none}
   </ul>
 </section>
 
-<p class="note">Facts as of 25 November 2026; pane drawings and the magnet preview added 27 November 2026. The scope and the priorities are yours to change.</p>
+<p class="note">Facts as of 25 November 2026; pane drawings and the magnet preview added 27 November 2026; interactive Pine inputs and upstream Pine fixes added 29 November 2026. The scope and the priorities are yours to change.</p>
 </div>
 <script>
 (function(){
