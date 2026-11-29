@@ -332,6 +332,21 @@ plot(close)
     }
 
     #[test]
+    fn the_picker_closes_when_a_pick_starts() {
+        let (mut workspace, a, _) = rig();
+        workspace.focus_chart(a);
+        workspace.indicator_picker.open();
+        workspace.apply_picker_output(&Action::AddScript(script(PIVOT)));
+        assert!(!workspace.indicator_picker.is_open());
+
+        workspace.charts[0].chart.cancel_input_pick();
+        workspace.indicator_picker.open();
+        let macd = crate::model::pine::bundled::find("macd").unwrap();
+        workspace.apply_picker_output(&Action::AddBundled(macd));
+        assert!(workspace.indicator_picker.is_open());
+    }
+
+    #[test]
     fn a_second_add_replaces_the_pending_one() {
         let (mut workspace, a, b) = rig();
         workspace.apply_indicator_action(a, &Action::AddScript(script(PIVOT)));

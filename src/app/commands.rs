@@ -217,13 +217,20 @@ impl DegenViewApp {
                     name,
                     source,
                 } => {
+                    let mut picking_tab = None;
                     for tab in self.tabs.slots() {
                         if let Ok(mut content) = tab.content.lock()
                             && let TabContent::Chart(workspace) = &mut *content
                         {
-                            workspace.add_pine_on_focused(script_id.clone(), &name, &source);
+                            if workspace.add_pine_on_focused(script_id.clone(), &name, &source) {
+                                picking_tab = Some(workspace.id());
+                            }
                             break;
                         }
+                    }
+                    // The clicks are made on the chart, so bring its window forward.
+                    if let Some(tab_id) = picking_tab {
+                        self.tabs.show(ctx, tab_id);
                     }
                 }
                 AppAction::CreatePineAlert {

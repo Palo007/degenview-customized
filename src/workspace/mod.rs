@@ -778,9 +778,7 @@ impl ChartWorkspace {
             let target = self.indicator_target();
             match self.indicator_picker.show(&ctx, target.as_ref()) {
                 Some(indicator_picker::Output::Apply { action, .. }) => {
-                    if let Some(chart_id) = self.resolved_focused_id() {
-                        self.apply_indicator_action(chart_id, &action);
-                    }
+                    self.apply_picker_output(&action);
                 }
                 Some(indicator_picker::Output::OpenPineStudio) => {
                     actions.push(WorkspaceAction::OpenPineScripts);

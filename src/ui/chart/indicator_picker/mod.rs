@@ -161,6 +161,11 @@ impl IndicatorPicker {
         self.open
     }
 
+    /// Puts the picker away, as after an add that sends the person to the chart.
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+
     pub fn open(&mut self) {
         self.open = true;
         self.query.clear();

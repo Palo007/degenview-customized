@@ -349,6 +349,22 @@ impl ChartWorkspace {
         })
     }
 
+    /// Applies what the indicator picker asked for to the focused chart. The picker goes away when
+    /// the add made the chart ask for points: they are clicked on the chart behind it.
+    pub(in crate::workspace) fn apply_picker_output(&mut self, action: &ui::chart::indicator_strip::Action) {
+        let Some(chart_id) = self.resolved_focused_id() else {
+            return;
+        };
+        self.apply_indicator_action(chart_id, action);
+        if self
+            .charts
+            .iter()
+            .any(|chart| chart.id == chart_id && chart.chart.is_picking_inputs())
+        {
+            self.indicator_picker.close();
+        }
+    }
+
     /// Applies an "add or take off an indicator" action from a chart's menus or the indicator
     /// picker to `chart_id`, as one undo step. Returns whether the action was one of those and
     /// changed the chart or started asking for its points; every other `Action` is the caller's to handle.
