@@ -77,7 +77,68 @@ impl PineLayer<'_> {
         {
             self.add_plot(&mut shapes, output);
         }
+        self.add_drawings(&mut shapes);
         shapes
+    }
+
+    /// The script's lines, polylines and boxes, as the painters place them: a script that only
+    /// draws (a pivot marked with `line.new`, say) is picked on those like on a plot.
+    fn add_drawings(&self, shapes: &mut PlotShapes) {
+        for line in self.pine.lines.iter().filter(|l| l.is_complete()) {
+            let start = self.point_bar(line.x1, line.y1);
+            let end = self.point_bar(line.x2, line.y2);
+            let (from, to) = extended_line(start, end, line.extend, self.plot);
+            shapes.paths.push(vec![from, to]);
+        }
+        for polyline in self.pine.polylines.iter().filter(|p| p.points.len() > 1) {
+            let locations: Vec<Pos2> = polyline
+                .points
+                .iter()
+                .map(|point| self.point_bar(point.index, point.price))
+                .collect();
+            let mut path = polyline_points(&locations, polyline.curved, polyline.closed);
+            if polyline.closed
+                && let Some(first) = path.first().copied()
+            {
+                path.push(first);
+            }
+            shapes.paths.push(path);
+        }
+        for item in self.pine.boxes.iter().filter(|b| b.is_complete()) {
+            let mut left = self.x_bar(item.left);
+            let mut right = self.x_bar(item.right);
+            if item.extend.extends_left() {
+                left = left.min(right) - self.plot.width() * 2.0;
+            }
+            if item.extend.extends_right() {
+                right = left.max(right) + self.plot.width() * 2.0;
+            }
+            let (top, bottom) = (self.y(item.top), self.y(item.bottom));
+            let rect = Rect::from_min_max(
+                Pos2::new(left.min(right), top.min(bottom)),
+                Pos2::new(left.max(right), top.max(bottom)),
+            );
+            if item.background_color.is_some() {
+                shapes.rects.push(rect);
+            } else {
+                shapes.paths.push(vec![
+                    rect.left_top(),
+                    rect.right_top(),
+                    rect.right_bottom(),
+                    rect.left_bottom(),
+                    rect.left_top(),
+                ]);
+            }
+        }
+    }
+
+    /// The script's labels, measured with `painter` the way `draw_labels` places them.
+    pub fn add_labels(&self, shapes: &mut PlotShapes, painter: &Painter) {
+        for label in self.pine.labels.iter().filter(|l| l.is_complete()) {
+            if let Some(layout) = self.label_geometry(painter, label) {
+                shapes.rects.push(layout.body);
+            }
+        }
     }
 
     fn add_plot(&self, shapes: &mut PlotShapes, output: &PlotOutput) {
@@ -237,6 +298,54 @@ mod tests {
         // Between the runs (x = 50) there is nothing.
         assert!(!shapes.hit(Pos2::new(50.0, 90.0), LINE_REACH));
         assert!(shapes.hit(Pos2::new(20.0, 90.0), LINE_REACH));
+    }
+
+    #[test]
+    fn a_script_that_only_draws_a_line_is_hit_on_it() {
+        use crate::pine::outputs::{LineExtend, LineOutput, LineStyle};
+        let pine = VisualOutput {
+            bar_count: 5,
+            lines: vec![LineOutput {
+                id: 1,
+                x1: 0,
+                y1: 10.0,
+                x2: 4,
+                y2: 10.0,
+                color: 0xff00_00ff,
+                width: 1,
+                style: LineStyle::default(),
+                extend: LineExtend::default(),
+                time_anchored: false,
+                force_overlay: false,
+            }],
+            ..VisualOutput::default()
+        };
+        let candles: Vec<Kline> = (0..5)
+            .map(|_| Kline {
+                open_time: 0,
+                close_time: 0,
+                open: 1.0,
+                high: 1.0,
+                low: 1.0,
+                close: 1.0,
+                volume: 0.0,
+            })
+            .collect();
+        let x = |i: i64| 10.0 + 20.0 * i as f32;
+        let y = |value: f64| 100.0 - value as f32;
+        let layer = PineLayer {
+            pine: &pine,
+            candles: &candles,
+            tail: 0,
+            in_pane: false,
+            plot: region(),
+            slot_width: 20.0,
+            x_for_index: &x,
+            y_for: &y,
+        };
+        let shapes = layer.plot_shapes();
+        assert!(shapes.hit(Pos2::new(50.0, 91.0), LINE_REACH));
+        assert!(!shapes.hit(Pos2::new(50.0, 60.0), LINE_REACH));
     }
 
     #[test]

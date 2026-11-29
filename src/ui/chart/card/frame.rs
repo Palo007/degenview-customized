@@ -1108,7 +1108,9 @@ impl ChartCard {
             self.builtin_targets(picks, &wanted, &mut targets);
             for ((layer, _), (_, _, id)) in picks.pine_layers.iter().zip(&layout.overlay_outputs) {
                 if wanted(Kind::Script(*id), plot) {
-                    push_target(&mut targets, Kind::Script(*id), layer.plot_shapes());
+                    let mut shapes = layer.plot_shapes();
+                    layer.add_labels(&mut shapes, painter);
+                    push_target(&mut targets, Kind::Script(*id), shapes);
                 }
             }
         }
