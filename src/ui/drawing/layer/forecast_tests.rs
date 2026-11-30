@@ -73,6 +73,12 @@ fn position_progress_waits_for_entry_before_reading_hits() {
             );
             let closed = built_on(tool, &anchors, tool.default_style(), &data, logarithmic);
             let scale = scale(logarithmic);
+            let entry_hit = pos2(450.0, scale.y(100.0));
+            assert!(near(open.styled[0].path[0], entry_hit));
+            assert!(near(closed.styled[0].path[0], entry_hit));
+            assert_eq!(open.boxes[2].rect.left(), 450.0);
+            assert_eq!(closed.boxes[2].rect.left(), 450.0);
+            assert_eq!(open.boxes[0].rect.left(), 250.0);
             assert!(near(
                 open.styled[0].path[1],
                 pos2(550.0, scale.y(mirror(104.0)))

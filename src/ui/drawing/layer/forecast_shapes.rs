@@ -280,13 +280,14 @@ fn position(
     let tick = proj.format.tick_size(entry.price);
     let ticks = |distance: f64| forecast::measure::ticks_between(0.0, distance, tick);
     let bars = proj.times.bars();
-    let outcome = forecast::position::outcome(
+    let evaluation = forecast::position::evaluate(
         side,
         [entry.price, stop.price, target.price],
         bars,
         bar_at(proj, entry.time_ms),
         bar_at(proj, target.time_ms),
     );
+    let outcome = evaluation.map(|evaluation| evaluation.outcome);
     let end = match outcome {
         Some(Outcome::Target { bar }) => Some((bar, target.price)),
         Some(Outcome::Stop { bar }) => Some((bar, stop.price)),
@@ -296,9 +297,11 @@ fn position(
             .map(|bar| (bar.min(bar_at(proj, target.time_ms)), last)),
         None => None,
     };
-    if let Some((bar, price)) = end
-        && bars[bar].open_time >= entry.time_ms
-    {
+    if let (Some(evaluation), Some((bar, price))) = (evaluation, end) {
+        let start = proj.point(Anchor {
+            time_ms: bars[evaluation.entry_bar].open_time,
+            price: entry.price,
+        });
         let end = proj.point(Anchor {
             time_ms: bars[bar].open_time,
             price,
@@ -308,13 +311,13 @@ fn position(
         } else {
             options.stop
         };
-        if end.x > at_entry.x && end.y != at_entry.y {
+        if end.x > start.x && end.y != start.y {
             screen.boxes.push(ColorBox {
-                rect: Rect::from_two_pos(at_entry, end),
+                rect: Rect::from_two_pos(start, end),
                 color,
             });
             screen.styled.push(Styled {
-                path: vec![at_entry, end],
+                path: vec![start, end],
                 color: style.stroke.color,
                 width: style.stroke.width,
                 dash: LineDash::Dashed,

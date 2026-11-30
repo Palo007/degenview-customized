@@ -74,8 +74,10 @@ The formulas are TradingView's published ones ("How to use long and short positi
   Only bars the chart has are read, so a replay knows only what it has shown.
   Waiting for a traded entry and ignoring exits on its own bar are inferred rules: OHLC cannot
   establish the order of touches inside that bar, and gaps are not treated as traded entry prices.
-- The rectangle from entry to the current outcome is shaded again in the profit or stop colour,
-  with a dashed entry-to-outcome line. It ends at the first TP/SL hit, or the last available close
+- The rectangle from the candle that first touches entry to the current outcome is shaded again
+  in the profit or stop colour, with a dashed line starting on that candle at the entry price.
+  The original target/stop zones keep their drawn bounds. Progress ends at the first TP/SL hit,
+  or the last available close
   within the drawing's time span. Replay uses only revealed bars. This follows the supplied visual
   reference; pixel parity with TradingView has not been verified.
 - A new position is sized from what is on screen: the target a tenth of the plot's height from the

@@ -1,1 +1,1 @@
-new: Long and Short Position drawings highlight profit or loss with a shaded area and a dashed line, counting target/stop hits only after the entry price is reached.
+new: Long and Short Position drawings highlight profit or loss with shading and a dashed line starting at the first candle that touches entry, counting target/stop hits only afterward.
