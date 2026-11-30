@@ -1081,7 +1081,7 @@ impl DrawingLayer {
             let held = button_modifiers(ui, true).unwrap_or(modifiers);
             self.begin_drag(point, held, frame, proj);
         }
-        if response.dragged_by(primary)
+        if (response.dragged_by(primary) || response.drag_stopped_by(primary))
             && let Some(point) = pointer
         {
             self.measure_to(proj.clamp(point), modifiers, frame, proj);
@@ -1984,7 +1984,18 @@ impl DrawingLayer {
         let hovered = self.hover.map(|hit| hit.id);
         let single = frame.selected.len() == 1;
         let mut news_shown: Vec<&Drawing> = Vec::new();
-        for stored in frame.drawings {
+        // Input queues commands before painting; the workspace persists them after the frame.
+        // Paint that same resulting state so completing an edit is visually continuous.
+        let resolved;
+        let drawings = if frame.commands.is_empty() {
+            frame.drawings
+        } else {
+            let mut drawings = frame.drawings.to_vec();
+            crate::model::drawings::apply_commands(&mut drawings, frame.commands.clone());
+            resolved = drawings;
+            &resolved
+        };
+        for stored in drawings {
             if !frame.shows(stored) || stored.pane() != pane {
                 continue;
             }
