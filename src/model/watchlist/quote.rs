@@ -32,7 +32,8 @@ impl ChangeBasis {
             | DataSource::Bitvavo
             | DataSource::CoinGecko
             | DataSource::DexScreener
-            | DataSource::Oanda => Self::Rolling24h,
+            | DataSource::Oanda
+            | DataSource::Tiingo => Self::Rolling24h,
             DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => Self::PreviousClose,
             DataSource::Polymarket | DataSource::Kalshi | DataSource::CoinMarketCap => Self::Window,
         }
@@ -200,7 +201,8 @@ pub fn refresh_interval_secs(source: DataSource) -> u64 {
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::Alpaca
-        | DataSource::Oanda => 5,
+        | DataSource::Oanda
+        | DataSource::Tiingo => 5,
         // Every ticker is one request, which weighs 25 of Bitvavo's 1,000 a minute.
         DataSource::Bitvavo | DataSource::DexScreener => 10,
         // One request or socket per symbol: asked politely.
@@ -223,7 +225,8 @@ pub fn maximum_age_secs(source: DataSource) -> i64 {
         | DataSource::Mexc
         | DataSource::Bitvavo
         | DataSource::Alpaca
-        | DataSource::Oanda => 45,
+        | DataSource::Oanda
+        | DataSource::Tiingo => 45,
         DataSource::DexScreener => 60,
         DataSource::TradingView | DataSource::Yahoo => 75,
         // Coinbase is refreshed from REST every 30 seconds when the socket has been quiet.

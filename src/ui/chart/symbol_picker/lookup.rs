@@ -308,6 +308,7 @@ mod tests {
                 "DEXScreener",
                 "CoinGecko",
                 "Alpaca",
+                "Tiingo",
                 "Oanda",
                 "TradingView",
                 "Yahoo Finance"
@@ -321,6 +322,9 @@ mod tests {
             names(&of("btc", Scope::Stocks), Scope::Stocks),
             ["Alpaca", "TradingView", "Yahoo Finance"]
         );
-        assert_eq!(names(&of("eur", Scope::Forex), Scope::Forex), ["Oanda"]);
+        assert_eq!(
+            names(&of("eur", Scope::Forex), Scope::Forex),
+            ["Tiingo", "Oanda"]
+        );
     }
 }

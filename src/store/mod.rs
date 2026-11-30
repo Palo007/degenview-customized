@@ -13,6 +13,7 @@ use std::time::Duration;
 
 pub mod alert;
 pub mod asset_store;
+pub mod candle_archive;
 pub mod chart;
 pub mod data_sources;
 pub mod drawing_favorites;

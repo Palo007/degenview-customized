@@ -13,7 +13,7 @@ use crate::model::labels;
 use crate::model::mcp::McpAction;
 use crate::platform;
 use crate::service::keychain::api_keys::{
-    AlpacaCredentialsStore, CoinMarketCapKeyStore, OandaCredentialsStore,
+    AlpacaCredentialsStore, ApiKeyStore, OandaCredentialsStore,
 };
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{Tone, time_text::relative_time};
@@ -40,6 +40,7 @@ pub enum SettingsSection {
     PineStudio,
     Alpaca,
     Oanda,
+    Tiingo,
     Brokers,
     Trading,
     CoinMarketCap,
@@ -57,11 +58,12 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Appearance,
         Self::PineStudio,
         Self::Alpaca,
         Self::Oanda,
+        Self::Tiingo,
         Self::Brokers,
         Self::Trading,
         Self::CoinMarketCap,
@@ -91,6 +93,7 @@ impl SettingsSection {
             Self::PineStudio => tr!("Pine Studio"),
             Self::Alpaca => "Alpaca",
             Self::Oanda => "Oanda",
+            Self::Tiingo => "Tiingo",
             Self::Brokers => tr!("Brokers"),
             Self::Trading => "Trading",
             Self::CoinMarketCap => "CoinMarketCap",
@@ -115,6 +118,7 @@ impl SettingsSection {
             Self::PineStudio => Color32::from_rgb(172, 142, 104),
             Self::Alpaca => Color32::from_rgb(255, 159, 10),
             Self::Oanda => Color32::from_rgb(0, 166, 81),
+            Self::Tiingo => Color32::from_rgb(88, 86, 214),
             Self::Brokers => Color32::from_rgb(255, 112, 67),
             Self::Trading => Color32::from_rgb(255, 149, 0),
             Self::CoinMarketCap => Color32::from_rgb(10, 132, 255),
@@ -139,6 +143,7 @@ impl SettingsSection {
             Self::PineStudio => "pinestudio",
             Self::Alpaca => "alpaca",
             Self::Oanda => "oanda",
+            Self::Tiingo => "tiingo",
             Self::Brokers => "brokers",
             Self::Trading => "trading",
             Self::CoinMarketCap => "coinmarketcap",
@@ -387,6 +392,7 @@ impl SettingsSection {
             Self::PineStudio => Icon::AngleBrackets,
             Self::Alpaca => Icon::AlpacaMark,
             Self::Oanda => Icon::OandaMark,
+            Self::Tiingo => Icon::Exchange,
             Self::Brokers => Icon::ArrowLeftRight,
             Self::Trading => Icon::ChartUptrend,
             Self::CoinMarketCap => Icon::Gauge,
@@ -524,6 +530,17 @@ pub fn show(
                 |ui| api_keys::oanda_body(ui, &mut state.api_keys, store),
             );
         }
+        SettingsSection::Tiingo => {
+            let store = ApiKeyStore::tiingo();
+            page_shell(
+                &mut page,
+                section,
+                tr!(
+                    "Connect Tiingo's free plan to chart forex pairs, metals and index CFDs, with their history kept on this computer."
+                ),
+                |ui| api_keys::tiingo_body(ui, &mut state.api_keys, store),
+            );
+        }
         SettingsSection::Brokers => {
             page_shell(
                 &mut page,
@@ -552,7 +569,7 @@ pub fn show(
             );
         }
         SettingsSection::CoinMarketCap => {
-            let store = CoinMarketCapKeyStore::shared();
+            let store = ApiKeyStore::cmc();
             page_shell(
                 &mut page,
                 section,

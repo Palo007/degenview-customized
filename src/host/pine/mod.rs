@@ -340,6 +340,7 @@ fn source_for_slug(slug: &str) -> Option<DataSource> {
         "OANDA" => Some(DataSource::Oanda),
         "TRADINGVIEW" => Some(DataSource::TradingView),
         "YAHOO" => Some(DataSource::Yahoo),
+        "TIINGO" => Some(DataSource::Tiingo),
         "POLYMARKET" => Some(DataSource::Polymarket),
         "KALSHI" => Some(DataSource::Kalshi),
         "CMC" => Some(DataSource::CoinMarketCap),

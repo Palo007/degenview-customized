@@ -246,6 +246,7 @@ pub fn source_slug(source: DataSource) -> &'static str {
         DataSource::DexScreener => "dexscreener",
         DataSource::Alpaca => "alpaca",
         DataSource::Oanda => "oanda",
+        DataSource::Tiingo => "tiingo",
         DataSource::Polymarket => "polymarket",
         DataSource::Kalshi => "kalshi",
         DataSource::CoinMarketCap => "coinmarketcap",

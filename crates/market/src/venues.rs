@@ -17,6 +17,7 @@ use super::oanda::Oanda;
 use super::okx::Okx;
 use super::polymarket::Polymarket;
 use super::ports::context::MarketContext;
+use super::tiingo::Tiingo;
 use super::venue::Venue;
 use super::yahoo::Yahoo;
 use super::venue::exchange::ExchangeVenue;
@@ -37,6 +38,7 @@ pub struct Venues {
     pub kraken: Kraken,
     pub mexc: Mexc,
     pub oanda: Oanda,
+    pub tiingo: Tiingo,
     pub okx: Okx,
     pub polymarket: Polymarket,
     pub yahoo: Yahoo,
@@ -62,6 +64,7 @@ impl Venues {
             kraken: Kraken::new(context),
             mexc: Mexc::new(context),
             oanda: Oanda::new(context),
+            tiingo: Tiingo::new(context),
             okx: Okx::new(context),
             polymarket: Polymarket::new(context),
             yahoo: Yahoo::new(context),
@@ -103,6 +106,7 @@ impl Venues {
             DataSource::Kraken => &self.kraken,
             DataSource::Mexc => &self.mexc,
             DataSource::Oanda => &self.oanda,
+            DataSource::Tiingo => &self.tiingo,
             DataSource::Okx => &self.okx,
             DataSource::Polymarket => &self.polymarket,
             DataSource::TradingView => &self.tradingview,

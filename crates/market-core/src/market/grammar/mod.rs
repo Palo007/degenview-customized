@@ -30,6 +30,7 @@ pub mod symbol;
 #[cfg(test)]
 mod tests;
 mod tradingview;
+mod tiingo;
 
 use crate::DataSource;
 use crate::exchange::Market;
@@ -120,6 +121,7 @@ pub fn of(source: DataSource) -> &'static dyn SymbolGrammar {
         DataSource::Polymarket => &polymarket::Grammar,
         DataSource::TradingView => &tradingview::Grammar,
         DataSource::Yahoo => &alpaca::Grammar,
+        DataSource::Tiingo => &tiingo::Grammar,
     }
 }
 

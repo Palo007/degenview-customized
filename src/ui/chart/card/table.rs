@@ -124,6 +124,7 @@ impl ChartCard {
             volume: provides_volume,
             seconds: self.shows_seconds(),
             timeframe: self.timeframe,
+            grid: degenview_market_core::market::bucket::Grid::Utc,
             bars: bars.to_vec(),
             extras,
         }));

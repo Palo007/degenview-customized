@@ -250,6 +250,11 @@ const YAHOO: [Timeframe; 8] = [
     Timeframe::WEEK_1,
     Timeframe::MONTH_1,
 ];
+/// Tiingo's forex bars are kept on disk as half hours, the one length every chart of a currency
+/// pair folds from: Tiingo cuts its own hours, days and weeks on the UTC clock, and a pair's 4h,
+/// days, weeks and months are cut on the forex trading day (`Grid::Forex`), which rolls over at
+/// 17:00 New York.
+const TIINGO: [Timeframe; 1] = [minutes(30)];
 
 /// GeckoTerminal's OHLCV aggregates (it indexes DEXScreener's pools): minute 1, 5 and 15, hour 1,
 /// 4 and 12, and the day.
@@ -285,16 +290,18 @@ impl DataSource {
             Self::Oanda => &OANDA,
             Self::TradingView => &TRADINGVIEW,
             Self::Yahoo => &YAHOO,
+            Self::Tiingo => &TIINGO,
             Self::DexScreener => &GECKOTERMINAL,
             Self::CoinGecko | Self::Polymarket | Self::Kalshi | Self::CoinMarketCap => &[],
         }
     }
 
     /// Where the source's markets cut their buckets: a stock's intraday candles follow the US
-    /// session, everything else the UTC day.
+    /// session, a currency pair's the forex trading day, everything else the UTC day.
     pub fn grid(self) -> Grid {
         match self {
             Self::Alpaca => Grid::UsEquities,
+            Self::Tiingo => Grid::Forex,
             _ => Grid::Utc,
         }
     }
@@ -349,6 +356,7 @@ impl DataSource {
             | Self::Oanda
             | Self::TradingView
             | Self::Yahoo
+            | Self::Tiingo
             | Self::DexScreener => self.plan(timeframe).is_some(),
             Self::CoinGecko => samples::chart_days(timeframe, 1).is_some(),
             // Their lines are drawn from points a minute or more apart.
