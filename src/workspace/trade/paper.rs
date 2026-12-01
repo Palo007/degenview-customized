@@ -94,9 +94,8 @@ impl ChartWorkspace {
             let chart_enabled =
                 enabled && chart.is_market() && Self::supports_paper_trading(chart.source);
             chart.chart.paper.trading_enabled = chart_enabled;
-            chart.chart.paper.order_size = crate::trading::prefs::compact_size(
-                self.trade.order_size(&Self::order_key(chart)),
-            );
+            chart.chart.paper.order_size =
+                crate::trading::prefs::compact_size(self.trade.order_size(&Self::order_key(chart)));
             chart.chart.paper.show_markers = chart_enabled && !self.trade.lines_hidden;
             chart.chart.paper.currency = currency;
             chart.chart.paper.positions = host
@@ -293,11 +292,13 @@ fn paper_quote(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lock::lock;
     use crate::model::Timeframe;
     use crate::workspace::chart::displayed_candles;
     use crate::workspace::test_support::{candle, empty_workspace};
     use eframe::egui;
     use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn coinmarketcap_index_cards_are_not_paper_markets() {
@@ -495,6 +496,186 @@ mod tests {
         book_quote(&workspace, snapshot(Some(151.5), Freshness::Live));
         // Weekends and nights read as closed but current: the close still prices the order.
         assert_eq!(synced_last(&mut workspace, "AAPL"), Some(150.0));
+    }
+
+    /// A workspace with an Alpaca chart of one-minute bars (closing 10, 11, 12, ...) replaying from
+    /// the second bar, and the app's paper host.
+    fn replaying_workspace() -> (ChartWorkspace, Arc<Mutex<PaperHost>>) {
+        let mut workspace = workspace_with_alpaca_chart(Timeframe::MINUTE_1, 10.0);
+        workspace.charts[0].candles = (0..6)
+            .map(|index| {
+                let mut bar = candle(60_000 * index, 10.0 + index as f64);
+                bar.open = bar.close;
+                bar
+            })
+            .collect();
+        let shared = Arc::new(Mutex::new(PaperHost::load(workspace.store.clone())));
+        workspace.replay.start(
+            60_000,
+            "AAPL",
+            vec![0, 60_000, 120_000, 180_000, 240_000, 300_000],
+        );
+        (workspace, shared)
+    }
+
+    fn feed(workspace: &mut ChartWorkspace, shared: &Arc<Mutex<PaperHost>>) {
+        workspace.feed_replay_trading(&egui::Context::default(), shared);
+    }
+
+    fn market_buy(host: &mut PaperHost) -> Result<u64, crate::host::paper::PaperHostError> {
+        let account_id = host.snapshot().selected_account_id.expect("account");
+        host.submit(crate::model::paper::PaperOrderRequest {
+            account_id,
+            instrument: PaperInstrument::chart("AAPL", "AAPL", DataSource::Alpaca),
+            side: crate::model::paper::PaperOrderSide::Buy,
+            kind: crate::model::paper::PaperOrderType::Market,
+            quantity: 1.0,
+            limit_price: None,
+            stop_price: None,
+            time_in_force: Default::default(),
+            take_profit: None,
+            stop_loss: None,
+        })
+    }
+
+    fn limit_buy(host: &mut PaperHost, price: f64) -> u64 {
+        let account_id = host.snapshot().selected_account_id.expect("account");
+        host.submit(crate::model::paper::PaperOrderRequest {
+            account_id,
+            instrument: PaperInstrument::chart("AAPL", "AAPL", DataSource::Alpaca),
+            side: crate::model::paper::PaperOrderSide::Buy,
+            kind: crate::model::paper::PaperOrderType::Limit,
+            quantity: 1.0,
+            limit_price: Some(price),
+            stop_price: None,
+            time_in_force: Default::default(),
+            take_profit: None,
+            stop_loss: None,
+        })
+        .expect("limit order")
+    }
+
+    #[test]
+    fn a_replay_order_fills_on_the_next_replayed_bar() {
+        let (mut workspace, shared) = replaying_workspace();
+        feed(&mut workspace, &shared);
+        let handle = workspace.paper_handle(&shared);
+        assert!(!Arc::ptr_eq(&handle, &shared));
+        // The replay sits on the bar opening at 60_000, which opened at 11.
+        let id = limit_buy(&mut lock(&handle), 10.5);
+        assert!(lock(&handle).snapshot().fills.is_empty());
+        // One step: the bar at 60_000 closed (low 11), the order at 10.5 stays.
+        workspace.replay.engine_mut().step_forward();
+        feed(&mut workspace, &shared);
+        assert!(lock(&handle).snapshot().fills.is_empty());
+        let order = lock(&handle)
+            .snapshot()
+            .orders
+            .iter()
+            .find(|order| order.id == id)
+            .cloned()
+            .expect("order");
+        assert!(order.status.is_working());
+        // The market buy fills at the replayed price.
+        market_buy(&mut lock(&handle)).expect("market order");
+        assert_eq!(lock(&handle).snapshot().fills.len(), 1);
+    }
+
+    #[test]
+    fn the_live_paper_account_is_untouched_by_replay() {
+        let (mut workspace, shared) = replaying_workspace();
+        let before = lock(&shared).snapshot().clone();
+        feed(&mut workspace, &shared);
+        let handle = workspace.paper_handle(&shared);
+        lock(&handle).ensure_default_account().ok();
+        market_buy(&mut lock(&handle)).expect("market order");
+        workspace.replay.engine_mut().step_forward();
+        feed(&mut workspace, &shared);
+        let after = lock(&shared).snapshot().clone();
+        assert_eq!(before.orders.len(), after.orders.len());
+        assert_eq!(before.fills.len(), after.fills.len());
+        assert_eq!(before.positions.len(), after.positions.len());
+        assert!(lock(&handle).is_replay());
+        assert!(!lock(&shared).is_replay());
+    }
+
+    #[test]
+    fn stepping_back_resets_the_replay_account() {
+        let (mut workspace, shared) = replaying_workspace();
+        feed(&mut workspace, &shared);
+        workspace.replay.engine_mut().step_forward();
+        workspace.replay.engine_mut().step_forward();
+        feed(&mut workspace, &shared);
+        let handle = workspace.paper_handle(&shared);
+        market_buy(&mut lock(&handle)).expect("market order");
+        assert_eq!(lock(&handle).snapshot().fills.len(), 1);
+        workspace.replay.engine_mut().step_backward();
+        feed(&mut workspace, &shared);
+        let handle = workspace.paper_handle(&shared);
+        assert!(lock(&handle).snapshot().fills.is_empty());
+        assert!(lock(&handle).snapshot().positions.is_empty());
+    }
+
+    #[test]
+    fn ending_the_replay_drops_the_replay_account() {
+        let (mut workspace, shared) = replaying_workspace();
+        feed(&mut workspace, &shared);
+        assert!(workspace.has_replay_account());
+        workspace.replay.engine_mut().stop();
+        feed(&mut workspace, &shared);
+        assert!(!workspace.has_replay_account());
+        assert!(Arc::ptr_eq(&workspace.paper_handle(&shared), &shared));
+    }
+
+    #[test]
+    fn a_paused_step_feeds_the_replay_account() {
+        let (mut workspace, shared) = replaying_workspace();
+        feed(&mut workspace, &shared);
+        let handle = workspace.paper_handle(&shared);
+        let id = limit_buy(&mut lock(&handle), 11.5);
+        assert!(workspace.replay.status() != crate::model::ReplayStatus::Playing);
+        // Bars close at 11 (bar 1), 12 (bar 2): a buy limit at 11.5 fills when bar 2 trades
+        // down through it... the bars here are flat, so it fills at the first price at or under it.
+        workspace.replay.engine_mut().step_forward();
+        workspace.replay.engine_mut().step_forward();
+        feed(&mut workspace, &shared);
+        let filled = lock(&handle)
+            .snapshot()
+            .orders
+            .iter()
+            .any(|order| order.id == id && !order.status.is_working());
+        assert!(filled, "the bar played while paused filled the order");
+    }
+
+    #[test]
+    fn a_sheet_order_during_replay_leaves_the_shared_host_unchanged() {
+        let (mut workspace, shared) = replaying_workspace();
+        feed(&mut workspace, &shared);
+        let hub_store = workspace.store.clone();
+        let brokers = crate::host::broker::BrokerHost::new(
+            Arc::new(degenview_brokers::MemorySecretStore::new()),
+            Arc::new(crate::host::broker::store_journal(workspace.store.clone())),
+            Some(workspace.store.clone()),
+            degenview_brokers::Env::default(),
+            |config| config.fast(),
+        );
+        let hub = crate::host::trading::TradingHub::new(brokers, shared.clone(), Some(hub_store));
+        let backend = workspace
+            .trade_backend(&hub, crate::model::broker::venue::TradingVenue::Paper)
+            .expect("backend");
+        let hub_backend = hub
+            .backend(crate::model::broker::venue::TradingVenue::Paper)
+            .expect("hub backend");
+        assert!(
+            !Arc::ptr_eq(&backend, &hub_backend),
+            "the sheet gets the replay backend"
+        );
+        assert!(!workspace.replay_blocks_venue(crate::model::broker::venue::TradingVenue::Paper));
+        let shared_orders = lock(&shared).snapshot().orders.len();
+        let handle = workspace.paper_handle(&shared);
+        limit_buy(&mut lock(&handle), 9.0);
+        assert_eq!(lock(&shared).snapshot().orders.len(), shared_orders);
+        assert_eq!(lock(&handle).snapshot().orders.len(), 1);
     }
 
     #[test]

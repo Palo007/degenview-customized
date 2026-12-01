@@ -198,14 +198,26 @@ fn paste_is_disabled_without_a_copy_and_shows_its_shortcut() {
 }
 
 #[test]
-fn replay_disables_alerts_and_orders_with_a_reason() {
+fn replay_disables_alerts_and_live_orders_not_paper_ones() {
     let mut facts = facts();
     facts.replay = true;
+    // Before the replay has started there is no replay account: paper rows wait too.
+    let menu_before = menu(&context(Some(118_150.0)), &facts);
+    let add_order = find(&menu_before, &Command::AddOrder).unwrap();
+    assert_eq!(add_order.disabled, Some(IN_REPLAY));
+    facts.replay_account = true;
     let menu = menu(&context(Some(118_150.0)), &facts);
     let add_alert = find(&menu, &Command::AddAlert).unwrap();
     assert_eq!(add_alert.disabled, Some(IN_REPLAY));
     let add_order = find(&menu, &Command::AddOrder).unwrap();
-    assert_eq!(add_order.disabled, Some(IN_REPLAY));
+    assert!(add_order.is_enabled());
+    let quick = items(&menu)
+        .into_iter()
+        .filter(|item| matches!(item.command, Some(Command::QuickOrder(_))))
+        .all(|item| item.is_enabled());
+    assert!(quick, "the quick orders work against the replay account");
+    let line = find(&menu, &Command::DrawHorizontalLine).unwrap();
+    assert_eq!(line.disabled, Some(IN_REPLAY));
     // Copying a price and the chart panels still work in replay.
     assert!(find(&menu, &Command::CopyPrice).unwrap().is_enabled());
 }

@@ -60,6 +60,7 @@ mod overlay;
 mod pine;
 mod range;
 mod replay;
+mod replay_trading;
 mod tab_link;
 #[cfg(test)]
 mod test_support;
@@ -663,13 +664,18 @@ impl ChartWorkspace {
         {
             let mut host = lock(paper);
             self.sync_paper_quotes(&mut host);
-            self.configure_paper_cards(&host);
+        }
+        {
+            // The replay account while the tab replays: the shared host stays as it was.
+            let handle = self.paper_handle(paper);
+            self.configure_paper_cards(&lock(&handle));
         }
         self.configure_broker_cards();
         self.handle_keyboard(ui);
         self.handle_clipboard(ui);
         self.tick_content(&ctx);
         self.tick_replay(&ctx);
+        self.feed_replay_trading(&ctx, paper);
 
         // Idle frames only serve time-based checks (refresh due, link probation); finished work
         // and live ticks wake the window themselves.
@@ -776,7 +782,10 @@ impl ChartWorkspace {
                     .fill(ui::theme::background())
                     .inner_margin(egui::Margin::same(10)),
             )
-            .show(ui, |ui| self.render_grid(ui, &mut lock(paper), window));
+            .show(ui, |ui| {
+                let handle = self.paper_handle(paper);
+                self.render_grid(ui, &mut lock(&handle), window)
+            });
         self.chart_only.grid = Some(grid.response.rect);
         self.show_chart_only_exit(&ctx);
         // After the charts, so a drawing that takes typed text (a table's cell) has had it.

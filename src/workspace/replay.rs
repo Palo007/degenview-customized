@@ -17,8 +17,10 @@ pub(super) struct ReplayState {
     last_step: Instant,
     /// The timeframe changed under a replay: its bars are being reloaded, and the replay moves
     /// onto them once they are in.
-    rebase: bool,
+    pub(super) rebase: bool,
     date_sheet: ReplayDateSheetState,
+    /// The account paper orders go to while the replay runs (see `replay_trading`).
+    pub(super) trading: Option<super::replay_trading::ReplayTrading>,
 }
 
 impl Default for ReplayState {
@@ -28,6 +30,7 @@ impl Default for ReplayState {
             last_step: Instant::now(),
             rebase: false,
             date_sheet: ReplayDateSheetState::default(),
+            trading: None,
         }
     }
 }
@@ -66,6 +69,11 @@ impl ReplayState {
         } else {
             None
         }
+    }
+
+    /// The start the running replay was begun at.
+    pub(super) fn start_ms(&self) -> Option<i64> {
+        self.engine.session.as_ref().map(|session| session.start_ms)
     }
 
     /// Starts the replay at the bar at or before `ms` of `timeline`.

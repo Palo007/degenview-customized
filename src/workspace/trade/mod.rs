@@ -171,6 +171,7 @@ impl ChartWorkspace {
                     };
                     let hub = self.trade.hub.clone();
                     let context = self.broker_panel_context();
+                    let paper_handle = self.paper_handle(paper);
                     match (venue.broker(), hub, context) {
                         (Some(_), Some(hub), Some(context)) => {
                             let Some(backend) = hub.backend(venue) else {
@@ -186,7 +187,7 @@ impl ChartWorkspace {
                                 stats.as_ref(),
                             )
                         }
-                        _ => self.trade.paper_panel.ui(ui, &mut lock(paper), &bar),
+                        _ => self.trade.paper_panel.ui(ui, &mut lock(&paper_handle), &bar),
                     }
                 })
                 .inner;

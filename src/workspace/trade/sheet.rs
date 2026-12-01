@@ -54,7 +54,7 @@ impl ChartWorkspace {
             .cloned()
             .collect();
         let venue = self.resolved_venue(&hub);
-        let backend = venue.and_then(|venue| hub.backend(venue));
+        let backend = venue.and_then(|venue| self.trade_backend(&hub, venue));
         let current = venue
             .and_then(|venue| all.iter().find(|info| info.venue == venue))
             .zip(backend.as_deref());
@@ -78,7 +78,7 @@ impl ChartWorkspace {
             market,
             face,
             confirm_resting,
-            replay: self.replay_blocks_trading(),
+            replay: venue.is_some_and(|venue| self.replay_blocks_venue(venue)),
         };
         let shown = order_sheet::show(ui, &mut self.trade.sheet, &input);
         if let Some((market, size)) = self.trade.sheet.take_sent() {

@@ -155,6 +155,9 @@ pub struct Facts {
     /// The instrument's price step; the market is "at" a price within half of it.
     pub tick: f64,
     pub replay: bool,
+    /// A replay account takes paper orders: the paper rows work in a replay, the live and alert
+    /// ones do not.
+    pub replay_account: bool,
     pub alerts_supported: bool,
     pub paper: PaperAccess,
     /// Live trading at a broker, when one is the active venue (then paper entries are not offered).
@@ -190,6 +193,7 @@ impl Default for Facts {
             last_price: None,
             tick: 0.0,
             replay: false,
+            replay_account: false,
             alerts_supported: true,
             paper: PaperAccess::Available,
             live: None,
@@ -605,7 +609,7 @@ fn order_items(context: &ChartContext, facts: &Facts) -> Vec<Item> {
     if let Some(live) = &facts.live {
         items.extend(live_items(context, facts, live));
     } else if facts.paper != PaperAccess::Unsupported {
-        let reason = facts.replay.then_some(IN_REPLAY);
+        let reason = (facts.replay && !facts.replay_account).then_some(IN_REPLAY);
         let suggestions = price
             .zip(facts.last_price)
             .and_then(|(clicked, last)| suggest_orders(clicked, last, facts.tick));

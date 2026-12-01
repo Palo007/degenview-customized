@@ -418,6 +418,7 @@ impl ChartWorkspace {
             last_price,
             tick: instrument.tick_size,
             replay: self.replay.is_engaged(),
+            replay_account: self.has_replay_account(),
             alerts_supported: chart.is_market() && ui::supports_alerts(chart.source),
             paper,
             live,
@@ -873,8 +874,8 @@ impl ChartWorkspace {
         order: chart::context::QuickOrder,
         price: f64,
     ) {
-        if self.replay.is_active() {
-            self.say("Paper orders are not available during replay.", true);
+        if self.replay_blocks_paper() {
+            self.say("Paper orders wait until the replay has started.", true);
             return;
         }
         let chart = &self.charts[index];
@@ -1001,8 +1002,8 @@ impl ChartWorkspace {
             self.open_live_ticket(index, request);
             return;
         }
-        if self.replay.is_active() {
-            self.say("Paper orders are not available during replay.", true);
+        if self.replay_blocks_paper() {
+            self.say("Paper orders wait until the replay has started.", true);
             return;
         }
         let chart = &self.charts[index];

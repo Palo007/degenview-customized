@@ -304,8 +304,11 @@ Not verifiable from the documentation, so built from the specification and marke
   line is the exception: a right-click on it (on the plot or in its pane) opens that market's own
   menu (Style, Pane, Axis, Scale, order, Remove; `card/overlay_menu.rs`) at the pointer, not this
   one, and the background menu has no "Compare" row (TradingView's has none either).
-- Alerts and paper orders are disabled during replay. The paper engine itself still fills against
-  the live price during a replay; that is unchanged.
+- Alerts, live broker orders and the horizontal-line row are disabled during replay. Paper rows
+  (quick orders, Add order, Cancel, Close) work: they go to the tab's replay account
+  (`workspace/replay_trading.rs`), which fills on the replayed bars and is dropped when the replay
+  ends. They stay greyed (`Facts::replay_account` false) while a replay's start is being chosen
+  and no replay has begun. The app's own paper account is untouched and keeps filling live.
 - An alert's line is drawn at its level converted to USD with the app's FX rates; an alert in a
   currency with no rate is left off the chart.
 - Templates keep no undo; Apply to all charts remains in the settings sheet.
