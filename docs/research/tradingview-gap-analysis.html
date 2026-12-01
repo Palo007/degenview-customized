@@ -365,7 +365,7 @@ tr.hide{display:none}
   <div>
     <div class="eyebrow">Gap analysis · draft</div>
     <h1>DegenView vs TradingView — gap analysis</h1>
-    <p class="meta">Report · 25 November 2026, updated 29 November 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
+    <p class="meta">Report · 25 November 2026, updated 1 December 2026 · branch main · DegenView current state (Rust and egui desktop app)</p>
   </div>
   <div class="top-tools"></div>
 </header>
@@ -373,7 +373,7 @@ tr.hide{display:none}
 
 <div class="callout warn">
   <p><b>Verdict:</b> DegenView matches TradingView on the core chart, drawings, Pine and alerts, and is ahead on Pine tooling, AI, MCP, portfolio and market-flow panels. It is behind on data breadth (perpetuals and futures mostly through the TradingView source; no screener, news or fundamentals) and reach (desktop only).</p>
-  <p>Act on these first: screener and news / economic calendar, fundamentals, per-pane vertical scales.</p>
+  <p>Act on these first: screener and news / economic calendar, fundamentals.</p>
 </div>
 
 <div class="callout ok">
@@ -449,11 +449,11 @@ tr.hide{display:none}
   <p class="lede">The plot, its axes and how you move around it.</p>
   <div class="scroll-x"><table><tr><th>Area</th><th>Feature</th><th>TradingView</th><th>DegenView</th><th>Notes / evidence</th></tr>
 <tr data-s="partial"><td>Chart types</td><td>Chart type count</td><td>About 20</td><td><span class="chip warn">Partial</span></td><td>18 types incl. Heikin Ashi, Renko, Kagi, Line Break, Point and Figure (README.md; docs/chart-types.md). The TV list is from general knowledge</td></tr>
-<tr data-s="partial"><td>Chart types</td><td>Strategies on price-based types</td><td>Standard OHLC fills option</td><td><span class="chip warn">Partial</span></td><td>Fills use constructed prices; "standard OHLC fills" not implemented. docs/chart-types.md:209</td></tr>
+<tr data-s="parity"><td>Chart types</td><td>Strategies on price-based types</td><td>Standard OHLC fills option</td><td><span class="chip ok">Parity</span></td><td>Done 2026-12-01: Heikin Ashi only. fill_orders_on_standard_ohlc and a Properties switch fill at the market's real prices; Renko, Kagi and the rest keep constructed prices. docs/chart-types.md</td></tr>
 <tr data-s="parity"><td>Scales</td><td>Regular, Percent, Indexed to 100, Log</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>One enum, per chart, saved. docs/price-scale.md</td></tr>
 <tr data-s="parity"><td>Scales</td><td>Invert price scale</td><td>Yes (Alt+I)</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-27: Alt+I and a corner-menu row, main series scale only, saved per chart. docs/price-scale.md "Invert scale"</td></tr>
-<tr data-s="partial"><td>Scales</td><td>Indicator value and name labels on the price scale</td><td>Yes (Scales > Labels)</td><td><span class="chip warn">Partial</span></td><td>Added 2026-11-28: scale corner menu and Chart settings. Pine indicators only, not the older built-in EMA, BB and RSI. docs/price-scale.md</td></tr>
-<tr data-s="partial"><td>Scales</td><td>Separate vertical scale per pane</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Pane scales autoscale; a vertical drag in a pane does nothing. docs/chart-navigation.md:263</td></tr>
+<tr data-s="parity"><td>Scales</td><td>Indicator value and name labels on the price scale</td><td>Yes (Scales > Labels)</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-28; built-in EMA, BB and RSI included 2026-12-01 (RSI tag in the plot). docs/price-scale.md</td></tr>
+<tr data-s="parity"><td>Scales</td><td>Separate vertical scale per pane</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Done 2026-12-01: drag or wheel on a pane axis zooms it, double-click fits it, the zoom is saved. docs/chart-navigation.md</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Drag to pan, drag scales to zoom, double-click reset</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-navigation.md (one ChartViewport)</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Time-axis labels and crosshair time tag in the empty space right of the newest bar</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Fixed 2026-11-25. Negative right_offset is empty space (chart-navigation.md). Not yet driven with a physical mouse</td></tr>
 <tr data-s="parity"><td>Navigation</td><td>Go to date</td><td>Yes (Alt+G)</td><td><span class="chip ok">Parity</span></td><td>Added 2026-11-27: Alt+G sheet and time-axis menu row; loads older history. docs/chart-navigation.md "Go to date"</td></tr>
@@ -467,12 +467,12 @@ tr.hide{display:none}
 <tr data-s="parity"><td>Layout</td><td>Pane buttons and drag-to-resize panes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md; changes/pane-drag-resize.md</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Maximize one chart in the grid</td><td>Yes (Alt+Enter)</td><td><span class="chip ok">Parity</span></td><td>Alt+Enter toggles; not saved (2026-11-28). docs/keyboard-shortcuts.md</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Chart settings, canvas, templates, apply to all</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-canvas.md (checked against TV pages)</td></tr>
-<tr data-s="partial"><td>Layout</td><td>Compare and overlay markets</td><td>New pane, own axis, any series style</td><td><span class="chip warn">Partial</span></td><td>Line, Area and Candles; New pane; own axis left or right (2026-11-28). All new-pane overlays share one pane, which cannot be dragged or folded. docs/chart-overlays.md</td></tr>
+<tr data-s="parity"><td>Layout</td><td>Compare and overlay markets</td><td>New pane, own axis, any series style</td><td><span class="chip ok">Parity</span></td><td>Line, Area and Candles; New pane; own axis left or right (2026-11-28); own axis zoom (2026-11-29); one pane per compared market, above script panes, folded, resized, zoomed and moved like an indicator pane, with style, pane and axis in the market menus (2026-12-01). docs/chart-overlays.md</td></tr>
 <tr data-s="parity"><td>Layout</td><td>Right-click menus, Object tree, Table view</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/chart-context-menu.md</td></tr>
-<tr data-s="partial"><td>Replay</td><td>Bar replay</td><td>Yes</td><td><span class="chip warn">Partial</span></td><td>Exists, no lookahead (README.md). Untested end to end; alerts and paper orders disabled during replay. chart-navigation.md:265; chart-context-menu.md:255</td></tr>
+<tr data-s="parity"><td>Replay</td><td>Bar replay</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Done 2026-12-01: paper orders fill on replayed bars in a replay account with its own balance that resets when replay ends; alerts stay off during replay. Untested end to end. docs/broker-trading.md</td></tr>
 <tr data-s="parity"><td>Replay</td><td>Replay keys (step, play)</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>shortcut.rs REPLAY_*</td></tr>
 <tr data-s="only"><td>Sharing</td><td>Chart snapshot with share link</td><td>Yes</td><td><span class="chip only">DegenView-only</span></td><td>Screenshot Studio: Select portion, compositions, backdrops, hosted providers. docs/snapshots.md</td></tr>
-<tr data-s="partial"><td>Window</td><td>Fullscreen and chart-only key</td><td>F11-style</td><td><span class="chip warn">Partial</span></td><td>Window can go fullscreen (OS); no key yet. Roadmap tier 3</td></tr>
+<tr data-s="parity"><td>Window</td><td>Fullscreen and chart-only key</td><td>F11-style</td><td><span class="chip ok">Parity</span></td><td>Done 2026-12-01: F11 for fullscreen, Ctrl+Shift+F for chart only. docs/keyboard-shortcuts.md</td></tr>
 <tr data-s="parity"><td>Window</td><td>Light and dark themes</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>README.md</td></tr>
 </table></div>
 </section>
@@ -512,7 +512,7 @@ tr.hide{display:none}
 <tr data-s="parity"><td>Pine</td><td>Editor with themes, library, live preview chart</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>Pine Studio. README.md; docs/editor-themes.md</td></tr>
 <tr data-s="parity"><td>Pine</td><td>Profiler</td><td>Yes</td><td><span class="chip ok">Parity</span></td><td>docs/pine-profiler.md (TV side from general knowledge)</td></tr>
 <tr data-s="only"><td>Pine</td><td>Step debugger: breakpoints, stepping, watches, call stack</td><td>Console and log based</td><td><span class="chip only">DegenView-only</span></td><td>docs/pine-debugger.md. TV debugger comparison: unverified</td></tr>
-<tr data-s="partial"><td>Pine</td><td>Strategy report and statistics</td><td>Strategy tester</td><td><span class="chip warn">Partial</span></td><td>strategy.* stats, report drawer. Standard OHLC fills missing. pine.md:142; chart-types.md:209</td></tr>
+<tr data-s="partial"><td>Pine</td><td>Strategy report and statistics</td><td>Strategy tester</td><td><span class="chip warn">Partial</span></td><td>strategy.* stats, report drawer. Standard OHLC fills on Heikin Ashi (2026-12-01). pine.md:142; chart-types.md:209</td></tr>
 <tr data-s="only"><td>Pine</td><td>Monte Carlo simulation of a strategy</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>pine.md:377</td></tr>
 <tr data-s="only"><td>AI</td><td>AI assistant writes and fixes Pine; chart co-pilot</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Your own API key. docs/ai-assistant.md; docs/copilot.md. TV: none known</td></tr>
 <tr data-s="only"><td>AI</td><td>MCP server (read, change charts, alerts, paper trades)</td><td>No</td><td><span class="chip only">DegenView-only</span></td><td>Off by default, local, permission based. docs/agent-guides/mcp.md</td></tr>
@@ -564,7 +564,7 @@ tr.hide{display:none}
 <tr><td class="n">6</td><td><s>Time-range buttons and maximize-one-chart-in-grid</s></td><td class="n"><span class="badge p5">S</span></td><td>Done 2026-11-28. Also a layout menu with Sync in layout.</td></tr>
 <tr><td class="n">7</td><td>Screener and a news / economic calendar panel</td><td class="n"><span class="badge p1">L</span></td><td>Absent today. Needs data sources and a table UI.</td></tr>
 <tr><td class="n">8</td><td>Fundamentals data and Pine request.financial family</td><td class="n"><span class="badge p1">L</span></td><td>Needs a provider first. Unverified whether any is planned.</td></tr>
-<tr><td class="n">9</td><td>Per-pane vertical scales and "standard OHLC fills" for strategies</td><td class="n"><span class="badge p3">M</span></td><td>chart-navigation.md:263; chart-types.md:209.</td></tr>
+<tr><td class="n">9</td><td><s>Per-pane vertical scales and "standard OHLC fills" for strategies</s></td><td class="n"><span class="badge p3">M</span></td><td>Done 2026-12-01. Pane scales zoom and are saved; standard fills for Heikin Ashi.</td></tr>
 <tr><td class="n">10</td><td>Remaining chart types, Elliott degrees, Fibonacci level text, more drawing tools</td><td class="n"><span class="badge p3">M</span></td><td>Closes the long tail of the 80+ vs 110+ tools gap. Settings dialogs now match TradingView (2026-11-28), so the remaining gap is tool count, not editing.</td></tr>
   </table>
 </section>

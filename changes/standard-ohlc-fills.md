@@ -1,1 +1,1 @@
-new: A strategy with fill_orders_on_standard_ohlc = true now fills at the market's real prices on a Heikin Ashi chart, as on TradingView.
+new: Strategies on a Heikin Ashi chart can fill their orders at the market's real prices, as on TradingView: set fill_orders_on_standard_ohlc = true, or tick Fill orders using standard OHLC in the strategy Properties.
