@@ -432,9 +432,10 @@ impl ChartCard {
             )
         };
         let plot = Rect::from_min_max(rect.min, Pos2::new(rect.max.x - axis_width, plot_bottom));
-        // A pane maximized over the chart, or a card too short to plot in, leaves the price
-        // chart nothing to draw: only its time axis stays.
-        let main_visible = plot.height() >= MIN_PLOT_HEIGHT;
+        // A pane maximized over the chart, a card too short to plot in, or one narrower than
+        // its price axis (the plot is then inside out, and clamping into it panics) leaves the
+        // price chart nothing to draw or to take input: only its time axis stays.
+        let main_visible = plot.height() >= MIN_PLOT_HEIGHT && plot.width() > 0.0;
         let (mut left_edge, mut right_edge) = (outer_left + left_width, outer_right - right_width);
         let own_columns: Vec<(OwnAxis, Rect)> = columns
             .into_iter()
