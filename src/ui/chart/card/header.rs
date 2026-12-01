@@ -118,17 +118,49 @@ impl ChartCard {
                             - if session_badge.is_some() { 104.0 } else { 0.0 })
                             * if readout.is_some() { 0.5 } else { 1.0 })
                         .max(20.0);
+                        // The timeframe and exchange follow the name when both fit; the name
+                        // alone otherwise, never a name cut short to make room for them.
+                        let name = self.header_name(symbol, source);
+                        let context = self.header_context(source).map(|context| {
+                            egui::RichText::new(context)
+                                .size(12.0)
+                                .color(theme::text_secondary())
+                        });
+                        let name_width = ui
+                            .painter()
+                            .layout_no_wrap(
+                                name.clone(),
+                                egui::FontId::proportional(13.0),
+                                theme::text_primary(),
+                            )
+                            .size()
+                            .x;
+                        let context_width = context.as_ref().map_or(0.0, |context| {
+                            ui.painter()
+                                .layout_no_wrap(
+                                    format!("· {}", context.text()),
+                                    egui::FontId::proportional(12.0),
+                                    theme::text_secondary(),
+                                )
+                                .size()
+                                .x
+                                + ui.spacing().item_spacing.x
+                        });
+                        let context = context.filter(|_| {
+                            name_width + ui.spacing().item_spacing.x + context_width
+                                <= title_max_width
+                        });
+                        let name_max_width = match context {
+                            Some(_) => name_width + 4.0,
+                            None => title_max_width,
+                        };
                         if ui
                             .scope(|ui| {
-                                ui.set_max_width(title_max_width);
+                                ui.set_max_width(name_max_width);
                                 ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(self.header_title(symbol, source))
-                                            .size(13.0)
-                                            .strong(),
-                                    )
-                                    .truncate()
-                                    .sense(Sense::click()),
+                                    egui::Label::new(egui::RichText::new(name).size(13.0).strong())
+                                        .truncate()
+                                        .sense(Sense::click()),
                                 )
                             })
                             .inner
@@ -136,6 +168,14 @@ impl ChartCard {
                             .clicked()
                         {
                             action.settings_requested = source != DataSource::CoinMarketCap;
+                        }
+                        if let Some(context) = context {
+                            ui.label(
+                                egui::RichText::new("·")
+                                    .size(12.0)
+                                    .color(theme::text_secondary()),
+                            );
+                            ui.label(context);
                         }
                         if show_replay_badge {
                             // The size and fill of an indicator pill (chart_indicator_strip).
@@ -404,17 +444,6 @@ impl ChartCard {
                 (self.legend_room() - drop).max(0.0),
             );
         }
-    }
-
-    /// The market's name, its timeframe and where it trades, as TradingView titles a chart:
-    /// `BTCUSDT · 5m · Binance`.
-    fn header_title(&self, symbol: &str, source: DataSource) -> String {
-        let mut parts = vec![self.display_title(symbol, source)];
-        if let Some(timeframe) = self.timeframe {
-            parts.push(timeframe.label());
-        }
-        parts.push(source.display_name().to_owned());
-        parts.join(" · ")
     }
 }
 
