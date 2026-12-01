@@ -10,7 +10,7 @@ use crate::ui::icons::Icon;
 use crate::ui::kit::date_picker;
 use crate::ui::kit::sheet;
 use crate::ui::kit::{self, TabItem};
-use crate::ui::portfolio::sheet_parts::card_background;
+use crate::ui::kit::sheet_parts::card_background;
 use crate::ui::portfolio::transactions::{asset_subtitle, type_name, type_tint};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, Id, Rect, RichText, Stroke, Vec2};

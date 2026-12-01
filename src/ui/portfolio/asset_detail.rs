@@ -12,7 +12,7 @@ use crate::ui::kit::sheet;
 use crate::ui::portfolio::blocks::{StatCard, tone_or};
 use crate::ui::portfolio::charts;
 use crate::ui::portfolio::grid::{self, Col, MENU_RESERVE, Navigation, RowContext, TableSpec};
-use crate::ui::portfolio::sheet_parts::card_background;
+use crate::ui::kit::sheet_parts::card_background;
 use crate::ui::portfolio::transactions::{
     paint_date_cell, paint_type_capsule, paint_type_tick, quantity_sign, type_name,
 };

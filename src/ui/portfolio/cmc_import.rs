@@ -11,7 +11,7 @@ use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::sheet;
 use crate::ui::portfolio::grid;
 use crate::ui::portfolio::import_preview::{plural, warning_title};
-use crate::ui::portfolio::sheet_parts::{card_background, pill, problem_card, status_dot};
+use crate::ui::kit::sheet_parts::{card_background, pill, problem_card, status_dot};
 use crate::ui::portfolio::table::paint_asset_icon;
 use crate::ui::theme;
 use crate::ui::{

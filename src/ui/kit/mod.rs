@@ -37,6 +37,7 @@ pub mod ruler;
 pub mod scroll;
 pub mod search_box;
 pub mod sheet;
+pub mod sheet_parts;
 pub mod source_logo;
 pub mod sparkline;
 pub mod split;
