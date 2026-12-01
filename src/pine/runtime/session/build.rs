@@ -61,9 +61,10 @@ impl Session {
                     name,
                     parameters,
                     body,
+                    blank,
                     ..
                 } => {
-                    let function = RuntimeFunction::new(
+                    let mut function = RuntimeFunction::new(
                         parameters
                             .iter()
                             .map(|p| linkage.canonical(p, "", &HashSet::new()))
@@ -71,6 +72,7 @@ impl Session {
                         body.clone(),
                         statement.range().start.offset,
                     );
+                    function.blank = *blank;
                     callables.push(function.clone());
                     if let Some(previous) = functions.insert(name.clone(), function.clone()) {
                         let known: &mut Vec<RuntimeFunction> =
@@ -228,6 +230,7 @@ impl Session {
             clock: Instant::now,
             cancellation: None,
             leaving: None,
+            first_pass: None,
             hooks: None,
             strategy_override: None,
         };
