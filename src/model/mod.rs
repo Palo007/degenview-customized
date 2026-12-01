@@ -25,6 +25,7 @@ pub mod pine;
 pub mod portfolio;
 pub mod session_stats;
 pub mod tab;
+pub mod tradingview;
 pub mod taker_flow;
 pub mod watchlist;
 pub mod webhook;

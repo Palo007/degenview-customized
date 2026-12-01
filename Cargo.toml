@@ -30,6 +30,7 @@ dev-unsealed-mcp = []
 dev-mock-broker = ["degenview-brokers/testing"]
 
 [dependencies]
+icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
 eframe = { version = "0.36.2", features = ["persistence"] }
 # Reads the name and post tables of installed fonts to list the monospaced families (the same
 # version egui already builds).

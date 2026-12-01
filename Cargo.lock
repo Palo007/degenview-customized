@@ -1082,6 +1082,7 @@ dependencies = [
  "http",
  "hyper",
  "hyper-util",
+ "icu_normalizer",
  "image",
  "libc",
  "objc2 0.6.5",
