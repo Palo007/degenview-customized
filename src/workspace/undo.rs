@@ -135,6 +135,8 @@ impl Snapshot {
                         kept.pane = overlay.pane;
                     }
                 }
+                // Pane order is the list order, and moving a pane is not a step: keep it too.
+                list.follow_order_of(&chart.overlays);
                 Self::Overlays {
                     list: std::mem::replace(&mut chart.overlays, list),
                     scale_mode: scale_mode
@@ -1143,6 +1145,30 @@ mod tests {
         workspace.redo(&ctx);
         let kept = workspace.charts[0].overlays.get(ids[1]).unwrap();
         assert_eq!(kept.pane.share, Some(0.3));
+    }
+
+    #[test]
+    fn undoing_an_overlay_removal_keeps_the_pane_order_the_user_has_now() {
+        use crate::model::DataSource;
+        use crate::model::overlay::{OverlayCommand, OverlayPlacement};
+        let market = |s: &str| crate::model::InstrumentId::new(DataSource::Binance, s);
+        let mut workspace = empty_workspace(1);
+        let a = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        for symbol in ["ETHUSDT", "SOLUSDT", "XRPUSDT"] {
+            workspace.add_overlay(a, market(symbol), None);
+        }
+        let ids: Vec<_> = workspace.charts[0].overlays.iter().map(|o| o.id).collect();
+        for id in &ids[1..] {
+            workspace.apply_overlay_command(
+                a,
+                OverlayCommand::SetPlacement(*id, OverlayPlacement::NewPane),
+            );
+        }
+        workspace.apply_overlay_command(a, OverlayCommand::Remove(ids[0]));
+        workspace.apply_overlay_command(a, OverlayCommand::MovePane(ids[2], true));
+        workspace.undo(&egui::Context::default());
+        let order: Vec<_> = workspace.charts[0].overlays.iter().map(|o| o.id).collect();
+        assert_eq!(order, vec![ids[0], ids[2], ids[1]]);
     }
 
     #[test]

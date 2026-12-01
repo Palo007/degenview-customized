@@ -828,7 +828,8 @@ impl ChartWorkspace {
         actions.extend(self.show_alert_editor(&ctx));
         // Before the notices (in the context UI), so a result is drawn over the window.
         self.show_studio(&ctx);
-        actions.extend(self.show_context_ui(&ctx, &mut lock(paper)));
+        let paper_host = self.paper_handle(paper);
+        actions.extend(self.show_context_ui(&ctx, &mut lock(&paper_host)));
         actions.extend(self.take_logs_actions());
         self.show_replay_date_sheet(&ctx);
         actions

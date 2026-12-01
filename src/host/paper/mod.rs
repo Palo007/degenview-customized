@@ -42,7 +42,16 @@ enum Ledger {
     Replay,
 }
 
+/// Gives each host its own number, so a view cached for one is never taken for another's.
+static NEXT_HOST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn next_host_id() -> u64 {
+    NEXT_HOST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct PaperHost {
+    /// Unique per host: revisions and account ids restart in every new host.
+    id: u64,
     ledger: Ledger,
     engine: PaperTradingEngine,
     load_error: Option<PaperHostError>,
@@ -117,6 +126,7 @@ impl PaperHost {
                 // live update arrives.
                 snapshot.quotes.clear();
                 let mut host = Self {
+                    id: next_host_id(),
                     ledger: Ledger::Stored(store),
                     engine: PaperTradingEngine::new(snapshot),
                     load_error: None,
@@ -130,6 +140,7 @@ impl PaperHost {
                 host
             }
             Err(error) => Self {
+                id: next_host_id(),
                 ledger: Ledger::Stored(store),
                 engine: PaperTradingEngine::new(PaperTradingSnapshot::default()),
                 load_error: Some(error.clone()),
@@ -146,6 +157,7 @@ impl PaperHost {
     /// touches the database, so nothing done in a replay reaches the real paper account.
     pub fn replay(prefs: PaperPrefs) -> Self {
         Self {
+            id: next_host_id(),
             ledger: Ledger::Replay,
             engine: PaperTradingEngine::new(replay_snapshot(prefs.replay_balance())),
             load_error: None,
@@ -251,6 +263,19 @@ impl PaperHost {
     }
 
     /// Changes whenever the lists the panel shows could differ; not on a quote tick.
+    /// This host's own number (see the field).
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// A replay host follows the app's prefs, so a reset uses today's replay balance. In memory
+    /// only.
+    pub fn follow_prefs(&mut self, prefs: PaperPrefs) {
+        if self.is_replay() {
+            self.prefs = prefs;
+        }
+    }
+
     pub fn revision(&self) -> u64 {
         self.revision
     }

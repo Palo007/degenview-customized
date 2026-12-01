@@ -300,9 +300,22 @@ impl OverlayCommand {
 }
 
 /// The overlays of one chart, in visual order. No upper bound: it is a plain vector.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
 pub struct OverlayList(Vec<ChartOverlay>);
+
+/// A saved list is repaired as it is read: a market that sits in a pane of its own does not
+/// share its scale group with the ones left on the chart (saves from before that was kept).
+impl<'de> Deserialize<'de> for OverlayList {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut list = Self(Vec::<ChartOverlay>::deserialize(deserializer)?);
+        let in_panes: Vec<OverlayId> = list.iter().filter(|o| o.in_pane()).map(|o| o.id).collect();
+        for id in in_panes {
+            list.separate_sharers(id);
+        }
+        Ok(list)
+    }
+}
 
 impl OverlayList {
     pub fn new() -> Self {
@@ -451,20 +464,39 @@ impl OverlayList {
     pub fn set_placement(&mut self, id: OverlayId, place: OverlayPlacement) -> bool {
         let changed = self.edit(id, |o| &mut o.placement, place);
         if changed && place == OverlayPlacement::NewPane {
-            let sharers: Vec<OverlayId> = self
-                .iter()
-                .filter(|o| o.id != id && o.scale == OverlayScale::Own(id))
-                .map(|o| o.id)
-                .collect();
-            if let Some(first) = sharers.first().copied() {
-                for other in sharers {
-                    if let Some(o) = self.get_mut(other) {
-                        o.scale = OverlayScale::Own(first);
-                    }
+            self.separate_sharers(id);
+        }
+        changed
+    }
+
+    /// Moves the overlays that share the scale group of `id` (a market in a pane of its own) to a
+    /// group of their own, named after the first of them.
+    fn separate_sharers(&mut self, id: OverlayId) {
+        let sharers: Vec<OverlayId> = self
+            .iter()
+            .filter(|o| o.id != id && o.scale == OverlayScale::Own(id))
+            .map(|o| o.id)
+            .collect();
+        if let Some(first) = sharers.first().copied() {
+            for other in sharers {
+                if let Some(o) = self.get_mut(other) {
+                    o.scale = OverlayScale::Own(first);
                 }
             }
         }
-        changed
+    }
+
+    /// Puts the overlays that are also in `current` in the order `current` has them, in the slots
+    /// they hold now: the others (and the slots) stay where they are.
+    pub fn follow_order_of(&mut self, current: &OverlayList) {
+        let slots: Vec<usize> = (0..self.0.len())
+            .filter(|at| current.position(self.0[*at].id).is_some())
+            .collect();
+        let mut kept: Vec<ChartOverlay> = slots.iter().map(|at| self.0[*at].clone()).collect();
+        kept.sort_by_key(|overlay| current.position(overlay.id));
+        for (at, overlay) in slots.into_iter().zip(kept) {
+            self.0[at] = overlay;
+        }
     }
 
     /// Moves an overlay in the visual order; `false` when it is already there or unknown.
@@ -756,6 +788,22 @@ mod tests {
         assert_eq!(scale(&list, 1), OverlayScale::Own(OverlayId(1)));
         assert_eq!(scale(&list, 2), OverlayScale::Own(OverlayId(2)));
         assert_eq!(scale(&list, 3), OverlayScale::Own(OverlayId(2)));
+    }
+
+    #[test]
+    fn an_old_save_with_a_pane_market_sharing_a_scale_is_repaired_on_load() {
+        let mut list = list_of(&["A1USDT", "B1USDT", "C1USDT"]);
+        list.set_scale(OverlayId(1), ScaleChoice::Own);
+        list.set_scale(OverlayId(2), ScaleChoice::SharedWith(OverlayId(1)));
+        list.set_scale(OverlayId(3), ScaleChoice::SharedWith(OverlayId(1)));
+        // The old save: placement changed without the sharers being reassigned.
+        list.edit(OverlayId(1), |o| &mut o.placement, OverlayPlacement::NewPane);
+        let json = serde_json::to_string(&list).unwrap();
+        let loaded: OverlayList = serde_json::from_str(&json).unwrap();
+        let scale = |id| loaded.get(OverlayId(id)).unwrap().effective_scale();
+        assert_eq!(scale(1), OverlayScale::Own(OverlayId(1)));
+        assert_eq!(scale(2), OverlayScale::Own(OverlayId(2)));
+        assert_eq!(scale(3), OverlayScale::Own(OverlayId(2)));
     }
 
     #[test]

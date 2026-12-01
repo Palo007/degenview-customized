@@ -564,7 +564,7 @@ mod tests {
         // The replay sits on the bar opening at 60_000, which opened at 11.
         let id = limit_buy(&mut lock(&handle), 10.5);
         assert!(lock(&handle).snapshot().fills.is_empty());
-        // One step: the bar at 60_000 closed (low 11), the order at 10.5 stays.
+        // One step: the bar at 120_000 is revealed (12), the order at 10.5 stays.
         workspace.replay.engine_mut().step_forward();
         feed(&mut workspace, &shared);
         assert!(lock(&handle).snapshot().fills.is_empty());
@@ -579,6 +579,48 @@ mod tests {
         // The market buy fills at the replayed price.
         market_buy(&mut lock(&handle)).expect("market order");
         assert_eq!(lock(&handle).snapshot().fills.len(), 1);
+    }
+
+    #[test]
+    fn the_bar_on_screen_is_already_played_when_the_account_starts() {
+        let (mut workspace, shared) = replaying_workspace();
+        // The bar opening at 60_000 is drawn in full and dipped to 9 before it closed at 11.
+        workspace.charts[0].candles[1].low = 9.0;
+        feed(&mut workspace, &shared);
+        let handle = workspace.paper_handle(&shared);
+        // A limit placed after seeing that low must not fill on it.
+        let id = limit_buy(&mut lock(&handle), 9.5);
+        feed(&mut workspace, &shared);
+        workspace.replay.engine_mut().step_forward();
+        feed(&mut workspace, &shared);
+        let working = lock(&handle)
+            .snapshot()
+            .orders
+            .iter()
+            .any(|order| order.id == id && order.status.is_working());
+        assert!(working, "the shown bar was not played again");
+        assert!(lock(&handle).snapshot().fills.is_empty());
+    }
+
+    #[test]
+    fn a_replay_host_has_its_own_id_and_follows_the_prefs() {
+        let (mut workspace, shared) = replaying_workspace();
+        feed(&mut workspace, &shared);
+        let handle = workspace.paper_handle(&shared);
+        assert_ne!(lock(&handle).id(), lock(&shared).id());
+        let first = lock(&handle).id();
+        workspace.replay.engine_mut().step_forward();
+        workspace.replay.engine_mut().step_forward();
+        feed(&mut workspace, &shared);
+        workspace.replay.engine_mut().step_backward();
+        feed(&mut workspace, &shared);
+        assert_ne!(lock(&workspace.paper_handle(&shared)).id(), first);
+        let prefs = crate::model::paper::prefs::PaperPrefs {
+            replay_balance: 2_500.0,
+            ..Default::default()
+        };
+        lock(&workspace.paper_handle(&shared)).follow_prefs(prefs);
+        assert_eq!(lock(&workspace.paper_handle(&shared)).prefs().replay_balance(), 2_500.0);
     }
 
     #[test]

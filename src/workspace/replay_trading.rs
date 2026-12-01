@@ -2,8 +2,9 @@
 //! beside (never in place of) the app's paper account.
 //!
 //! The account exists while the replay does. Once a frame, `feed_replay_trading` compares the
-//! replay's position with the last bar played to the account: bars that closed since are played in
-//! order, a position behind it (a step back, a seek back, a restart) or a new start begins a fresh
+//! replay's position with the last bar played to the account: every bar the chart shows (opened
+//! by the position, drawn in full) counts as played, so the bars that opened since are played in
+//! order, one per step like on TradingView, a position behind it (a step back, a seek back, a restart) or a new start begins a fresh
 //! account, because orders and fills from later bars cannot stand. A timeframe change keeps it.
 //! Looking at the position, not at the clock's own events, covers paused steps, seeks and the
 //! agent's replay commands alike.
@@ -24,7 +25,7 @@ use std::sync::{Arc, Mutex};
 pub(super) struct ReplayTrading {
     host: Arc<Mutex<PaperHost>>,
     backend: Arc<dyn TradingBackend>,
-    /// The close time of the last bar played, or the position the account began at.
+    /// The open time of the last bar played (the last bar shown when the account began).
     fed_ms: i64,
     /// The start the account belongs to: another start is another account.
     start_ms: i64,
@@ -53,23 +54,24 @@ impl ReplayTrading {
     }
 }
 
-/// The bars of `candles` (oldest first) that closed after `fed_ms` and by `cut`.
-fn closed_between(candles: &[Kline], fed_ms: i64, cut: i64) -> &[Kline] {
-    let from = candles.partition_point(|candle| candle.close_time <= fed_ms);
-    let to = candles.partition_point(|candle| candle.close_time <= cut);
+/// The bars of `candles` (oldest first) that opened after `fed_ms` and by `cut`: the ones the
+/// replay has revealed since the last bar played.
+fn revealed_between(candles: &[Kline], fed_ms: i64, cut: i64) -> &[Kline] {
+    let from = candles.partition_point(|candle| candle.open_time <= fed_ms);
+    let to = candles.partition_point(|candle| candle.open_time <= cut);
     &candles[from..to.max(from)]
 }
 
-/// A bar that is only the price `bar` opened at: it gives the account a price to trade at
-/// before the first bar has been played.
-fn opening_price(bar: &Kline) -> Kline {
+/// A bar that is only the price `bar` closed at: the last shown bar is played, and what is left
+/// of it for the account is the price to trade at.
+fn closing_price(bar: &Kline) -> Kline {
     Kline {
         open_time: bar.open_time,
-        close_time: bar.open_time,
-        open: bar.open,
-        high: bar.open,
-        low: bar.open,
-        close: bar.open,
+        close_time: bar.close_time,
+        open: bar.close,
+        high: bar.close,
+        low: bar.close,
+        close: bar.close,
         volume: 0.0,
     }
 }
@@ -176,17 +178,21 @@ impl ChartWorkspace {
                 for (key, index) in &markets {
                     let shown = displayed_candles(&self.charts[*index].candles, Some(cut));
                     if let Some(bar) = shown.last() {
-                        host.process_replay_bar(key, &opening_price(bar));
+                        host.process_replay_bar(key, &closing_price(bar));
                     }
                 }
             }
             ctx.request_repaint();
             return;
         }
+        if let Some(trading) = &self.replay.trading {
+            lock(&trading.host).follow_prefs(lock(paper).prefs());
+        }
         let Some(trading) = &mut self.replay.trading else {
             return;
         };
         if trading.rebased {
+            // Bars of the new timeframe that opened before the played ones are not played again.
             trading.fed_ms = cut;
             trading.rebased = false;
             return;
@@ -198,9 +204,9 @@ impl ChartWorkspace {
         {
             let mut host = lock(&trading.host);
             for (key, index) in &markets {
-                for bar in closed_between(&self.charts[*index].candles, trading.fed_ms, cut) {
+                for bar in revealed_between(&self.charts[*index].candles, trading.fed_ms, cut) {
                     host.process_replay_bar(key, bar);
-                    fed = fed.max(bar.close_time);
+                    fed = fed.max(bar.open_time);
                 }
             }
         }
@@ -209,5 +215,22 @@ impl ChartWorkspace {
             // The cards and the panel redraw from the account now, not at the next step.
             ctx.request_repaint();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::test_support::candle;
+
+    #[test]
+    fn a_bar_already_played_is_not_revealed_again_after_a_timeframe_change() {
+        let day = 86_400_000;
+        let bars: Vec<Kline> = (0..3).map(|index| candle(index * day, 10.0)).collect();
+        // The hours of the second day were played to 10:00; the daily bar opens before that.
+        let played_until = day + 36_000_000;
+        assert!(revealed_between(&bars, played_until, day).is_empty());
+        // The next day's bar is revealed once, when the position reaches it.
+        assert_eq!(revealed_between(&bars, day, 2 * day).len(), 1);
     }
 }

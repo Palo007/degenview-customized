@@ -31,6 +31,7 @@ type ExportOutcome = Result<Option<(std::path::PathBuf, String)>, String>;
 
 /// What the panel lists for the selected account. Crate-visible for the host's timing test.
 pub(crate) struct PanelView {
+    host_id: u64,
     revision: u64,
     account_id: Option<u64>,
     account: Option<PaperAccount>,
@@ -48,6 +49,7 @@ impl PanelView {
         let account_id = snapshot.selected_account_id;
         let mine = |owner: u64| Some(owner) == account_id;
         Self {
+            host_id: host.id(),
             revision: host.revision(),
             account_id,
             account: account_id
@@ -428,6 +430,7 @@ impl PaperPanel {
     fn view(&mut self, host: &PaperHost) -> std::sync::Arc<PanelView> {
         let selected = host.snapshot().selected_account_id;
         if let Some(view) = &self.cached_view
+            && view.host_id == host.id()
             && view.revision == host.revision()
             && view.account_id == selected
         {
