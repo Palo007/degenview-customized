@@ -169,7 +169,7 @@ left alone, and the menu says why instead of trading a similar market. The rules
   market's price step, exactly), never place an order. Greyed with the reason when it could not be
   placed from this chart, and the price entries are greyed on a Renko, Kagi, Heikin Ashi... chart,
   whose prices are constructed, not traded.
-* **Replay** refuses all of it: the pills and menu entries are greyed, a ticket that is open when a
+* **Replay** refuses all of it for live brokers (paper orders go to the replay account, see below): the pills and menu entries are greyed, a ticket that is open when a
   replay starts is closed unsent, and a line cannot start an edit. Cancelling stays possible.
 * The ticket, the edit sheet and the cancel question are drawn by the workspace even when the trading
   panel is closed, so starting an order from a chart does not need the panel.
@@ -219,6 +219,12 @@ A replay trades on its own paper account, never the stored one. `PaperHost::repl
 setting, no schema change). It lives in memory: no store read or write, no iCloud ownership, `reload`
 does nothing, and `reset_account` always returns to the replay balance. Callers drop it when the
 replay ends or steps back.
+
+In the Paper panel a replay host shows the account as "Replay" with an orange `REPLAY` state chip
+(`theme::REPLAY`): no account picker, no New Account, Delete Account or Export (the footer's Export
+says so), and the menu's reset reads "Reset replay account" and acts at once, back to the replay
+balance, with no sheet. Settings ▸ Trading has a "Replay starting balance" card (USD, saved as typed
+into `PaperPrefs::replay_balance`, used at the next replay start or reset).
 
 `process_replay_bar(key, &Kline)` plays a bar through `PaperTradingEngine::process_bar`
 (`model/paper/replay.rs`). With no finer data a bar is the path open, low, high, close (high before

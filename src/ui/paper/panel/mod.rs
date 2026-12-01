@@ -215,6 +215,7 @@ impl PaperPanel {
             currency: account.map(|account| account.base_currency),
             position_count: positions.len(),
             working_order_count: working_orders.len(),
+            replay: host.is_replay(),
         };
         let parts = header::header_parts(&input);
         let header_events = panel_header::show(
@@ -361,6 +362,12 @@ impl PaperPanel {
     /// ask for a folder and write the three CSV files there, off the UI thread.
     fn begin_export(&mut self, ctx: &egui::Context, host: &PaperHost, account_id: Option<u64>) {
         if self.export_job.is_some() {
+            return;
+        }
+        if host.is_replay() {
+            self.notice = Some(PanelNotice::info(
+                "The replay account is not exported; it is dropped when the replay ends.",
+            ));
             return;
         }
         let Some(account_id) = account_id else {
@@ -534,7 +541,18 @@ impl PaperPanel {
                 }
                 PaperHeaderAction::ExportData => self.export_requested = true,
                 PaperHeaderAction::ResetAccount => {
-                    if let Some(account) = account {
+                    if host.is_replay() {
+                        // No sheet: a replay account always goes back to the replay balance.
+                        if let Some(account) = account {
+                            let result = host.reset_account(
+                                account.id,
+                                account.base_currency,
+                                account.initial_balance,
+                                account.settings.clone(),
+                            );
+                            self.report_failures(host, result.err().as_slice());
+                        }
+                    } else if let Some(account) = account {
                         self.account_sheet = Some(PaperAccountSheetState::reset(account));
                     }
                 }

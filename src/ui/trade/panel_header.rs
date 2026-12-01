@@ -47,6 +47,8 @@ pub struct Chip {
     pub label: String,
     /// The currency, set beside the name in a smaller, quieter type.
     pub sub: Option<String>,
+    /// A state colour for `sub` (the replay chip); quiet grey when unset.
+    pub sub_color: Option<egui::Color32>,
     pub tip: String,
     pub rows: Vec<ChipRow>,
     /// The last row, apart from the others ("New Account…").
@@ -326,7 +328,7 @@ fn chip(ui: &mut egui::Ui, chip: &Chip) -> Option<ChipPick> {
             sub,
             10.0,
             kit::SEMIBOLD,
-            theme::text_secondary(),
+            chip.sub_color.unwrap_or_else(theme::text_secondary),
             f32::INFINITY,
         )
     });
@@ -363,7 +365,7 @@ fn chip(ui: &mut egui::Ui, chip: &Chip) -> Option<ChipPick> {
         ui.painter().galley(
             pos2(x, rect.center().y - sub.size().y / 2.0),
             sub,
-            theme::text_secondary(),
+            chip.sub_color.unwrap_or_else(theme::text_secondary),
         );
         x += sub_width;
     }

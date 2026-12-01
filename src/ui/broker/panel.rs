@@ -433,6 +433,7 @@ fn header(
             .map(|account| account.label)
             .unwrap_or_default(),
         sub: None,
+        sub_color: None,
         tip: "The account orders go to".to_owned(),
         rows: Vec::new(),
         add: None,

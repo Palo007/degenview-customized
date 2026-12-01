@@ -18,6 +18,48 @@ fn account(host: &mut PaperHost) -> u64 {
 }
 
 #[test]
+fn a_replay_host_shows_the_replay_account_without_a_picker() {
+    let mut host = PaperHost::replay(Default::default());
+    let view = PanelView::build(&host);
+    assert_eq!(view.accounts.len(), 1);
+    let input = PaperHeaderInput {
+        accounts: &view.accounts,
+        selected: view.account_id,
+        currency: Some(PaperCurrency::Usd),
+        position_count: 0,
+        working_order_count: 0,
+        replay: host.is_replay(),
+    };
+    let parts = header::header_parts(&input);
+    assert_eq!(parts.chip.label, "Replay");
+    assert_eq!(parts.chip.sub.as_deref(), Some("REPLAY"));
+    assert_eq!(parts.chip.sub_color, Some(crate::ui::theme::REPLAY));
+    assert!(parts.chip.rows.is_empty() && parts.chip.add.is_none());
+    assert_eq!(parts.more.len(), 1);
+    assert_eq!(parts.more[0].label, header::RESET_REPLAY_LABEL);
+    assert_eq!(parts.more_actions, vec![PaperHeaderAction::ResetAccount]);
+
+    // Export says no instead of opening a dialog.
+    let mut panel = PaperPanel::default();
+    panel.begin_export(&egui::Context::default(), &host, view.account_id);
+    assert!(
+        panel
+            .notice
+            .as_ref()
+            .is_some_and(|n| n.text.contains("replay account"))
+    );
+
+    // Reset goes straight back to the replay balance, with no sheet.
+    let account = view.account.clone().expect("account");
+    panel.apply_header_actions(
+        vec![PaperHeaderAction::ResetAccount],
+        &mut host,
+        Some(&account),
+    );
+    assert!(panel.account_sheet.is_none());
+}
+
+#[test]
 fn a_bulk_action_reports_what_it_could_not_do() {
     let ok: Result<u64, PaperHostError> = Ok(1);
     let failed: Result<u64, PaperHostError> =

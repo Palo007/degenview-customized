@@ -22,6 +22,8 @@ pub struct PaperHeaderInput<'a> {
     pub currency: Option<PaperCurrency>,
     pub position_count: usize,
     pub working_order_count: usize,
+    /// The host is a bar replay's account: one fixed account, no picker, create, delete or export.
+    pub replay: bool,
 }
 
 #[derive(Default)]
@@ -110,9 +112,13 @@ pub fn header_parts(input: &PaperHeaderInput) -> HeaderParts {
             count: tab_count(tab, input).unwrap_or(0),
         })
         .collect();
+    if input.replay {
+        return replay_parts(tabs);
+    }
     let chip = Chip {
         label: account_name(input).to_owned(),
         sub: input.currency.map(|currency| currency.code().to_owned()),
+        sub_color: None,
         tip: "Switch paper account".to_owned(),
         rows: input
             .accounts
@@ -158,6 +164,31 @@ pub fn header_parts(input: &PaperHeaderInput) -> HeaderParts {
         more_actions,
     }
 }
+
+/// A replay's account: named "Replay" with a state chip instead of a currency, nothing to pick,
+/// and only a reset in the menu.
+fn replay_parts(tabs: Vec<kit::TabItem<PaperTab>>) -> HeaderParts {
+    HeaderParts {
+        tabs,
+        chip: Chip {
+            label: "Replay".to_owned(),
+            sub: Some("REPLAY".to_owned()),
+            sub_color: Some(crate::ui::theme::REPLAY),
+            tip: "Bar Replay trades on its own account, reset when the replay ends".to_owned(),
+            rows: Vec::new(),
+            add: None,
+        },
+        more: vec![MoreItem {
+            icon: Icon::Undo,
+            label: RESET_REPLAY_LABEL.to_owned(),
+            danger: true,
+            rule_above: false,
+        }],
+        more_actions: vec![PaperHeaderAction::ResetAccount],
+    }
+}
+
+pub const RESET_REPLAY_LABEL: &str = "Reset replay account";
 
 // MARK: Footer
 
@@ -339,6 +370,7 @@ mod tests {
             currency: Some(PaperCurrency::Usd),
             position_count: 2,
             working_order_count: 0,
+            replay: false,
         }
     }
 

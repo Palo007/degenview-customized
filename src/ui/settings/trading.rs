@@ -42,6 +42,8 @@ pub fn body(
         ui.add_space(8.0);
         size_card(ui, &mut prefs.default_order_size);
         ui.add_space(8.0);
+        replay_balance_card(ui, &mut sound.replay_balance);
+        ui.add_space(8.0);
         switch_card(
             ui,
             Icon::SpeakerWave,
@@ -236,6 +238,50 @@ fn size_card(ui: &mut Ui, size: &mut f64) {
     ui.data_mut(|data| data.insert_temp(id, text));
 }
 
+/// "Replay starting balance": what Bar Replay's own paper account starts with (USD). Applied as it
+/// is typed and used at the next replay start or reset; the text is kept while it is typed.
+fn replay_balance_card(ui: &mut Ui, balance: &mut f64) {
+    let id = eframe::egui::Id::new("trading-replay-balance");
+    let mut text: String = ui
+        .data(|data| data.get_temp(id))
+        .unwrap_or_else(|| format!("{balance}"));
+    card::card_reserving(
+        ui,
+        Icon::Gauge,
+        "Replay starting balance",
+        Some("Bar Replay trades on its own account, reset when the replay ends. In USD."),
+        PICKER_WIDTH + 24.0,
+        |ui| {
+            let response = kit::plain_field(
+                ui,
+                id.with("edit"),
+                &mut text,
+                "100000",
+                14.0,
+                400.0,
+                PICKER_WIDTH,
+            );
+            if response.changed() {
+                apply_replay_balance(&text, balance);
+            }
+        },
+    );
+    ui.data_mut(|data| data.insert_temp(id, text));
+}
+
+/// Writes what was typed to the pref when it is a balance the account can start with.
+fn apply_replay_balance(text: &str, balance: &mut f64) {
+    if let Some(value) = parse_replay_balance(text) {
+        *balance = value;
+    }
+}
+
+/// A balance the replay account can start with: a finite number of at least 1.
+fn parse_replay_balance(text: &str) -> Option<f64> {
+    let value = text.trim().replace(',', "").parse::<f64>().ok()?;
+    (value.is_finite() && value >= 1.0).then_some(value)
+}
+
 /// One of the two profit and loss rows: a check and the way the value is written.
 fn pnl_card(ui: &mut Ui, title: &str, mode: &mut Option<PnlMode>, enabled: bool) {
     let labels = titles(&PnlMode::ALL.map(PnlMode::title));
@@ -319,6 +365,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn editing_the_replay_balance_writes_the_prefs() {
+        assert_eq!(parse_replay_balance(" 25,000 "), Some(25_000.0));
+        assert_eq!(parse_replay_balance("0"), None);
+        assert_eq!(parse_replay_balance("abc"), None);
+        assert_eq!(parse_replay_balance("inf"), None);
+
+        let mut prefs = PaperPrefs::default();
+        apply_replay_balance("2500", &mut prefs.replay_balance);
+        assert_eq!(prefs.replay_balance(), 2_500.0);
+        apply_replay_balance("0", &mut prefs.replay_balance);
+        assert_eq!(
+            prefs.replay_balance(),
+            2_500.0,
+            "an unusable balance is not written"
+        );
     }
 
     #[test]
