@@ -158,6 +158,8 @@ pub(in crate::ui) fn surfaces<'a>(
                 scale: pane.scale.clone(),
                 values: Some(&*pane.output),
                 times: TimeIndex::new(&pane.bars, None),
+                // A script pane has no market candles: nothing in it is judged against the price.
+                market: &[],
                 start: main.start,
                 slot_width: main.slot_width,
                 lead: main.lead,

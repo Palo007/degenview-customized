@@ -43,6 +43,7 @@ pub(super) fn projection<'a>(data: &'a [Kline], scale: &'a PriceScale) -> Projec
         scale: scale.clone(),
         values: None,
         times: TimeIndex::new(data, None),
+        market: data,
         start: 0,
         slot_width: 100.0,
         widths: None,

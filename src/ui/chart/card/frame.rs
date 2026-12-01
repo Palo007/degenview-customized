@@ -868,8 +868,10 @@ impl ChartCard {
         }
 
         let format = self.price_format();
-        let mut projection = view.projection(plot, bars, format, calendar, painter.ctx());
-        let mut surface_projection = view.projection(plot, bars, format, calendar, painter.ctx());
+        let mut projection =
+            view.projection(plot, bars, data.candles, format, calendar, painter.ctx());
+        let mut surface_projection =
+            view.projection(plot, bars, data.candles, format, calendar, painter.ctx());
         // The header covers the plot's top and the values line stands under it, both painted
         // over the drawings.
         if style.ohlc_readout && main_visible && !bars.is_empty() {
