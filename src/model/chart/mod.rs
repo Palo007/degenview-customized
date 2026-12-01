@@ -10,6 +10,7 @@ pub mod kind;
 pub(in crate::model) mod layout;
 pub mod look;
 pub mod object_tree;
+pub mod pane;
 pub(in crate::model) mod persisted;
 pub mod price_format;
 pub mod price_scale;

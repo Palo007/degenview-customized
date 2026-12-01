@@ -13,6 +13,7 @@ use super::overlays::{OverlayFrame, OwnAxis};
 use super::*;
 use crate::model::BuiltIn;
 use crate::model::chart::canvas::PaneHeights;
+use crate::model::indicators::LatestReadings;
 use crate::model::overlay::AxisSide;
 use crate::ui::chart::indicator_strip::Kind;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
@@ -89,6 +90,9 @@ pub(super) struct FrameLayout<'a> {
     pub overlay_pane: Option<Rect>,
     /// The axis columns of the compared markets on a scale of their own, beside the plot.
     pub own_columns: Vec<(OwnAxis, Rect)>,
+    /// The newest readings of the built-in indicators drawn on this chart, when their tags are
+    /// on; empty otherwise.
+    pub builtin_readings: LatestReadings,
 }
 
 /// What only some frames show.
@@ -345,6 +349,13 @@ impl ChartCard {
                 pane
             })
             .collect();
+        // The built-in indicators' newest values, for the axis width and the tags: one pass over the
+        // bars a frame, and none when no tag is shown.
+        let builtin_readings = if style.indicator_value_labels || style.indicator_name_labels {
+            IndicatorSeries::latest(bars, &data.indicators.drawn_on(self.timeframe))
+        } else {
+            LatestReadings::default()
+        };
         let time_axis_height = style.time_axis_height();
         let plot_bottom = (rect.max.y - time_axis_height).max(rect.min.y);
         // The axis is as wide as the widest label it holds. The scale does not depend on the
@@ -403,6 +414,13 @@ impl ChartCard {
                             widest = widest.max(measure(&PriceFormat::AUTO.format(tag.value)));
                         }
                     }
+                    let (prices, rsi) = indicator_tags::builtin_tags(&builtin_readings);
+                    for tag in &prices {
+                        widest = widest.max(measure(&scale.tag_label(format, tag.value)));
+                    }
+                    if let Some(rsi) = rsi {
+                        widest = widest.max(measure(&indicator_tags::rsi_text(rsi.value)));
+                    }
                 }
                 let shown = view.end - view.start;
                 for (pane_rect, (id, pine)) in pane_rects.iter().zip(&pane_outputs) {
@@ -459,6 +477,7 @@ impl ChartCard {
             main_visible,
             overlay_pane,
             own_columns,
+            builtin_readings,
         }
     }
 
@@ -480,10 +499,22 @@ impl ChartCard {
     ) {
         let (plot, scale) = (layout.plot, &view.scale);
         let format = self.appearance.price_format();
+        let (builtin, rsi) = indicator_tags::builtin_tags(&layout.builtin_readings);
+        // The RSI tag first, so a price tag that lands on it covers it.
+        if let Some(rsi) = rsi {
+            let tags = indicator_tags::placed(
+                &[rsi],
+                plot,
+                &|reading| indicator_tags::rsi_y(plot, reading),
+                &indicator_tags::rsi_text,
+            );
+            indicator_tags::paint(painter, plot, layout.rect.right(), style, tags);
+        }
         let tags: Vec<_> = layout
             .overlay_outputs
             .iter()
             .flat_map(|(output, _, id)| indicator_tags::plot_tags(output, self.indicator_name(*id)))
+            .chain(builtin)
             .collect();
         let tags = indicator_tags::placed(&tags, plot, &|value| scale.y(value), &|value| {
             scale.tag_label(format, value)
@@ -765,7 +796,10 @@ impl ChartCard {
         // bars in view), not the one the layout measured the column with.
         let fits = overlay_frame.own_axes();
         for (axis, column) in &layout.own_columns {
-            let axis = fits.iter().find(|fit| fit.group == axis.group).unwrap_or(axis);
+            let axis = fits
+                .iter()
+                .find(|fit| fit.group == axis.group)
+                .unwrap_or(axis);
             self.paint_own_axis(painter, *column, plot, view, axis, style);
         }
         if let Some(pane) = layout.overlay_pane {

@@ -137,3 +137,104 @@ fn name_labels_add_a_tag_beside_the_value_one_and_stand_alone_without_it() {
     assert_eq!(tags_drawn(canvas(false, true), OVERLAY), 1);
     assert_eq!(tags_drawn(canvas(false, true), PANE), 1);
 }
+
+/// How many rectangles of `fill` one frame paints with `indicators` on.
+fn builtin_rects(
+    canvas: ChartCanvas,
+    indicators: crate::model::IndicatorConfig,
+    fill: Color32,
+) -> usize {
+    let mut harness = Harness::new(canvas);
+    harness.indicators = indicators;
+    harness.frame();
+    let (shapes, _) = harness.frame();
+    gather(&shapes)
+        .rects
+        .iter()
+        .filter(|(_, color)| *color == fill)
+        .count()
+}
+
+fn only(show: impl Fn(&mut crate::model::IndicatorConfig)) -> crate::model::IndicatorConfig {
+    let mut config = crate::model::IndicatorConfig {
+        show_volume: false,
+        show_rsi: false,
+        show_ema: false,
+        show_bollinger: false,
+        show_trend_flips: false,
+        ..Default::default()
+    };
+    show(&mut config);
+    config
+}
+
+#[test]
+fn ema_and_bollinger_get_price_tags() {
+    let ema = only(|config| config.show_ema = true);
+    assert_eq!(
+        builtin_rects(canvas(true, false), ema, crate::ui::theme::EMA),
+        1
+    );
+    let bands = only(|config| config.show_bollinger = true);
+    assert_eq!(
+        builtin_rects(canvas(true, false), bands, crate::ui::theme::BOLLINGER),
+        3
+    );
+    // With the names on as well, each gets its name tag beside it.
+    assert_eq!(
+        builtin_rects(canvas(true, true), ema, crate::ui::theme::EMA),
+        2
+    );
+}
+
+#[test]
+fn rsi_tag_shows_its_reading() {
+    use super::indicator_tags::{builtin_tags, rsi_text, rsi_y};
+    let readings = crate::model::indicators::LatestReadings {
+        rsi: Some(55.0),
+        ..Default::default()
+    };
+    let (prices, rsi) = builtin_tags(&readings);
+    assert!(prices.is_empty());
+    let rsi = rsi.expect("an RSI tag");
+    assert_eq!(rsi_text(rsi.value), "55.00");
+    assert_eq!(rsi.color, crate::ui::theme::RSI);
+    let plot = Rect::from_min_max(Pos2::ZERO, Pos2::new(100.0, 100.0));
+    // 55 of 100 in the bottom 28% of the plot.
+    assert!((rsi_y(plot, 55.0) - (100.0 - 0.55 * 28.0)).abs() < 1e-3);
+    let rsi_only = only(|config| config.show_rsi = true);
+    assert_eq!(
+        builtin_rects(canvas(true, false), rsi_only, crate::ui::theme::RSI),
+        1
+    );
+}
+
+#[test]
+fn no_builtin_tags_with_value_labels_off() {
+    let all = only(|config| {
+        config.show_ema = true;
+        config.show_rsi = true;
+        config.show_bollinger = true;
+    });
+    for fill in [
+        crate::ui::theme::EMA,
+        crate::ui::theme::RSI,
+        crate::ui::theme::BOLLINGER,
+    ] {
+        assert_eq!(builtin_rects(canvas(false, false), all, fill), 0);
+    }
+}
+
+#[test]
+fn an_indicator_hidden_on_this_timeframe_gets_no_tag() {
+    let mut config = only(|config| config.show_ema = true);
+    assert_eq!(
+        builtin_rects(canvas(true, false), config, crate::ui::theme::EMA),
+        1
+    );
+    config.hide_ema = true;
+    assert_eq!(
+        builtin_rects(canvas(true, false), config, crate::ui::theme::EMA),
+        0
+    );
+}

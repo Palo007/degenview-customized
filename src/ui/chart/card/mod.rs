@@ -367,8 +367,6 @@ pub struct ChartCard {
     /// The bars the drawings in each script pane read, kept while the script's output and the
     /// chart's bars stay as they are. Not saved.
     pane_bars: surfaces::PaneBarsCache,
-    /// Each script pane's vertical zoom, where the user changed it. View state, not saved.
-    pane_scales: HashMap<u64, pane_scale::PaneScale>,
     /// The script pane under the pointer at the last frame, and the pointer's height on screen:
     /// the crosshair draws its line and value tag there. View state, not saved.
     pane_hover: Option<(u64, f32)>,
@@ -510,7 +508,6 @@ impl Default for ChartCard {
             hovered_indicator: None,
             pane_ids: Vec::new(),
             pane_bars: Default::default(),
-            pane_scales: HashMap::new(),
             pane_hover: None,
             pane_drag: None,
             time_lock: None,

@@ -346,6 +346,47 @@ impl IndicatorSeries {
     }
 }
 
+/// The newest reading of each built-in indicator that is drawn, for the value tags on the axis.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LatestReadings {
+    pub ema: Option<f64>,
+    /// Upper, basis and lower band.
+    pub bollinger: Option<[f64; 3]>,
+    pub rsi: Option<f64>,
+}
+
+impl IndicatorSeries {
+    /// The last finite value of each indicator `config` draws, over the whole `candles` buffer
+    /// (the readings of the newest bars, whatever part of the buffer is in view).
+    pub fn latest(candles: &[Kline], config: &IndicatorConfig) -> LatestReadings {
+        let last = |values: &[Option<f64>]| {
+            values
+                .iter()
+                .rev()
+                .find_map(|v| v.filter(|v| v.is_finite()))
+        };
+        let mut readings = LatestReadings::default();
+        if candles.is_empty() {
+            return readings;
+        }
+        if config.show_ema {
+            readings.ema = last(&ema(candles, config.ema_period));
+        }
+        if config.show_rsi {
+            readings.rsi = last(&rsi(candles, RSI_PERIOD));
+        }
+        if config.show_bollinger {
+            let (upper, middle, lower) = bollinger(candles, BOLLINGER_PERIOD, BOLLINGER_MULTIPLIER);
+            // The bands share one warm-up, so the newest bar with all three is the newest of each.
+            readings.bollinger = (0..upper.len()).rev().find_map(|index| {
+                let band = [upper[index]?, middle[index]?, lower[index]?];
+                band.iter().all(|v| v.is_finite()).then_some(band)
+            });
+        }
+        readings
+    }
+}
+
 /// Exponential moving average of closes, seeded with the simple average of the
 /// first `period` closes.
 pub fn ema(candles: &[Kline], period: usize) -> Vec<Option<f64>> {

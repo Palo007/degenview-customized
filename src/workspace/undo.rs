@@ -1107,6 +1107,38 @@ mod tests {
     }
 
     #[test]
+    fn undo_keeps_a_script_panes_zoom() {
+        use crate::model::chart::pane::PaneZoom;
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(16);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        workspace.charts[0]
+            .chart
+            .add_pine_instance(None, "First", "plot(close)");
+        workspace
+            .history
+            .record(chart, Snapshot::indicators_of(&workspace.charts[0]));
+        workspace.charts[0]
+            .chart
+            .add_pine_instance(None, "Second", "plot(close)");
+        let zoom = PaneZoom::stretched(PaneZoom::default(), 0.25);
+        lay_out(&mut workspace, "First", |script| script.pane.zoom = zoom);
+
+        let zoom_of = |workspace: &ChartWorkspace| {
+            workspace.charts[0]
+                .chart
+                .pine_instances()
+                .iter()
+                .find(|script| script.name == "First")
+                .map(|script| script.pane.zoom)
+        };
+        workspace.undo(&ctx);
+        assert_eq!(zoom_of(&workspace), Some(zoom));
+        workspace.redo(&ctx);
+        assert_eq!(zoom_of(&workspace), Some(zoom));
+    }
+
+    #[test]
     fn a_script_that_comes_back_has_the_layout_it_was_removed_with() {
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(15);

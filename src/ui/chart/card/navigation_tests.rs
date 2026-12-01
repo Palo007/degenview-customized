@@ -2967,3 +2967,18 @@ fn gallery_of_maximized_panes() {
     }
     screen.save("maximized-price-pane", last);
 }
+
+#[test]
+fn a_zoomed_pane_survives_a_save_and_restore() {
+    let mut card = ChartCard::default();
+    let id = card.add_pine_instance(None, "Pane", "plot(close)");
+    let zoom = crate::model::chart::pane::PaneZoom::stretched(Default::default(), 0.5);
+    card.set_pane_scale(id, zoom);
+    assert!(card.pane_scale_adjusted(id));
+    let saved = serde_json::to_string(card.pine_instances()).unwrap();
+    let mut restored = ChartCard::default();
+    restored.set_pine_instances(serde_json::from_str(&saved).unwrap());
+    assert_eq!(restored.pane_scale(id), zoom);
+    restored.reset_pane_scale(id);
+    assert!(!restored.pane_scale_adjusted(id));
+}

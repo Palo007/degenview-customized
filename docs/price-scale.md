@@ -75,7 +75,10 @@ A script pane (an indicator in its own pane: RSI, MACD, any `overlay=false` scri
 axis of its own that the mode above never touches. The range it draws is
 `ui::pine::geometry::pane_value_range` over the bars in view (`PaneWindow`: the candles shown and the
 `tail` of bars after them, so scrolling back reads the bars on screen), then the user's zoom
-(`PaneScale`, view state: wheel or drag on the axis, double click to reset, not saved). A compared
+(`PaneZoom`, `model::chart::pane`: wheel or drag on the axis, double click to reset). The zoom is
+saved: it is `pane_zoom` in the script's `PaneLayout` (beside collapsed and share; omitted when fitted),
+so it follows the chart into the session and layouts, is written during a drag like the divider's height
+and is no undo step. Reset view refits every pane. A compared
 market on a scale of its own zooms the same way on its own axis (see [Chart overlays](chart-overlays.md)).
 
 **Fit to visible data** (`PineInstance::pane_fit_visible`, per pane, default off, saved with the
@@ -181,6 +184,15 @@ fills have none. The axis widens for the tag texts. Overlay tags are painted bef
 so it covers them. With names on, a tag with the script's name ("RSI", or "BB · Upper" when several
 plots are tagged) sits just left of the value tag inside the plot (against the axis when values are off).
 The name is the instance's name: the script's `shorttitle` is not in its output.
+
+The built-in indicators are tagged the same way (`IndicatorSeries::latest` gives the newest finite value
+of each drawn one over the whole buffer, once a frame, kept in `FrameLayout::builtin_readings`; only
+indicators drawn on this timeframe, only with a tag setting on): "EMA" in the EMA colour, and the three
+Bollinger bands "BB · Upper", "BB · Basis", "BB · Lower" in the band colour, on the price axis with the
+overlay scripts' tags. RSI is drawn inside the plot, not in a pane, so its tag sits on the price axis at
+the height of the RSI line (`rsi_y`, the bottom 28% of the plot) and its text is the RSI reading
+(two decimals), not a price; it is painted first so a price tag on top covers it. The axis widens for
+all of these.
 
 ## Invert scale
 

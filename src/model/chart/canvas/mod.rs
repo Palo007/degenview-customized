@@ -17,7 +17,7 @@
 //! window.
 
 use crate::model::chart::kind::{LineDash, Rgba};
-use crate::model::pine::instance::PaneLayout;
+use crate::model::chart::pane::PaneLayout;
 use serde::{Deserialize, Serialize};
 
 mod time_zone;

@@ -8,8 +8,9 @@
 //! stretches that scale alone (the card's own ranges, not the viewport).
 
 use super::ChartCard;
-use super::pane_scale::{PaneScale, PaneView};
+use super::pane_scale::PaneView;
 use crate::model::Kline;
+use crate::model::chart::pane::PaneZoom;
 use crate::model::chart::viewport::{
     ChartViewport, MIN_VISIBLE, PanGesture, PriceRange, VerticalViewport,
 };
@@ -81,7 +82,7 @@ pub(super) struct OwnAxisHit {
 /// height its values span.
 pub(super) struct PaneDrag {
     id: u64,
-    origin: PaneScale,
+    origin: PaneZoom,
     height: f32,
 }
 
@@ -98,7 +99,7 @@ pub(super) enum Kind {
         pane: Option<PaneDrag>,
     },
     /// Dragging a script pane's value axis: stretches that pane's range.
-    PaneAxis { id: u64, origin: PaneScale },
+    PaneAxis { id: u64, origin: PaneZoom },
     /// Dragging an own scale's axis: stretches that scale's range from `origin`, the range shown
     /// at the press; `previous` is the zoomed range it had (`None`: it autoscaled).
     OwnAxis {
@@ -326,7 +327,7 @@ impl ChartCard {
         if let Some(id) = pane_axis {
             let factor = axis_wheel_factor(delta, pinch);
             if factor != 1.0 {
-                let scale = PaneScale::stretched(self.pane_scale(id), factor);
+                let scale = PaneZoom::stretched(self.pane_scale(id), factor);
                 self.set_pane_scale(id, scale);
             }
             return;
@@ -454,7 +455,7 @@ impl ChartCard {
             } => {
                 let pane_moved = pane
                     .as_ref()
-                    .map(|pane| (pane.id, PaneScale::panned(pane.origin, dy, pane.height)));
+                    .map(|pane| (pane.id, PaneZoom::panned(pane.origin, dy, pane.height)));
                 // Dragging the plot moves the prices with the pointer: on a flipped axis that
                 // is the other way along the price range.
                 let dy = match (*vertical, self.price_inverted) {
@@ -476,7 +477,7 @@ impl ChartCard {
             }
             Kind::PaneAxis { id, origin } => {
                 // As on the price axis: dragging up stretches the lines taller.
-                let (id, scale) = (*id, PaneScale::stretched(*origin, axis_drag_factor(dy)));
+                let (id, scale) = (*id, PaneZoom::stretched(*origin, axis_drag_factor(dy)));
                 self.set_pane_scale(id, scale);
             }
             Kind::OwnAxis { group, origin, .. } => {
@@ -619,7 +620,7 @@ impl ChartCard {
             Region::TimeAxis => self.viewport.horizontal = Default::default(),
             Region::Pane => {
                 if let Some((id, _, true)) = nav.pane_at(point) {
-                    self.pane_scales.remove(&id);
+                    self.set_pane_scale(id, PaneZoom::default());
                 }
             }
             _ => {}
@@ -712,7 +713,7 @@ impl ChartCard {
             .iter()
             .any(|instance| instance.id == id && instance.pane_fit_visible);
         PaneView {
-            scale: self.pane_scale(id),
+            zoom: self.pane_scale(id),
             fit: if fit_visible {
                 PaneFit::Visible
             } else {
@@ -723,15 +724,18 @@ impl ChartCard {
     }
 
     /// The vertical zoom of the pane of script `id`: the plain fit unless the user changed it.
-    pub(super) fn pane_scale(&self, id: u64) -> PaneScale {
-        self.pane_scales.get(&id).copied().unwrap_or_default()
+    pub(super) fn pane_scale(&self, id: u64) -> PaneZoom {
+        self.instances
+            .iter()
+            .find(|instance| instance.id == id)
+            .map_or_else(PaneZoom::default, |instance| instance.pane.zoom)
     }
 
-    fn set_pane_scale(&mut self, id: u64, scale: PaneScale) {
-        if scale.is_fit() {
-            self.pane_scales.remove(&id);
-        } else {
-            self.pane_scales.insert(id, scale);
+    /// Stores the zoom in the script's layout, as the divider drag stores its height: it is saved
+    /// with the chart and is no undo step.
+    pub(super) fn set_pane_scale(&mut self, id: u64, zoom: PaneZoom) {
+        if let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) {
+            instance.pane.zoom = zoom;
         }
     }
 

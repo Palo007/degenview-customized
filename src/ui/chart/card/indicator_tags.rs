@@ -6,11 +6,13 @@
 //! caller maps values to the axis it draws on, so a tag reads as that axis does.
 
 use super::overlays::{on_color, spread};
+use crate::model::indicators::LatestReadings;
 use crate::pine::compiler::program::VisualOutput;
 use crate::pine::outputs::{DISPLAY_PANE, DISPLAY_PRICE_SCALE};
 use crate::ui::chart::canvas::CanvasStyle;
 use crate::ui::chart::price_text;
 use crate::ui::pine::geometry::rgba;
+use crate::ui::theme;
 use eframe::egui::{Align2, Color32, Painter, Pos2, Rect};
 
 /// One plot's tag: the plot's last value, the colour it has there and the name it goes by.
@@ -69,6 +71,36 @@ pub(super) fn plot_tags(pine: &VisualOutput, indicator: &str) -> Vec<PlotTag> {
             PlotTag { value, color, name }
         })
         .collect()
+}
+
+/// The tags of the built-in indicators: the price tags (EMA, the three Bollinger bands) and the RSI
+/// tag, which goes at the RSI line's height rather than on the price scale.
+pub(super) fn builtin_tags(readings: &LatestReadings) -> (Vec<PlotTag>, Option<PlotTag>) {
+    let tag = |value: f64, color: Color32, name: &str| PlotTag {
+        value,
+        color,
+        name: name.to_owned(),
+    };
+    let mut prices = Vec::new();
+    if let Some(ema) = readings.ema {
+        prices.push(tag(ema, theme::EMA, "EMA"));
+    }
+    if let Some([upper, basis, lower]) = readings.bollinger {
+        prices.push(tag(upper, theme::BOLLINGER, "BB · Upper"));
+        prices.push(tag(basis, theme::BOLLINGER, "BB · Basis"));
+        prices.push(tag(lower, theme::BOLLINGER, "BB · Lower"));
+    }
+    (prices, readings.rsi.map(|rsi| tag(rsi, theme::RSI, "RSI")))
+}
+
+/// The text of the RSI tag: the reading.
+pub(super) fn rsi_text(reading: f64) -> String {
+    format!("{reading:.2}")
+}
+
+/// The height of an RSI reading in the plot, where `draw_rsi` puts its line.
+pub(super) fn rsi_y(plot: Rect, reading: f64) -> f32 {
+    plot.bottom() - (reading as f32 / 100.0) * plot.height() * 0.28
 }
 
 /// The tags that fall in `bounds`, as `(y, fill, texts)`: `y_of` puts a value on the axis and

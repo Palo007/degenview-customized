@@ -83,7 +83,7 @@ impl ChartCard {
 
     /// Puts script `id`'s pane back on its fit, as a double click on its axis does.
     pub fn reset_pane_scale(&mut self, id: u64) {
-        self.pane_scales.remove(&id);
+        self.set_pane_scale(id, Default::default());
     }
 
     pub fn set_pine_visible(&mut self, id: u64, visible: bool) {

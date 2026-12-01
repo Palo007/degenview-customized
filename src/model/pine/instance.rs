@@ -4,6 +4,7 @@
 //! so a restored chart needs no script store to run it.
 
 use crate::model::Timeframe;
+use crate::model::chart::pane::PaneLayout;
 use crate::model::drawings::pane::{PaneRef, clean_key};
 use crate::model::drawings::style::Visibility;
 use crate::pine::compiler::program::InputValue;
@@ -111,19 +112,6 @@ pub struct PineInstance {
     pub pane_fit_visible: bool,
 }
 
-/// How a script's pane sits on its chart: folded or not, and how high. This is layout, not what is
-/// on the chart: the script runs either way, and undo of a script change leaves it as it is.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-pub struct PaneLayout {
-    /// The pane is folded to its title strip.
-    #[serde(default, rename = "pane_collapsed")]
-    pub collapsed: bool,
-    /// The height the user dragged the pane to, as a fraction of the chart's height; with none the
-    /// pane has its part of the default split.
-    #[serde(default, rename = "pane_share", alias = "pane_height")]
-    pub share: Option<f32>,
-}
-
 impl PineInstance {
     pub fn new(id: u64, script_id: Option<String>, name: &str, source: &str) -> Self {
         Self {
@@ -224,6 +212,21 @@ mod tests {
     }
 
     #[test]
+    fn an_old_instance_reads_as_fitted() {
+        let old: PineInstance =
+            serde_json::from_str(r#"{"id":1,"name":"x","source":"plot(close)","pane_share":0.3}"#)
+                .unwrap();
+        assert!(old.pane.zoom.is_fit());
+        let json = serde_json::to_value(&old).unwrap();
+        assert!(json.get("pane_zoom").is_none(), "{json}");
+        let mut zoomed = old;
+        zoomed.pane.zoom = crate::model::chart::pane::PaneZoom::stretched(Default::default(), 0.5);
+        let back: PineInstance =
+            serde_json::from_str(&serde_json::to_string(&zoomed).unwrap()).unwrap();
+        assert_eq!(back.pane.zoom, zoomed.pane.zoom);
+    }
+
+    #[test]
     fn the_pane_layout_is_stored_as_the_instances_own_fields() {
         let stored: PineInstance = serde_json::from_str(
             r#"{"id":1,"name":"x","source":"plot(close)","pane_collapsed":true}"#,
@@ -233,7 +236,7 @@ mod tests {
             stored.pane,
             PaneLayout {
                 collapsed: true,
-                share: None
+                ..PaneLayout::default()
             }
         );
         let minimal: PineInstance =

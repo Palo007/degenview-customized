@@ -371,7 +371,9 @@ impl ChartCard {
     /// Back to the newest bars at the natural scale, autoscale on.
     pub fn reset_view(&mut self) {
         self.viewport.reset();
-        self.pane_scales.clear();
+        for instance in &mut self.instances {
+            instance.pane.zoom = Default::default();
+        }
         self.reset_own_ranges();
         self.gesture = None;
         self.newest_bar = None;
