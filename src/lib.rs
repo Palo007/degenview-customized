@@ -1,10 +1,12 @@
 #[cfg(test)]
 mod alloc_count;
 mod app;
+mod clock;
 mod crash_report;
 mod format;
 mod graphics;
 mod host;
+mod i18n;
 #[cfg(test)]
 mod layout_tests;
 mod lock;
