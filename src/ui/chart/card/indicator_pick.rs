@@ -7,6 +7,7 @@
 
 use super::ChartCard;
 use crate::model::BuiltIn;
+use crate::model::overlay::OverlayCommand;
 use crate::ui::chart::indicator_strip::{Action, Kind};
 use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::pine::chart_render::{LINE_REACH, PlotShapes};
@@ -107,6 +108,7 @@ pub(super) fn removal(kind: Kind) -> Action {
     match kind {
         Kind::BuiltIn(built_in) => Action::Remove(built_in),
         Kind::Script(id) => Action::RemoveScript(id),
+        Kind::Overlay(id) => Action::Overlay(OverlayCommand::Remove(id)),
     }
 }
 
@@ -118,6 +120,9 @@ pub(super) fn settings(kind: Kind, pointer: Pos2) -> Action {
         Kind::BuiltIn(_) => Action::OpenIndicatorSettings,
         Kind::Script(id) => {
             Action::ConfigureScript(id, Rect::from_center_size(pointer, egui::Vec2::splat(1.0)))
+        }
+        Kind::Overlay(id) => {
+            Action::ConfigureOverlay(id, Rect::from_center_size(pointer, egui::Vec2::splat(1.0)))
         }
     }
 }
@@ -154,6 +159,7 @@ impl ChartCard {
                 .iter()
                 .any(|instance| instance.id == id),
             Kind::BuiltIn(built_in) => built_in.applied(config),
+            Kind::Overlay(id) => self.overlay_list().get(id).is_some(),
         };
         if self.selected_indicator.is_some_and(|kind| !applied(kind)) {
             self.selected_indicator = None;

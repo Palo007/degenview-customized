@@ -12,6 +12,7 @@ use crate::model::chart::context::Target;
 use crate::model::chart::pane::PaneKey;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::ui::alert::lines;
+use crate::ui::chart::indicator_strip::Kind;
 use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::drawing::layer::Projection;
 use eframe::egui::{self, Pos2, Rect};
@@ -115,6 +116,18 @@ impl ChartCard {
                 price: None,
                 target: Target::Alert { id: menu.id },
             });
+        }
+        // A right-click on a compared line opens that market's menu, as a right-click on a series
+        // does on TradingView, instead of the chart's own.
+        if response.secondary_clicked()
+            && let Some(Kind::Overlay(id)) = self.hovered_indicator
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            drawing.background_click = None;
+            drawing.select = Some(Vec::new());
+            self.selected_indicator = Some(Kind::Overlay(id));
+            self.open_overlay_menu(id, at);
+            return None;
         }
         // The layer reports a plot click it did not use (no drawing, no draft to finish).
         if let Some(at) = drawing.background_click.take() {

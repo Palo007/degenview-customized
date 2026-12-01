@@ -919,6 +919,7 @@ mod indicator_tags;
 mod live_overlays;
 mod navigation;
 mod overlay_card;
+mod overlay_menu;
 mod overlays;
 mod paint;
 mod pane_divider;

@@ -706,7 +706,9 @@ impl ChartCard {
             on_overlay_card,
             &data.indicators.drawn_on(self.timeframe),
         );
-        let overlay_action = overlay_action.or(indicator_action);
+        let overlay_action = overlay_action
+            .or(indicator_action)
+            .or(self.show_overlay_menu(ui));
         pointer.overlay_action = overlay_action;
         pointer.on_overlay_card = on_overlay_card;
         self.layer = layer;

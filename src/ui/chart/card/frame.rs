@@ -960,6 +960,7 @@ impl ChartCard {
                 config: &drawn_indicators,
                 line,
                 pine_layers: &pine_layers,
+                overlay_frame: &overlay_frame,
             },
             layout,
         );
@@ -1159,6 +1160,7 @@ struct IndicatorPicks<'a> {
     config: &'a IndicatorConfig,
     line: bool,
     pine_layers: &'a [(PineLayer<'a>, bool)],
+    overlay_frame: &'a OverlayFrame<'a>,
 }
 
 impl ChartCard {
@@ -1180,7 +1182,24 @@ impl ChartCard {
         };
         let mut targets: Vec<Target> = Vec::new();
         let plot = picks.plot;
+        // The compared markets are drawn under the main series, so everything else wins a pick.
+        let panes: Vec<(PaneKey, Rect, bool)> = layout.pane_specs[..layout.script_start]
+            .iter()
+            .zip(&layout.pane_rects)
+            .map(|(spec, rect)| (spec.id, *rect, spec.collapsed))
+            .collect();
         if layout.main_visible {
+            for (kind, shapes) in self.overlay_targets(
+                picks.overlay_frame,
+                plot,
+                picks.scale,
+                picks.x_for,
+                picks.slot_width,
+                &panes,
+                &wanted,
+            ) {
+                push_target(&mut targets, kind, shapes);
+            }
             self.builtin_targets(picks, &wanted, &mut targets);
             for ((layer, _), (_, _, id)) in picks.pine_layers.iter().zip(&layout.overlay_outputs) {
                 if wanted(Kind::Script(*id), plot) {

@@ -8,11 +8,12 @@
 //!
 //! Nothing here edits a chart: every control answers with a [`CardAction`].
 
+use super::overlay_menu;
 use super::overlays::{LineState, OverlayFrame, OverlayLine};
 use super::{ChartCard, READOUT_MARGIN, READOUT_PAD, READOUT_ROW_GAP, View, truncated};
 use crate::model::overlay::feed::OverlayStatus;
-use crate::model::overlay::{Move, OverlayCommand, OverlayId, OverlayScale, ScaleChoice};
-use crate::ui::chart::indicator_strip::{self, Action};
+use crate::model::overlay::{OverlayCommand, OverlayId};
+use crate::ui::chart::indicator_strip::Action;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{chart::settings::overlay_popover, kit, theme};
 use eframe::egui::{
@@ -226,17 +227,6 @@ impl ChartCard {
         );
 
         let mut action = None;
-        let count = self.overlay_list().len();
-        let own_scales: Vec<(OverlayId, String)> = self
-            .overlay_list()
-            .iter()
-            .filter_map(|overlay| match overlay.scale {
-                OverlayScale::Own(group) if group == overlay.id && !overlay.in_pane() => {
-                    Some((overlay.id, overlay.name()))
-                }
-                _ => None,
-            })
-            .collect();
         for (n, row) in rows.iter().take(shown_rows).enumerate() {
             let overlay = row.line.overlay;
             let id = overlay.id;
@@ -283,23 +273,16 @@ impl ChartCard {
             if !on_control {
                 response.clone().on_hover_text(self.row_note(row));
             }
-            let first = n == 0;
-            let last = n + 1 == count;
-            let scale = overlay.scale;
-            let visible = overlay.visible;
-            let others: Vec<_> = own_scales
-                .iter()
-                .filter(|(other, _)| *other != id)
-                .cloned()
-                .collect();
-            let labels = menu_labels(visible, &others);
-            let rows_for_menu: Vec<(&str, Option<&str>)> =
-                labels.iter().map(|label| (label.as_str(), None)).collect();
-            let mut chosen = None;
-            kit::fitted_context_menu(ui, &response, &rows_for_menu, |ui| {
-                chosen = row_menu(ui, id, visible, scale, first, last, &others, row_rect);
-            });
-            action = action.or(chosen);
+            if let Some(facts) = overlay_menu::Facts::of(self.overlay_list(), id) {
+                let labels = overlay_menu::labels_of(&facts);
+                let rows_for_menu: Vec<(&str, Option<&str>)> =
+                    labels.iter().map(|label| (label.as_str(), None)).collect();
+                let mut chosen = None;
+                kit::fitted_context_menu(ui, &response, &rows_for_menu, |ui| {
+                    chosen = overlay_menu::menu_body(ui, &facts, row_rect);
+                });
+                action = action.or(chosen);
+            }
         }
         if more > 0 {
             let y = origin.y + pad.y + shown_rows as f32 * stride + row_h / 2.0;
@@ -450,140 +433,5 @@ impl ChartCard {
             note.push_str(&format!(" — could not load: {message}"));
         }
         note
-    }
-}
-
-/// Every label a row's menu can show, for measuring it: the menu is as wide as its longest row.
-fn menu_labels(visible: bool, others: &[(OverlayId, String)]) -> Vec<String> {
-    let mut labels: Vec<String> = [
-        if visible { "Hide" } else { "Show" },
-        "Settings…",
-        "Chart's scale",
-        "Its own scale",
-        "Bring to front",
-        "Bring forward",
-        "Send backward",
-        "Send to back",
-        "Remove",
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    labels.extend(others.iter().map(|(_, name)| format!("Scale of {name}")));
-    labels
-}
-
-/// The right-click menu of a row: show or hide, its settings, its scale and place in the drawing
-/// order, and remove.
-#[allow(clippy::too_many_arguments)]
-fn row_menu(
-    ui: &mut Ui,
-    id: OverlayId,
-    visible: bool,
-    scale: OverlayScale,
-    first: bool,
-    last: bool,
-    others: &[(OverlayId, String)],
-    row: Rect,
-) -> Option<CardAction> {
-    let mut action = None;
-    ui.spacing_mut().item_spacing.y = 0.0;
-    let (icon, label) = if visible {
-        (Icon::EyeSlash, "Hide")
-    } else {
-        (Icon::Eye, "Show")
-    };
-    if kit::menu_item(ui, icon, label, true, false) {
-        action = Some(Action::Overlay(OverlayCommand::SetVisible(id, !visible)));
-        ui.close();
-    }
-    if kit::menu_item(ui, Icon::Sliders, "Settings…", true, false) {
-        action = Some(Action::ConfigureOverlay(id, row));
-        ui.close();
-    }
-    let mut send = |ui: &mut Ui, command: OverlayCommand| {
-        action = Some(Action::Overlay(command));
-        ui.close();
-    };
-    kit::menu_separator(ui);
-    indicator_strip::menu_heading(ui, "Scale");
-    let own = scale == OverlayScale::Own(id);
-    let shared = matches!(scale, OverlayScale::Own(group) if group != id);
-    if kit::menu_item_marked(
-        ui,
-        Icon::Check,
-        "Chart's scale",
-        scale == OverlayScale::Main,
-    ) {
-        send(ui, OverlayCommand::SetScale(id, ScaleChoice::Main));
-    }
-    if kit::menu_item_marked(ui, Icon::Check, "Its own scale", own) {
-        send(ui, OverlayCommand::SetScale(id, ScaleChoice::Own));
-    }
-    for (other, name) in others {
-        let marked = shared && scale == OverlayScale::Own(*other);
-        if kit::menu_item_marked(ui, Icon::Check, &format!("Scale of {name}"), marked) {
-            send(
-                ui,
-                OverlayCommand::SetScale(id, ScaleChoice::SharedWith(*other)),
-            );
-        }
-    }
-    kit::menu_separator(ui);
-    indicator_strip::menu_heading(ui, "Visual order");
-    for (label, to, enabled) in [
-        ("Bring to front", Move::ToFront, !last),
-        ("Bring forward", Move::Forward, !last),
-        ("Send backward", Move::Backward, !first),
-        ("Send to back", Move::ToBack, !first),
-    ] {
-        if kit::menu_item(ui, Icon::ArrowUp, label, enabled, false) {
-            send(ui, OverlayCommand::Move(id, to));
-        }
-    }
-    kit::menu_separator(ui);
-    if kit::menu_item(ui, Icon::Trash, "Remove", true, true) {
-        send(ui, OverlayCommand::Remove(id));
-    }
-    action
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_menu_is_as_wide_as_its_longest_row() {
-        let ctx = egui::Context::default();
-        crate::ui::theme::install_offscreen(&ctx);
-        let width = |others: &[(OverlayId, String)]| {
-            let labels = menu_labels(true, others);
-            let rows: Vec<(&str, Option<&str>)> =
-                labels.iter().map(|l| (l.as_str(), None)).collect();
-            let mut width = 0.0;
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                width = kit::menu_width_for_rows(ui, &rows, 0.0);
-            });
-            output.textures_delta.clear();
-            width
-        };
-        let long = [(
-            OverlayId(9),
-            "A very long decentralised pair name / WETH".to_owned(),
-        )];
-        assert!(
-            menu_labels(true, &long)
-                .iter()
-                .any(|l| l.starts_with("Scale of A very long"))
-        );
-        assert!(
-            width(&long) > width(&[]) + 40.0,
-            "a long row widens the menu"
-        );
-        assert!(
-            width(&[]) < 180.0 + 24.0,
-            "and a short one is not padded to a guess"
-        );
-        assert!(menu_labels(true, &[]).contains(&"Hide".to_owned()));
-        assert!(menu_labels(false, &[]).contains(&"Show".to_owned()));
     }
 }

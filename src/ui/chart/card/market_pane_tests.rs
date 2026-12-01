@@ -9,6 +9,7 @@ use super::*;
 use crate::model::chart::pane::{PaneKey, PaneZoom};
 use crate::model::overlay::{OverlayCommand as C, OverlayId, OverlayPlacement};
 use crate::ui::chart::buttons::PaneAction;
+use crate::ui::chart::indicator_strip::Kind;
 use eframe::egui::{Shape, pos2, vec2};
 
 const FIRST: OverlayId = OverlayId(1);
@@ -214,6 +215,113 @@ fn a_market_pane_moves_only_among_market_panes() {
     for command in chart.card.take_overlay_commands() {
         assert!(!list.apply(command));
     }
+}
+
+/// Moves the pointer over the chart until it is on the compared line `id`.
+fn find_line(chart: &mut Harness, id: OverlayId) -> Pos2 {
+    settle(chart);
+    let plot = chart.card.probe.expect("drawn").plot;
+    let bottom = chart
+        .card
+        .pane_probe
+        .iter()
+        .map(|(_, rect)| rect.bottom())
+        .fold(plot.bottom(), f32::max);
+    for fraction in [0.5, 0.35, 0.65, 0.2, 0.8] {
+        let x = plot.left() + plot.width() * fraction;
+        let mut y = plot.top();
+        while y < bottom {
+            let at = pos2(x, y);
+            chart.pointer = Some(at);
+            step(chart);
+            if chart.card.hovered_indicator() == Some(Kind::Overlay(id)) {
+                return at;
+            }
+            y += 2.0;
+        }
+    }
+    panic!("no compared line under the pointer");
+}
+
+fn press_and_release(chart: &mut Harness, at: Pos2, button: egui::PointerButton) {
+    for pressed in [true, false] {
+        chart.events.push(egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        step(chart);
+    }
+}
+
+#[test]
+fn a_compared_line_is_a_pick_target() {
+    let mut on_the_plot = harness_with(&[eth()], &[]);
+    settle(&mut on_the_plot);
+    find_line(&mut on_the_plot, FIRST);
+    let mut in_its_pane = in_panes(&[eth()], &[]);
+    let at = find_line(&mut in_its_pane, FIRST);
+    assert!(pane_rect(&in_its_pane, FIRST).contains(at), "{at:?}");
+    // A click selects it.
+    press_and_release(&mut in_its_pane, at, egui::PointerButton::Primary);
+    assert_eq!(
+        in_its_pane.card.selected_indicator(),
+        Some(Kind::Overlay(FIRST))
+    );
+}
+
+#[test]
+fn delete_removes_the_selected_compared_line() {
+    let mut chart = in_panes(&[eth(), sol()], &[]);
+    let at = find_line(&mut chart, SECOND);
+    press_and_release(&mut chart, at, egui::PointerButton::Primary);
+    chart.events.push(egui::Event::Key {
+        key: egui::Key::Delete,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    let action = chart.frame().1.overlay_action;
+    assert_eq!(
+        action,
+        Some(crate::ui::chart::indicator_strip::Action::Overlay(
+            C::Remove(SECOND)
+        ))
+    );
+    assert_eq!(chart.card.selected_indicator(), None);
+}
+
+#[test]
+fn right_click_on_a_compared_line_opens_its_menu() {
+    let mut chart = in_panes(&[eth()], &[]);
+    let at = find_line(&mut chart, FIRST);
+    chart.events.push(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Secondary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    chart.events.push(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Secondary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    let (_, pointer) = chart.frame();
+    assert!(pointer.context.is_none(), "not the chart's own menu");
+    assert_eq!(chart.card.overlay_menu_open(), Some(FIRST));
+    assert_eq!(chart.card.selected_indicator(), Some(Kind::Overlay(FIRST)));
+    // It stays up while the pointer rests, and a click elsewhere puts it away.
+    step(&mut chart);
+    assert_eq!(chart.card.overlay_menu_open(), Some(FIRST));
+    let away = chart.card.probe.expect("drawn").plot.left_top() + vec2(4.0, 4.0);
+    chart.pointer = Some(away);
+    step(&mut chart);
+    press_and_release(&mut chart, away, egui::PointerButton::Primary);
+    step(&mut chart);
+    assert_eq!(chart.card.overlay_menu_open(), None);
 }
 
 #[test]

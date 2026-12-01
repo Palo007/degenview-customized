@@ -18,6 +18,9 @@ use std::time::Instant;
 pub enum Kind {
     BuiltIn(BuiltIn),
     Script(u64),
+    /// A compared market, picked on the plot or in its pane. It has no chip in the strip: its
+    /// row is on the chart's overlay card.
+    Overlay(OverlayId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -417,6 +420,7 @@ fn remove_action(item: &Item) -> Action {
     match item.kind {
         Kind::BuiltIn(kind) => Action::Remove(kind),
         Kind::Script(id) => Action::RemoveScript(id),
+        Kind::Overlay(id) => Action::Overlay(OverlayCommand::Remove(id)),
     }
 }
 
@@ -510,6 +514,8 @@ fn row(
             Kind::BuiltIn(BuiltIn::Volume) => *action = Some(Action::ConfigureVolume),
             Kind::Script(script) => *action = Some(Action::ConfigureScript(script, rect)),
             Kind::BuiltIn(_) => *action = Some(Action::ToggleVisible(item.kind)),
+            // A compared market has no chip: its row is on the overlay card.
+            Kind::Overlay(_) => {}
         }
     }
     if item.kind == Kind::BuiltIn(BuiltIn::Ema) {
@@ -625,7 +631,7 @@ fn control_buttons(item: &Item) -> Vec<Control> {
             label: "Settings",
             action: Action::ConfigureScript(id, Rect::NOTHING),
         }),
-        Kind::BuiltIn(_) => {}
+        Kind::BuiltIn(_) | Kind::Overlay(_) => {}
     }
     buttons
 }
@@ -712,7 +718,7 @@ fn item_menu(
                 ui.close();
             }
         }
-        Kind::BuiltIn(_) => {}
+        Kind::BuiltIn(_) | Kind::Overlay(_) => {}
     }
     kit::menu_separator(ui);
     if kit::menu_item(ui, Icon::Trash, "Remove", true, true) {

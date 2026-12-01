@@ -300,7 +300,10 @@ Not verifiable from the documentation, so built from the specification and marke
 - Copy price's label uses the chart's price format (`118,151` above 1,000), while the clipboard
   keeps the cents.
 - The main series and a script's overlay plots are not separate targets; they answer with the
-  background menu. A built-in indicator has a chip menu, not a plot target.
+  background menu. A built-in indicator has a chip menu, not a plot target. A compared market's
+  line is the exception: a right-click on it (on the plot or in its pane) opens that market's own
+  menu (Style, Pane, Axis, Scale, order, Remove; `card/overlay_menu.rs`) at the pointer, not this
+  one, and the background menu has no "Compare" row (TradingView's has none either).
 - Alerts and paper orders are disabled during replay. The paper engine itself still fills against
   the live price during a replay; that is unchanged.
 - An alert's line is drawn at its level converted to USD with the app's FX rates; an alert in a

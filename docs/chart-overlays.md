@@ -87,8 +87,18 @@ chart. One row per market on the chart, hidden and blocked ones included so they
 or removed: colour dot, name, the value at the crosshair bar (the market's own change on the Percent
 and Indexed axes, its price otherwise; a dash where it has no candle or nothing in view; "hidden" for a
 hidden one). A hovered row shows an eye, a settings button and an x; clicking the row opens the
-settings too, and a right-click opens the menu (Settings…, Hide/Show, Scale ▸ Chart's / Its own /
-Scale of …, Visual order ▸ Bring to front / forward, Send backward / to back, Remove). The tooltip names
+settings too, and a right-click opens the menu (Hide/Show, Settings…, Style ▸ Line / Area / Candles,
+Pane ▸ Same pane / New pane, Axis ▸ Left / Right, Scale ▸ Chart's / Its own / Scale of …, Visual order ▸
+Bring to front / forward, Send backward / to back, Remove). The menu is `card/overlay_menu.rs`: the rows and
+their measured width are shared by the card and by the plot. Axis is greyed unless the market is on its
+own scale in the chart's pane. **Picking on the plot:** a compared line (or, as candles, its bars) is a pick
+target, `Kind::Overlay(OverlayId)` in `indicator_strip.rs`, found by the same hit test as a script's
+plot (`overlay_targets` in `overlays.rs`; on the plot and in its market pane; it sits under every other
+target, so a built-in or script on top wins). A click selects it, Delete or Backspace removes it
+(`OverlayCommand::Remove`, one undo step), a double click opens its settings popover at the pointer, and a
+right-click on it opens the menu above at the pointer instead of the chart's background menu, as a
+right-click on a series does on TradingView (`context.rs`; `ChartCard::show_overlay_menu` draws it).
+The chart's background menu has no "Compare" row, as TradingView's has none. The tooltip names
 the market, the provider and how its data is doing; over one of the row's buttons it gives way to that button's own tooltip (egui shows one tooltip per layer and keeps the row's up while the pointer is anywhere in the row). A row is as tall as the OHLC box's text, so the card with one market is as tall as that box. At rest the card is as wide as its text; while the
 pointer is on it (or a settings popover is up) it widens by the room of the three buttons. Rows that do
 not fit are counted ("+N more").
@@ -254,8 +264,7 @@ queues `SetPaneZoom`/`SetPaneShare` for the workspace (`take_overlay_commands`, 
 `card/market_pane_tests.rs`.
 
 Not done, and different from TradingView: market panes cannot be mixed with script panes in one
-order; the legend's right-click menu does not
-have the style, pane and axis choices (the settings popover does); not checked in a window yet;
+order; not checked in a window yet;
 no drag-and-drop reordering (menu and
 buttons); no MCP tool (a snapshot taken over MCP includes the lines, `list_charts` does not name them);
 no entry in the chart's right-click menu; a Regular axis shows rebased prices, so the first overlay

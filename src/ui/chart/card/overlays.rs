@@ -15,7 +15,7 @@ use super::{ChartCard, View};
 use crate::lock::lock;
 use crate::model::chart;
 use crate::model::chart::kind::{ChartType, PriceSource};
-use crate::model::chart::pane::PaneLayout;
+use crate::model::chart::pane::{PaneKey, PaneLayout};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::editor_theme::Rgba;
 use crate::model::overlay::align::{Aligned, Ohlc, align, align_ohlc};
@@ -26,6 +26,8 @@ use crate::model::overlay::{
 };
 use crate::model::{DataSource, Kline, PriceFormat, Timeframe};
 use crate::ui::chart::canvas::{self, CanvasStyle};
+use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::pine::chart_render::PlotShapes;
 use crate::ui::{
     chart::{price_text, series},
     theme,
@@ -57,6 +59,8 @@ pub(super) struct OverlayState {
     market_layouts: HashMap<OverlayId, MarketLayout>,
     /// Edits for the workspace to apply (a pane's zoom or share, once the gesture is over).
     pub(super) commands: Vec<OverlayCommand>,
+    /// The menu a right-click on a compared line opened: whose, and where the pointer was.
+    pub(super) menu: Option<(OverlayId, Pos2)>,
 }
 
 /// A market pane's layout as the user has it mid-gesture.
@@ -893,6 +897,98 @@ impl OverlayFrame<'_> {
         self.lines
             .iter()
             .find(|line| line.overlay.id == id && line.drawn_pane())
+    }
+}
+
+/// What the pointer can pick of one overlay's series: its line (or the bars of its candles) in
+/// `region`, from the same points `paint_series` draws.
+fn series_shapes(
+    line: &OverlayLine,
+    region: Rect,
+    x_for: &dyn Fn(usize) -> f32,
+    slot_width: f32,
+    y: &dyn Fn(f64) -> Option<f32>,
+) -> PlotShapes {
+    let mut shapes = PlotShapes::new(region);
+    if line.overlay.style == OverlayStyle::Candles
+        && let Some(ohlc) = &line.ohlc
+    {
+        let half = series::candle_half_width(slot_width).max(0.5);
+        for (index, candle) in ohlc.iter().enumerate() {
+            let Some([_, high, low, _]) = *candle else {
+                continue;
+            };
+            if let (Some(top), Some(bottom)) = (y(high), y(low)) {
+                let x = x_for(index);
+                shapes.rects.push(Rect::from_min_max(
+                    Pos2::new(x - half, top.min(bottom)),
+                    Pos2::new(x + half, top.max(bottom)),
+                ));
+            }
+        }
+        return shapes;
+    }
+    let points: Vec<Option<Pos2>> = line
+        .values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| Some(Pos2::new(x_for(index), y((*value)?)?)))
+        .collect();
+    for run in series::runs(&points) {
+        match run.as_slice() {
+            [only] => shapes.dots.push(*only),
+            _ => shapes.paths.push(run),
+        }
+    }
+    shapes
+}
+
+impl ChartCard {
+    /// The compared markets' lines the pointer can pick, in drawing order: the ones on the plot,
+    /// then the ones in a pane of their own. `wanted` says whether a kind in a region is worth
+    /// measuring (the pointer is in it, or it is selected).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn overlay_targets(
+        &self,
+        frame: &OverlayFrame,
+        plot: Rect,
+        scale: &super::PriceScale,
+        x_for: &dyn Fn(usize) -> f32,
+        slot_width: f32,
+        panes: &[(PaneKey, Rect, bool)],
+        wanted: &dyn Fn(Kind, Rect) -> bool,
+    ) -> Vec<(Kind, PlotShapes)> {
+        let mut targets = Vec::new();
+        for line in frame.lines.iter().filter(|line| line.drawn_main()) {
+            let kind = Kind::Overlay(line.overlay.id);
+            if wanted(kind, plot) {
+                let shapes =
+                    series_shapes(line, plot, x_for, slot_width, &|value| line.y(value, scale));
+                targets.push((kind, shapes));
+            }
+        }
+        for (key, pane, collapsed) in panes {
+            let PaneKey::Market(id) = key else {
+                continue;
+            };
+            let kind = Kind::Overlay(*id);
+            let Some(line) = frame.pane_line(*id) else {
+                continue;
+            };
+            let region = Rect::from_min_max(
+                Pos2::new(plot.left(), pane.top()),
+                Pos2::new(plot.right(), pane.bottom()),
+            );
+            if *collapsed || !wanted(kind, region) {
+                continue;
+            }
+            let span = pane_span(*pane);
+            let shapes = series_shapes(line, region, x_for, slot_width, &|value| {
+                line.y_pane(value, span)
+            });
+            targets.push((kind, shapes));
+        }
+        targets
     }
 }
 
