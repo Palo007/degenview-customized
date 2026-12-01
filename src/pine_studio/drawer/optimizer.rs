@@ -6,7 +6,7 @@
 use super::tab_chrome as chrome;
 use crate::pine_studio::inputs::{self, InputValues};
 use crate::pine_studio::optimizer::{Action, RunNote, View};
-use crate::service::market::fx_rates::day_key;
+use crate::service::fx::day_key;
 use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::{kit, theme};
 use eframe::egui::{self, Align, Layout, Ui};

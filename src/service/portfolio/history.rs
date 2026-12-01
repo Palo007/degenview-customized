@@ -515,7 +515,7 @@ fn refresh(
 mod tests {
     use super::*;
     use crate::model::portfolio::{PortfolioSource, PortfolioTransactionType};
-    use crate::service::market::fx_rates::Conversion;
+    use crate::service::fx::Conversion;
 
     /// Dollars are worth 0.9 euros, except on `no_rate_on`.
     struct Fx {
