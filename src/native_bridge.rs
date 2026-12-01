@@ -11,6 +11,8 @@ pub enum NativeCommand {
     OpenPineStudio,
     /// View ▸ Portfolio.
     OpenPortfolio,
+    /// File ▸ Import from TradingView….
+    ImportTradingView,
     /// Help ▸ DegenView Documentation.
     OpenDocs,
     /// Help ▸ DegenView on GitHub.
@@ -179,6 +181,10 @@ mod platform {
 
     extern "C-unwind" fn open_portfolio(_d: &AnyObject, _s: Sel, _sender: Option<&AnyObject>) {
         push(NativeCommand::OpenPortfolio);
+    }
+
+    extern "C-unwind" fn import_tradingview(_d: &AnyObject, _s: Sel, _sender: Option<&AnyObject>) {
+        push(NativeCommand::ImportTradingView);
     }
 
     extern "C-unwind" fn open_docs(_d: &AnyObject, _s: Sel, _sender: Option<&AnyObject>) {
@@ -438,6 +444,7 @@ mod platform {
         install_action(delegate_class, sel!(openPineStudio:), open_pine_studio);
         install_action(delegate_class, sel!(openPortfolio:), open_portfolio);
         install_action(delegate_class, sel!(openDocs:), open_docs);
+        install_action(delegate_class, sel!(importTradingView:), import_tradingview);
         install_action(delegate_class, sel!(openGitHub:), open_github);
         install_action(delegate_class, sel!(openCoffee:), open_coffee);
         install_action(
@@ -568,6 +575,14 @@ mod platform {
         );
         unsafe { new_script.setTarget(Some(delegate)) };
         file_menu.addItem(&new_script);
+        let import_tradingview = menu_item(
+            mtm,
+            ns_string!("Import from TradingView…"),
+            Some(sel!(importTradingView:)),
+            ns_string!(""),
+        );
+        unsafe { import_tradingview.setTarget(Some(delegate)) };
+        file_menu.addItem(&import_tradingview);
         let close_tab = menu_item(
             mtm,
             ns_string!("Close Tab"),

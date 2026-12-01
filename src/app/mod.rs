@@ -34,6 +34,7 @@ use crate::host::tab::link::TabLinkHost;
 use crate::host::tab::saved_window::{self, SavedWindow};
 use crate::host::tab::title::TabTitleHost;
 use crate::host::tab::window::Placement;
+use crate::host::tradingview::offer::ImportOffer;
 use crate::host::update::UpdateHost;
 use crate::lock::lock;
 use crate::model::Timeframe;
@@ -84,6 +85,8 @@ enum AppAction {
     },
     OpenPortfolio,
     OpenPine,
+    /// The offer to import from TradingView was taken.
+    AcceptImportOffer,
     /// A TradingView import added Pine scripts to the library, which iCloud Sync should look at.
     ScriptsImported,
     /// Open the Pine Studio on the source of a Pine logs message.
@@ -186,6 +189,8 @@ pub struct DegenViewApp {
     pine_host: Arc<Mutex<PineSubscriptionHost>>,
     /// Looks for a newer release on a schedule; the tab bar and Settings ▸ About draw it.
     updates: UpdateHost,
+    /// The one-time offer to import from TradingView.
+    import_offer: ImportOffer,
     /// iCloud Sync: applies other Macs' changes and carries out the Settings page's requests.
     sync: crate::host::sync::SyncHost,
     /// The Pine Studio's library as last seen by sync, to notice a save.
@@ -281,6 +286,7 @@ impl DegenViewApp {
             host
         };
         let updates = UpdateHost::load(&store);
+        let import_offer = ImportOffer::new(store.clone(), &creation.egui_ctx);
         let settings_host = Arc::new(Mutex::new(SettingsHost::new(
             snapshots.clone(),
             editor_themes.clone(),
@@ -442,6 +448,7 @@ impl DegenViewApp {
             alerts,
             pine_host,
             updates,
+            import_offer,
             sync,
             script_signature: 0,
             notifier,
@@ -473,6 +480,9 @@ impl eframe::App for DegenViewApp {
         self.tick_pine();
         self.tick_mcp(ctx);
         self.updates.tick(ctx);
+        if self.import_offer.poll() {
+            self.tabs.repaint_windows(ctx);
+        }
         self.tick_sync(ctx);
         self.tick_editor_themes();
         self.tabs.tick_quotes(
