@@ -12,7 +12,7 @@ impl ChartWorkspace {
     pub(super) fn handle_keyboard(&mut self, ui: &egui::Ui) {
         // The Studio has the keyboard: none of these shortcuts, the snapshot ones included, act
         // on the charts under it.
-        if self.studio_open() {
+        if self.sheet_over_charts() {
             return;
         }
         // Not under another picker, and not while typing: the field keeps Ctrl+K where it means
@@ -178,7 +178,7 @@ impl ChartWorkspace {
     /// Whether nothing but the charts has the keyboard: no text field, menu, sheet, picker or
     /// dialog, so a bare key (a letter, Space) is the person talking to the chart.
     pub(super) fn keyboard_free(&self, ctx: &egui::Context) -> bool {
-        !self.studio_open()
+        !self.sheet_over_charts()
             && !self.symbol_picker.is_open()
             && !self.indicator_picker.is_open()
             && !self.tools.has_dialog()

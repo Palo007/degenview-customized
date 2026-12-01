@@ -109,6 +109,7 @@ pub enum ToolbarAction {
     CopyLayout,
     RenameLayout,
     OpenLayout(u64),
+    ImportTradingView,
     DeleteLayout(u64),
     ToggleWatchlist,
     ToggleCopilot,
@@ -498,6 +499,7 @@ fn layout_popup(
         ("Autosave", None),
         ("Make a copy", None),
         ("Rename", None),
+        ("Import from TradingView\u{2026}", None),
     ];
     rows.extend(
         input
@@ -540,6 +542,16 @@ fn layout_popup(
             false,
         ) {
             actions.push(ToolbarAction::RenameLayout);
+            ui.close();
+        }
+        if kit::menu_item(
+            ui,
+            Icon::Download,
+            "Import from TradingView\u{2026}",
+            true,
+            false,
+        ) {
+            actions.push(ToolbarAction::ImportTradingView);
             ui.close();
         }
         if !input.layouts.is_empty() {
