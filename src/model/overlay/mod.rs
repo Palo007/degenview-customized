@@ -104,10 +104,6 @@ impl AxisSide {
     }
 }
 
-/// The scale group every overlay in the shared new pane belongs to. Real groups are overlay ids,
-/// which are assigned from 1 and never get this large.
-pub const PANE_GROUP: OverlayId = OverlayId(u64::MAX);
-
 /// The palette new overlays take their colour from, in order.
 pub const PALETTE: [u32; 8] = [
     0x2962FF, 0xFF9800, 0xBF5AF2, 0x00BCD4, 0xFF375F, 0xFFD60A, 0x30D158, 0x8E8E93,
@@ -207,15 +203,15 @@ impl ChartOverlay {
         })
     }
 
-    /// The scale the overlay is drawn against: the shared pane's, else its own setting.
+    /// The scale the overlay is drawn against: one of its own when it has a pane, else its setting.
     pub fn effective_scale(&self) -> OverlayScale {
         match self.placement {
-            OverlayPlacement::NewPane => OverlayScale::Own(PANE_GROUP),
+            OverlayPlacement::NewPane => OverlayScale::Own(self.id),
             OverlayPlacement::SamePane => self.scale,
         }
     }
 
-    /// Whether the overlay is drawn in the shared new pane.
+    /// Whether the overlay is drawn in a pane of its own.
     pub fn in_pane(&self) -> bool {
         self.placement == OverlayPlacement::NewPane
     }
@@ -767,7 +763,7 @@ mod tests {
         assert_eq!(again, list);
         let overlay = again.get(id).unwrap();
         assert!(overlay.in_pane());
-        assert_eq!(overlay.effective_scale(), OverlayScale::Own(PANE_GROUP));
+        assert_eq!(overlay.effective_scale(), OverlayScale::Own(overlay.id));
     }
 
     #[test]

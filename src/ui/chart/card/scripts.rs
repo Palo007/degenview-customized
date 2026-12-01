@@ -2,6 +2,7 @@
 //! hand back, the pane buttons, and the own pane an `overlay=false` script draws in.
 
 use super::*;
+use crate::model::overlay::{OverlayCommand, OverlayId};
 
 impl ChartCard {
     pub fn pine_instances(&self) -> &[PineInstance] {
@@ -253,6 +254,57 @@ impl ChartCard {
             timeframe: self.timeframe,
         };
         self.pine.update(ctx, &chart, &self.instances)
+    }
+
+    /// Applies a market pane's button: the edit goes to the workspace as an overlay command, which
+    /// keeps the order and the fold in the overlay list, saved with the chart (and no undo step
+    /// for the layout ones); maximizing is the card's, as for a script. Removal is undoable.
+    pub(super) fn apply_market_pane_action(&mut self, id: OverlayId, action: PaneAction) {
+        let key = PaneKey::Market(id);
+        match action {
+            PaneAction::MoveUp | PaneAction::MoveDown => {
+                self.overlay
+                    .commands
+                    .push(OverlayCommand::MovePane(id, action == PaneAction::MoveUp));
+            }
+            PaneAction::ToggleCollapse => {
+                if self.maximized_main {
+                    self.maximized_main = false;
+                    return;
+                }
+                let folded = self
+                    .overlay
+                    .config
+                    .get(id)
+                    .is_some_and(|overlay| overlay.pane.collapsed);
+                self.overlay
+                    .commands
+                    .push(OverlayCommand::SetPaneCollapsed(id, !folded));
+                if self.maximized_pane == Some(key) {
+                    self.maximized_pane = None;
+                }
+            }
+            PaneAction::ToggleMaximize => {
+                self.maximized_main = false;
+                if self.maximized_pane == Some(key) {
+                    self.maximized_pane = None;
+                } else {
+                    // A maximized pane is expanded: that is the state it returns to.
+                    if self
+                        .overlay
+                        .config
+                        .get(id)
+                        .is_some_and(|overlay| overlay.pane.collapsed)
+                    {
+                        self.overlay
+                            .commands
+                            .push(OverlayCommand::SetPaneCollapsed(id, false));
+                    }
+                    self.maximized_pane = Some(key);
+                }
+            }
+            PaneAction::Remove => self.overlay.commands.push(OverlayCommand::Remove(id)),
+        }
     }
 
     /// Applies a pane button. Order, collapse and removal act on the script's own instance, so

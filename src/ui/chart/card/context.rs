@@ -9,6 +9,7 @@ use super::navigation::{Region, Regions};
 use super::{ChartCard, PriceScale};
 use crate::model::Anchor;
 use crate::model::chart::context::Target;
+use crate::model::chart::pane::PaneKey;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::ui::alert::lines;
 use crate::ui::drawing::layer::DrawingFrame;
@@ -64,7 +65,7 @@ pub(super) fn request(
     spot: Spot,
     projection: &Projection,
     scale: &PriceScale,
-    pane_ids: &[u64],
+    pane_keys: &[PaneKey],
 ) -> ContextRequest {
     let finite = |price: f64| price.is_finite().then_some(price);
     let (time_ms, price, target) = match spot {
@@ -74,8 +75,8 @@ pub(super) fn request(
         }
         Spot::PriceAxis => (None, finite(scale.price(at.y)), Target::PriceAxis),
         Spot::TimeAxis => (Some(projection.time(at.x)), None, Target::TimeAxis),
-        Spot::Pane(index) => match pane_ids.get(index) {
-            Some(&instance) => (None, None, Target::Pane { instance }),
+        Spot::Pane(index) => match pane_keys.get(index).and_then(|key| key.script()) {
+            Some(instance) => (None, None, Target::Pane { instance }),
             None => (None, None, Target::Background),
         },
     };
@@ -117,7 +118,7 @@ impl ChartCard {
         }
         // The layer reports a plot click it did not use (no drawing, no draft to finish).
         if let Some(at) = drawing.background_click.take() {
-            return Some(request(at, Spot::Plot, projection, scale, &self.pane_ids));
+            return Some(request(at, Spot::Plot, projection, scale, &self.pane_keys));
         }
         if !response.secondary_clicked() {
             return None;
@@ -126,7 +127,7 @@ impl ChartCard {
         match spot(at, regions, panes)? {
             // A plot click is the layer's to classify.
             Spot::Plot => None,
-            other => Some(request(at, other, projection, scale, &self.pane_ids)),
+            other => Some(request(at, other, projection, scale, &self.pane_keys)),
         }
     }
 }

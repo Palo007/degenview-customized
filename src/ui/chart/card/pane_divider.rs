@@ -93,14 +93,8 @@ impl ChartCard {
             {
                 let shares =
                     canvas::drag_divider(total, &drag.start, &drag.panes, index, origin.y - now.y);
-                for (id, share) in shares {
-                    if let Some(instance) = self
-                        .instances
-                        .iter_mut()
-                        .find(|i| PaneKey::Script(i.id) == id)
-                    {
-                        instance.pane.share = Some(share);
-                    }
+                for (key, share) in shares {
+                    self.set_pane_height(key, Some(share));
                 }
                 ui.ctx().request_repaint();
             }

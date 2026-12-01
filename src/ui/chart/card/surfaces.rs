@@ -87,8 +87,8 @@ impl ChartCard {
         let slots = layout
             .pane_outputs
             .iter()
-            .zip(&layout.pane_rects)
-            .zip(&layout.pane_specs);
+            .zip(&layout.pane_rects[layout.script_start..])
+            .zip(&layout.pane_specs[layout.script_start..]);
         for (((id, output), rect), spec) in slots {
             let Some(instance) = self.instances.iter().find(|instance| instance.id == *id) else {
                 continue;

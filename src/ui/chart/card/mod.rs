@@ -318,6 +318,9 @@ pub struct ChartCard {
     /// The own-scale axes the last frame answered the pointer on, for the same tests.
     #[cfg(test)]
     own_axes_probe: Vec<navigation::OwnAxisHit>,
+    /// The panes the last frame laid out, with their rects, for the same tests.
+    #[cfg(test)]
+    pane_probe: Vec<(PaneKey, Rect)>,
     /// What the overlay scripts need beyond the candles: slots past the last bar and prices the
     /// scale must reach. Set each frame before the view is built.
     script_extent: OverlayExtent,
@@ -365,12 +368,14 @@ pub struct ChartCard {
     hovered_indicator: Option<indicator_strip::Kind>,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
+    /// Every pane the last frame laid out, top to bottom: the market panes, then the scripts'.
+    pane_keys: Vec<PaneKey>,
     /// The bars the drawings in each script pane read, kept while the script's output and the
     /// chart's bars stay as they are. Not saved.
     pane_bars: surfaces::PaneBarsCache,
     /// The script pane under the pointer at the last frame, and the pointer's height on screen:
     /// the crosshair draws its line and value tag there. View state, not saved.
-    pane_hover: Option<(u64, f32)>,
+    pane_hover: Option<(PaneKey, f32)>,
     /// The line between panes being dragged. View state, not saved.
     pane_drag: Option<pane_divider::PaneDrag>,
     /// The time a vertical cursor line is locked at (context menu). View state, not saved: it is
@@ -488,6 +493,8 @@ impl Default for ChartCard {
             probe: None,
             #[cfg(test)]
             own_axes_probe: Vec::new(),
+            #[cfg(test)]
+            pane_probe: Vec::new(),
             script_extent: OverlayExtent::default(),
             layer: DrawingLayer::default(),
             paper: PaperCardState::default(),
@@ -508,6 +515,7 @@ impl Default for ChartCard {
             selected_indicator: None,
             hovered_indicator: None,
             pane_ids: Vec::new(),
+            pane_keys: Vec::new(),
             pane_bars: Default::default(),
             pane_hover: None,
             pane_drag: None,
@@ -942,6 +950,8 @@ mod elliott_gallery_tests;
 mod indicator_pick_tests;
 #[cfg(test)]
 mod indicator_tags_tests;
+#[cfg(test)]
+mod market_pane_tests;
 #[cfg(test)]
 mod news_tests;
 #[cfg(test)]

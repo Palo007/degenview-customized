@@ -50,8 +50,8 @@ plot, by whether a drawing gesture claimed it (`DrawingLayer::claims_drag`, chec
 | --- | --- |
 | Drag the plot | Pan. Follows the pointer exactly (`PanGesture`: measured from the press, no rounding, no dead zone, no jump on release). |
 | … vertical part | Once the drag strays 4 pt vertically the price range goes with it and autoscale turns off; the distance already travelled counts, so the chart never lags. A drag that stays horizontal leaves autoscale on. |
-| Drag a script pane | Pans through time; a pane zoomed vertically also moves up and down with the drag. |
-| Wheel or drag a script pane's axis | Zooms that pane's vertical range (`PaneZoom`); double-click the axis to fit it again. The zoom is saved with the chart (`pane_zoom` in the script's pane layout). Reset view refits every pane. |
+| Drag a script or market pane | Pans through time; a pane zoomed vertically also moves up and down with the drag. |
+| Wheel or drag a script or market pane's axis | Zooms that pane's vertical range (`PaneZoom`); double-click the axis to fit it again. The zoom is saved with the chart (`pane_zoom` in the script's pane layout, or in the compared market's `pane` on the overlay, sent when the gesture ends). Reset view refits every pane. |
 | Drag the price axis | Stretches the range. Autoscale stays on and `zoom` changes; on a manual range it scales that range about its centre. Never pans sideways. |
 | Drag the time axis | Stretches the bars (`visible`); the newest bar stays put. Dragging right spreads them. |
 | Double-click the price axis | Autoscale at the natural scale. |

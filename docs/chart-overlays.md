@@ -214,31 +214,47 @@ on the close. An area is the line with a fade to the plot's bottom. An own scale
 candle highs and lows. An own scale on the chart's plot has a real axis column (ticks and labels)
 on its side, taken from the card's width like the main axis (`own_axis_columns`, `paint_own_axis`
 in `ui/chart/card/overlays.rs`; layout in `frame_layout`), so the plot and script panes narrow
-with it; scales on the same side stack outward. "New pane" puts every such overlay in ONE shared
-compare strip under the chart's time axis and above script panes (28% of the height, at least 84
-points, only if the chart keeps 160), all on one scale (`PANE_GROUP`) with its own ticks and
-last-value tags in the axis column. Snapshots go through the same layout and paint path.
+with it; scales on the same side stack outward. "New pane" gives each such overlay a pane of its
+own under the chart's time axis, above the script panes, in list order (`market_panes`; none for a
+hidden market or a chart type without a shared time axis). Its layout is the overlay's `pane`
+(folded, share, zoom; commands `MovePane`, `SetPaneCollapsed`, `SetPaneShare`, `SetPaneZoom`) and
+it is identified as `PaneKey::Market(id)`; `FrameLayout::pane_specs`/`pane_rects` hold the market
+panes first (`script_start` says where the script panes begin; `pane_outputs` is script-only). The
+pane draws one market on its own range (that market's highs and lows in view plus the 8% margin,
+then the pane's zoom), with ticks and a last-value tag on the pane axis and, with the crosshair on
+it, a horizontal line, a value tag and a ring on the market's close at the crosshair bar
+(`draw_pane_crosshair`). Its title strip and buttons are a script pane's (`PaneSlot`): up and down
+move it among the market panes only (market panes stay above script panes; TradingView mixes them),
+fold and close act on the overlay (close is undoable), maximize is the card's and is not saved. A
+market pane takes no drawings (surfaces exist for script panes only). Snapshots go through the same
+layout and paint path.
 
 Code that asks which scale an overlay is on reads `effective_scale()` / `in_pane()`, never the
-`scale` field alone (a New-pane overlay keeps its setting but draws on the pane's scale). An own-scale
+`scale` field alone (a New-pane overlay keeps its setting but draws on a scale of its own, its id). An own-scale
 axis column is measured over the plot left after the columns of a first pass.
 
-Zooming an own scale (as TradingView's price scale drag): a vertical drag on its axis column, or on
-the compare pane's axis, stretches that scale alone about its centre, 120 points up halving the
-span as on the main axis (drag up zooms in); the wheel and a pinch over it do the same. The first
-zoom turns that scale's autoscale off: its range stays as the bars in view change. A double click
+Zooming an own scale (as TradingView's price scale drag): a vertical drag on its axis column, stretches that scale alone about its centre, 120 points up halving the
+span as on the main axis (drag up zooms in); the wheel and a pinch over it do the same. (A market pane's axis zooms that pane the way a script
+pane's does, below.) The first zoom turns that scale's autoscale off: its range stays as the bars in view change. A double click
 on the axis turns autoscale back on, Escape during the drag puts back what the press found, and
 Reset view (or another market) puts every own scale back. The candles, the main axis and the other
-own scales do not move. The range is kept per group (`OverlayState::own_ranges`, the pane's under
-`PANE_GROUP`), applied to the group's `Mapping::Own` in `overlay_frame`, so lines, ticks and tags
+own scales do not move. The range is kept per group (`OverlayState::own_ranges`), applied to the group's `Mapping::Own` in `overlay_frame`, so lines, ticks and tags
 read it; it is view state, not saved (lost on restart) and not synced. It is the same in every
 chart scale mode: an own scale is always linear in its market's price. Moving the line up and down
 by dragging the plot is not done. Hit-testing comes from `own_axis_hits` (`OwnAxisHit` in
 `navigation.rs`) and wins over the regions under it. Covered by `card/own_scale_tests.rs`.
 
-Not done, and different from TradingView: the compare pane is one shared strip, not one pane per
-market, and it cannot be dragged, collapsed or maximized like a script pane; the pane has no
-crosshair ring (the overlay card still lists its values); the legend's right-click menu does not
+Zooming a market pane: a drag or the wheel on its axis stretches the pane's range (`PaneZoom`, as a
+script pane's), a drag on a zoomed pane also moves it up and down, a double click on the axis fits it,
+and a drag on the line above it resizes it. The card holds the zoom and share while the gesture
+lasts (`OverlayState::market_layouts`; the list must not change under a drag: `overlays_stale` would
+be true every frame and `set_overlays` would reset it) and, once nothing is dragging or wheeling,
+queues `SetPaneZoom`/`SetPaneShare` for the workspace (`take_overlay_commands`, applied with
+`apply_overlay_command`; layout, so no undo step) until the list says the same. Covered by
+`card/market_pane_tests.rs`.
+
+Not done, and different from TradingView: market panes cannot be mixed with script panes in one
+order; the legend's right-click menu does not
 have the style, pane and axis choices (the settings popover does); not checked in a window yet;
 no drag-and-drop reordering (menu and
 buttons); no MCP tool (a snapshot taken over MCP includes the lines, `list_charts` does not name them);

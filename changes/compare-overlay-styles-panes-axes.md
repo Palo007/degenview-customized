@@ -1,1 +1,1 @@
-new: A compared market can be drawn as candles or an area, placed in its own pane under the chart, or given its own price axis on the left or right; drag that axis or use the wheel on it to zoom the market, and double-click it to fit it again
+new: A compared market can be drawn as candles or an area, placed in a pane of its own under the chart (folded, maximized, resized, zoomed and moved like an indicator pane), or given its own price axis on the left or right; drag that axis or use the wheel on it to zoom the market, and double-click it to fit it again

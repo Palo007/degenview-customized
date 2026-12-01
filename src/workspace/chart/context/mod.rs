@@ -1343,6 +1343,11 @@ impl ChartWorkspace {
     fn apply_alert_moves(&mut self) -> Vec<WorkspaceAction> {
         let mut actions = Vec::new();
         for index in 0..self.charts.len() {
+            // A market pane's zoom or share the user settled, and its buttons.
+            let chart_id = self.charts[index].id;
+            for command in self.charts[index].chart.take_overlay_commands() {
+                self.apply_overlay_command(chart_id, command);
+            }
             actions.extend(
                 self.charts[index]
                     .chart

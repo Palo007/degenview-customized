@@ -1,15 +1,13 @@
 //! The axis of a compared market on a scale of its own, driven by real pointer events: a drag or
 //! the wheel zooms that scale alone about its centre and turns its autoscale off, a double click
-//! turns it back on, on either side of the plot and in the compare pane, in every scale mode.
+//! turns it back on, on either side of the plot, in every scale mode (a market pane's axis is in `market_pane_tests`).
 
-use super::canvas_tests::{Harness, SIZE};
+use super::canvas_tests::Harness;
 use super::navigation::OwnAxisHit;
 use super::overlay_tests::{harness_with, market};
 use super::*;
 use crate::model::overlay::scale::OwnFit;
-use crate::model::overlay::{
-    AxisSide, OverlayCommand as C, OverlayId, OverlayPlacement, PANE_GROUP, ScaleChoice,
-};
+use crate::model::overlay::{AxisSide, OverlayCommand as C, OverlayId, ScaleChoice};
 use eframe::egui::{Modifiers, vec2};
 
 /// The overlays' ids: the first and the second market added.
@@ -29,12 +27,12 @@ fn sol() -> (&'static str, Vec<Kline>) {
 
 /// One frame, a little later than the last, so double clicks and the wheel's smoothing count
 /// time as a window does.
-fn step(chart: &mut Harness) {
+pub(super) fn step(chart: &mut Harness) {
     chart.clock += 0.016;
     chart.frame();
 }
 
-fn settle(chart: &mut Harness) {
+pub(super) fn settle(chart: &mut Harness) {
     for _ in 0..4 {
         step(chart);
     }
@@ -52,7 +50,7 @@ fn axis(chart: &Harness, group: OverlayId) -> OwnAxisHit {
 }
 
 /// Presses at `from`, moves the pointer `dy` points down over a few frames and lets go.
-fn drag(chart: &mut Harness, from: Pos2, dy: f32) {
+pub(super) fn drag(chart: &mut Harness, from: Pos2, dy: f32) {
     chart.pointer = Some(from);
     step(chart);
     chart.button = Some(true);
@@ -66,7 +64,7 @@ fn drag(chart: &mut Harness, from: Pos2, dy: f32) {
     step(chart);
 }
 
-fn double_click(chart: &mut Harness, at: Pos2) {
+pub(super) fn double_click(chart: &mut Harness, at: Pos2) {
     chart.pointer = Some(at);
     step(chart);
     for _ in 0..2 {
@@ -78,7 +76,7 @@ fn double_click(chart: &mut Harness, at: Pos2) {
     settle(chart);
 }
 
-fn wheel(chart: &mut Harness, at: Pos2, dy: f32) {
+pub(super) fn wheel(chart: &mut Harness, at: Pos2, dy: f32) {
     chart.pointer = Some(at);
     step(chart);
     chart.events.push(egui::Event::MouseWheel {
@@ -166,18 +164,6 @@ fn dragging_a_left_own_axis_zooms_that_scale() {
 }
 
 #[test]
-fn dragging_the_compare_panes_axis_zooms_the_pane() {
-    let mut chart = harness_with(
-        &[eth()],
-        &[C::SetPlacement(FIRST, OverlayPlacement::NewPane)],
-    );
-    settle(&mut chart);
-    assert!(axis(&chart, PANE_GROUP).rect.top() > SIZE.y * 0.5);
-    assert_drag_zooms(&mut chart, PANE_GROUP);
-    assert!(chart.card.prices_are_autoscaled());
-}
-
-#[test]
 fn one_own_scale_zooms_and_another_stays_on_autoscale() {
     let mut chart = harness_with(
         &[eth(), sol()],
@@ -226,21 +212,6 @@ fn double_clicking_an_own_axis_turns_its_autoscale_back_on() {
     double_click(&mut chart, at);
     assert_eq!(chart.card.own_range(FIRST), None);
     assert_eq!(axis(&chart, FIRST).fit, fitted);
-}
-
-#[test]
-fn double_clicking_the_compare_panes_axis_turns_its_autoscale_back_on() {
-    let mut chart = harness_with(
-        &[eth()],
-        &[C::SetPlacement(FIRST, OverlayPlacement::NewPane)],
-    );
-    settle(&mut chart);
-    let at = axis(&chart, PANE_GROUP).rect.center();
-    drag(&mut chart, at, -90.0);
-    assert!(chart.card.own_range(PANE_GROUP).is_some());
-    let at = axis(&chart, PANE_GROUP).rect.center();
-    double_click(&mut chart, at);
-    assert_eq!(chart.card.own_range(PANE_GROUP), None);
 }
 
 #[test]

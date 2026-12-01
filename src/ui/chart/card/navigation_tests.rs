@@ -2784,7 +2784,7 @@ impl Rig {
 fn double_clicking_the_price_plot_maximizes_it_and_again_restores_the_heights() {
     let mut rig = Rig::with_pane();
     let id = rig.card.pane_ids[0];
-    rig.card.set_pane_height(id, Some(0.2));
+    rig.card.set_pane_height(PaneKey::Script(id), Some(0.2));
     rig.frames(&[]);
     let before = rig.plot_height();
     let at = rig.in_plot();
@@ -2839,7 +2839,7 @@ fn the_pointer_over_a_script_pane_names_that_pane_for_the_crosshair() {
     rig.frames(&[egui::Event::PointerMoved(at)]);
     assert_eq!(
         rig.card.pane_hover,
-        Some((id, at.y)),
+        Some((PaneKey::Script(id), at.y)),
         "the pane and the height"
     );
     let at = rig.in_plot();

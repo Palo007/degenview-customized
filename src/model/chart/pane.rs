@@ -11,8 +11,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum PaneKey {
     Script(u64),
-    /// Not built yet: compared markets get their own pane in the next step.
-    #[allow(dead_code)]
+    /// A compared market placed in a pane of its own.
     Market(OverlayId),
 }
 

@@ -68,7 +68,7 @@ impl Regions {
     }
 }
 
-/// The axis of one own scale on screen: beside the plot, or the compare pane's.
+/// The axis of one own scale on screen: beside the plot.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct OwnAxisHit {
     pub group: OverlayId,
@@ -81,7 +81,7 @@ pub(super) struct OwnAxisHit {
 /// A script pane a drag moves up and down: the pane, its zoom when the press came, and the
 /// height its values span.
 pub(super) struct PaneDrag {
-    id: u64,
+    id: PaneKey,
     origin: PaneZoom,
     height: f32,
 }
@@ -99,7 +99,7 @@ pub(super) enum Kind {
         pane: Option<PaneDrag>,
     },
     /// Dragging a script pane's value axis: stretches that pane's range.
-    PaneAxis { id: u64, origin: PaneZoom },
+    PaneAxis { id: PaneKey, origin: PaneZoom },
     /// Dragging an own scale's axis: stretches that scale's range from `origin`, the range shown
     /// at the press; `previous` is the zoomed range it had (`None`: it autoscaled).
     OwnAxis {
@@ -323,13 +323,12 @@ impl ChartCard {
         // Over a script pane's axis the wheel and a pinch stretch that pane's values instead.
         let pane_axis = pointer
             .and_then(|point| nav.pane_at(point))
-            .and_then(|(id, _, on_axis)| on_axis.then_some(id))
-            .and_then(PaneKey::script);
+            .and_then(|(id, _, on_axis)| on_axis.then_some(id));
         if let Some(id) = pane_axis {
             let factor = axis_wheel_factor(delta, pinch);
             if factor != 1.0 {
-                let scale = PaneZoom::stretched(self.pane_scale(id), factor);
-                self.set_pane_scale(id, scale);
+                let zoom = PaneZoom::stretched(self.pane_zoom(id), factor);
+                self.set_pane_zoom(id, zoom);
             }
             return;
         }
@@ -404,12 +403,11 @@ impl ChartCard {
                 previous: self.own_range(axis.group),
             },
             Region::Pane
-                if let Some((PaneKey::Script(id), _, true)) =
-                    origin_point.and_then(|point| nav.pane_at(point)) =>
+                if let Some((id, _, true)) = origin_point.and_then(|point| nav.pane_at(point)) =>
             {
                 Kind::PaneAxis {
                     id,
-                    origin: self.pane_scale(id),
+                    origin: self.pane_zoom(id),
                 }
             }
             Region::Plot | Region::Pane => {
@@ -418,10 +416,10 @@ impl ChartCard {
                 let pane = origin_point
                     .filter(|_| region == Region::Pane)
                     .and_then(|point| nav.pane_at(point))
-                    .and_then(|(key, rect, _)| Some((key.script()?, rect)))
+                    .map(|(id, rect, _)| (id, rect))
                     .map(|(id, rect)| PaneDrag {
                         id,
-                        origin: self.pane_scale(id),
+                        origin: self.pane_zoom(id),
                         height: pane_plot_height(rect),
                     })
                     .filter(|pane| !pane.origin.is_fit());
@@ -474,14 +472,14 @@ impl ChartCard {
                     nav.total,
                     nav.logarithmic,
                 );
-                if let Some((id, scale)) = pane_moved {
-                    self.set_pane_scale(id, scale);
+                if let Some((id, zoom)) = pane_moved {
+                    self.set_pane_zoom(id, zoom);
                 }
             }
             Kind::PaneAxis { id, origin } => {
                 // As on the price axis: dragging up stretches the lines taller.
-                let (id, scale) = (*id, PaneZoom::stretched(*origin, axis_drag_factor(dy)));
-                self.set_pane_scale(id, scale);
+                let (id, zoom) = (*id, PaneZoom::stretched(*origin, axis_drag_factor(dy)));
+                self.set_pane_zoom(id, zoom);
             }
             Kind::OwnAxis { group, origin, .. } => {
                 // As on the price axis, for this scale's lines only.
@@ -524,7 +522,7 @@ impl ChartCard {
                 _ => None,
             };
             if let Some((id, origin)) = pane {
-                self.set_pane_scale(id, origin);
+                self.set_pane_zoom(id, origin);
             }
             if let Some((group, previous)) = own {
                 self.set_own_range(group, previous);
@@ -605,14 +603,9 @@ impl ChartCard {
         };
         // On the line above a pane: the pane and its neighbour go back to the default split.
         if let Some(index) = nav.divider_at(point) {
-            if let Some(below) = nav.panes[index].0.script() {
-                self.set_pane_height(below, None);
-            }
-            if let Some(above) = index
-                .checked_sub(1)
-                .and_then(|above| nav.panes[above].0.script())
-            {
-                self.set_pane_height(above, None);
+            self.set_pane_height(nav.panes[index].0, None);
+            if let Some(above) = index.checked_sub(1) {
+                self.set_pane_height(nav.panes[above].0, None);
             }
             self.gesture = None;
             return;
@@ -626,8 +619,8 @@ impl ChartCard {
             Region::PriceAxis => self.viewport.vertical.reset(),
             Region::TimeAxis => self.viewport.horizontal = Default::default(),
             Region::Pane => {
-                if let Some((PaneKey::Script(id), _, true)) = nav.pane_at(point) {
-                    self.set_pane_scale(id, PaneZoom::default());
+                if let Some((id, _, true)) = nav.pane_at(point) {
+                    self.set_pane_zoom(id, PaneZoom::default());
                 }
             }
             _ => {}
@@ -709,9 +702,15 @@ impl ChartCard {
         self.viewport.horizontal.clamp(total_candles);
     }
 
-    pub(super) fn set_pane_height(&mut self, id: u64, share: Option<f32>) {
-        if let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) {
-            instance.pane.share = share.filter(|share| share.is_finite() && *share > 0.0);
+    pub(super) fn set_pane_height(&mut self, key: PaneKey, share: Option<f32>) {
+        let share = share.filter(|share| share.is_finite() && *share > 0.0);
+        match key {
+            PaneKey::Script(id) => {
+                if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
+                    instance.pane.share = share;
+                }
+            }
+            PaneKey::Market(id) => self.edit_market_layout(id, |pane| pane.share = share),
         }
     }
 
@@ -734,17 +733,43 @@ impl ChartCard {
 
     /// The vertical zoom of the pane of script `id`: the plain fit unless the user changed it.
     pub(super) fn pane_scale(&self, id: u64) -> PaneZoom {
-        self.instances
-            .iter()
-            .find(|instance| instance.id == id)
-            .map_or_else(PaneZoom::default, |instance| instance.pane.zoom)
+        self.pane_zoom(PaneKey::Script(id))
     }
 
-    /// Stores the zoom in the script's layout, as the divider drag stores its height: it is saved
-    /// with the chart and is no undo step.
+    /// Stores the zoom in the script's layout.
     pub(super) fn set_pane_scale(&mut self, id: u64, zoom: PaneZoom) {
-        if let Some(instance) = self.instances.iter_mut().find(|instance| instance.id == id) {
-            instance.pane.zoom = zoom;
+        self.set_pane_zoom(PaneKey::Script(id), zoom);
+    }
+
+    /// The vertical zoom of a pane: the plain fit unless the user changed it.
+    pub(super) fn pane_zoom(&self, key: PaneKey) -> PaneZoom {
+        match key {
+            PaneKey::Script(id) => self
+                .instances
+                .iter()
+                .find(|instance| instance.id == id)
+                .map_or_else(PaneZoom::default, |instance| instance.pane.zoom),
+            PaneKey::Market(id) => self
+                .overlay
+                .config
+                .get(id)
+                .map_or_else(PaneZoom::default, |overlay| {
+                    self.market_layout(overlay).zoom
+                }),
+        }
+    }
+
+    /// Stores a pane's zoom, as the divider drag stores its height. A script's is kept in its
+    /// instance, saved with the chart and no undo step. A market's is held by the card while the
+    /// gesture lasts and sent to the workspace once it is over (see `settle_market_layouts`).
+    pub(super) fn set_pane_zoom(&mut self, key: PaneKey, zoom: PaneZoom) {
+        match key {
+            PaneKey::Script(id) => {
+                if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
+                    instance.pane.zoom = zoom;
+                }
+            }
+            PaneKey::Market(id) => self.edit_market_layout(id, |pane| pane.zoom = zoom),
         }
     }
 

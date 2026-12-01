@@ -87,6 +87,22 @@ impl OwnFit {
         (self.low - pad, self.high + pad)
     }
 
+    /// The fit whose [`Self::axis_range`] is `(bottom, top)`: how a pane zooms its range, which
+    /// is the axis range moved and stretched. A range that is not one leaves the fit as it is.
+    pub fn with_axis_range(self, (bottom, top): (f64, f64)) -> Self {
+        let k = OWN_MARGIN / (1.0 - 2.0 * OWN_MARGIN);
+        let inner = (top - bottom) / (1.0 + 2.0 * k);
+        let fit = Self {
+            low: bottom + k * inner,
+            high: bottom + k * inner + inner,
+        };
+        if fit.low.is_finite() && fit.high.is_finite() && fit.high > fit.low {
+            fit
+        } else {
+            self
+        }
+    }
+
     /// Where `value` sits in the plot: `0.0` at the bottom edge, `1.0` at the top, after the
     /// margin. Not clamped, so a value outside the fit leaves the plot and is clipped.
     pub fn fraction(self, value: f64) -> f64 {

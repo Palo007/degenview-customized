@@ -180,7 +180,10 @@ fn click(harness: &mut Harness, at: Pos2) {
 }
 
 /// Two clicks with a trend line armed in the pane `id` of `harness`; the drawings it added.
-fn draw_a_line(harness: &mut Harness, pane: Option<usize>) -> Vec<crate::model::Drawing> {
+pub(super) fn draw_a_line(
+    harness: &mut Harness,
+    pane: Option<usize>,
+) -> Vec<crate::model::Drawing> {
     let rect = Rect::from_min_size(Pos2::ZERO, harness.size);
     let ctx = egui::Context::default();
     let mut area = None;

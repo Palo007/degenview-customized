@@ -512,6 +512,31 @@ fn spec(id: u64, collapsed: bool) -> PaneSpec {
 }
 
 #[test]
+fn panes_split_with_market_and_script_keys() {
+    use crate::model::overlay::OverlayId;
+    let market = |id: u64, collapsed: bool| PaneSpec {
+        id: PaneKey::Market(OverlayId(id)),
+        collapsed,
+        share: None,
+    };
+    let panes = [market(1, false), market(2, true), spec(7, false)];
+    let split = split_panes(600.0, &panes, None, AXIS);
+    assert_eq!(split.panes.len(), 3);
+    assert_eq!(split.panes[1], AXIS, "a folded market pane keeps its strip");
+    assert_eq!(split.panes[0], split.panes[2], "equal shares");
+    // A maximized market pane fills the chart; a key that is not there maximizes nothing.
+    let full = split_panes(600.0, &panes, Some(PaneKey::Market(OverlayId(1))), AXIS);
+    assert!(full.panes[0] > 400.0, "{:?}", full.panes);
+    let gone = split_panes(600.0, &panes, Some(PaneKey::Market(OverlayId(9))), AXIS);
+    assert_eq!(gone.panes, split.panes);
+    let moved = drag(600.0, &panes, 2, 20.0);
+    assert_eq!(
+        moved.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        vec![PaneKey::Market(OverlayId(1)), PaneKey::Script(7)]
+    );
+}
+
+#[test]
 fn without_panes_the_main_chart_has_everything() {
     let split = split_panes(600.0, &[], None, AXIS);
     assert_eq!(split.main, 600.0);

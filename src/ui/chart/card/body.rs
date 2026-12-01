@@ -147,6 +147,7 @@ impl ChartCard {
 
     /// The panes the layout drew are the card's panes; a maximized one that is gone is dropped.
     pub(super) fn keep_panes_in_step(&mut self, layout: &FrameLayout) {
+        self.pane_keys = layout.pane_specs.iter().map(|pane| pane.id).collect();
         self.pane_ids = layout
             .pane_specs
             .iter()
@@ -158,7 +159,7 @@ impl ChartCard {
         {
             self.maximized_pane = None;
         }
-        if self.pane_ids.is_empty() {
+        if self.pane_keys.is_empty() {
             self.maximized_main = false;
         }
     }
@@ -273,9 +274,9 @@ impl ChartCard {
                     && self.input_pick.is_none()
                     && self.pick_kind == overlay::PickKind::LogsRange),
             panes: layout
-                .pane_outputs
+                .pane_specs
                 .iter()
-                .map(|(id, _)| PaneKey::Script(*id))
+                .map(|pane| pane.id)
                 .zip(layout.pane_rects.iter().copied())
                 .collect(),
             collapsed: layout
@@ -293,6 +294,7 @@ impl ChartCard {
         #[cfg(test)]
         {
             self.own_axes_probe = navigation.own_axes.clone();
+            self.pane_probe = navigation.panes.clone();
         }
         drawing.escape_consumed |= self.handle_input(ui, &navigation);
         self.handle_axis_double_click(response, &navigation);
@@ -329,11 +331,16 @@ impl ChartCard {
         } = results;
         let mut removed = None;
         for (key, action) in pane_actions {
-            let Some(id) = key.script() else { continue };
-            if let Some(id) = self.apply_pane_action(id, action) {
-                removed = removed.or(Some(id));
+            match key {
+                PaneKey::Script(id) => {
+                    if let Some(id) = self.apply_pane_action(id, action) {
+                        removed = removed.or(Some(id));
+                    }
+                }
+                PaneKey::Market(id) => self.apply_market_pane_action(id, action),
             }
         }
+        self.settle_market_layouts();
         if alert_menu.is_some() {
             self.alert_menu = alert_menu;
         }
@@ -379,11 +386,11 @@ pub(super) fn report_hover(
     pointer: &mut ChartPointer,
     hover: Option<Pos2>,
     plot: Rect,
-    panes: &[(u64, Rect)],
+    panes: &[(PaneKey, Rect)],
     view: &View,
     projection: &Projection,
     time: Option<TimeAxis>,
-) -> Option<(u64, f32)> {
+) -> Option<(PaneKey, f32)> {
     let position = hover?;
     let in_plot = plot.contains(position);
     let pane = panes
@@ -752,13 +759,12 @@ impl ChartCard {
             ));
         }
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
-        let open_panes: Vec<(u64, Rect)> = layout
-            .pane_outputs
+        let open_panes: Vec<(PaneKey, Rect)> = layout
+            .pane_specs
             .iter()
             .zip(&layout.pane_rects)
-            .zip(&layout.pane_specs)
-            .filter(|(_, spec)| !spec.collapsed)
-            .map(|(((id, _), rect), _)| (*id, *rect))
+            .filter(|(spec, _)| !spec.collapsed)
+            .map(|(spec, rect)| (spec.id, *rect))
             .collect();
         // Over the button the plot is not hovered (the button is above it), so the crosshair would
         // go and take the button with it: the pointer there reads as the crosshair line's own.
@@ -779,7 +785,8 @@ impl ChartCard {
             &projection,
             time,
         );
-        if let (Some((id, _)), Some(position)) = (self.pane_hover, response.hover_pos())
+        if let (Some((PaneKey::Script(id), _)), Some(position)) =
+            (self.pane_hover, response.hover_pos())
             && let Some(pane) = pane_data.iter().find(|pane| pane.pane.instance == id)
         {
             pointer.hover_pane = Some((

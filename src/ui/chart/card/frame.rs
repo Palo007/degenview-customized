@@ -15,7 +15,7 @@ use crate::model::BuiltIn;
 use crate::model::chart::canvas::PaneHeights;
 use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
-use crate::model::overlay::AxisSide;
+use crate::model::overlay::{AxisSide, OverlayId};
 use crate::ui::chart::indicator_strip::Kind;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
 
@@ -87,8 +87,9 @@ pub(super) struct FrameLayout<'a> {
     pub maximized: Option<PaneKey>,
     /// Whether the price chart has room to be drawn; if not only its time axis stays.
     pub main_visible: bool,
-    /// The strip under the chart that holds the compared markets placed in a new pane.
-    pub overlay_pane: Option<Rect>,
+    /// How many of `pane_specs` and `pane_rects` (the first ones) are market panes; the rest
+    /// are script panes, in the order of `pane_outputs`.
+    pub script_start: usize,
     /// The axis columns of the compared markets on a scale of their own, beside the plot.
     pub own_columns: Vec<(OwnAxis, Rect)>,
     /// The newest readings of the built-in indicators drawn on this chart, when their tags are
@@ -236,9 +237,21 @@ impl ChartCard {
         } else {
             data.outputs.iter().map(|(output, _, _)| output).collect()
         };
-        let pane_specs: Vec<PaneSpec> = pane_outputs
+        // A compared market that asked for a pane of its own has one, above the script panes.
+        let market_ids = self.market_panes(chart_type);
+        let market_specs = market_ids
             .iter()
-            .map(|(id, _)| {
+            .filter_map(|id| self.overlay.config.get(*id))
+            .map(|overlay| {
+                let mut pane = self.market_layout(overlay);
+                if self.maximized_main {
+                    pane.collapsed = true;
+                }
+                PaneSpec::of(PaneKey::Market(overlay.id), pane)
+            });
+        let script_start = market_ids.len();
+        let pane_specs: Vec<PaneSpec> = market_specs
+            .chain(pane_outputs.iter().map(|(id, _)| {
                 let mut pane = self
                     .instances
                     .iter()
@@ -249,7 +262,7 @@ impl ChartCard {
                     pane.collapsed = true;
                 }
                 PaneSpec::of(PaneKey::Script(*id), pane)
-            })
+            }))
             .collect();
         let maximized = self
             .maximized_pane
@@ -263,27 +276,6 @@ impl ChartCard {
         let pane_total: f32 = heights.panes.iter().sum();
         let pane_area_top = rect.max.y - pane_total;
         let rect = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, pane_area_top));
-        // The compared markets that asked for a pane of their own get a strip under the chart's
-        // time axis, over the script panes; a chart too short for both keeps only the chart.
-        let overlay_pane = (self.wants_overlay_pane()
-            && !heights.main_collapsed
-            && rect.height() >= OVERLAY_PANE_MIN_CHART + OVERLAY_PANE_MIN)
-            .then(|| {
-                let height = (rect.height() * OVERLAY_PANE_SHARE)
-                    .round()
-                    .clamp(OVERLAY_PANE_MIN, rect.height() - OVERLAY_PANE_MIN_CHART);
-                Rect::from_min_max(
-                    Pos2::new(rect.min.x, rect.max.y - height),
-                    Pos2::new(rect.max.x, rect.max.y),
-                )
-            });
-        let rect = Rect::from_min_max(
-            rect.min,
-            Pos2::new(
-                rect.max.x,
-                overlay_pane.map_or(rect.max.y, |pane| pane.min.y),
-            ),
-        );
         // A compared market on a scale of its own has an axis column of its own, taken from the
         // card's width on the side it chose, so the plot and the panes keep clear of it.
         // The bars the plot shows depend on its width, which the columns take from: a second
@@ -331,12 +323,6 @@ impl ChartCard {
             Pos2::new(rect.min.x + left_width, rect.min.y),
             Pos2::new(rect.max.x - right_width, rect.max.y),
         );
-        let overlay_pane = overlay_pane.map(|pane| {
-            Rect::from_min_max(
-                Pos2::new(rect.min.x, pane.min.y),
-                Pos2::new(rect.max.x, pane.max.y),
-            )
-        });
         let mut pane_top = pane_area_top;
         let pane_rects: Vec<Rect> = heights
             .panes
@@ -399,10 +385,16 @@ impl ChartCard {
                 for text in self.overlay_tag_texts(bars, &view, chart_type) {
                     widest = widest.max(measure(&text));
                 }
-                if let Some(pane) = overlay_pane {
-                    for text in self.pane_label_texts(bars, &view, chart_type, pane) {
-                        widest = widest.max(measure(&text));
-                    }
+                let market_rects: Vec<(OverlayId, Rect)> = pane_specs
+                    .iter()
+                    .zip(&pane_rects)
+                    .filter_map(|(spec, rect)| match spec.id {
+                        PaneKey::Market(id) if !spec.collapsed => Some((id, *rect)),
+                        _ => None,
+                    })
+                    .collect();
+                for text in self.pane_label_texts(bars, &view, chart_type, &market_rects) {
+                    widest = widest.max(measure(&text));
                 }
                 if style.indicator_value_labels {
                     for (output, _, id) in &overlay_outputs {
@@ -424,7 +416,8 @@ impl ChartCard {
                     }
                 }
                 let shown = view.end - view.start;
-                for (pane_rect, (id, pine)) in pane_rects.iter().zip(&pane_outputs) {
+                for (pane_rect, (id, pine)) in pane_rects[script_start..].iter().zip(&pane_outputs)
+                {
                     let height = (pane_rect.height() - 16.0).max(0.0);
                     let pane_view = self.pane_view(*id, bars.len() - view.end);
                     for (_, label) in pane_labels(pine, shown, height, style, pane_view) {
@@ -476,7 +469,7 @@ impl ChartCard {
             bar_color_outputs,
             maximized,
             main_visible,
-            overlay_pane,
+            script_start,
             own_columns,
             builtin_readings,
         }
@@ -803,8 +796,51 @@ impl ChartCard {
                 .unwrap_or(axis);
             self.paint_own_axis(painter, *column, plot, view, axis, style);
         }
-        if let Some(pane) = layout.overlay_pane {
-            self.paint_overlay_pane(painter, pane, plot, &overlay_frame, view, style, &x_for);
+        let market_panes = &layout.pane_specs[..layout.script_start];
+        for (index, (spec, pane_rect)) in market_panes.iter().zip(&layout.pane_rects).enumerate() {
+            let PaneKey::Market(overlay_id) = spec.id else {
+                continue;
+            };
+            if (index > 0 || !layout.heights.main_collapsed || pane_rect.top() > rect.bottom())
+                && let Some(separator) = style.separator
+            {
+                canvas::horizontal(
+                    painter,
+                    (pane_rect.left(), pane_rect.right()),
+                    pane_rect.top(),
+                    separator,
+                );
+            }
+            if !spec.collapsed
+                && let Some(line) = overlay_frame.pane_line(overlay_id)
+            {
+                self.paint_market_pane(painter, *pane_rect, plot, line, view, style, &x_for);
+            }
+            canvas::vertical(
+                painter,
+                plot.right(),
+                (pane_rect.top(), pane_rect.bottom()),
+                canvas::solid(style.scale_line),
+            );
+            let name = self
+                .overlay
+                .config
+                .get(overlay_id)
+                .map(|overlay| overlay.name())
+                .unwrap_or_default();
+            overlays.pane(
+                painter,
+                layout,
+                &PaneSlot {
+                    index,
+                    count: layout.script_start,
+                    id: spec.id,
+                    rect: *pane_rect,
+                    collapsed: spec.collapsed,
+                    maximized: layout.maximized == Some(spec.id),
+                    name: &name,
+                },
+            );
         }
         self.draw_time_axis(
             painter,
@@ -817,12 +853,12 @@ impl ChartCard {
         );
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
-        for (index, (pane_rect, (id, pine))) in layout
-            .pane_rects
+        for (position, (pane_rect, (id, pine))) in layout.pane_rects[layout.script_start..]
             .iter()
             .zip(&layout.pane_outputs)
             .enumerate()
         {
+            let index = layout.script_start + position;
             let collapsed = layout.pane_specs[index].collapsed;
             let maximized = layout.maximized == Some(PaneKey::Script(*id));
             if index > 0 || !layout.heights.main_collapsed || pane_rect.top() > rect.bottom() {
@@ -892,8 +928,8 @@ impl ChartCard {
                     painter,
                     layout,
                     &PaneSlot {
-                        index,
-                        count: layout.pane_rects.len(),
+                        index: position,
+                        count: layout.pane_outputs.len(),
                         id: PaneKey::Script(*id),
                         rect: *pane_rect,
                         collapsed,
@@ -971,13 +1007,12 @@ impl ChartCard {
         // charts, the frozen crosshair of the overlay card and snapshots keep the reported one.
         let live_pane = pointer.filter(|_| decor.live).and_then(|at| {
             layout
-                .pane_outputs
+                .pane_rects
                 .iter()
-                .zip(&layout.pane_rects)
                 .zip(&layout.pane_specs)
-                .find(|((_, rect), spec)| !spec.collapsed && rect.contains(at))
+                .find(|(rect, spec)| !spec.collapsed && rect.contains(at))
                 .filter(|_| plot.x_range().contains(at.x))
-                .map(|(((id, _), _), _)| (*id, at.y))
+                .map(|(_, spec)| (spec.id, at.y))
         });
         let frozen_here = decor
             .crosshair
@@ -1072,6 +1107,8 @@ impl ChartCard {
                 crosshair,
                 pane_hover,
                 (shown.len(), tail),
+                &overlay_frame,
+                named_bar.map(|index| (index, x_for_index(index as i64))),
             );
         }
 
@@ -1153,11 +1190,10 @@ impl ChartCard {
                 }
             }
         }
-        for ((pane_rect, (id, pine)), spec) in layout
-            .pane_rects
+        for ((pane_rect, (id, pine)), spec) in layout.pane_rects[layout.script_start..]
             .iter()
             .zip(&layout.pane_outputs)
-            .zip(&layout.pane_specs)
+            .zip(&layout.pane_specs[layout.script_start..])
         {
             if spec.collapsed || !wanted(Kind::Script(*id), *pane_rect) {
                 continue;
@@ -1276,7 +1312,3 @@ fn push_target(targets: &mut Vec<Target>, kind: Kind, shapes: PlotShapes) {
 
 /// The most empty slots past the newest bar that get a time: more than any plot is wide.
 const FUTURE_SLOTS_MAX: usize = 10_000;
-/// The compare pane's share of the chart's height, and its least height and what the chart keeps.
-const OVERLAY_PANE_SHARE: f32 = 0.28;
-const OVERLAY_PANE_MIN: f32 = 84.0;
-const OVERLAY_PANE_MIN_CHART: f32 = 160.0;

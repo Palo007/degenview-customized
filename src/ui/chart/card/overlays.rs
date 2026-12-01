@@ -15,13 +15,14 @@ use super::{ChartCard, View};
 use crate::lock::lock;
 use crate::model::chart;
 use crate::model::chart::kind::{ChartType, PriceSource};
+use crate::model::chart::pane::PaneLayout;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::editor_theme::Rgba;
 use crate::model::overlay::align::{Aligned, Ohlc, align, align_ohlc};
 use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
 use crate::model::overlay::scale::{Mapping, OwnFit, legend_value, mappings};
 use crate::model::overlay::{
-    AxisSide, ChartOverlay, OverlayId, OverlayList, OverlayScale, OverlayStyle, PANE_GROUP,
+    AxisSide, ChartOverlay, OverlayCommand, OverlayId, OverlayList, OverlayScale, OverlayStyle,
 };
 use crate::model::{DataSource, Kline, PriceFormat, Timeframe};
 use crate::ui::chart::canvas::{self, CanvasStyle};
@@ -39,7 +40,7 @@ use std::sync::{Arc, Mutex};
 /// What the card holds of its overlays.
 #[derive(Default)]
 pub(super) struct OverlayState {
-    config: OverlayList,
+    pub(super) config: OverlayList,
     /// One per overlay, in the same order.
     feeds: Vec<OverlayFeed>,
     /// What the feeds were last built for: the hub's version and the chart's market.
@@ -50,6 +51,21 @@ pub(super) struct OverlayState {
     /// The range of each own scale the user zoomed by its axis, by group: autoscale is off for
     /// those, and the range stays as the bars in view change. View state, not saved.
     own_ranges: HashMap<OverlayId, OwnFit>,
+    /// The share and zoom of a market pane while the user drags it, until the overlay list says
+    /// the same. Kept here, not in `config`: editing the config would make `overlays_stale` true
+    /// every frame and `set_overlays` would reset the gesture. View state, not saved.
+    market_layouts: HashMap<OverlayId, MarketLayout>,
+    /// Edits for the workspace to apply (a pane's zoom or share, once the gesture is over).
+    pub(super) commands: Vec<OverlayCommand>,
+}
+
+/// A market pane's layout as the user has it mid-gesture.
+pub(super) struct MarketLayout {
+    layout: PaneLayout,
+    /// Changed since the last frame ended: a wheel or a drag is still going on.
+    touched: bool,
+    /// Already handed to the workspace.
+    sent: bool,
 }
 
 struct Memo {
@@ -112,18 +128,18 @@ impl OverlayLine<'_> {
         self.state == LineState::Drawn
     }
 
-    /// Drawn on the chart's plot (not in the compare pane).
+    /// Drawn on the chart's plot (not in a pane of its own).
     fn drawn_main(&self) -> bool {
         self.drawn() && !self.overlay.in_pane()
     }
 
-    /// Drawn in the compare pane.
+    /// Drawn in a pane of its own.
     fn drawn_pane(&self) -> bool {
         self.drawn() && self.overlay.in_pane()
     }
 
-    /// Where `value` is drawn in the compare pane, whose plot is `span`.
-    fn y_pane(&self, value: f64, span: Span) -> Option<f32> {
+    /// Where `value` is drawn in its pane, whose plot is `span`.
+    pub(super) fn y_pane(&self, value: f64, span: Span) -> Option<f32> {
         let Mapping::Own(fit) = self.mapping else {
             return None;
         };
@@ -210,7 +226,7 @@ impl OverlayFrame<'_> {
     }
 }
 
-/// The own-scale group `overlay` is drawn on, the compare pane's included.
+/// The own-scale group `overlay` is drawn on, a market pane's own included.
 fn own_group(overlay: &ChartOverlay) -> Option<OverlayId> {
     match overlay.effective_scale() {
         OverlayScale::Own(group) => Some(group),
@@ -419,6 +435,15 @@ impl ChartCard {
             .map(|((overlay, feed, values, ohlc), mapping)| {
                 // A scale the user zoomed keeps the range they left it at.
                 let mapping = match (mapping, own_group(overlay)) {
+                    // A market pane is zoomed by its own layout, not by an own scale's range.
+                    (Mapping::Own(fit), _) if overlay.in_pane() => {
+                        let zoom = self.market_layout(overlay).zoom;
+                        Mapping::Own(if zoom.is_fit() {
+                            fit
+                        } else {
+                            fit.with_axis_range(zoom.apply(fit.axis_range()))
+                        })
+                    }
                     (Mapping::Own(_), Some(group)) => state
                         .own_ranges
                         .get(&group)
@@ -514,7 +539,7 @@ impl ChartCard {
     }
 
     /// Where the own scales' axes are this frame, each with the range its lines are drawn with:
-    /// the columns beside the plot, and the compare pane's axis right of the plot.
+    /// the columns beside the plot. (A market pane's axis is the pane's own, see `Navigation`.)
     pub(super) fn own_axis_hits(
         &self,
         layout: &super::frame::FrameLayout,
@@ -522,28 +547,24 @@ impl ChartCard {
         view: &View,
         chart_type: ChartType,
     ) -> Vec<super::navigation::OwnAxisHit> {
-        if layout.own_columns.is_empty() && layout.overlay_pane.is_none() {
+        if layout.own_columns.is_empty() {
             return Vec::new();
         }
         let frame =
             self.overlay_frame(bars, view.start, view.end, chart_type, view.scale.reference);
         let fits = frame.own_axes();
-        let beside = layout.own_columns.iter().filter_map(|(axis, column)| {
-            let fit = fits.iter().find(|fit| fit.group == axis.group)?.fit;
-            Some(super::navigation::OwnAxisHit {
-                group: axis.group,
-                rect: *column,
-                fit,
+        layout
+            .own_columns
+            .iter()
+            .filter_map(|(axis, column)| {
+                let fit = fits.iter().find(|fit| fit.group == axis.group)?.fit;
+                Some(super::navigation::OwnAxisHit {
+                    group: axis.group,
+                    rect: *column,
+                    fit,
+                })
             })
-        });
-        let pane = layout.overlay_pane.zip(frame.pane_fit()).map(|(pane, fit)| {
-            super::navigation::OwnAxisHit {
-                group: PANE_GROUP,
-                rect: Rect::from_min_max(Pos2::new(layout.plot.right(), pane.top()), pane.max),
-                fit,
-            }
-        });
-        beside.chain(pane).collect()
+            .collect()
     }
 
     /// The widest tick label of `scale`.
@@ -571,24 +592,30 @@ impl ChartCard {
             .fold(0.0, f32::max)
     }
 
-    /// What the axis column of the compare pane holds, as texts, so the column is wide enough.
+    /// What the axis column has to hold for the market panes, as texts, so it is wide enough:
+    /// the ends of each pane's range and its market's last value.
     pub(super) fn pane_label_texts(
         &self,
         bars: &[Kline],
         view: &View,
         chart_type: ChartType,
-        pane: Rect,
+        panes: &[(OverlayId, Rect)],
     ) -> Vec<String> {
         let frame =
             self.overlay_frame(bars, view.start, view.end, chart_type, view.scale.reference);
-        let Some(fit) = frame.pane_fit() else {
-            return Vec::new();
-        };
         let format = self.appearance.price_format();
-        let scale = fit_scale(fit, pane_span(pane));
-        let (low, high) = fit.axis_range();
-        let mut texts = vec![scale.tag_label(format, low), scale.tag_label(format, high)];
-        for line in frame.lines.iter().filter(|line| line.drawn_pane()) {
+        let mut texts = Vec::new();
+        for (id, pane) in panes {
+            let Some(line) = frame.pane_line(*id) else {
+                continue;
+            };
+            let Mapping::Own(fit) = line.mapping else {
+                continue;
+            };
+            let scale = fit_scale(fit, pane_span(*pane));
+            let (low, high) = fit.axis_range();
+            texts.push(scale.tag_label(format, low));
+            texts.push(scale.tag_label(format, high));
             if let Some((_, value)) = line.last() {
                 texts.push(format.format(value));
             }
@@ -596,9 +623,82 @@ impl ChartCard {
         texts
     }
 
-    /// Whether any overlay asks for the compare pane.
-    pub(super) fn wants_overlay_pane(&self) -> bool {
-        self.overlay.config.iter().any(|o| o.visible && o.in_pane())
+    /// The markets that have a pane of their own, in the order the panes stack: none on a chart
+    /// type that has no shared time axis, and none for a market that is hidden.
+    pub(super) fn market_panes(&self, chart_type: ChartType) -> Vec<OverlayId> {
+        if chart_type.is_synthetic() {
+            return Vec::new();
+        }
+        self.overlay
+            .config
+            .iter()
+            .filter(|o| o.visible && o.in_pane())
+            .map(|o| o.id)
+            .collect()
+    }
+
+    /// How market `overlay`'s pane sits: what the user is dragging it to, else what is saved.
+    pub(super) fn market_layout(&self, overlay: &ChartOverlay) -> PaneLayout {
+        self.overlay
+            .market_layouts
+            .get(&overlay.id)
+            .map_or(overlay.pane, |held| PaneLayout {
+                collapsed: overlay.pane.collapsed,
+                ..held.layout
+            })
+    }
+
+    /// Changes the share or zoom of market `id`'s pane for the frames of a gesture; the list is
+    /// told by [`Self::settle_market_layouts`] once the gesture is over.
+    pub(super) fn edit_market_layout(&mut self, id: OverlayId, edit: impl FnOnce(&mut PaneLayout)) {
+        let Some(overlay) = self.overlay.config.get(id) else {
+            return;
+        };
+        let held = self
+            .overlay
+            .market_layouts
+            .entry(id)
+            .or_insert(MarketLayout {
+                layout: overlay.pane,
+                touched: false,
+                sent: false,
+            });
+        edit(&mut held.layout);
+        held.touched = true;
+        held.sent = false;
+    }
+
+    /// Hands the workspace the share and zoom the user left market panes at, once nothing is
+    /// dragging or wheeling them, and lets go of the ones the list now agrees with.
+    pub(super) fn settle_market_layouts(&mut self) {
+        let idle = self.gesture.is_none() && self.pane_drag.is_none();
+        let state = &mut self.overlay;
+        let mut commands = Vec::new();
+        state.market_layouts.retain(|id, held| {
+            let Some(overlay) = state.config.get(*id) else {
+                return false;
+            };
+            if held.layout.share == overlay.pane.share && held.layout.zoom == overlay.pane.zoom {
+                return false;
+            }
+            if idle && !held.touched && !held.sent {
+                if held.layout.share != overlay.pane.share {
+                    commands.push(OverlayCommand::SetPaneShare(*id, held.layout.share));
+                }
+                if held.layout.zoom != overlay.pane.zoom {
+                    commands.push(OverlayCommand::SetPaneZoom(*id, held.layout.zoom));
+                }
+                held.sent = true;
+            }
+            held.touched = false;
+            true
+        });
+        state.commands.extend(commands);
+    }
+
+    /// The edits to the overlays the card asked for since the workspace last took them.
+    pub fn take_overlay_commands(&mut self) -> Vec<OverlayCommand> {
+        std::mem::take(&mut self.overlay.commands)
     }
 
     /// The overlays' lines, areas and candles on the chart's plot. Drawn under the main series,
@@ -618,23 +718,22 @@ impl ChartCard {
         }
     }
 
-    /// The compare pane: the overlays placed in a pane of their own, on one scale with its own
-    /// axis. `pane` is the whole strip, `plot` the chart's plot (for its left and right edges).
+    /// One market's pane: its lines or candles over the pane's own range, with ticks and a
+    /// last-value tag on the pane's axis. `pane` is the whole pane, `plot` the chart's plot (for
+    /// its left and right edges). The title strip and the buttons are the pane's, drawn by the
+    /// caller as a script pane's are.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_overlay_pane(
+    pub(super) fn paint_market_pane(
         &self,
         painter: &Painter,
         pane: Rect,
         plot: Rect,
-        frame: &OverlayFrame,
+        line: &OverlayLine,
         view: &View,
         style: &CanvasStyle,
         x_for: &dyn Fn(usize) -> f32,
     ) {
-        if let Some(separator) = style.separator {
-            canvas::horizontal(painter, (pane.left(), pane.right()), pane.top(), separator);
-        }
-        let Some(fit) = frame.pane_fit() else {
+        let Mapping::Own(fit) = line.mapping else {
             return;
         };
         let span = pane_span(pane);
@@ -646,31 +745,20 @@ impl ChartCard {
         let clipped = painter.with_clip_rect(clip);
         let half = style.tag_half_height();
         self.paint_axis_ticks(painter, &scale, plot, pane.right(), style, true);
-        let mut tags: Vec<(f32, Color32, String)> = Vec::new();
-        let mut names: Vec<(String, Color32)> = Vec::new();
-        for line in frame.lines.iter().filter(|line| line.drawn_pane()) {
-            paint_series(
-                &clipped,
-                line,
-                x_for,
-                view.slot_width,
-                span.top + span.height,
-                &|value| line.y_pane(value, span),
-            );
-            names.push((line.overlay.name(), line.color()));
-            if line.overlay.show_label
-                && let Some((_, value)) = line.last()
-                && let Some(y) = line.y_pane(value, span)
-                && pane.y_range().contains(y)
-            {
-                tags.push((
-                    y,
-                    line.color(),
-                    self.appearance.price_format().format(value),
-                ));
-            }
-        }
-        for (y, fill, text) in spread(tags, half, pane, None) {
+        paint_series(
+            &clipped,
+            line,
+            x_for,
+            view.slot_width,
+            span.top + span.height,
+            &|value| line.y_pane(value, span),
+        );
+        if line.overlay.show_label
+            && let Some((_, value)) = line.last()
+            && let Some(y) = line.y_pane(value, span)
+            && pane.y_range().contains(y)
+        {
+            let fill = line.color();
             let tag = Rect::from_min_max(
                 Pos2::new(plot.right() + 3.0, y - half),
                 Pos2::new(pane.right() - 3.0, y + half),
@@ -680,16 +768,10 @@ impl ChartCard {
                 painter,
                 tag.center(),
                 Align2::CENTER_CENTER,
-                &text,
+                &self.appearance.price_format().format(value),
                 style.price_font(),
                 on_color(fill),
             );
-        }
-        let mut x = plot.left() + 8.0;
-        for (name, color) in names {
-            let galley = painter.layout_no_wrap(name, style.price_font(), color);
-            painter.galley(Pos2::new(x, pane.top() + 5.0), galley.clone(), color);
-            x += galley.size().x + 12.0;
         }
     }
 
@@ -756,14 +838,14 @@ impl ChartCard {
     }
 }
 
-/// A vertical extent on the card: where an own scale or the compare pane maps its values.
+/// A vertical extent on the card: where an own scale or a market pane maps its values.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Span {
     pub top: f32,
     pub height: f32,
 }
 
-/// The part of the compare pane values are drawn in: a little clear of its title and edges.
+/// The part of a market pane values are drawn in: a little clear of its title and edges.
 pub(super) fn pane_span(pane: Rect) -> Span {
     Span {
         top: pane.top() + 18.0,
@@ -787,7 +869,7 @@ pub(super) struct OwnAxis {
 }
 
 impl OverlayFrame<'_> {
-    /// One axis per own scale that is drawn on the chart's plot (a scale of the compare pane has
+    /// One axis per own scale that is drawn on the chart's plot (a market pane has
     /// its axis in the pane), on the side its first overlay asks for.
     pub(super) fn own_axes(&self) -> Vec<OwnAxis> {
         let mut axes: Vec<OwnAxis> = Vec::new();
@@ -806,15 +888,11 @@ impl OverlayFrame<'_> {
         axes
     }
 
-    /// The fit of the compare pane's one scale, if something is drawn in it.
-    pub(super) fn pane_fit(&self) -> Option<OwnFit> {
+    /// The line of market `id`, if it is drawn in its pane.
+    pub(super) fn pane_line(&self, id: OverlayId) -> Option<&OverlayLine<'_>> {
         self.lines
             .iter()
-            .filter(|line| line.drawn_pane())
-            .find_map(|line| match line.mapping {
-                Mapping::Own(fit) => Some(fit),
-                _ => None,
-            })
+            .find(|line| line.overlay.id == id && line.drawn_pane())
     }
 }
 

@@ -161,50 +161,91 @@ impl ChartCard {
         Some(index)
     }
 
-    /// The crosshair's horizontal line and value tag on the script pane under the pointer, read on
-    /// that pane's own scale, as the price chart's are on its price scale. Only the chart the
-    /// pointer is over draws them.
+    /// The crosshair's horizontal line and value tag on the pane under the pointer, read on that
+    /// pane's own scale, as the price chart's are on its price scale; in a market pane a ring
+    /// marks the market's close on the bar under the crosshair (`ring`: the bar's index among
+    /// those in view and its x), as the main series has one. Only the chart the pointer is over
+    /// draws them.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_pane_crosshair(
         &self,
         painter: &egui::Painter,
         layout: &super::frame::FrameLayout,
         chart_id: u64,
         crosshair: &CrosshairInfo,
-        pane_hover: Option<(u64, f32)>,
+        pane_hover: Option<(PaneKey, f32)>,
         (shown, tail): (usize, usize),
+        overlays: &super::overlays::OverlayFrame,
+        ring: Option<(usize, f32)>,
     ) {
-        let Some((id, y)) = pane_hover else {
+        let Some((key, y)) = pane_hover else {
             return;
         };
         if crosshair.owner_id != chart_id || crosshair.frozen {
             return;
         }
-        let Some(((_, pine), pane)) = layout
-            .pane_outputs
+        let Some((index, pane)) = layout
+            .pane_specs
             .iter()
             .zip(&layout.pane_rects)
-            .zip(&layout.pane_specs)
-            .find(|(((pane_id, _), _), spec)| *pane_id == id && !spec.collapsed)
-            .map(|(pane, _)| pane)
+            .enumerate()
+            .find(|(_, (spec, _))| spec.id == key && !spec.collapsed)
+            .map(|(index, (_, rect))| (index, rect))
         else {
             return;
         };
-        let plot = super::scripts::pane_plot(*pane, layout.plot);
+        let style = &layout.style;
+        let caps = self.cursor.caps();
+        let half = style.tag_half_height();
+        let (plot, label) = match key {
+            PaneKey::Script(id) => {
+                let Some((_, pine)) = layout.pane_outputs.get(index - layout.script_start) else {
+                    return;
+                };
+                let plot = super::scripts::pane_plot(*pane, layout.plot);
+                let (low, high) = self.pane_view(id, tail).range(pine, shown);
+                let span = (high - low).max(f64::EPSILON);
+                let value = low + f64::from((plot.bottom() - y) / plot.height().max(1.0)) * span;
+                // A step a hundredth of the range: enough places to tell neighbouring rows apart.
+                (plot, PriceFormat::AUTO.format_tick(value, span / 100.0))
+            }
+            PaneKey::Market(id) => {
+                let Some(line) = overlays.pane_line(id) else {
+                    return;
+                };
+                let crate::model::overlay::scale::Mapping::Own(fit) = line.mapping else {
+                    return;
+                };
+                let span = super::overlays::pane_span(*pane);
+                let scale = super::overlays::fit_scale(fit, span);
+                let plot = Rect::from_min_max(
+                    Pos2::new(layout.plot.left(), pane.top()),
+                    Pos2::new(layout.plot.right(), pane.bottom()),
+                );
+                if caps.lines
+                    && let Some((bar, x)) = ring
+                    && let Some(Some(close)) = line.values.get(bar)
+                    && let Some(ring_y) = line.y_pane(*close, span)
+                    && plot.contains(Pos2::new(x, ring_y))
+                {
+                    painter.circle(
+                        Pos2::new(x, ring_y),
+                        4.0,
+                        theme::surface(),
+                        Stroke::new(2.0, line.color()),
+                    );
+                }
+                let label = scale.tag_label(self.appearance.price_format(), scale.price(y));
+                (plot, label)
+            }
+        };
         if plot.height() <= 1.0 || !plot.y_range().contains(y) {
             return;
         }
-        let style = &layout.style;
-        let caps = self.cursor.caps();
         if caps.lines {
             canvas::horizontal(painter, (plot.left(), plot.right()), y, style.crosshair);
         }
         if caps.axis_tags {
-            let (low, high) = self.pane_view(id, tail).range(pine, shown);
-            let span = (high - low).max(f64::EPSILON);
-            let value = low + f64::from((plot.bottom() - y) / plot.height()) * span;
-            // A step a hundredth of the range: enough places to tell neighbouring rows apart.
-            let label = PriceFormat::AUTO.format_tick(value, span / 100.0);
-            let half = style.tag_half_height();
             let tag = Rect::from_min_max(
                 Pos2::new(layout.plot.right() + 3.0, y - half),
                 Pos2::new(pane.right() - 3.0, y + half),
