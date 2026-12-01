@@ -2000,7 +2000,7 @@ fn pane_buttons_move_collapse_maximize_and_remove_the_right_script() {
     harness
         .card
         .apply_pane_action(ids[1], PaneAction::ToggleMaximize);
-    assert_eq!(harness.card.maximized_pane, Some(ids[1]));
+    assert_eq!(harness.card.maximized_pane, Some(PaneKey::Script(ids[1])));
     assert!(
         !harness.card.pine_instances()[1].pane.collapsed,
         "maximizing expands"
@@ -2045,7 +2045,7 @@ fn pane_heights(harness: &Harness) -> (chart::canvas::PaneHeights, f32) {
         .card
         .pine_instances()
         .iter()
-        .map(|instance| chart::canvas::PaneSpec::of(instance.id, instance.pane))
+        .map(|instance| chart::canvas::PaneSpec::of(PaneKey::Script(instance.id), instance.pane))
         .collect();
     let area = harness.card.body_rect;
     let heights = chart::canvas::split_panes(area.height(), &specs, None, 0.0);

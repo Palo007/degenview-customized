@@ -2823,7 +2823,7 @@ fn double_clicking_a_script_pane_maximizes_it_and_again_restores_the_chart() {
     let before = rig.plot_height();
     let at = rig.in_pane();
     rig.double_click(at);
-    assert_eq!(rig.card.maximized_pane, Some(id));
+    assert_eq!(rig.card.maximized_pane, Some(PaneKey::Script(id)));
     assert!(!rig.card.maximized_main);
     let at = rig.in_pane();
     rig.double_click(at);
@@ -2881,7 +2881,7 @@ fn removing_the_maximized_pane_restores_the_others() {
     let before = rig.plot_height();
     let at = rig.in_pane();
     rig.double_click(at);
-    assert_eq!(rig.card.maximized_pane, Some(id));
+    assert_eq!(rig.card.maximized_pane, Some(PaneKey::Script(id)));
     assert_eq!(rig.card.apply_pane_action(id, PaneAction::Remove), Some(id));
     rig.card.remove_pine_instance(id);
     rig.frames(&[]);

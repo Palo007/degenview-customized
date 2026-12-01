@@ -4,6 +4,7 @@
 
 use super::frame::FrameLayout;
 use super::*;
+use crate::model::chart::pane::PaneKey;
 use crate::model::chart::sync::TimeAxis;
 use crate::ui::paper::chart_trading::{MarkerMenu, PaperOverlayAction};
 
@@ -21,7 +22,7 @@ pub(super) struct BodyArgs<'a> {
 
 /// What the live overlays collected while painting, for the card to apply once the paint is over.
 pub(super) struct OverlayResults {
-    pub pane_actions: Vec<(u64, PaneAction)>,
+    pub pane_actions: Vec<(PaneKey, PaneAction)>,
     pub alert_menu: Option<lines::LineMenu>,
     pub alert_moves: Vec<lines::AlertMove>,
     pub alert_toggled: Vec<crate::model::alert::AlertId>,
@@ -146,10 +147,14 @@ impl ChartCard {
 
     /// The panes the layout drew are the card's panes; a maximized one that is gone is dropped.
     pub(super) fn keep_panes_in_step(&mut self, layout: &FrameLayout) {
-        self.pane_ids = layout.pane_specs.iter().map(|pane| pane.id).collect();
+        self.pane_ids = layout
+            .pane_specs
+            .iter()
+            .filter_map(|pane| pane.id.script())
+            .collect();
         if self
             .maximized_pane
-            .is_some_and(|id| !self.pane_ids.contains(&id))
+            .is_some_and(|key| !layout.pane_specs.iter().any(|pane| pane.id == key))
         {
             self.maximized_pane = None;
         }
@@ -270,7 +275,7 @@ impl ChartCard {
             panes: layout
                 .pane_outputs
                 .iter()
-                .map(|(id, _)| *id)
+                .map(|(id, _)| PaneKey::Script(*id))
                 .zip(layout.pane_rects.iter().copied())
                 .collect(),
             collapsed: layout
@@ -323,7 +328,8 @@ impl ChartCard {
             flip_value_labels,
         } = results;
         let mut removed = None;
-        for (id, action) in pane_actions {
+        for (key, action) in pane_actions {
+            let Some(id) = key.script() else { continue };
             if let Some(id) = self.apply_pane_action(id, action) {
                 removed = removed.or(Some(id));
             }

@@ -3,7 +3,28 @@
 //! Layout, not what is on the chart: the script runs either way, and undo of a script change
 //! leaves it as it is. Shared by script panes (and market panes).
 
+use crate::model::overlay::OverlayId;
 use serde::{Deserialize, Serialize};
+
+/// What a pane is of: a script instance (by its instance id) or a compared market (by its
+/// overlay id). Layout, hit tests and pane buttons name a pane by this key.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum PaneKey {
+    Script(u64),
+    /// Not built yet: compared markets get their own pane in the next step.
+    #[allow(dead_code)]
+    Market(OverlayId),
+}
+
+impl PaneKey {
+    /// The script instance id, when this is a script pane.
+    pub fn script(self) -> Option<u64> {
+        match self {
+            Self::Script(id) => Some(id),
+            Self::Market(_) => None,
+        }
+    }
+}
 
 /// The smallest and largest share of the fitted span a pane shows.
 const FACTOR_RANGE: (f64, f64) = (0.01, 100.0);

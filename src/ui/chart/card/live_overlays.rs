@@ -15,7 +15,7 @@ pub(super) struct LiveOverlays<'a> {
     pub replay: &'a mut ReplayChartFrame,
     pub chart_id: u64,
     pub chart_hovered: bool,
-    pub pane_actions: Vec<(u64, PaneAction)>,
+    pub pane_actions: Vec<(PaneKey, PaneAction)>,
     pub alert_menu: Option<lines::LineMenu>,
     pub alert_moves: Vec<lines::AlertMove>,
     pub alert_toggled: Vec<crate::model::alert::AlertId>,
@@ -72,7 +72,11 @@ impl Overlays for LiveOverlays<'_> {
         view: &View,
     ) {
         if self.card.input_pick.is_some() {
-            if let Some(position) = self.response.hover_pos().filter(|at| layout.plot.contains(*at)) {
+            if let Some(position) = self
+                .response
+                .hover_pos()
+                .filter(|at| layout.plot.contains(*at))
+            {
                 self.ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
                 if self.response.clicked() {
                     self.input_click = script_inputs::click_at(

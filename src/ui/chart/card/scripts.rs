@@ -46,7 +46,7 @@ impl ChartCard {
     pub fn remove_pine_instance(&mut self, id: u64) {
         self.instances.retain(|instance| instance.id != id);
         self.pine.remove(id);
-        if self.maximized_pane == Some(id) {
+        if self.maximized_pane == Some(PaneKey::Script(id)) {
             self.maximized_pane = None;
         }
     }
@@ -289,20 +289,20 @@ impl ChartCard {
                 if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
                     instance.pane.collapsed = !instance.pane.collapsed;
                 }
-                if self.maximized_pane == Some(id) {
+                if self.maximized_pane == Some(PaneKey::Script(id)) {
                     self.maximized_pane = None;
                 }
             }
             PaneAction::ToggleMaximize => {
                 self.maximized_main = false;
-                if self.maximized_pane == Some(id) {
+                if self.maximized_pane == Some(PaneKey::Script(id)) {
                     self.maximized_pane = None;
                 } else {
                     // A maximized pane is expanded: that is the state it returns to.
                     if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
                         instance.pane.collapsed = false;
                     }
-                    self.maximized_pane = Some(id);
+                    self.maximized_pane = Some(PaneKey::Script(id));
                 }
             }
             PaneAction::Remove => return Some(id),
@@ -493,9 +493,9 @@ mod instance_id_tests {
     #[test]
     fn removing_the_maximized_script_clears_the_maximized_pane() {
         let mut card = card_with(&[1, 2]);
-        card.maximized_pane = Some(2);
+        card.maximized_pane = Some(PaneKey::Script(2));
         card.remove_pine_instance(1);
-        assert_eq!(card.maximized_pane, Some(2));
+        assert_eq!(card.maximized_pane, Some(PaneKey::Script(2)));
         card.remove_pine_instance(2);
         assert_eq!(card.maximized_pane, None);
     }

@@ -17,7 +17,7 @@
 //! window.
 
 use crate::model::chart::kind::{LineDash, Rgba};
-use crate::model::chart::pane::PaneLayout;
+use crate::model::chart::pane::{PaneKey, PaneLayout};
 use serde::{Deserialize, Serialize};
 
 mod time_zone;
@@ -647,7 +647,7 @@ const MIN_MAXIMIZED_HEIGHT: f32 = 60.0;
 /// What the layout needs to know of one script pane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaneSpec {
-    pub id: u64,
+    pub id: PaneKey,
     pub collapsed: bool,
     /// The height the user dragged the pane to, as a fraction of the chart's height. `None` is the
     /// default: [`PANE_SHARE`] of the chart split equally between the expanded panes.
@@ -656,7 +656,7 @@ pub struct PaneSpec {
 
 impl PaneSpec {
     /// The pane of script `id`, laid out as `layout` says.
-    pub fn of(id: u64, layout: PaneLayout) -> Self {
+    pub fn of(id: PaneKey, layout: PaneLayout) -> Self {
         Self {
             id,
             collapsed: layout.collapsed,
@@ -683,7 +683,7 @@ pub struct PaneHeights {
 pub fn split_panes(
     total: f32,
     panes: &[PaneSpec],
-    maximized: Option<u64>,
+    maximized: Option<PaneKey>,
     time_axis: f32,
 ) -> PaneHeights {
     let total = if total.is_finite() {
@@ -800,7 +800,7 @@ pub fn drag_divider(
     panes: &[PaneSpec],
     index: usize,
     up: f32,
-) -> Vec<(u64, f32)> {
+) -> Vec<(PaneKey, f32)> {
     let below = panes.get(index).filter(|pane| !pane.collapsed);
     if start.main_collapsed
         || start.panes.len() != panes.len()

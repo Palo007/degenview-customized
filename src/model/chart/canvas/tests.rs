@@ -505,7 +505,7 @@ const AXIS: f32 = 24.0;
 
 fn spec(id: u64, collapsed: bool) -> PaneSpec {
     PaneSpec {
-        id,
+        id: PaneKey::Script(id),
         collapsed,
         share: None,
     }
@@ -546,7 +546,7 @@ fn a_collapsed_pane_is_its_strip_and_returns_nothing_to_the_others() {
 #[test]
 fn a_maximized_pane_takes_everything_but_the_strips_and_the_time_axis() {
     let panes = [spec(1, false), spec(2, false), spec(3, true)];
-    let split = split_panes(600.0, &panes, Some(2), AXIS);
+    let split = split_panes(600.0, &panes, Some(PaneKey::Script(2)), AXIS);
     assert!(split.main_collapsed);
     assert_eq!(split.main, AXIS);
     assert_eq!(split.panes[0], COLLAPSED_PANE_HEIGHT);
@@ -558,9 +558,9 @@ fn a_maximized_pane_takes_everything_but_the_strips_and_the_time_axis() {
 #[test]
 fn maximizing_a_pane_that_is_gone_or_too_tall_for_the_chart_changes_nothing() {
     let panes = [spec(1, false)];
-    let gone = split_panes(600.0, &panes, Some(9), AXIS);
+    let gone = split_panes(600.0, &panes, Some(PaneKey::Script(9)), AXIS);
     assert!(!gone.main_collapsed);
-    let tiny = split_panes(70.0, &panes, Some(1), AXIS);
+    let tiny = split_panes(70.0, &panes, Some(PaneKey::Script(1)), AXIS);
     assert!(!tiny.main_collapsed, "no room to maximize into");
 }
 
@@ -578,7 +578,7 @@ fn a_short_chart_keeps_its_main_area_before_its_panes() {
 
 fn sized(id: u64, share: f32) -> PaneSpec {
     PaneSpec {
-        id,
+        id: PaneKey::Script(id),
         collapsed: false,
         share: Some(share),
     }
@@ -615,7 +615,7 @@ fn a_collapsed_pane_ignores_its_share() {
     assert_eq!(split.panes, vec![COLLAPSED_PANE_HEIGHT]);
 }
 
-fn drag(total: f32, panes: &[PaneSpec], index: usize, up: f32) -> Vec<(u64, f32)> {
+fn drag(total: f32, panes: &[PaneSpec], index: usize, up: f32) -> Vec<(PaneKey, f32)> {
     let start = split_panes(total, panes, None, AXIS);
     drag_divider(total, &start, panes, index, up)
 }
@@ -625,16 +625,34 @@ fn dragging_the_line_under_the_main_chart_trades_height_with_it() {
     let panes = [spec(1, false), spec(2, false)];
     // 600 splits into main 420 and two panes of 90.
     let up = drag(600.0, &panes, 0, 30.0);
-    assert_eq!(up, vec![(1, 120.0 / 600.0), (2, 90.0 / 600.0)]);
+    assert_eq!(
+        up,
+        vec![
+            (PaneKey::Script(1), 120.0 / 600.0),
+            (PaneKey::Script(2), 90.0 / 600.0)
+        ]
+    );
     let down = drag(600.0, &panes, 0, -30.0);
-    assert_eq!(down, vec![(1, 60.0 / 600.0), (2, 90.0 / 600.0)]);
+    assert_eq!(
+        down,
+        vec![
+            (PaneKey::Script(1), 60.0 / 600.0),
+            (PaneKey::Script(2), 90.0 / 600.0)
+        ]
+    );
 }
 
 #[test]
 fn dragging_the_line_between_two_panes_leaves_the_main_chart_alone() {
     let panes = [spec(1, false), spec(2, false)];
     let moved = drag(600.0, &panes, 1, 20.0);
-    assert_eq!(moved, vec![(1, 70.0 / 600.0), (2, 110.0 / 600.0)]);
+    assert_eq!(
+        moved,
+        vec![
+            (PaneKey::Script(1), 70.0 / 600.0),
+            (PaneKey::Script(2), 110.0 / 600.0)
+        ]
+    );
     let total: f32 = moved.iter().map(|(_, share)| share * 600.0).sum();
     assert!((total - 180.0).abs() < 0.01, "the panes keep their sum");
 }
@@ -659,8 +677,12 @@ fn a_drag_stops_where_a_side_reaches_its_minimum() {
 fn a_line_skips_collapsed_panes_and_a_collapsed_pane_has_none() {
     let panes = [spec(1, false), spec(2, true), spec(3, false)];
     let moved = drag(600.0, &panes, 2, 10.0);
-    let ids: Vec<u64> = moved.iter().map(|(id, _)| *id).collect();
-    assert_eq!(ids, vec![1, 3], "the strip between them is not resized");
+    let ids: Vec<PaneKey> = moved.iter().map(|(id, _)| *id).collect();
+    assert_eq!(
+        ids,
+        vec![PaneKey::Script(1), PaneKey::Script(3)],
+        "the strip between them is not resized"
+    );
     assert!(
         moved[0].1 < moved[1].1,
         "the pane above gave height to the one below"
@@ -725,7 +747,7 @@ fn a_dragged_pane_is_cut_back_towards_its_floor_not_below_it() {
 }
 
 /// `panes` with the shares a drag returned.
-fn with_shares(panes: &[PaneSpec], shares: &[(u64, f32)]) -> Vec<PaneSpec> {
+fn with_shares(panes: &[PaneSpec], shares: &[(PaneKey, f32)]) -> Vec<PaneSpec> {
     panes
         .iter()
         .map(|pane| PaneSpec {

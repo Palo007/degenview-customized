@@ -10,7 +10,7 @@
 use super::ChartCard;
 use super::pane_scale::PaneView;
 use crate::model::Kline;
-use crate::model::chart::pane::PaneZoom;
+use crate::model::chart::pane::{PaneKey, PaneZoom};
 use crate::model::chart::viewport::{
     ChartViewport, MIN_VISIBLE, PanGesture, PriceRange, VerticalViewport,
 };
@@ -146,7 +146,7 @@ pub(super) struct Navigation<'a> {
     /// Whether a drawing gesture owns the drag.
     pub drawing_claims: bool,
     /// The script panes on screen, each with its whole rect (axis included).
-    pub panes: Vec<(u64, Rect)>,
+    pub panes: Vec<(PaneKey, Rect)>,
     /// Which of `panes` are folded to their title strip.
     pub collapsed: Vec<bool>,
     /// A pane fills the chart: no line can be moved.
@@ -185,7 +185,7 @@ impl Navigation<'_> {
     }
 
     /// The pane under `point`, with whether `point` is on its value axis.
-    fn pane_at(&self, point: Pos2) -> Option<(u64, Rect, bool)> {
+    fn pane_at(&self, point: Pos2) -> Option<(PaneKey, Rect, bool)> {
         if self.regions.of(point) != Region::Pane {
             return None;
         }
@@ -323,7 +323,8 @@ impl ChartCard {
         // Over a script pane's axis the wheel and a pinch stretch that pane's values instead.
         let pane_axis = pointer
             .and_then(|point| nav.pane_at(point))
-            .and_then(|(id, _, on_axis)| on_axis.then_some(id));
+            .and_then(|(id, _, on_axis)| on_axis.then_some(id))
+            .and_then(PaneKey::script);
         if let Some(id) = pane_axis {
             let factor = axis_wheel_factor(delta, pinch);
             if factor != 1.0 {
@@ -403,7 +404,8 @@ impl ChartCard {
                 previous: self.own_range(axis.group),
             },
             Region::Pane
-                if let Some((id, _, true)) = origin_point.and_then(|point| nav.pane_at(point)) =>
+                if let Some((PaneKey::Script(id), _, true)) =
+                    origin_point.and_then(|point| nav.pane_at(point)) =>
             {
                 Kind::PaneAxis {
                     id,
@@ -416,7 +418,8 @@ impl ChartCard {
                 let pane = origin_point
                     .filter(|_| region == Region::Pane)
                     .and_then(|point| nav.pane_at(point))
-                    .map(|(id, rect, _)| PaneDrag {
+                    .and_then(|(key, rect, _)| Some((key.script()?, rect)))
+                    .map(|(id, rect)| PaneDrag {
                         id,
                         origin: self.pane_scale(id),
                         height: pane_plot_height(rect),
@@ -602,10 +605,14 @@ impl ChartCard {
         };
         // On the line above a pane: the pane and its neighbour go back to the default split.
         if let Some(index) = nav.divider_at(point) {
-            let below = nav.panes[index].0;
-            self.set_pane_height(below, None);
-            if let Some(above) = index.checked_sub(1) {
-                self.set_pane_height(nav.panes[above].0, None);
+            if let Some(below) = nav.panes[index].0.script() {
+                self.set_pane_height(below, None);
+            }
+            if let Some(above) = index
+                .checked_sub(1)
+                .and_then(|above| nav.panes[above].0.script())
+            {
+                self.set_pane_height(above, None);
             }
             self.gesture = None;
             return;
@@ -619,7 +626,7 @@ impl ChartCard {
             Region::PriceAxis => self.viewport.vertical.reset(),
             Region::TimeAxis => self.viewport.horizontal = Default::default(),
             Region::Pane => {
-                if let Some((id, _, true)) = nav.pane_at(point) {
+                if let Some((PaneKey::Script(id), _, true)) = nav.pane_at(point) {
                     self.set_pane_scale(id, PaneZoom::default());
                 }
             }
@@ -661,7 +668,9 @@ impl ChartCard {
                 if folded || rect.height() <= crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT {
                     return;
                 }
-                self.apply_pane_action(id, super::PaneAction::ToggleMaximize);
+                if let Some(id) = id.script() {
+                    self.apply_pane_action(id, super::PaneAction::ToggleMaximize);
+                }
             }
             _ => return,
         }

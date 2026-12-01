@@ -10,6 +10,7 @@ use crate::model::chart;
 use crate::model::chart::canvas::{PaneSpec, Window};
 use crate::model::chart::kind::{ChartStyle, ChartType, DataClass};
 use crate::model::chart::look::Palette;
+use crate::model::chart::pane::PaneKey;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::synthetic::{BarShape, Construction, SyntheticBar, SyntheticSeries};
 use crate::model::chart::viewport::{ChartViewport, PriceRange, SavedViewport};
@@ -353,7 +354,7 @@ pub struct ChartCard {
     /// The workspace's timeframe, for the watermark.
     timeframe: Option<Timeframe>,
     /// The script pane that fills the chart, if one does. View state, not saved.
-    maximized_pane: Option<u64>,
+    maximized_pane: Option<PaneKey>,
     /// The price chart fills the chart and the script panes fold to their strips (a double click
     /// on its plot). View state, not saved.
     maximized_main: bool,

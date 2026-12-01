@@ -13,6 +13,7 @@ use super::overlays::{OverlayFrame, OwnAxis};
 use super::*;
 use crate::model::BuiltIn;
 use crate::model::chart::canvas::PaneHeights;
+use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
 use crate::model::overlay::AxisSide;
 use crate::ui::chart::indicator_strip::Kind;
@@ -83,7 +84,7 @@ pub(super) struct FrameLayout<'a> {
     pub overlay_outputs: Vec<(&'a Arc<VisualOutput>, VisualOrder, u64)>,
     pub bar_color_outputs: Vec<&'a Arc<VisualOutput>>,
     /// The pane that fills the chart, if it still exists.
-    pub maximized: Option<u64>,
+    pub maximized: Option<PaneKey>,
     /// Whether the price chart has room to be drawn; if not only its time axis stays.
     pub main_visible: bool,
     /// The strip under the chart that holds the compared markets placed in a new pane.
@@ -110,7 +111,7 @@ pub(super) struct Decor<'a> {
 pub(super) struct PaneSlot<'a> {
     pub index: usize,
     pub count: usize,
-    pub id: u64,
+    pub id: PaneKey,
     pub rect: Rect,
     pub collapsed: bool,
     pub maximized: bool,
@@ -247,12 +248,12 @@ impl ChartCard {
                 if self.maximized_main {
                     pane.collapsed = true;
                 }
-                PaneSpec::of(*id, pane)
+                PaneSpec::of(PaneKey::Script(*id), pane)
             })
             .collect();
         let maximized = self
             .maximized_pane
-            .filter(|id| pane_specs.iter().any(|pane| pane.id == *id));
+            .filter(|key| pane_specs.iter().any(|pane| pane.id == *key));
         let heights = chart::canvas::split_panes(
             rect.height(),
             &pane_specs,
@@ -823,7 +824,7 @@ impl ChartCard {
             .enumerate()
         {
             let collapsed = layout.pane_specs[index].collapsed;
-            let maximized = layout.maximized == Some(*id);
+            let maximized = layout.maximized == Some(PaneKey::Script(*id));
             if index > 0 || !layout.heights.main_collapsed || pane_rect.top() > rect.bottom() {
                 // The line between this pane and what lies above it.
                 if let Some(separator) = style.separator {
@@ -893,7 +894,7 @@ impl ChartCard {
                     &PaneSlot {
                         index,
                         count: layout.pane_rects.len(),
-                        id: *id,
+                        id: PaneKey::Script(*id),
                         rect: *pane_rect,
                         collapsed,
                         maximized,

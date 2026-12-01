@@ -8,6 +8,7 @@ use crate::egui::{CursorIcon, Id, Rect, Sense, Ui};
 use super::ChartCard;
 use super::frame::FrameLayout;
 use crate::model::chart::canvas::{self, PaneHeights, PaneSpec};
+use crate::model::chart::pane::PaneKey;
 
 /// How far either side of a line the pointer still grabs it.
 const GRAB: f32 = 3.0;
@@ -16,7 +17,7 @@ const GRAB: f32 = 3.0;
 /// frame is measured from that split, so rounding never builds up over a slow drag.
 #[derive(Clone, Debug)]
 pub(super) struct PaneDrag {
-    pane: u64,
+    pane: PaneKey,
     total: f32,
     panes: Vec<PaneSpec>,
     start: PaneHeights,
@@ -93,7 +94,11 @@ impl ChartCard {
                 let shares =
                     canvas::drag_divider(total, &drag.start, &drag.panes, index, origin.y - now.y);
                 for (id, share) in shares {
-                    if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
+                    if let Some(instance) = self
+                        .instances
+                        .iter_mut()
+                        .find(|i| PaneKey::Script(i.id) == id)
+                    {
                         instance.pane.share = Some(share);
                     }
                 }
