@@ -44,6 +44,7 @@ fn symbol() -> SymbolInfo {
 fn frame<'a>(bars: &'a [Kline], symbol: &'a SymbolInfo) -> ChartFrame<'a> {
     ChartFrame {
         bars,
+        standard_bars: None,
         symbol,
         bar_seconds: None,
         theme: ChartTheme::DARK,
@@ -255,4 +256,35 @@ fn a_script_that_fails_at_runtime_is_never_finished() {
     settle(&mut runs, &frame(&bars, &symbol), &instances, 1);
     assert!(runs.status(1).is_some_and(|s| s.error.is_some()));
     assert!(runs.finished(1).is_none());
+}
+
+#[test]
+fn a_heikin_ashi_chart_hands_its_strategy_the_market_candles() {
+    use crate::model::ChartKind;
+    use crate::model::chart::synthetic::{Construction, build_with};
+    const STRATEGY: &str = "//@version=6\nstrategy(\"S\", overlay = true, fill_orders_on_standard_ohlc = true)\n\
+        if bar_index == 1\n    strategy.entry(\"L\", strategy.long)\n\
+        if bar_index == 3\n    strategy.close(\"L\")";
+    let market = hourly(8);
+    let ha = build_with(Construction::HeikinAshi, &market, i64::MAX / 2).klines();
+    assert_ne!(ha[2].open, market[2].open);
+    let symbol = SymbolInfo {
+        chart: ChartKind::HeikinAshi,
+        ..symbol()
+    };
+    let instances = [PineInstance::new(1, None, "S", STRATEGY)];
+    let entry = |standard: Option<&[Kline]>| {
+        let mut runs = ChartRuns::default();
+        let chart = ChartFrame {
+            standard_bars: standard,
+            ..frame(&ha, &symbol)
+        };
+        settle(&mut runs, &chart, &instances, 1);
+        let output = runs.output(1).expect("an output");
+        let report = output.strategy.as_ref().expect("a strategy report");
+        (report.standard_fills(), report.trades[0].entry_price)
+    };
+    assert_eq!(entry(Some(&market)), (true, market[2].open));
+    // Without the candles the order fills at the Heikin Ashi bar, and the notice stays.
+    assert_eq!(entry(None), (false, ha[2].open));
 }

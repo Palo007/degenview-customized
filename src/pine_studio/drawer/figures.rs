@@ -65,7 +65,7 @@ impl Figure {
 
 /// The figures card, the equity card under it, and the simulation of the trades.
 pub(super) fn strategy(ui: &mut Ui, report: &StrategyReport) {
-    if let Some(notice) = report::synthetic_fill_notice(report.chart) {
+    if let Some(notice) = report::synthetic_fill_notice(report.chart, report.standard_fills()) {
         chrome::banner(ui, &notice);
     }
     chrome::caption(ui, "Figures");

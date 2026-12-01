@@ -18,6 +18,8 @@ pub const COMMISSION_TYPE: &str = "commission_type";
 /// Ticks, an Int.
 pub const SLIPPAGE: &str = "slippage";
 pub const PYRAMIDING: &str = "pyramiding";
+/// A Bool: Heikin Ashi charts fill orders at the market's real prices.
+pub const FILL_ON_STANDARD_OHLC: &str = "fill_on_standard_ohlc";
 /// How many bars the preview loads (an Int); absent is [`DEFAULT_BARS`].
 pub const BARS: &str = "bars";
 pub const DEFAULT_BARS: usize = 500;
@@ -41,6 +43,13 @@ fn count(values: &InputValues, id: &str) -> Option<usize> {
     match values.get(id)? {
         InputValue::Int(v) => usize::try_from(*v).ok(),
         InputValue::Float(v) if *v >= 0.0 => Some(*v as usize),
+        _ => None,
+    }
+}
+
+fn flag(values: &InputValues, id: &str) -> Option<bool> {
+    match values.get(id)? {
+        InputValue::Bool(v) => Some(*v),
         _ => None,
     }
 }
@@ -74,6 +83,7 @@ pub fn to_properties(values: &InputValues) -> StrategyProperties {
         commission_value: number(values, COMMISSION).filter(|v| *v >= 0.0),
         slippage: count(values, SLIPPAGE),
         pyramiding: count(values, PYRAMIDING),
+        fill_on_standard_ohlc: flag(values, FILL_ON_STANDARD_OHLC),
         date_range: (from.is_some() || to.is_some()).then_some(DateRange { from, to }),
     }
 }
@@ -145,6 +155,9 @@ pub fn to_values(p: &StrategyProperties) -> InputValues {
     if let Some(x) = p.pyramiding {
         v.insert(PYRAMIDING.into(), InputValue::Int(x as i64));
     }
+    if let Some(x) = p.fill_on_standard_ohlc {
+        v.insert(FILL_ON_STANDARD_OHLC.into(), InputValue::Bool(x));
+    }
     if let Some(range) = &p.date_range {
         if let Some(from) = range.from {
             v.insert(
@@ -176,6 +189,7 @@ mod tests {
             commission_value: Some(1.5),
             slippage: Some(2),
             pyramiding: Some(3),
+            fill_on_standard_ohlc: Some(true),
             date_range: Some(DateRange {
                 from: parse_date("2024-01-02"),
                 to: parse_date("2024-06-30"),

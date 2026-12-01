@@ -228,6 +228,7 @@ pub fn properties_from(args: &Value) -> Result<StrategyProperties, String> {
         commission_value: number(args, "commission")?,
         slippage: count(args, "slippage")?,
         pyramiding: count(args, "pyramiding")?,
+        fill_on_standard_ohlc: None,
         date_range: (from.is_some() || to.is_some()).then_some(DateRange { from, to }),
     })
 }

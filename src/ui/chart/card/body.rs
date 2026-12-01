@@ -534,7 +534,7 @@ impl ChartCard {
         symbol_info.sessions.clone_from(&self.pine_sessions);
         symbol_info.session_mode = self.pine_session_mode;
         let source_bar_seconds = body::source_bar_seconds(candles, constructed.is_some());
-        let placed = self.pine_outputs(ui.ctx(), &symbol_info, bars, source_bar_seconds);
+        let placed = self.pine_outputs(ui.ctx(), &symbol_info, bars, candles, source_bar_seconds);
         let outputs = frame::split_forced_overlays(placed, line);
         self.feed_table(
             bars,

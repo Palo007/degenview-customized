@@ -21,6 +21,8 @@ pub(super) struct WorkerRequest {
     pub(super) generation: u64,
     /// The bars to run over, shared with every other request made from the same bars.
     pub(super) bars: Arc<Vec<Kline>>,
+    /// The market's candles under a Heikin Ashi chart, shared like `bars`.
+    pub(super) standard_bars: Option<Arc<Vec<Kline>>>,
     pub(super) visible_range: Option<(i64, i64)>,
     pub(super) now_ms: i64,
 }
@@ -154,6 +156,7 @@ impl PineWorker {
                 };
                 let result = match &mut engine {
                     WorkerEngine::Ready(controller) => {
+                        controller.set_standard_bars(request.standard_bars.clone());
                         let update =
                             controller.update(&request.bars, request.visible_range, request.now_ms);
                         WorkerResult {

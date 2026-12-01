@@ -232,10 +232,14 @@ impl ChartCard {
         ctx: &egui::Context,
         symbol_info: &SymbolInfo,
         bars: &[Kline],
+        candles: &[Kline],
         bar_seconds: Option<f64>,
     ) -> Vec<frame::Placed> {
         let chart = ChartFrame {
             bars,
+            // A strategy on a Heikin Ashi chart can fill at the market's real prices.
+            standard_bars: (symbol_info.chart == crate::model::ChartKind::HeikinAshi)
+                .then_some(candles),
             symbol: symbol_info,
             bar_seconds,
             // What `chart.bg_color` and `chart.fg_color` read: the colours the chart is drawn on.

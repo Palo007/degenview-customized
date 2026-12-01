@@ -166,7 +166,6 @@ impl ExecutionController {
     /// Gives a Heikin Ashi chart's strategy the market's own candles (same open times), so
     /// `fill_orders_on_standard_ohlc` can fill at their prices. They appearing or disappearing runs
     /// the script over again; swapping one set for another does not.
-    #[allow(dead_code)] // the chart supplies them from the next slice on
     pub fn set_standard_bars(&mut self, bars: Option<Arc<Vec<Kline>>>) {
         let toggled = self.session.standard_bars.is_some() != bars.is_some();
         self.session.standard_bars = bars;

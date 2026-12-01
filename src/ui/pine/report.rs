@@ -144,7 +144,7 @@ pub fn show(ui: &mut egui::Ui, report: Option<&StrategyReport>) {
                 .strong()
                 .color(theme::text_primary()),
         );
-        if let Some(notice) = synthetic_fill_notice(report.chart) {
+        if let Some(notice) = synthetic_fill_notice(report.chart, report.standard_fills()) {
             ui.label(
                 RichText::new(notice)
                     .size(10.0)
@@ -162,10 +162,16 @@ pub fn show(ui: &mut egui::Ui, report: Option<&StrategyReport>) {
 /// What to tell the user about a backtest on a price-based chart: its orders filled at that
 /// chart's constructed prices, which no market traded at, so the results cannot be had in trading.
 /// Paper trading and the market's own price alerts are unaffected: they use the market's prices.
-pub fn synthetic_fill_notice(chart: crate::model::ChartKind) -> Option<String> {
+/// A Heikin Ashi chart whose strategy fills at the market's real prices (`standard_fills`, from
+/// `StrategyReport::standard_fills`) has nothing to caveat.
+pub fn synthetic_fill_notice(
+    chart: crate::model::ChartKind,
+    standard_fills: bool,
+) -> Option<String> {
     use crate::model::ChartKind;
     let name = match chart {
         ChartKind::Standard => return None,
+        ChartKind::HeikinAshi if standard_fills => return None,
         ChartKind::HeikinAshi => "Heikin Ashi",
         ChartKind::Renko => "Renko",
         ChartKind::Kagi => "Kagi",
@@ -424,6 +430,16 @@ pub(crate) fn sampled_index(len: usize, limit: usize, index: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_notice_for_heikin_ashi_with_standard_fills() {
+        use crate::model::ChartKind;
+        let caveat = synthetic_fill_notice(ChartKind::HeikinAshi, false);
+        assert!(caveat.is_some_and(|text| text.contains("Heikin Ashi")));
+        assert!(synthetic_fill_notice(ChartKind::HeikinAshi, true).is_none());
+        // Only Heikin Ashi has standard fills; the flag does not lift another type's caveat.
+        assert!(synthetic_fill_notice(ChartKind::Renko, true).is_some());
+    }
 
     #[test]
     fn money_and_signed_money_group_and_keep_two_decimals() {

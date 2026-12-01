@@ -3,6 +3,8 @@
 //! realtime ticks and closes. Webhook/notification dispatch is the caller's (the app), which
 //! already owns the webhook + notification services.
 
+use std::sync::Arc;
+
 use crate::host::pine::KlineSecurityDataProvider;
 use crate::model::Kline;
 use crate::model::alert::pine::{PineAlertState, PineAlertSubscription};
@@ -36,10 +38,22 @@ struct RunKey {
 /// constructed bars (`bars` are those, and `bar_seconds` is the market candles' length, which
 /// their times cannot tell); every other chart type gives the market's own candles. Price alerts
 /// are not affected: they read the market's quotes.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct ChartRun {
     pub construction: Option<Construction>,
     pub bar_seconds: Option<f64>,
+    /// The market's candles under a Heikin Ashi chart, which a strategy with
+    /// `fill_orders_on_standard_ohlc` fills at. Compared by presence only: they are the candles
+    /// the bars were built from, which the bars already say.
+    pub standard_bars: Option<Arc<Vec<Kline>>>,
+}
+
+impl PartialEq for ChartRun {
+    fn eq(&self, other: &Self) -> bool {
+        self.construction == other.construction
+            && self.bar_seconds == other.bar_seconds
+            && self.standard_bars.is_some() == other.standard_bars.is_some()
+    }
 }
 
 impl ChartRun {
@@ -59,11 +73,15 @@ impl ChartRun {
             .last()
             .map(|last| ((last.close_time - last.open_time + 1) as f64 / 1000.0).round())
             .filter(|seconds| *seconds > 0.0);
+        let standard_bars = (construction.chart_type().kind()
+            == crate::model::ChartKind::HeikinAshi)
+            .then(|| Arc::new(candles.to_vec()));
         (
             bars,
             Self {
                 construction: Some(construction),
                 bar_seconds,
+                standard_bars,
             },
         )
     }
@@ -242,6 +260,10 @@ impl PineSubscriptionHost {
                 )
                 .ok()
                 .map(ExecutionController::with_alert_mode)
+                .map(|mut controller| {
+                    controller.set_standard_bars(chart.standard_bars.clone());
+                    controller
+                })
                 .map(|controller| match chart.bar_seconds {
                     Some(seconds) => controller.with_bar_seconds(seconds),
                     None => controller,
@@ -256,6 +278,7 @@ impl PineSubscriptionHost {
             else {
                 continue;
             };
+            controller.set_standard_bars(chart.standard_bars.clone());
             let update = controller.update(bars, None, now_ms);
             if update.rebuilt {
                 continue;
@@ -506,6 +529,7 @@ mod tests {
         let chart = ChartRun {
             construction: Some(construction),
             bar_seconds: Some(3_600.0),
+            standard_bars: None,
         };
         let bricks = build_with(construction, &candles, LIVE_NOW + 2).klines();
         assert!(bricks.len() > candles.len());

@@ -25,6 +25,8 @@ pub struct StrategyProperties {
     pub commission_value: Option<f64>,
     pub slippage: Option<usize>,
     pub pyramiding: Option<usize>,
+    /// Heikin Ashi charts: fill orders at the market's real prices.
+    pub fill_on_standard_ohlc: Option<bool>,
     pub date_range: Option<DateRange>,
 }
 
@@ -38,6 +40,7 @@ impl StrategyProperties {
         commission_value: None,
         slippage: None,
         pyramiding: None,
+        fill_on_standard_ohlc: None,
         date_range: None,
     };
 
@@ -69,6 +72,9 @@ impl StrategyProperties {
         if let Some(v) = self.pyramiding {
             settings.pyramiding = v;
         }
+        if let Some(v) = self.fill_on_standard_ohlc {
+            settings.fill_orders_on_standard_ohlc = v;
+        }
         if let Some(v) = self.date_range {
             settings.date_range = Some(v);
         }
@@ -84,6 +90,7 @@ impl StrategyProperties {
             commission_value: over.commission_value.or(self.commission_value),
             slippage: over.slippage.or(self.slippage),
             pyramiding: over.pyramiding.or(self.pyramiding),
+            fill_on_standard_ohlc: over.fill_on_standard_ohlc.or(self.fill_on_standard_ohlc),
             date_range: over.date_range.or(self.date_range),
         }
     }
@@ -118,6 +125,32 @@ mod tests {
         assert_eq!(s.pyramiding, 3);
         assert_eq!(s.commission_value, 0.0);
         assert_eq!(s.date_range, p.date_range);
+    }
+
+    #[test]
+    fn standard_ohlc_override_applies_over_the_declaration() {
+        let mut s = StrategySettings {
+            fill_orders_on_standard_ohlc: true,
+            ..StrategySettings::default()
+        };
+        StrategyProperties::NONE.apply(&mut s);
+        assert!(
+            s.fill_orders_on_standard_ohlc,
+            "no override keeps the script's"
+        );
+        let off = StrategyProperties {
+            fill_on_standard_ohlc: Some(false),
+            ..StrategyProperties::NONE
+        };
+        off.apply(&mut s);
+        assert!(!s.fill_orders_on_standard_ohlc);
+        let on = StrategyProperties {
+            fill_on_standard_ohlc: Some(true),
+            ..StrategyProperties::NONE
+        };
+        on.apply(&mut s);
+        assert!(s.fill_orders_on_standard_ohlc);
+        assert_eq!(off.merged(&on).fill_on_standard_ohlc, Some(true));
     }
 
     #[test]

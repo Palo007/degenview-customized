@@ -98,6 +98,9 @@ fn is_slow(since: Option<Instant>, now: Instant) -> bool {
 pub struct ChartFrame<'a> {
     /// The bars the chart is: the market's candles, or the bars a price-based type built.
     pub bars: &'a [Kline],
+    /// The market's own candles, given only while the chart is Heikin Ashi: a strategy that sets
+    /// `fill_orders_on_standard_ohlc` fills its orders at their prices.
+    pub standard_bars: Option<&'a [Kline]>,
     pub symbol: &'a SymbolInfo,
     /// The length of the chart's bars, when their times cannot say (price-based charts).
     pub bar_seconds: Option<f64>,
@@ -176,6 +179,20 @@ struct HandedBars {
     fingerprint: u64,
 }
 
+/// `bars` as handed over through `slot`: the copy made last time while they are the same bars.
+fn hand<'s>(slot: &'s mut Option<HandedBars>, bars: &[Kline]) -> &'s HandedBars {
+    if !slot
+        .as_ref()
+        .is_some_and(|handed| same_bars(&handed.bars, bars))
+    {
+        *slot = Some(HandedBars {
+            bars: Arc::new(bars.to_vec()),
+            fingerprint: candles_fingerprint(bars),
+        });
+    }
+    slot.as_ref().expect("bars were just handed")
+}
+
 /// The runs of the scripts on one chart, by instance id.
 #[derive(Default)]
 pub struct ChartRuns {
@@ -187,6 +204,8 @@ pub struct ChartRuns {
     /// keeps running; only what it writes from now on is left out.
     logging_paused: HashSet<u64>,
     handed: Option<HandedBars>,
+    /// The market candles of a Heikin Ashi chart, handed the same way as `handed`.
+    handed_standard: Option<HandedBars>,
 }
 
 impl ChartRuns {
@@ -339,6 +358,7 @@ impl ChartRuns {
         {
             self.runs.clear();
             self.handed = None;
+            self.handed_standard = None;
             return Vec::new();
         }
         let now_ms = super::now_millis();
@@ -349,6 +369,13 @@ impl ChartRuns {
             last_is_closed: last_candle_is_closed(chart.bars, now_ms),
         };
         let bars = Arc::clone(&bars.bars);
+        let standard_bars = match chart.standard_bars {
+            Some(market) => Some(Arc::clone(&hand(&mut self.handed_standard, market).bars)),
+            None => {
+                self.handed_standard = None;
+                None
+            }
+        };
         let bar_seconds = chart.bar_seconds.map(f64::to_bits);
         let visible_ids: HashSet<u64> = instances
             .iter()
@@ -415,6 +442,7 @@ impl ChartRuns {
                 run.worker.request(WorkerRequest {
                     generation: run.generation,
                     bars: Arc::clone(&bars),
+                    standard_bars: standard_bars.clone(),
                     visible_range,
                     now_ms,
                 });
@@ -490,17 +518,7 @@ impl ChartRuns {
     /// `bars` as the runs are handed them: the copy made last time while they are the same bars,
     /// else a new copy and fingerprint. Comparing is a cheaper pass over the series than hashing.
     fn handed_bars(&mut self, bars: &[Kline]) -> &HandedBars {
-        if !self
-            .handed
-            .as_ref()
-            .is_some_and(|handed| same_bars(&handed.bars, bars))
-        {
-            self.handed = Some(HandedBars {
-                bars: Arc::new(bars.to_vec()),
-                fingerprint: candles_fingerprint(bars),
-            });
-        }
-        self.handed.as_ref().expect("bars were just handed")
+        hand(&mut self.handed, bars)
     }
 
     /// Which request instance `id`'s run is on.

@@ -231,7 +231,11 @@ claims identity:
   `broker.process`, close fills, equity and risk; the script still reads the HA bars.
   `StrategyReport::standard_fills()` is true only when the setting is on, the chart is Heikin Ashi and the
   market bars were supplied (the debugger and profiler supply none, so they keep the notice). Renko, Kagi,
-  Line Break, Point & Figure and Range ignore it. Paper trading never reads the chart
+  Line Break, Point & Figure and Range ignore it. The chart supplies the candles on a Heikin Ashi chart only
+  (`ChartFrame::standard_bars` -> `WorkerRequest::standard_bars`; script alerts get them in
+  `ChartRun::standard_bars`). `synthetic_fill_notice(chart, standard_fills)` drops the notice for Heikin Ashi
+  with standard fills. Properties has a "Fill orders using standard OHLC" switch
+  (`StrategyProperties::fill_on_standard_ohlc`) over the declaration. Paper trading never reads the chart
   bars: its reference prices and fills use the market's.
 * **Script alerts** run over the same bars as the chart (`ChartRun::feed` of `ChartCard::construction`), and a change of
   chart type or construction starts them over silently (like a change of source or inputs).

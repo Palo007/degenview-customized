@@ -10,8 +10,8 @@ use crate::pine::syntax::token::ValueType;
 use crate::pine_studio::ai::backtest::date_text;
 use crate::pine_studio::inputs::{self, InputValues};
 use crate::pine_studio::properties::{
-    BARS, COMMISSION, COMMISSION_TYPE, DEFAULT_BARS, FROM, INITIAL_CAPITAL, MAX_BARS, ORDER_SIZE,
-    ORDER_SIZE_TYPE, PYRAMIDING, SLIPPAGE, TO,
+    BARS, COMMISSION, COMMISSION_TYPE, DEFAULT_BARS, FILL_ON_STANDARD_OHLC, FROM, INITIAL_CAPITAL,
+    MAX_BARS, ORDER_SIZE, ORDER_SIZE_TYPE, PYRAMIDING, SLIPPAGE, TO,
 };
 use crate::ui::{kit, theme};
 use eframe::egui::Ui;
@@ -161,6 +161,14 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
                 "Orders",
                 base.pyramiding,
             ),
+            definition(
+                FILL_ON_STANDARD_OHLC,
+                "Fill orders using standard OHLC",
+                "Heikin Ashi charts: orders fill at the real market prices.",
+                "Orders",
+                ValueType::Bool,
+                InputValue::Bool(base.fill_orders_on_standard_ohlc),
+            ),
             float(
                 COMMISSION,
                 "Commission",
@@ -283,7 +291,7 @@ mod tests {
     fn the_form_shows_the_declared_values_and_saves_only_changes() {
         let base = StrategySettings::default();
         let schema = schema(&base);
-        assert_eq!(schema.inputs.len(), 10);
+        assert_eq!(schema.inputs.len(), 11);
         let mut values = InputValues::new();
         inputs::apply_edit(
             &mut values,
