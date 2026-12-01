@@ -73,6 +73,10 @@ pub(crate) fn symbol_id(symbol: &str) -> String {
 }
 
 impl MarketSource for Mexc {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

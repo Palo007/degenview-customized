@@ -100,6 +100,10 @@ fn lookback_start_ms(timeframe: Timeframe, requested: i64, now_ms: i64) -> i64 {
 }
 
 impl MarketSource for Alpaca {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

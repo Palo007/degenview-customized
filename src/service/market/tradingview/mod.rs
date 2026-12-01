@@ -100,6 +100,10 @@ fn now_ms() -> i64 {
 }
 
 impl MarketSource for TradingView {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

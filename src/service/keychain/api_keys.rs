@@ -8,6 +8,8 @@
 //! the Keychain: keys live in memory for the session.
 
 use crate::lock::lock;
+use crate::model::DataSource;
+use crate::service::keychain::key_standing::{KeyStamp, KeyStanding};
 use crate::service::keychain::webhook_secrets::{Scope, is_disabled, platform};
 use crate::service::webhook::delivery::SecretStoreError;
 use serde::{Deserialize, Serialize};
@@ -136,6 +138,8 @@ struct AlpacaCache {
 pub struct AlpacaCredentialsStore {
     backend: Box<dyn KeyBackend>,
     cache: Mutex<AlpacaCache>,
+    /// Whether a key is saved and how often it changed, for a frame to read without the lock.
+    standing: KeyStanding,
 }
 
 impl AlpacaCredentialsStore {
@@ -143,7 +147,15 @@ impl AlpacaCredentialsStore {
         Self {
             backend,
             cache: Mutex::new(AlpacaCache::default()),
+            standing: KeyStanding::default(),
         }
+    }
+
+    /// Whether credentials are saved, if known, and how many times they changed in this run.
+    /// Takes no lock and calls no backend, so a frame may ask; [`Self::is_configured`] is what
+    /// finds out.
+    pub fn stamp(&self) -> KeyStamp {
+        self.standing.stamp()
     }
 
     /// The app-wide store.
@@ -175,6 +187,7 @@ impl AlpacaCredentialsStore {
             }
             None => AlpacaCredentials::default(),
         };
+        self.standing.observed(credentials.is_configured());
         cache.credentials = Some(credentials.clone());
         credentials
     }
@@ -191,12 +204,22 @@ impl AlpacaCredentialsStore {
         let found = self.backend.exists(ALPACA_SHARED, ALPACA_ACCOUNT)
             || self.backend.exists(ALPACA_OWN, ALPACA_ACCOUNT);
         cache.exists = Some(found);
+        self.standing.observed(found);
         found
     }
 
-    /// Saves trimmed credentials; incomplete ones remove the saved item.
+    /// Saves trimmed credentials; incomplete ones remove the saved item. Saving what is saved
+    /// already is not a change to the key.
     pub fn save(&self, credentials: &AlpacaCredentials) -> Result<(), SecretStoreError> {
         let normalized = credentials.trimmed();
+        let mut cache = lock(&self.cache);
+        let saved = normalized.is_configured().then_some(&normalized);
+        let before = match (&cache.credentials, cache.exists) {
+            (Some(known), _) => Some(known.is_configured().then_some(known)),
+            (None, Some(false)) => Some(None),
+            (None, Some(true) | None) => None,
+        };
+        let changed = before != Some(saved);
         if normalized.is_configured() {
             let text = serde_json::to_string(&normalized)
                 .map_err(|error| SecretStoreError(error.to_string()))?;
@@ -207,10 +230,9 @@ impl AlpacaCredentialsStore {
             let own = self.backend.delete(ALPACA_OWN, ALPACA_ACCOUNT);
             shared.and(own)?;
         }
-        let mut cache = lock(&self.cache);
+        self.standing.written(normalized.is_configured(), changed);
         cache.credentials = Some(normalized);
         cache.exists = None;
-        drop(cache);
         Ok(())
     }
 }
@@ -232,6 +254,8 @@ struct CmcCache {
 pub struct CoinMarketCapKeyStore {
     backend: Box<dyn KeyBackend>,
     cache: Mutex<CmcCache>,
+    /// Whether a key is saved and how often it changed, like [`AlpacaCredentialsStore::stamp`].
+    standing: KeyStanding,
 }
 
 impl CoinMarketCapKeyStore {
@@ -239,7 +263,14 @@ impl CoinMarketCapKeyStore {
         Self {
             backend,
             cache: Mutex::new(CmcCache::default()),
+            standing: KeyStanding::default(),
         }
+    }
+
+    /// Whether the key is saved, if known, and how many times it changed in this run. Takes no
+    /// lock and calls no backend, so a frame may ask; [`Self::is_configured`] is what finds out.
+    pub fn stamp(&self) -> KeyStamp {
+        self.standing.stamp()
     }
 
     pub fn shared() -> &'static Self {
@@ -256,6 +287,7 @@ impl CoinMarketCapKeyStore {
                 .backend
                 .read(CMC, CMC_ACCOUNT)
                 .filter(|key| !key.is_empty());
+            self.standing.observed(cache.key.is_some());
         }
         cache.key.clone()
     }
@@ -271,37 +303,97 @@ impl CoinMarketCapKeyStore {
         }
         let found = self.backend.exists(CMC, CMC_ACCOUNT);
         cache.exists = Some(found);
+        self.standing.observed(found);
         found
     }
 
     /// Saves the trimmed key; an empty one removes it.
     pub fn save(&self, key: &str) -> Result<(), SecretStoreError> {
         let value = key.trim();
-        if value.is_empty() {
-            return self.remove();
-        }
-        self.backend.write(CMC, CMC_ACCOUNT, value)?;
-        let mut cache = lock(&self.cache);
-        *cache = CmcCache {
-            loaded: true,
-            key: Some(value.to_owned()),
-            exists: None,
-        };
-        drop(cache);
-        Ok(())
+        self.replace((!value.is_empty()).then_some(value))
     }
 
     pub fn remove(&self) -> Result<(), SecretStoreError> {
-        self.backend.delete(CMC, CMC_ACCOUNT)?;
+        self.replace(None)
+    }
+
+    /// Makes `key` the saved one (none removes it). Saving what is saved already is not a change
+    /// to the key.
+    fn replace(&self, key: Option<&str>) -> Result<(), SecretStoreError> {
         let mut cache = lock(&self.cache);
+        let before = match (cache.loaded, cache.exists) {
+            (true, _) => Some(cache.key.as_deref()),
+            (false, Some(false)) => Some(None),
+            (false, Some(true) | None) => None,
+        };
+        let changed = before != Some(key);
+        match key {
+            Some(key) => self.backend.write(CMC, CMC_ACCOUNT, key)?,
+            None => self.backend.delete(CMC, CMC_ACCOUNT)?,
+        }
         *cache = CmcCache {
             loaded: true,
-            key: None,
+            key: key.map(str::to_owned),
             exists: None,
         };
-        drop(cache);
+        self.standing.written(key.is_some(), changed);
         Ok(())
     }
+}
+
+// MARK: Key standing
+
+/// A store of the key a source needs, as the portfolio's history asks after it.
+trait KeyHolder {
+    /// What is known without asking anyone: see [`AlpacaCredentialsStore::stamp`].
+    fn stamp(&self) -> KeyStamp;
+    /// Finds out whether a key is saved (the item's attributes, never the secret, so no prompt)
+    /// and says how it stands. May block on the Keychain.
+    fn sample(&self) -> KeyStamp;
+}
+
+impl KeyHolder for AlpacaCredentialsStore {
+    fn stamp(&self) -> KeyStamp {
+        AlpacaCredentialsStore::stamp(self)
+    }
+
+    fn sample(&self) -> KeyStamp {
+        self.is_configured();
+        AlpacaCredentialsStore::stamp(self)
+    }
+}
+
+impl KeyHolder for CoinMarketCapKeyStore {
+    fn stamp(&self) -> KeyStamp {
+        CoinMarketCapKeyStore::stamp(self)
+    }
+
+    fn sample(&self) -> KeyStamp {
+        self.is_configured();
+        CoinMarketCapKeyStore::stamp(self)
+    }
+}
+
+/// The store of the key `source` needs, or `None` for a source that needs none.
+fn holder(source: DataSource) -> Option<&'static dyn KeyHolder> {
+    match source {
+        DataSource::Alpaca => Some(AlpacaCredentialsStore::shared()),
+        DataSource::CoinMarketCap => Some(CoinMarketCapKeyStore::shared()),
+        _ => None,
+    }
+}
+
+/// How the key `source` needs stands as far as the app knows, or `None` for a source that needs
+/// none. Reads atomics only: no lock, no Keychain, so a frame may call it. `configured` is unknown
+/// until a worker has [`sample_key`]d it or the key was used or saved.
+pub fn key_stamp(source: DataSource) -> Option<KeyStamp> {
+    Some(holder(source)?.stamp())
+}
+
+/// Like [`key_stamp`], but finds out whether the key is saved first. Reads the item's attributes,
+/// never the secret, so it never prompts; it can block on the Keychain, so never from a frame.
+pub fn sample_key(source: DataSource) -> Option<KeyStamp> {
+    Some(holder(source)?.sample())
 }
 
 // MARK: Lookup for the providers

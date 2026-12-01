@@ -85,6 +85,10 @@ const LOCATION_BLOCK: &str = "Binance Futures is not available from your locatio
 const MAX_PER_REQUEST: usize = 1_000;
 
 impl MarketSource for Binance {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

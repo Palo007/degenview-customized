@@ -10,6 +10,10 @@ pub struct DexScreener;
 pub const DEXSCREENER: DexScreener = DexScreener;
 
 impl MarketSource for DexScreener {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     /// DEXScreener publishes no candles on its free tier, so charts come from
     /// GeckoTerminal, which indexes the same pools and does.
     fn fetch_klines(

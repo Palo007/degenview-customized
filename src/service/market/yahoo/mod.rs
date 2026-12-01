@@ -34,6 +34,10 @@ pub struct Yahoo;
 pub const YAHOO: Yahoo = Yahoo;
 
 impl MarketSource for Yahoo {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

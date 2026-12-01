@@ -53,6 +53,10 @@ pub(crate) fn instrument_id(symbol: &str) -> String {
 }
 
 impl MarketSource for Okx {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

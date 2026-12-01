@@ -198,6 +198,12 @@ impl AssetPickerState {
     }
 
     /// Offers only `tabs`, for a caller that cannot use what the others find.
+    /// Offers only what a portfolio can hold. The local picker offers spot markets only, so this
+    /// changes nothing; it keeps callers written for origin's picker (D3) the same.
+    pub fn for_holdings(self) -> Self {
+        self
+    }
+
     pub fn with_tabs(mut self, tabs: &'static [PickerTab]) -> Self {
         self.tabs = tabs;
         self

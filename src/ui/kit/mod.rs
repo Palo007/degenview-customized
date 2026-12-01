@@ -95,8 +95,8 @@ pub use tab_bar::{
     tab_bar_underline_width,
 };
 pub use text::{
-    BOLD, MEDIUM, REGULAR, SEMIBOLD, digits, galley, galley_on, galley_rows, galley_words,
-    paragraph, size, text,
+    BOLD, MEDIUM, REGULAR, SEMIBOLD, centered_paragraph, digits, galley, galley_on, galley_rows,
+    galley_words, paragraph, size, text,
 };
 pub use ticker_icon::{
     cached_logo, chart_icon, chart_icon_with_label, monogram_on, monogram_with, round_image,

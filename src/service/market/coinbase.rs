@@ -42,6 +42,10 @@ impl Coinbase {
 }
 
 impl MarketSource for Coinbase {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

@@ -36,6 +36,10 @@ pub(crate) fn pair(symbol: &str) -> String {
 }
 
 impl MarketSource for Kraken {
+    fn serves_ranges(&self) -> bool {
+        true
+    }
+
     fn fetch_klines(
         &self,
         symbol: &str,

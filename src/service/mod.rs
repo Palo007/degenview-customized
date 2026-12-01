@@ -10,6 +10,7 @@ pub mod liquidation;
 pub mod llm;
 pub mod market;
 pub mod net;
+pub mod notify;
 pub mod portfolio;
 pub mod snapshot;
 pub mod sound;
@@ -214,6 +215,11 @@ pub trait MarketSource {
         let _ = query;
         Ok(Vec::new())
     }
+
+    /// Whether `fetch_klines_range` is implemented, that is, whether the venue serves older pages.
+    fn serves_ranges(&self) -> bool {
+        false
+    }
 }
 
 /// The mode a source is asked for: candles of a day or longer are always the regular session.
@@ -232,6 +238,13 @@ pub(crate) fn reported_sessions(
     sessions: Option<MarketSessions>,
 ) -> Option<MarketSessions> {
     sessions.filter(|sessions| mode == SessionMode::Regular || sessions.has_extended_hours())
+}
+
+/// Whether candles older than the ones held can be had for `source` at `timeframe`: its venue
+/// serves a time range, and its history goes on past one page of the candles it makes
+/// `timeframe` from.
+pub fn pages_back(source: DataSource, timeframe: Timeframe) -> bool {
+    for_source(source).serves_ranges() && source.supports_older_history(timeframe)
 }
 
 pub fn for_source(source: DataSource) -> &'static dyn MarketSource {
