@@ -445,6 +445,28 @@ impl OverlayList {
         })
     }
 
+    /// Sets where an overlay is drawn. An overlay that moves to a pane of its own takes the scale
+    /// group named after it with it; the ones that shared that scale on the chart move to a group
+    /// of their own, named after the first of them, so they do not share the pane's scale.
+    pub fn set_placement(&mut self, id: OverlayId, place: OverlayPlacement) -> bool {
+        let changed = self.edit(id, |o| &mut o.placement, place);
+        if changed && place == OverlayPlacement::NewPane {
+            let sharers: Vec<OverlayId> = self
+                .iter()
+                .filter(|o| o.id != id && o.scale == OverlayScale::Own(id))
+                .map(|o| o.id)
+                .collect();
+            if let Some(first) = sharers.first().copied() {
+                for other in sharers {
+                    if let Some(o) = self.get_mut(other) {
+                        o.scale = OverlayScale::Own(first);
+                    }
+                }
+            }
+        }
+        changed
+    }
+
     /// Moves an overlay in the visual order; `false` when it is already there or unknown.
     pub fn reorder(&mut self, id: OverlayId, to: Move) -> bool {
         let Some(from) = self.position(id) else {
@@ -501,7 +523,7 @@ impl OverlayList {
             OverlayCommand::SetDash(id, dash) => self.edit(id, |o| &mut o.dash, dash),
             OverlayCommand::SetSource(id, source) => self.edit(id, |o| &mut o.source, source),
             OverlayCommand::SetStyle(id, style) => self.edit(id, |o| &mut o.style, style),
-            OverlayCommand::SetPlacement(id, place) => self.edit(id, |o| &mut o.placement, place),
+            OverlayCommand::SetPlacement(id, place) => self.set_placement(id, place),
             OverlayCommand::SetAxisSide(id, side) => self.edit(id, |o| &mut o.axis_side, side),
             OverlayCommand::SetLabel(id, shown) => self.edit(id, |o| &mut o.show_label, shown),
             OverlayCommand::MovePane(id, up) => self.move_pane(id, up),
@@ -718,6 +740,22 @@ mod tests {
         assert!(list.set_scale(OverlayId(2), ScaleChoice::SharedWith(OverlayId(3))));
         assert_eq!(list.get(OverlayId(2)).unwrap().scale, OverlayScale::Main);
         assert!(!list.set_scale(OverlayId(2), ScaleChoice::SharedWith(OverlayId(77))));
+    }
+
+    #[test]
+    fn a_market_moved_to_its_own_pane_leaves_the_ones_that_shared_its_scale() {
+        let mut list = list_of(&["A1USDT", "B1USDT", "C1USDT"]);
+        assert!(list.set_scale(OverlayId(1), ScaleChoice::Own));
+        assert!(list.set_scale(OverlayId(2), ScaleChoice::SharedWith(OverlayId(1))));
+        assert!(list.set_scale(OverlayId(3), ScaleChoice::SharedWith(OverlayId(1))));
+        assert!(list.apply(OverlayCommand::SetPlacement(
+            OverlayId(1),
+            OverlayPlacement::NewPane
+        )));
+        let scale = |list: &OverlayList, id| list.get(OverlayId(id)).unwrap().effective_scale();
+        assert_eq!(scale(&list, 1), OverlayScale::Own(OverlayId(1)));
+        assert_eq!(scale(&list, 2), OverlayScale::Own(OverlayId(2)));
+        assert_eq!(scale(&list, 3), OverlayScale::Own(OverlayId(2)));
     }
 
     #[test]
