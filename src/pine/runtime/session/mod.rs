@@ -202,6 +202,9 @@ pub struct Session {
     /// depend on how fast the machine is.
     clock: fn() -> Instant,
     cancellation: Option<Arc<AtomicBool>>,
+    /// The `break` or `continue` on its way out of a structure used for its value
+    /// ([`Session::leave_value`]), until the statement holding that structure takes it.
+    leaving: Option<Flow>,
     /// Present only in a debugging or profiling session; every hook below tests it and does nothing
     /// otherwise.
     hooks: Option<Box<Hooks>>,

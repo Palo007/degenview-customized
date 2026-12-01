@@ -227,6 +227,7 @@ impl Session {
             deadline_at: None,
             clock: Instant::now,
             cancellation: None,
+            leaving: None,
             hooks: None,
             strategy_override: None,
         };
