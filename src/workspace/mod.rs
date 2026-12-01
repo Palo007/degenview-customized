@@ -45,6 +45,7 @@ use watchlist::WatchlistPane;
 mod alerts;
 mod alerts_pane;
 mod arrange;
+mod chart_only;
 mod chart;
 mod copilot;
 mod drawing;
@@ -190,6 +191,8 @@ pub struct ChartWorkspace {
     /// The chart shown alone in the grid (Alt+Enter), until it is toggled back, closed or moved,
     /// or the grid is arranged. Never saved.
     maximized: Option<u64>,
+    /// Only the charts shown (Ctrl+Shift+F). Never saved.
+    chart_only: chart_only::ChartOnly,
     next_id: u64,
     indicator_picker: IndicatorPicker,
     symbol_picker: SymbolPicker,
@@ -350,6 +353,7 @@ impl ChartWorkspace {
             sync_hub: SyncHub::default(),
             focused: None,
             maximized: None,
+            chart_only: chart_only::ChartOnly::default(),
             next_id: 1,
             indicator_picker: IndicatorPicker::new(Some(store.clone())),
             symbol_picker: SymbolPicker::new(store.clone()),
@@ -671,11 +675,16 @@ impl ChartWorkspace {
         // and live ticks wake the window themselves.
         ctx.request_repaint_after(Duration::from_secs(1));
 
-        let mut actions = egui::Panel::top("workspace_toolbar")
-            .exact_size(ui::kit::bar::HEIGHT)
-            .frame(egui::Frame::new().fill(ui::theme::chrome()))
-            .show(ui, |ui| self.show_toolbar(ui, &ctx))
-            .inner;
+        let chart_only = self.chart_only.on;
+        let mut actions = if chart_only {
+            Vec::new()
+        } else {
+            egui::Panel::top("workspace_toolbar")
+                .exact_size(ui::kit::bar::HEIGHT)
+                .frame(egui::Frame::new().fill(ui::theme::chrome()))
+                .show(ui, |ui| self.show_toolbar(ui, &ctx))
+                .inner
+        };
 
         if self.replay.is_bar_visible() {
             egui::Panel::top("replay_bar")
@@ -692,23 +701,25 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_replay_bar(ui));
         }
 
-        let rail_actions = egui::Panel::left("tool_rail")
-            .exact_size(tool_sidebar::WIDTH)
-            .resizable(false)
-            .frame(egui::Frame::new().fill(ui::theme::chrome()))
-            .show(ui, |ui| self.show_tool_rail(ui))
-            .inner;
-        actions.extend(rail_actions);
+        if !chart_only {
+            let rail_actions = egui::Panel::left("tool_rail")
+                .exact_size(tool_sidebar::WIDTH)
+                .resizable(false)
+                .frame(egui::Frame::new().fill(ui::theme::chrome()))
+                .show(ui, |ui| self.show_tool_rail(ui))
+                .inner;
+            actions.extend(rail_actions);
 
-        actions.extend(self.show_alerts_pane(ui));
-        self.show_watchlist_panel(ui, &ctx);
-        self.show_market_flow_panel(ui, &ctx);
+            actions.extend(self.show_alerts_pane(ui));
+            self.show_watchlist_panel(ui, &ctx);
+            self.show_market_flow_panel(ui, &ctx);
 
-        actions.extend(self.show_trade_panels(ui, paper));
+            actions.extend(self.show_trade_panels(ui, paper));
+        }
 
         self.show_broker_dialogs(&ctx);
         self.sync_context_panels();
-        if self.context.tree_chart.is_some() {
+        if !chart_only && self.context.tree_chart.is_some() {
             egui::Panel::right(egui::Id::new(("object_tree", self.id)))
                 .resizable(true)
                 .default_size(280.0)
@@ -721,7 +732,7 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_tree_panel(ui));
         }
-        if self.context.stats_chart.is_some() {
+        if !chart_only && self.context.stats_chart.is_some() {
             egui::Panel::right(egui::Id::new(("session_stats", self.id)))
                 .resizable(true)
                 .default_size(340.0)
@@ -734,7 +745,7 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_stats_panel(ui));
         }
-        if self.context.logs.chart.is_some() {
+        if !chart_only && self.context.logs.chart.is_some() {
             egui::Panel::right(egui::Id::new(("pine_logs", self.id)))
                 .resizable(true)
                 .default_size(320.0)
@@ -747,7 +758,9 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_logs_panel(ui));
         }
-        actions.extend(self.show_copilot_panel(ui, &ctx));
+        if !chart_only {
+            actions.extend(self.show_copilot_panel(ui, &ctx));
+        }
         if self.context.table_chart.is_some() {
             egui::Panel::bottom(egui::Id::new(("chart_table", self.id)))
                 .resizable(true)
@@ -757,13 +770,15 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_table_panel(ui));
         }
 
-        egui::CentralPanel::default()
+        let grid = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(ui::theme::background())
                     .inner_margin(egui::Margin::same(10)),
             )
             .show(ui, |ui| self.render_grid(ui, &mut lock(paper), window));
+        self.chart_only.grid = Some(grid.response.rect);
+        self.show_chart_only_exit(&ctx);
         // After the charts, so a drawing that takes typed text (a table's cell) has had it.
         self.handle_type_ahead(&ctx);
         if let Some(item) = self.watchlist_pane.take_new_tab_request() {

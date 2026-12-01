@@ -260,6 +260,11 @@ fn show_window(
     ui.push_id(window.active, |ui| {
         show_tab(ui, env, window.active, &content, chart_info);
     });
+    // After the tab, so a Pine Studio debug session has taken the F11 that is Step Into there.
+    if focused && ui.input_mut(|input| shortcut::TOGGLE_FULLSCREEN.consume(input)) {
+        let fullscreen = ui.input(|input| input.viewport().fullscreen == Some(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fullscreen));
+    }
     let banner = crate::ui::alert::banner::show(&ctx, &mut lock(&env.alert_banner), now_ms());
     if let Some(alert_id) = banner.opened
         && let Ok(mut pending) = env.app_actions.lock()

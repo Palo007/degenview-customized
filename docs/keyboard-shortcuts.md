@@ -129,9 +129,21 @@ Read in `ui/drawing/layer/mod.rs`, not through `ui/shortcut.rs`.
 While a replay is open: Shift+↓ plays or pauses (`REPLAY_PLAY_PAUSE`), Shift+← and Shift+→ step one
 bar (`REPLAY_STEP_BACK`, `REPLAY_STEP_FORWARD`), read in `ui/replay/bar.rs`.
 
+## Window
+
+- Full screen: F11 off the Mac, Ctrl+Cmd+F on it (`TOGGLE_FULLSCREEN`). `app/window.rs` consumes it
+  after the active tab is shown and sends `ViewportCommand::Fullscreen`. F11 stays Step Into while a
+  Pine Studio debug session exists: `debug_shortcuts` then consumes it, so the window never sees it
+  (`no_two_actions_share_a_chord` lists the pair). With no session F11 starts nothing in Pine Studio.
+- Chart only: Ctrl+Shift+F, Cmd+Shift+F on a Mac (`CHART_ONLY`; ours, TradingView has no key).
+  Per chart tab, view state, not saved (`workspace/chart_only.rs`). Hides the toolbar, tool rail,
+  alerts pane, watchlist, market flow, trade panels, Object tree, session stats, Pine logs and the
+  co-pilot; the window tab strip and the replay bar stay. A bare `Icon::Restore` button at the grid's
+  top-right corner, or the key, brings them back. Not read while typing.
+
 ## Not yet
 
 The plan for these, with a prompt per tier: [Keyboard shortcuts roadmap](keyboard-shortcuts-roadmap.md).
 
-TradingView keys not bound here: fullscreen. The TradingView keys named here
+The TradingView keys named here
 are as recalled, not checked against its published hotkey list.

@@ -571,6 +571,20 @@ pub const TOGGLE_COPILOT: Shortcut = Shortcut::new(
     &[Chord::new(Key::C).alt().shift()],
 );
 
+/// Puts the window in full screen and back. F11 off the Mac, Ctrl+Cmd+F on it (the platform
+/// conventions). F11 stays Step Into while a Pine Studio debug session exists.
+pub const TOGGLE_FULLSCREEN: Shortcut = Shortcut::new(
+    &[Chord::new(Key::F).control().primary()],
+    &[Chord::new(Key::F11)],
+);
+
+/// Shows only the charts of the tab, or brings the toolbars and panels back. TradingView has no
+/// key for it; Ctrl+Shift+F (Cmd+Shift+F on the Mac) is ours.
+pub const CHART_ONLY: Shortcut = Shortcut::new(
+    &[Chord::new(Key::F).primary().shift()],
+    &[Chord::new(Key::F).primary().shift()],
+);
+
 /// Hides or shows every drawing on the chart.
 pub const HIDE_DRAWINGS: Shortcut = Shortcut::new(
     &[Chord::new(Key::H).control().alt()],
@@ -710,7 +724,7 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 79] = [
+    pub(crate) const ALL: [(&str, Shortcut); 81] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),
@@ -726,6 +740,8 @@ pub(crate) mod tests {
         ("debug step over", DEBUG_STEP_OVER),
         ("debug step into", DEBUG_STEP_INTO),
         ("debug step out", DEBUG_STEP_OUT),
+        ("fullscreen", TOGGLE_FULLSCREEN),
+        ("chart only", CHART_ONLY),
         ("debug step bar", DEBUG_STEP_BAR),
         ("debug stop", DEBUG_STOP),
         ("debug restart", DEBUG_RESTART),
@@ -932,8 +948,11 @@ pub(crate) mod tests {
                         let pair = |a: &str, b: &str| {
                             [*name, *other].contains(&a) && [*name, *other].contains(&b)
                         };
+                        // F11 is Step Into while a Pine Studio debug session exists, and Full
+                        // screen otherwise.
                         let scoped = pair("select next occurrence", "duplicate drawing")
-                            || pair("find next", "group drawings");
+                            || pair("find next", "group drawings")
+                            || pair("debug step into", "fullscreen");
                         if scoped {
                             continue;
                         }
@@ -1105,6 +1124,36 @@ pub(crate) mod tests {
         assert_eq!(DEBUG_STEP_OUT.label_for(false), "Shift+F11");
         // F11 is the system's on a Mac: Step Into is F7 there.
         assert!(!DEBUG_STEP_INTO.matches_for(true, Key::F11, none));
+    }
+
+    #[test]
+    fn fullscreen_is_f11_off_the_mac_and_ctrl_cmd_f_on_it() {
+        let none = Modifiers::default();
+        let ctrl_cmd = Modifiers {
+            ctrl: true,
+            command: true,
+            mac_cmd: true,
+            ..none
+        };
+        assert!(TOGGLE_FULLSCREEN.matches_for(false, Key::F11, none));
+        assert!(!TOGGLE_FULLSCREEN.matches_for(false, Key::F, ctrl()));
+        assert!(TOGGLE_FULLSCREEN.matches_for(true, Key::F, ctrl_cmd));
+        assert!(!TOGGLE_FULLSCREEN.matches_for(true, Key::F11, none));
+        assert_eq!(TOGGLE_FULLSCREEN.label_for(false), "F11");
+        assert_eq!(TOGGLE_FULLSCREEN.label_for(true), "⌃⌘F");
+    }
+
+    #[test]
+    fn chart_only_matches_its_chord() {
+        let shift = |base: Modifiers| Modifiers {
+            shift: true,
+            ..base
+        };
+        assert!(CHART_ONLY.matches_for(false, Key::F, shift(ctrl())));
+        assert!(!CHART_ONLY.matches_for(false, Key::F, ctrl()));
+        assert!(CHART_ONLY.matches_for(true, Key::F, shift(cmd())));
+        assert_eq!(CHART_ONLY.label_for(false), "Ctrl+Shift+F");
+        assert_eq!(CHART_ONLY.label_for(true), "⇧⌘F");
     }
 
     #[test]

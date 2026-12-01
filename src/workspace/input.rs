@@ -44,6 +44,7 @@ impl ChartWorkspace {
         if !typing && ui.input_mut(|input| shortcut::TOGGLE_OBJECT_TREE.consume(input)) {
             self.toggle_focused_object_tree();
         }
+        self.chart_only_key(ui, typing);
         if !typing && ui.input_mut(|input| shortcut::TOGGLE_COPILOT.consume(input)) {
             self.copilot.toggle();
         }

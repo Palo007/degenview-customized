@@ -60,6 +60,8 @@ pub const GROUPS: &[Group] = &[
             chord("Previous tab", shortcut::PREVIOUS_TAB),
             chord("Settings", shortcut::OPEN_SETTINGS),
             chord("Save layout", shortcut::SAVE),
+            chord("Full screen", shortcut::TOGGLE_FULLSCREEN),
+            chord("Chart only", shortcut::CHART_ONLY),
             chord("Undo", shortcut::UNDO),
             chord("Redo", shortcut::REDO),
         ],

@@ -31,7 +31,7 @@ a session exists and the panel says the session is running the old text; Restart
 | Start / Continue | ⌃⌘Y | F5 |
 | Pause | ⌃⌘P | F6 |
 | Step Over | F6 | F10 |
-| Step Into | F7 | F11 |
+| Step Into | F7 | F11 (only while a session exists; otherwise F11 is Full screen) |
 | Step Out | F8 | Shift+F11 |
 | Step Bar | ⌃⌘B | F7 |
 | Stop | ⌘. | Shift+F5 |

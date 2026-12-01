@@ -529,8 +529,13 @@ fn the_shortcuts_drive_the_session() {
     } else {
         (egui::Key::F10, egui::Key::F11)
     };
-    // Step Into with no session starts one on the first statement.
-    rig.press(into);
+    // Step Into starts a session on the first statement. Off the Mac its key is Full screen
+    // until a session exists, so the first step comes from the command.
+    if shortcut::is_mac() {
+        rig.press(into);
+    } else {
+        rig.run(DebugCommand::StepInto);
+    }
     rig.paused();
     assert_eq!(rig.stopped_line(), Some(8));
     rig.press(over);
@@ -539,6 +544,31 @@ fn the_shortcuts_drive_the_session() {
     rig.press(into);
     rig.paused();
     assert_eq!(rig.stopped_line(), Some(4));
+}
+
+#[test]
+fn f11_steps_into_only_while_debugging() {
+    let mut rig = Rig::new("f11");
+    rig.gutter(GutterEvent::Toggle { line: 9 });
+    if shortcut::is_mac() {
+        return; // F11 is the system's there; Step Into is F7.
+    }
+    rig.press(egui::Key::F11);
+    assert!(!rig.manager.debug.has_session(), "F11 starts no session");
+    rig.run(DebugCommand::StepInto);
+    rig.paused();
+    assert_eq!(rig.stopped_line(), Some(8));
+    rig.press(egui::Key::F10);
+    rig.paused();
+    assert_eq!(rig.stopped_line(), Some(9));
+    rig.press(egui::Key::F11);
+    rig.paused();
+    assert_eq!(rig.stopped_line(), Some(4), "F11 steps into the call");
+    // The key was taken: the window's Full screen does not see it.
+    let seen = rig
+        .ctx
+        .input(|input| shortcut::TOGGLE_FULLSCREEN.peek(input));
+    assert!(!seen);
 }
 
 #[test]

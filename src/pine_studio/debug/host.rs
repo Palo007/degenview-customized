@@ -62,7 +62,10 @@ impl PineStudio {
 
     /// The debugger's shortcuts. Nothing here is typed text, so they work with the editor focused.
     pub(in crate::pine_studio) fn debug_shortcuts(&mut self, ctx: &egui::Context) {
-        let pressed = ctx.input(|input| {
+        // F11 is Step Into only while a session exists: the app's Full screen key otherwise, which
+        // the window reads after the tab. Then the step chords are taken here, so it does not.
+        let in_session = self.debug.has_session();
+        let pressed = ctx.input_mut(|input| {
             [
                 (shortcut::DEBUG_CONTINUE, DebugCommand::Continue),
                 (shortcut::DEBUG_PAUSE, DebugCommand::Pause),
@@ -74,7 +77,17 @@ impl PineStudio {
                 (shortcut::DEBUG_RESTART, DebugCommand::Restart),
             ]
             .into_iter()
-            .filter(|(chord, _)| chord.peek(input))
+            .filter(|(chord, command)| {
+                let steps = matches!(command, DebugCommand::StepInto | DebugCommand::StepOut);
+                if steps && in_session {
+                    chord.consume(input)
+                } else if *command == DebugCommand::StepInto && !shortcut::is_mac() {
+                    // No session: F11 is Full screen, not the start of one.
+                    false
+                } else {
+                    chord.peek(input)
+                }
+            })
             .map(|(_, command)| command)
             .collect::<Vec<_>>()
         });
