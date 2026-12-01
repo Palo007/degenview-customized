@@ -100,14 +100,31 @@
   cleared at a new bar and at the close. Never add `RuntimeState` fields for this: cloned per tick,
   one extra set measured 11% slower with four sessions.
 - Builtin variables read with `[]` (`hlcc4[1]`, `ta.tr[1]`) are recorded by `read_history_builtins`
-  at each confirmed bar's end; names found once by `history_builtin_names`. Not inside
-  `request.security`.
+  at each confirmed bar's end; names found once by `history_builtin_names`. Inside
+  `request.security` the same call runs in the request's frame, before its candle is committed
+  (`evaluate_higher_timeframe`), so `ta.tr[1]` reads the requested series' previous bar.
 - Breakpoints and watches: local `scriptDebug.state` setting (never synced; in `sync::record::policy`'s local
   keys).
 - `once` finished flag: `RuntimeState::once_finished` (by site key), deliberately in working state:
   a rolled-back unconfirmed realtime tick keeps the structure active until the block runs on a
   closing tick (as TradingView documents). Condition evaluated every bar (like `if`) so `ta.*` keeps
   history.
+- Map `for [key, value] in m` uses the map's insertion order and reads each value when its
+  iteration starts. Replacing a value does not change the order; adding or removing a key during
+  direct iteration raises `PINE4039`, including changes through aliases. This follows the documented
+  TradingView restriction on changing a map's size; the exact error timing and visibility of
+  replacement values have not been verified on TradingView. A `map<float, V>` exposes numeric keys
+  as floats, including whole-number keys that share the internal lookup key with an integer.
+- A map made with `map.new<K, V>()` keeps its declared types and refuses a write of any other
+  (`PINE4040` at run time; `PINE3073` when the checker knows the types): `put` and `put_all` widen an
+  int to a float and take `na` as a value, nothing else. A slot declared as a script type or enum is
+  only checked to be an object handle or an enum member; which type it is, is the checker's. A refused
+  `put_all` stores nothing. `map.new<K, V>(...)` takes no arguments (`PINE3072`).
+  Checked on TradingView (2026-11-25): `put`/`put_all` with a wrong key or value type, and
+  `map.new<K, V>(1)`, are compile errors; a `map<string, int>` goes into `put_all` of a
+  `map<string, float>` and into a `map<float, float>` parameter, but a `map<float, float>` does not
+  go into a `map<int, float>`, and a `map<int, float>` cannot be assigned to a `map<float, float>`
+  variable (`Ty::assignable`: a call may widen, an assignment may not).
 - `matrix.*`: `matrix_builtins` (names in `MEMBERS`, offered directly by the editor).
   - Element arithmetic (`sum`, `diff`, `mult`) via `operators::apply` (ints stay ints, `na`
     propagates); float numerics (`pow`, `kron`, linear algebra) convert to
@@ -293,6 +310,11 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
 - **Alerts.** `alert()` does nothing while a request runs (`security_depth > 0`: a slice, or a
   function the expression calls): only the chart's own run fires alerts, and the once-per-bar ledger
   stays its own.
+- **Returned references.** `ReferenceExport` copies arrays, maps, matrices and user-defined objects
+  from the request's state to the chart's. It remaps nested references as part of the same copy
+  (including inside tuples), so repeated references still point to one object and cycles survive.
+  Missing or unsupported handles, such as drawings, become `na` rather than being read in the
+  chart's state.
 - **Adding a read-only member.** Add a new array/map/matrix query to `READ_ONLY_MEMBERS`, or a
   slice will treat it as a write and replay more than needed.
 
