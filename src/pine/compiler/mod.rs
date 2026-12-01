@@ -132,6 +132,7 @@ fn compile_internal(
     let mut resolutions = HashMap::new();
     let mut constant_fills = HashSet::new();
     let mut blanks = HashMap::new();
+    let mut request_blanks = HashMap::new();
     if !has_early_error {
         let mut checked = super::check::type_checker::TypeChecker::check_program(
             &statements,
@@ -154,6 +155,7 @@ fn compile_internal(
         resolutions = checked.resolutions;
         constant_fills = checked.constant_fills;
         blanks = checked.blanks;
+        request_blanks = checked.request_blanks;
         diagnostics.extend(super::check::constant_division::validate(&statements));
         diagnostics.extend(super::check::name_check::validate(
             &statements,
@@ -182,6 +184,7 @@ fn compile_internal(
         method_names,
         resolutions,
         constant_fills,
+        request_blanks,
         exported_names: parser.exported_names().clone(),
         imports: linked.imports,
         statement_ends: parser.statement_ends(),

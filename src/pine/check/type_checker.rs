@@ -78,6 +78,9 @@ pub struct Checked {
     /// The structures and functions that give something other than `na` where their last line
     /// gives nothing, by the source offset they start at (see [`Blank`]).
     pub blanks: HashMap<usize, Blank>,
+    /// The same for `request.security` calls, by call-site number: what one gives before its
+    /// expression has a value.
+    pub request_blanks: HashMap<usize, Blank>,
 }
 
 type Scope = HashMap<String, Inferred>;
@@ -112,6 +115,7 @@ pub struct TypeChecker {
     user_type_histories: HashSet<usize>,
     constant_fills: HashSet<usize>,
     blanks: HashMap<usize, Blank>,
+    request_blanks: HashMap<usize, Blank>,
     /// What each callable gives where its body's last line gives nothing, like `returns`.
     returns_blank: Vec<Blank>,
     /// The [`Blank`] of the statement just checked, which a block gives when it is the last.
@@ -184,6 +188,7 @@ impl TypeChecker {
             user_type_histories: HashSet::new(),
             constant_fills: HashSet::new(),
             blanks: HashMap::new(),
+            request_blanks: HashMap::new(),
             returns_blank: vec![Blank::Na; callables_len],
             gives: Blank::Na,
             untyped_parameters: HashSet::new(),
@@ -215,6 +220,7 @@ impl TypeChecker {
             user_type_histories: checker.user_type_histories,
             constant_fills: checker.constant_fills,
             blanks: checker.blanks,
+            request_blanks: checker.request_blanks,
         }
     }
 
@@ -229,6 +235,7 @@ impl TypeChecker {
         self.user_type_histories.clear();
         self.blanks.clear();
         self.bool_arguments.clear();
+        self.request_blanks.clear();
         self.gives = Blank::Na;
         self.last = Inferred::Unknown;
         self.current = None;
@@ -541,6 +548,9 @@ impl TypeChecker {
         match expression {
             Expression::Statement(statement, _) => noted(statement.range().start.offset),
             Expression::Tuple(_, range) => noted(range.start.offset),
+            Expression::Call { name, site, .. } if name == "request.security" => {
+                self.request_blanks.get(site).copied().unwrap_or_default()
+            }
             Expression::Call { site, .. } | Expression::MethodCall { site, .. } => {
                 match self.resolutions.get(site) {
                     // What a call gives is a bool when the argument it hands to the parameter
@@ -1143,6 +1153,21 @@ impl TypeChecker {
                     Some(Qualifier::Input)
                 },
             );
+        }
+        if name == "request.security"
+            && let Some((_, (argument, value))) = arguments
+                .iter()
+                .zip(&values)
+                .enumerate()
+                .find(|(position, (argument, _))| evaluates_expression(name, *position, argument))
+        {
+            let blank = self.value_blank(&argument.value, *value);
+            if blank != Blank::Na {
+                self.request_blanks.insert(site, blank);
+            }
+            if blank == Blank::False {
+                return Inferred::Known(ValueType::Bool, Some(Qualifier::Series));
+            }
         }
         if name == "alert" || name == "alertcondition" {
             self.check_alert_message(name, arguments, &values, range);

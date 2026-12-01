@@ -322,7 +322,6 @@ fn a_var_loop_filled_on_the_live_bar_is_rolled_back_with_the_tick() {
     );
 }
 
-
 #[test]
 fn a_librarys_bool_and_var_loop_behave_as_the_scripts_do() {
     struct Library;
