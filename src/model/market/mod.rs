@@ -17,4 +17,5 @@ pub(in crate::model) mod session;
 pub(in crate::model) mod source;
 pub(in crate::model) mod timeframe;
 pub mod trend;
+pub mod us_session;
 pub mod venue;

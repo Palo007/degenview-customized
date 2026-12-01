@@ -17,8 +17,12 @@
 use crate::format::{civil_from_days, days_from_civil};
 use crate::model::{Kline, TimeUnit, Timeframe};
 
+mod calendar;
+mod grid;
 mod plan;
 
+pub use calendar::Calendar;
+pub use grid::Grid;
 pub use plan::FoldPlan;
 
 const DAY_MS: i64 = 86_400_000;
@@ -60,6 +64,12 @@ pub fn next_bucket_start_ms(tf: Timeframe, t_ms: i64) -> i64 {
         TimeUnit::Week => start + count * 7 * DAY_MS,
         TimeUnit::Month => month_start_ms(month_index(start.div_euclid(DAY_MS)) + count),
     }
+}
+
+/// The first Monday of `year`, in days since the epoch.
+fn first_monday(year: i64) -> i64 {
+    let january = days_from_civil(year, 1, 1);
+    january + (-(january + DAYS_BEFORE_FIRST_MONDAY)).rem_euclid(7)
 }
 
 /// Months since 1970-01 of the month holding `days` (since the epoch).
