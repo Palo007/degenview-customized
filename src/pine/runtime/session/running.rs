@@ -267,7 +267,7 @@ impl Session {
         let mut context = RuntimeContext::new(candle.clone(), flags);
         if self.is_strategy() {
             self.working.broker.process(
-                candle.clone(),
+                self.fill_candle(&candle),
                 self.working.bar_index as usize,
                 self.mintick,
             );
@@ -348,7 +348,21 @@ impl Session {
         self.program.declaration.script_type == ScriptType::Strategy
     }
 
+    /// The candle orders fill against: on a Heikin Ashi chart with `fill_orders_on_standard_ohlc`,
+    /// the market candle that opened at the same time; otherwise the bar the script reads.
+    fn fill_candle(&self, candle: &Kline) -> Kline {
+        if self.working.broker.settings.fill_orders_on_standard_ohlc
+            && self.symbol.chart == crate::model::ChartKind::HeikinAshi
+            && let Some(bars) = &self.standard_bars
+            && let Ok(index) = bars.binary_search_by_key(&candle.open_time, |bar| bar.open_time)
+        {
+            return bars[index].clone();
+        }
+        candle.clone()
+    }
+
     fn finish_strategy_bar(&mut self, candle: Kline) {
+        let candle = self.fill_candle(&candle);
         let close = candle.close;
         let candle_for_risk = candle.clone();
         if self
@@ -438,10 +452,13 @@ impl Session {
                 .collect(),
             alerts: w.alerts.clone(),
             strategy: if self.is_strategy() {
-                Some(crate::pine::strategy::StrategyReport {
-                    chart: self.symbol.chart,
-                    ..w.broker.report()
-                })
+                let mut report = w.broker.report();
+                report.chart = self.symbol.chart;
+                // Only a run that had the market's bars filled on them.
+                if self.standard_bars.is_none() {
+                    report.settings.fill_orders_on_standard_ohlc = false;
+                }
+                Some(report)
             } else {
                 None
             },

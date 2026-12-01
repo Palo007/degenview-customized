@@ -119,8 +119,9 @@ contradicts "Unsupported behavior is never silent" in `docs/agent-guides/pine.md
 script on each fill tick (up to four times per historical bar, with rollback between), so an order placed
 after the open fill can fill on the same bar's high, low or close. Ours runs `broker.process`, then the script
 once, then commits (`session.rs:677-701`). `close_entries_rule = "ANY"` is dropped the same way (it behaves as FIFO).
-`fill_orders_on_standard_ohlc` is a documented no-op (`docs/chart-types.md`: strategies fill at a price-based
-chart's constructed prices and the report says so), so it stays quiet; the first audit pass listed it in error.
+`fill_orders_on_standard_ohlc` is honoured on Heikin Ashi charts (fills use the market candle with the same
+open time) and a documented no-op on Renko, Kagi, Line Break, Point & Figure and Range (`docs/chart-types.md`:
+those fill at constructed prices and the report says so), so it stays quiet.
 
 **16. `process_orders_on_close` fills market orders only** (`session.rs:726`, `broker.rs:472`).
 `fill_market_orders_at_close` uses `is_market()`, so a limit or stop order the close already satisfies waits
@@ -397,7 +398,7 @@ change except on the workload the PR targets, and PRs touching state or rollback
 2. Broker order book (1).
 3. Warnings for silently ignored settings that change results (15). Done: `calc_on_order_fills = true` and
    `close_entries_rule` other than `"FIFO"`. Not warned, on purpose: `max_bars_back` (18), lone `trail_offset` (27),
-   `fill_orders_on_standard_ohlc` (documented no-op).
+   `fill_orders_on_standard_ohlc` (honoured on Heikin Ashi, documented no-op elsewhere).
 4. History of built-in variables (5). Done: the program is scanned once for `name[n]` where `name` is a builtin
    variable (`symbol_catalog::is_variable`) that `commit_histories` does not record itself; those names are
    read at the end of every confirmed bar (`Session::read_history_builtins`) and kept like variables. A script

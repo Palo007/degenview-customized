@@ -161,6 +161,8 @@ pub struct Session {
     /// The length of the chart's own bars when it cannot be read off their open times: a
     /// price-based chart's bars follow price, not time.
     pub fixed_bar_seconds: Option<f64>,
+    /// The market's own candles under a Heikin Ashi chart, for `fill_orders_on_standard_ohlc`.
+    pub standard_bars: Option<Arc<Vec<Kline>>>,
     pub(crate) drawing_limits: drawings::DrawingLimits,
     supplied_mintick: Option<f64>,
     pub(crate) deadline_at: Option<Instant>,

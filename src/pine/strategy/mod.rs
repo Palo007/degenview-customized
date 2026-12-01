@@ -36,6 +36,9 @@ pub struct StrategySettings {
     pub currency: Option<String>,
     pub process_orders_on_close: bool,
     pub calc_on_every_tick: bool,
+    /// `fill_orders_on_standard_ohlc`: on a Heikin Ashi chart, fill orders at the market's own
+    /// prices, not the averaged bars'. Other constructed charts ignore it.
+    pub fill_orders_on_standard_ohlc: bool,
     /// New entry orders on bars outside it are dropped; exits and closes still fill.
     pub date_range: Option<properties::DateRange>,
 }
@@ -53,6 +56,7 @@ impl Default for StrategySettings {
             currency: None,
             process_orders_on_close: false,
             calc_on_every_tick: false,
+            fill_orders_on_standard_ohlc: false,
             date_range: None,
         }
     }
@@ -226,6 +230,13 @@ pub struct StrategyReport {
 }
 
 impl StrategyReport {
+    /// Whether this run's orders filled at the market's own prices although the chart is Heikin
+    /// Ashi. False when the market bars were not supplied (the settings snapshot says so).
+    #[allow(dead_code)] // the report's notice reads it from the next slice on
+    pub fn standard_fills(&self) -> bool {
+        self.settings.fill_orders_on_standard_ohlc && self.chart == crate::model::ChartKind::HeikinAshi
+    }
+
     pub fn net_profit(&self) -> f64 {
         self.trades.iter().map(|trade| trade.profit).sum()
     }

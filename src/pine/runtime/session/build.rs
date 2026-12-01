@@ -204,6 +204,7 @@ impl Session {
             chart_bar_seconds: None,
             alert_mode: false,
             fixed_bar_seconds: None,
+            standard_bars: None,
             drawing_limits,
             supplied_mintick,
             deadline_at: None,

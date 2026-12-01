@@ -276,3 +276,86 @@ fn a_strategy_on_a_price_based_chart_says_its_fills_are_constructed_prices() {
     );
     assert!(crate::ui::pine::report::synthetic_fill_notice(ChartKind::Standard).is_none());
 }
+
+fn market() -> Vec<Kline> {
+    (0..5)
+        .map(|index| {
+            let base = 100.0 + index as f64 * 7.0;
+            Kline {
+                open_time: index as i64 * HOUR,
+                close_time: (index as i64 + 1) * HOUR - 1,
+                open: base,
+                high: base + 9.0,
+                low: base - 4.0,
+                close: base + 3.0,
+                volume: 1.0,
+            }
+        })
+        .collect()
+}
+
+/// A strategy that buys on bar 1 and sells on bar 3, run on `bars` of `chart` with the market's
+/// own candles supplied.
+fn standard_strategy(
+    flag: bool,
+    bars: &[Kline],
+    chart: ChartKind,
+) -> crate::pine::strategy::StrategyReport {
+    let source = format!(
+        "//@version=6\nstrategy(\"S\", overlay = true, fill_orders_on_standard_ohlc = {flag})\n\
+         if bar_index == 1\n    strategy.entry(\"L\", strategy.long)\n\
+         if bar_index == 3\n    strategy.close(\"L\")"
+    );
+    let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let symbol = SymbolInfo {
+        ticker: "BTCUSDT".to_owned(),
+        ticker_id: "BINANCE:BTCUSDT".to_owned(),
+        chart,
+        ..SymbolInfo::default()
+    };
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        symbol,
+        None,
+        None,
+    );
+    session.fixed_bar_seconds = Some(3_600.0);
+    session.standard_bars = Some(std::sync::Arc::new(market()));
+    session.load_history(bars, false, None).expect("history runs");
+    session.output().strategy.expect("a strategy report")
+}
+
+#[test]
+fn standard_ohlc_fills_use_market_prices_on_heikin_ashi() {
+    let real = market();
+    let ha = build_with(Construction::HeikinAshi, &real, i64::MAX / 2).klines();
+    assert_ne!(ha[2].open, real[2].open);
+    let report = standard_strategy(true, &ha, ChartKind::HeikinAshi);
+    assert!(report.standard_fills());
+    assert_eq!(report.trades.len(), 1);
+    assert_eq!(report.trades[0].entry_price, real[2].open);
+}
+
+#[test]
+fn standard_ohlc_fills_are_off_by_default() {
+    let real = market();
+    let ha = build_with(Construction::HeikinAshi, &real, i64::MAX / 2).klines();
+    let report = standard_strategy(false, &ha, ChartKind::HeikinAshi);
+    assert!(!report.standard_fills());
+    assert_eq!(report.trades[0].entry_price, ha[2].open);
+}
+
+#[test]
+fn standard_ohlc_is_ignored_on_renko() {
+    let real = candles(&[10.0, 12.5, 11.0, 9.0, 8.0, 7.0]);
+    let bricks = build_with(renko(1.0), &real, i64::MAX / 2).klines();
+    let report = standard_strategy(true, &bricks, ChartKind::Renko);
+    assert!(!report.standard_fills());
+    if let Some(trade) = report.trades.first() {
+        assert!(bricks.iter().any(|brick| brick.open == trade.entry_price));
+    }
+}

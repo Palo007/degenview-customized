@@ -419,6 +419,9 @@ fn apply_strategy_setting(name: &str, value: RuntimeValue, metadata: &mut Declar
         ("currency", RuntimeValue::String(v)) => settings.currency = Some(v.clone()),
         ("process_orders_on_close", RuntimeValue::Bool(v)) => settings.process_orders_on_close = *v,
         ("calc_on_every_tick", RuntimeValue::Bool(v)) => settings.calc_on_every_tick = *v,
+        ("fill_orders_on_standard_ohlc", RuntimeValue::Bool(v)) => {
+            settings.fill_orders_on_standard_ohlc = *v
+        }
         _ => {}
     }
 }

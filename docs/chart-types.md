@@ -225,7 +225,13 @@ claims identity:
 
 * **Strategies** on a price-based chart fill at that chart's constructed prices, which no market
   traded at. The report says so (`StrategyReport::chart`, `pine_report::synthetic_fill_notice`).
-  TradingView's "standard OHLC fills" option is not implemented. Paper trading never reads the chart
+  `strategy(fill_orders_on_standard_ohlc = true)` is honoured on **Heikin Ashi** only, as on TradingView:
+  the Pine runtime keeps the market candles beside the bars (`ExecutionController::set_standard_bars`,
+  `Session::standard_bars`) and `fill_candle` swaps in the candle with the same `open_time` for
+  `broker.process`, close fills, equity and risk; the script still reads the HA bars.
+  `StrategyReport::standard_fills()` is true only when the setting is on, the chart is Heikin Ashi and the
+  market bars were supplied (the debugger and profiler supply none, so they keep the notice). Renko, Kagi,
+  Line Break, Point & Figure and Range ignore it. Paper trading never reads the chart
   bars: its reference prices and fills use the market's.
 * **Script alerts** run over the same bars as the chart (`ChartRun::feed` of `ChartCard::construction`), and a change of
   chart type or construction starts them over silently (like a change of source or inputs).
