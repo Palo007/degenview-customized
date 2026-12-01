@@ -157,6 +157,15 @@ impl ChartWorkspace {
         chart_id: u64,
         command: OverlayCommand,
     ) -> bool {
+        if command.is_pane_layout() {
+            // Layout, not content: it is saved with the chart but is no undo step, as a script
+            // pane's layout is not.
+            return self
+                .charts
+                .iter_mut()
+                .find(|chart| chart.id == chart_id)
+                .is_some_and(|chart| chart.overlays.apply(command));
+        }
         let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
             return false;
         };
@@ -203,6 +212,7 @@ impl ChartWorkspace {
 mod tests {
     use super::super::{OverlayBackend, OverlayHub};
     use super::*;
+    use crate::model::chart::pane::PaneZoom;
     use crate::model::overlay::feed::OverlayStatus;
     use crate::model::overlay::{OverlayScale, ScaleChoice};
     use crate::model::{DataSource, Kline, Timeframe};
@@ -275,6 +285,70 @@ mod tests {
         assert_eq!(
             chart(&workspace, a).scale_mode,
             PriceScaleMode::IndexedTo100
+        );
+    }
+
+    #[test]
+    fn pane_layout_commands_are_not_undo_steps() {
+        let mut workspace = empty_workspace(1);
+        let a = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        workspace.add_overlay(a, market("ETHUSDT"), None);
+        let id = chart(&workspace, a).overlays.as_slice()[0].id;
+        assert!(workspace.apply_overlay_command(a, OverlayCommand::SetPaneCollapsed(id, true)));
+        assert!(workspace.apply_overlay_command(a, OverlayCommand::SetPaneShare(id, Some(0.4))));
+        assert!(!workspace.apply_overlay_command(a, OverlayCommand::SetPaneShare(id, Some(0.4))));
+        assert!(workspace.apply_overlay_command(
+            a,
+            OverlayCommand::SetPaneZoom(id, PaneZoom::stretched(PaneZoom::default(), 0.5))
+        ));
+        workspace.undo(&egui::Context::default());
+        assert!(
+            chart(&workspace, a).overlays.is_empty(),
+            "undo steps back over the add, not the layout"
+        );
+    }
+
+    #[test]
+    fn set_pane_zoom_is_saved_with_the_chart() {
+        let mut workspace = empty_workspace(1);
+        let a = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        workspace.add_overlay(a, market("ETHUSDT"), None);
+        let id = chart(&workspace, a).overlays.as_slice()[0].id;
+        workspace.set_baseline();
+        let zoom = PaneZoom::panned(PaneZoom::stretched(PaneZoom::default(), 0.5), 10.0, 100.0);
+        workspace.apply_overlay_command(a, OverlayCommand::SetPaneZoom(id, zoom));
+        assert!(workspace.is_dirty(), "a pane zoom is part of the layout");
+        let json = serde_json::to_string(&workspace.persisted()).unwrap();
+        let restored: crate::workspace::PersistedWorkspace = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.charts[0].overlays.as_slice()[0].pane.zoom, zoom);
+    }
+
+    #[test]
+    fn a_non_finite_pane_share_or_zoom_is_sanitized_on_load() {
+        let mut workspace = empty_workspace(1);
+        let a = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        workspace.add_overlay(a, market("ETHUSDT"), None);
+        let id = chart(&workspace, a).overlays.as_slice()[0].id;
+        workspace.apply_overlay_command(a, OverlayCommand::SetPaneShare(id, Some(f32::NAN)));
+        assert_eq!(
+            chart(&workspace, a).overlays.get(id).unwrap().pane.share,
+            None
+        );
+        let mut value =
+            serde_json::to_value(chart(&workspace, a).overlays.as_slice()[0].clone()).unwrap();
+        value["pane_share"] = serde_json::json!(7.0);
+        value["pane_zoom"] = serde_json::json!({"factor": 1e9, "shift": 0.5});
+        let big: crate::model::overlay::ChartOverlay =
+            serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(big.pane.share, Some(1.0));
+        assert_eq!(big.pane.zoom.factor, 100.0);
+        assert_eq!(
+            crate::model::chart::pane::PaneZoom {
+                factor: f64::NAN,
+                shift: 0.0
+            }
+            .sanitized(),
+            PaneZoom::default()
         );
     }
 

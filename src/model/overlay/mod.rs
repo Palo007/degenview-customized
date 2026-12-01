@@ -11,6 +11,7 @@ pub mod scale;
 
 use crate::model::InstrumentId;
 use crate::model::chart::kind::{LineDash, PriceSource};
+use crate::model::chart::pane::{PaneLayout, PaneZoom};
 use crate::model::editor_theme::Rgba;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -148,6 +149,10 @@ pub struct ChartOverlay {
     /// the pane).
     #[serde(default)]
     pub axis_side: AxisSide,
+    /// How the overlay's pane sits when it is in a pane of its own: folded, how high, how far its
+    /// axis is zoomed. Read as expanded, default height and fit from a chart saved before.
+    #[serde(flatten, deserialize_with = "clean_pane")]
+    pub pane: PaneLayout,
 }
 
 fn yes() -> bool {
@@ -168,6 +173,11 @@ fn clean_width<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Err
     })
 }
 
+/// A stored pane layout has a finite share and zoom, which is what lets `ChartOverlay` be `Eq`.
+fn clean_pane<'de, D: Deserializer<'de>>(deserializer: D) -> Result<PaneLayout, D::Error> {
+    PaneLayout::deserialize(deserializer).map(PaneLayout::sanitized)
+}
+
 mod hex_color {
     use super::*;
 
@@ -183,7 +193,8 @@ mod hex_color {
     }
 }
 
-// `width` is the only float and is always finite (see `clean_width` and `set_width`).
+// `width` and the pane layout's share and zoom are the only floats and are always finite (see
+// `clean_width`, `clean_pane`, `set_width` and `set_pane_*`).
 impl Eq for ChartOverlay {}
 
 impl ChartOverlay {
@@ -266,6 +277,30 @@ pub enum OverlayCommand {
     Move(OverlayId, Move),
     /// Show or hide every overlay at once: one edit, one undo step.
     SetAllVisible(bool),
+    /// Swap the overlay's pane with the previous (`true`) or next one in list order. Layout, not
+    /// content: no undo step.
+    MovePane(OverlayId, bool),
+    /// Fold or unfold the overlay's pane. No undo step.
+    SetPaneCollapsed(OverlayId, bool),
+    /// The height the user dragged the pane to, as a fraction of the chart; `None` is the default
+    /// split. No undo step.
+    SetPaneShare(OverlayId, Option<f32>),
+    /// The zoom of the pane's value axis. No undo step.
+    SetPaneZoom(OverlayId, PaneZoom),
+}
+
+impl OverlayCommand {
+    /// Whether this edit only lays a pane out: it leaves no undo step, as a script pane's layout
+    /// does.
+    pub fn is_pane_layout(self) -> bool {
+        matches!(
+            self,
+            Self::MovePane(..)
+                | Self::SetPaneCollapsed(..)
+                | Self::SetPaneShare(..)
+                | Self::SetPaneZoom(..)
+        )
+    }
 }
 
 /// The overlays of one chart, in visual order. No upper bound: it is a plain vector.
@@ -362,6 +397,7 @@ impl OverlayList {
             style: OverlayStyle::default(),
             placement: OverlayPlacement::default(),
             axis_side: AxisSide::default(),
+            pane: PaneLayout::default(),
         });
         AddOutcome::Added(id)
     }
@@ -433,6 +469,24 @@ impl OverlayList {
         true
     }
 
+    /// Swaps the overlay's pane with the previous (`up`) or next overlay that is in a pane, in list
+    /// order; `false` at the end, when it is not in a pane, or unknown.
+    pub fn move_pane(&mut self, id: OverlayId, up: bool) -> bool {
+        let Some(from) = self.position(id).filter(|at| self.0[*at].in_pane()) else {
+            return false;
+        };
+        let other = if up {
+            (0..from).rev().find(|at| self.0[*at].in_pane())
+        } else {
+            (from + 1..self.0.len()).find(|at| self.0[*at].in_pane())
+        };
+        let Some(other) = other else {
+            return false;
+        };
+        self.0.swap(from, other);
+        true
+    }
+
     /// Applies `command`; whether it changed anything (a name that is not here, or a value the
     /// overlay already has, changes nothing).
     pub fn apply(&mut self, command: OverlayCommand) -> bool {
@@ -454,6 +508,19 @@ impl OverlayList {
             OverlayCommand::SetPlacement(id, place) => self.edit(id, |o| &mut o.placement, place),
             OverlayCommand::SetAxisSide(id, side) => self.edit(id, |o| &mut o.axis_side, side),
             OverlayCommand::SetLabel(id, shown) => self.edit(id, |o| &mut o.show_label, shown),
+            OverlayCommand::MovePane(id, up) => self.move_pane(id, up),
+            OverlayCommand::SetPaneCollapsed(id, folded) => {
+                self.edit(id, |o| &mut o.pane.collapsed, folded)
+            }
+            OverlayCommand::SetPaneShare(id, share) => {
+                let share = share
+                    .filter(|share| share.is_finite())
+                    .map(|share| share.clamp(0.0, 1.0));
+                self.edit(id, |o| &mut o.pane.share, share)
+            }
+            OverlayCommand::SetPaneZoom(id, zoom) => {
+                self.edit(id, |o| &mut o.pane.zoom, zoom.sanitized())
+            }
             OverlayCommand::SetAllVisible(visible) => {
                 let mut changed = false;
                 for overlay in &mut self.0 {
@@ -513,6 +580,37 @@ mod tests {
             ));
         }
         list
+    }
+
+    #[test]
+    fn an_old_overlay_reads_with_a_default_pane() {
+        let old =
+            r##"{"id":1,"instrument":{"source":"binance","symbol":"ETHUSDT"},"color":"#ff0000"}"##;
+        let overlay: ChartOverlay = serde_json::from_str(old).unwrap();
+        assert_eq!(overlay.pane, PaneLayout::default());
+        let json = serde_json::to_value(&overlay).unwrap();
+        assert!(json.get("pane_zoom").is_none(), "{json}");
+    }
+
+    #[test]
+    fn move_pane_skips_overlays_on_the_chart() {
+        let mut list = list_of(&["ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]);
+        for id in [1, 3, 4] {
+            list.apply(OverlayCommand::SetPlacement(
+                OverlayId(id),
+                OverlayPlacement::NewPane,
+            ));
+        }
+        let order = |list: &OverlayList| list.iter().map(|o| o.id.0).collect::<Vec<_>>();
+        assert!(list.move_pane(OverlayId(3), true));
+        assert_eq!(order(&list), [3, 2, 1, 4]);
+        assert!(!list.move_pane(OverlayId(3), true), "already first");
+        assert!(list.move_pane(OverlayId(1), false));
+        assert_eq!(order(&list), [3, 2, 4, 1]);
+        assert!(
+            !list.move_pane(OverlayId(2), true),
+            "on the chart, not a pane"
+        );
     }
 
     #[test]

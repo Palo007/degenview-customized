@@ -29,6 +29,19 @@ impl Default for PaneZoom {
 }
 
 impl PaneZoom {
+    /// This zoom with every number finite and the factor inside its range: a stored zoom is read
+    /// back as the fit when it is not a number.
+    pub fn sanitized(self) -> Self {
+        if self.factor.is_finite() && self.shift.is_finite() {
+            Self {
+                factor: self.factor.clamp(FACTOR_RANGE.0, FACTOR_RANGE.1),
+                ..self
+            }
+        } else {
+            Self::default()
+        }
+    }
+
     /// Whether the pane shows the plain fit.
     pub fn is_fit(&self) -> bool {
         *self == Self::default()
@@ -86,6 +99,20 @@ pub struct PaneLayout {
         skip_serializing_if = "PaneZoom::is_fit"
     )]
     pub zoom: PaneZoom,
+}
+
+impl PaneLayout {
+    /// This layout with a finite share inside the chart (or none) and a sanitized zoom.
+    pub fn sanitized(self) -> Self {
+        Self {
+            share: self
+                .share
+                .filter(|share| share.is_finite())
+                .map(|share| share.clamp(0.0, 1.0)),
+            zoom: self.zoom.sanitized(),
+            ..self
+        }
+    }
 }
 
 #[cfg(test)]

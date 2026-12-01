@@ -124,10 +124,23 @@ impl Snapshot {
                 }
             }
             Self::Market(state) => Self::Market(chart.swap_market(state)),
-            Self::Overlays { list, scale_mode } => Self::Overlays {
-                list: std::mem::replace(&mut chart.overlays, list),
-                scale_mode: scale_mode.map(|mode| std::mem::replace(&mut chart.scale_mode, mode)),
-            },
+            Self::Overlays {
+                mut list,
+                scale_mode,
+            } => {
+                // The step says which markets are on the chart, not how their panes are laid
+                // out: one still there keeps its pane as the user has it now.
+                for overlay in chart.overlays.iter() {
+                    if let Some(kept) = list.get_mut(overlay.id) {
+                        kept.pane = overlay.pane;
+                    }
+                }
+                Self::Overlays {
+                    list: std::mem::replace(&mut chart.overlays, list),
+                    scale_mode: scale_mode
+                        .map(|mode| std::mem::replace(&mut chart.scale_mode, mode)),
+                }
+            }
             Self::View { step, direction } => Self::View {
                 step: chart.chart.apply_view(step, direction)?,
                 direction: direction.inverse(),
@@ -1104,6 +1117,32 @@ mod tests {
         workspace.redo(&ctx);
         assert_eq!(workspace.charts[0].chart.pine_instances().len(), 2);
         assert_eq!(layout_of(&workspace, "First"), (true, Some(0.25)));
+    }
+
+    #[test]
+    fn undoing_an_overlay_removal_keeps_the_other_overlays_pane_layout() {
+        use crate::model::DataSource;
+        use crate::model::overlay::OverlayCommand;
+        let market = |s: &str| crate::model::InstrumentId::new(DataSource::Binance, s);
+        let mut workspace = empty_workspace(1);
+        let a = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        workspace.add_overlay(a, market("ETHUSDT"), None);
+        workspace.add_overlay(a, market("SOLUSDT"), None);
+        let ids: Vec<_> = workspace.charts[0].overlays.iter().map(|o| o.id).collect();
+        workspace.apply_overlay_command(a, OverlayCommand::Remove(ids[0]));
+        workspace.apply_overlay_command(a, OverlayCommand::SetPaneShare(ids[1], Some(0.3)));
+        workspace.apply_overlay_command(a, OverlayCommand::SetPaneCollapsed(ids[1], true));
+        let ctx = egui::Context::default();
+        workspace.undo(&ctx);
+        let overlays = &workspace.charts[0].overlays;
+        assert_eq!(overlays.len(), 2, "the removed market is back");
+        let kept = overlays.get(ids[1]).unwrap();
+        assert_eq!(kept.pane.share, Some(0.3));
+        assert!(kept.pane.collapsed);
+        assert!(!overlays.get(ids[0]).unwrap().pane.collapsed);
+        workspace.redo(&ctx);
+        let kept = workspace.charts[0].overlays.get(ids[1]).unwrap();
+        assert_eq!(kept.pane.share, Some(0.3));
     }
 
     #[test]
