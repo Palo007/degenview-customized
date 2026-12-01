@@ -1,5 +1,4 @@
-//! The Paper Trading panel's table surface: a hairline-bordered rounded frame holding a header
-//! band and zebra rows, drawn by hand so the columns, the padding and the figures line up the way
+//! A read-only table: a hairline-bordered rounded frame holding a header band and zebra rows, drawn by hand so the columns, the padding and the figures line up the way
 //! SwiftUI's inset `Table` does. Rows are virtualised; a table narrower than its columns' minimum
 //! widths scrolls sideways instead of clipping.
 
@@ -70,8 +69,9 @@ pub fn table_height(ui: &Ui) -> f32 {
     (ui.available_height() - FOOTER_HEIGHT).max(80.0)
 }
 
-/// Draws the table. `cell` fills one cell of `row` / `col`, in a child `Ui` already laid out for
-/// the column's alignment and clipped to the cell.
+/// Draws the table inset from a panel's edges, leaving room for the footer bar under it. `cell`
+/// fills one cell of `row` / `col`, in a child `Ui` already laid out for the column's alignment
+/// and clipped to the cell.
 pub fn show(
     ui: &mut Ui,
     scope: &str,
@@ -91,12 +91,45 @@ pub fn show_with(
     cols: &[Col],
     rows: usize,
     clickable: bool,
-    mut cell: impl FnMut(&mut Ui, usize, usize),
+    cell: impl FnMut(&mut Ui, usize, usize),
 ) -> Option<usize> {
-    let mut clicked = None;
     let area_height = table_height(ui);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), area_height), Sense::hover());
     let frame = area.shrink2(vec2(MARGIN_X, MARGIN_Y));
+    draw(ui, frame, scope, cols, rows, clickable, cell)
+}
+
+/// The same table over all the room that is left, edge to edge with what is above it.
+pub fn fill(
+    ui: &mut Ui,
+    scope: &str,
+    cols: &[Col],
+    rows: usize,
+    cell: impl FnMut(&mut Ui, usize, usize),
+) {
+    let (frame, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
+    draw(ui, frame, scope, cols, rows, false, cell);
+}
+
+fn draw(
+    ui: &mut Ui,
+    frame: Rect,
+    scope: &str,
+    cols: &[Col],
+    rows: usize,
+    clickable: bool,
+    mut cell: impl FnMut(&mut Ui, usize, usize),
+) -> Option<usize> {
+    let mut clicked = None;
+    // A column is never narrower than its header, which is longer in some languages.
+    let fitted: Vec<Col> = cols
+        .iter()
+        .map(|col| Col {
+            min: col.min.max(header_width(ui, col.title)),
+            ..*col
+        })
+        .collect();
+    let cols = fitted.as_slice();
     let minimum: f32 = cols.iter().map(|col| col.min).sum();
     let content_width = frame.width().max(minimum);
     let spans = column_spans(cols, content_width);
@@ -142,6 +175,62 @@ pub fn show_with(
     ui.painter()
         .rect_stroke(frame, RADIUS, stroke, egui::StrokeKind::Inside);
     clicked
+}
+
+/// The width a column needs to show `title` on one line, with its padding.
+fn header_width(ui: &Ui, title: &str) -> f32 {
+    if title.is_empty() {
+        return 0.0;
+    }
+    let galley = kit::galley(
+        ui,
+        title,
+        size::CAPTION + 1.0,
+        SEMIBOLD,
+        theme::text_secondary(),
+        f32::INFINITY,
+    );
+    galley.size().x + 2.0 * CELL_PAD
+}
+
+/// The width a column needs to show `tag` (see [`tag`]) with its padding.
+pub fn tag_width(ui: &Ui, text: &str) -> f32 {
+    kit::galley(ui, text, 10.5, BOLD, theme::text_primary(), f32::INFINITY)
+        .size()
+        .x
+        + 14.0
+        + 2.0 * CELL_PAD
+}
+
+/// The width a column needs for the widest of `texts` as [`text_cell`] draws them, never less
+/// than `min`: a column is sized from its words in the language in use.
+pub fn texts_width<'a>(ui: &Ui, min: f32, texts: impl IntoIterator<Item = &'a str>) -> f32 {
+    texts
+        .into_iter()
+        .map(|text| {
+            let colour = theme::text_primary();
+            let galley = kit::galley(ui, text, 12.0, MEDIUM, colour, f32::INFINITY);
+            // The first column is padded a little more.
+            galley.size().x + 2.0 * CELL_PAD + 6.0
+        })
+        .fold(min, f32::max)
+}
+
+/// The width of a column that holds the tags `tags` (see [`tag`]): `min`, or what the widest tag needs
+/// in the language in use, whichever is more. A tag column is sized from its words, never from a
+/// number tuned to English.
+pub fn tags_width<'a>(ui: &Ui, min: f32, tags: impl IntoIterator<Item = &'a str>) -> f32 {
+    tags.into_iter()
+        .map(|tag| tag_width(ui, tag))
+        .fold(min, f32::max)
+}
+
+/// The same for a column of status badges (`kit::status_badge`).
+pub fn badges_width<'a>(ui: &Ui, min: f32, labels: impl IntoIterator<Item = &'a str>) -> f32 {
+    labels
+        .into_iter()
+        .map(|label| kit::status_badge_size(ui, label).x + 2.0 * CELL_PAD)
+        .fold(min, f32::max)
 }
 
 fn header(ui: &mut Ui, cols: &[Col], spans: &[(f32, f32)], width: f32, frame_top: f32) {
