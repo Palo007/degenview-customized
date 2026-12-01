@@ -211,6 +211,22 @@ DEGENVIEW_MOCK_BROKER_URL=http://127.0.0.1:<port> DEGENVIEW_MOCK_BROKER_WS_URL=w
 and paste the printed key in Settings ▸ Brokers. Place, edit and cancel orders from the panel and the
 chart; the mock keeps its own state, so nothing leaves the machine.
 
+## The replay paper account
+
+A replay trades on its own paper account, never the stored one. `PaperHost::replay(prefs)`
+(`host/paper/mod.rs`) is a `Ledger::Replay` host: one account, "Replay" (USD), holding
+`PaperPrefs::replay_balance` (default 100,000, at least 1; a field of the existing `paper.prefs`
+setting, no schema change). It lives in memory: no store read or write, no iCloud ownership, `reload`
+does nothing, and `reset_account` always returns to the replay balance. Callers drop it when the
+replay ends or steps back.
+
+`process_replay_bar(key, &Kline)` plays a bar through `PaperTradingEngine::process_bar`
+(`model/paper/replay.rs`). With no finer data a bar is the path open, low, high, close (high before
+low on a down bar), at the bar's open, a third, two thirds and close time (TradingView's
+no-magnifier assumption). A limit or stop price the path crosses gets its own quote, so it fills at
+its price; one the bar gapped over fills at the open. The engine's clock (`set_clock`) stamps every
+record with the bar time instead of the wall clock; every candidate engine the host builds keeps it.
+
 ## Verification
 
 Automated (all against the mock; none can place a real order): the crate's tests (including its

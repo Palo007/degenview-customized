@@ -628,7 +628,10 @@ mod fill_sound {
         let store = store();
         let mut host = PaperHost::load(store.clone());
         assert!(host.prefs().fill_sound);
-        let muted = PaperPrefs { fill_sound: false };
+        let muted = PaperPrefs {
+            fill_sound: false,
+            ..PaperPrefs::default()
+        };
         host.set_prefs(&store.lock().unwrap(), muted).unwrap();
         assert_eq!(host.prefs(), muted);
         assert_eq!(PaperHost::load(store).prefs(), muted);
@@ -652,8 +655,11 @@ mod fill_sound {
         host.announce_fills(&sounder);
         assert_eq!(sounder.played(), 1);
 
-        host.set_prefs(&store.lock().unwrap(), PaperPrefs { fill_sound: false })
-            .unwrap();
+        let muted = PaperPrefs {
+            fill_sound: false,
+            ..PaperPrefs::default()
+        };
+        host.set_prefs(&store.lock().unwrap(), muted).unwrap();
         host.submit(small_market(id)).unwrap();
         host.announce_fills(&sounder);
         assert_eq!(sounder.played(), 1, "muted");
@@ -665,5 +671,104 @@ mod fill_sound {
             1,
             "a fill heard-as-muted is not played later"
         );
+    }
+}
+
+mod replay {
+    use super::*;
+    use crate::model::Kline;
+
+    fn key() -> String {
+        market_request(1).instrument.key
+    }
+
+    fn bar(open_time: i64, open: f64, high: f64, low: f64, close: f64) -> Kline {
+        Kline {
+            open_time,
+            close_time: open_time + 59_999,
+            open,
+            high,
+            low,
+            close,
+            volume: 1.0,
+        }
+    }
+
+    fn request(kind: PaperOrderType) -> PaperOrderRequest {
+        PaperOrderRequest {
+            account_id: 1,
+            kind,
+            ..market_request(1)
+        }
+    }
+
+    #[test]
+    fn a_replay_host_never_writes_the_store() {
+        let store = store();
+        let mut stored = PaperHost::load(store.clone());
+        account(&mut stored);
+        let before = store.lock().unwrap().paper_trading().unwrap();
+
+        let mut host = PaperHost::replay(PaperPrefs::default());
+        assert!(host.is_replay());
+        host.process_replay_bar(&key(), &bar(0, 100.0, 101.0, 99.0, 100.0));
+        host.submit(request(PaperOrderType::Market)).unwrap();
+        host.process_replay_bar(&key(), &bar(60_000, 100.0, 105.0, 95.0, 102.0));
+        host.cancel_all_orders(1);
+        host.close_all_positions(1);
+        host.reload();
+        assert_eq!(host.snapshot().fills.len(), 2, "bought and sold in memory");
+        assert_eq!(store.lock().unwrap().paper_trading().unwrap(), before);
+    }
+
+    #[test]
+    fn a_buy_limit_fills_when_the_bar_trades_through_it() {
+        let mut host = PaperHost::replay(PaperPrefs::default());
+        host.process_replay_bar(&key(), &bar(0, 100.0, 101.0, 99.5, 100.0));
+        let mut limit = request(PaperOrderType::Limit);
+        limit.limit_price = Some(98.0);
+        host.submit(limit).unwrap();
+        host.process_replay_bar(&key(), &bar(60_000, 100.0, 101.0, 99.0, 100.0));
+        assert_eq!(host.drain_fills(), 0);
+        host.process_replay_bar(&key(), &bar(120_000, 100.0, 100.0, 97.0, 99.0));
+        assert_eq!(host.drain_fills(), 1);
+        assert_eq!(host.snapshot().fills[0].price, 98.0);
+    }
+
+    #[test]
+    fn a_stop_gapped_over_fills_at_the_open() {
+        let mut host = PaperHost::replay(PaperPrefs::default());
+        host.process_replay_bar(&key(), &bar(0, 100.0, 101.0, 99.5, 100.0));
+        let mut stop = request(PaperOrderType::Stop);
+        stop.stop_price = Some(105.0);
+        host.submit(stop).unwrap();
+        host.process_replay_bar(&key(), &bar(60_000, 110.0, 112.0, 109.0, 111.0));
+        assert_eq!(host.snapshot().fills[0].price, 110.0);
+    }
+
+    #[test]
+    fn replay_fills_carry_the_bar_time() {
+        let mut host = PaperHost::replay(PaperPrefs::default());
+        host.process_replay_bar(&key(), &bar(0, 100.0, 101.0, 99.5, 100.0));
+        host.submit(request(PaperOrderType::Market)).unwrap();
+        let fill = &host.snapshot().fills[0];
+        assert!(
+            (0..=59_999).contains(&fill.timestamp),
+            "stamped {}, not the bar's time",
+            fill.timestamp
+        );
+    }
+
+    #[test]
+    fn a_reset_goes_back_to_the_replay_balance() {
+        let prefs = PaperPrefs {
+            replay_balance: 2_500.0,
+            ..PaperPrefs::default()
+        };
+        let mut host = PaperHost::replay(prefs);
+        assert_eq!(host.snapshot().accounts[0].cash_balance, 2_500.0);
+        host.reset_account(1, PaperCurrency::Usd, 99.0, PaperAccountSettings::default())
+            .unwrap();
+        assert_eq!(host.snapshot().accounts[0].cash_balance, 2_500.0);
     }
 }

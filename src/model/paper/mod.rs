@@ -8,6 +8,7 @@ pub mod export;
 pub mod format;
 pub mod integrity;
 pub mod prefs;
+pub mod replay;
 pub mod ticket;
 
 use std::collections::HashMap;

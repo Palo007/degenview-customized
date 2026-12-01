@@ -17,6 +17,9 @@ pub struct PaperTradingEngine {
     snapshot: PaperTradingSnapshot,
     next_id: u64,
     quote_max_age_ms: i64,
+    /// The time every record is stamped with, in place of the wall clock: a replay sets it to the
+    /// bar being played.
+    clock: Option<i64>,
 }
 
 impl PaperTradingEngine {
@@ -38,7 +41,33 @@ impl PaperTradingEngine {
             snapshot,
             next_id,
             quote_max_age_ms: 30_000,
+            clock: None,
         }
+    }
+
+    /// The time records are stamped with: the clock when one is set, else the wall clock.
+    fn now(&self) -> i64 {
+        self.clock.unwrap_or_else(now_ms)
+    }
+
+    /// The limit and stop prices of the working orders on an instrument, for a replay to stop at.
+    pub(super) fn working_trigger_prices(&self, instrument_key: &str) -> Vec<f64> {
+        self.snapshot
+            .orders
+            .iter()
+            .filter(|order| order.instrument.key == instrument_key && order.status.is_working())
+            .flat_map(|order| [order.limit_price, order.stop_price])
+            .flatten()
+            .collect()
+    }
+
+    pub fn clock(&self) -> Option<i64> {
+        self.clock
+    }
+
+    /// Stamps records with `clock` (epoch ms) instead of the wall clock; `None` goes back to it.
+    pub fn set_clock(&mut self, clock: Option<i64>) {
+        self.clock = clock;
     }
 
     pub fn snapshot(&self) -> &PaperTradingSnapshot {
@@ -77,7 +106,7 @@ impl PaperTradingEngine {
             cash_balance: initial_balance,
             realized_pnl: 0.0,
             settings,
-            created_at: now_ms(),
+            created_at: self.now(),
         };
         self.snapshot.accounts.push(account);
         self.snapshot.selected_account_id = Some(id);
@@ -125,7 +154,7 @@ impl PaperTradingEngine {
             cash_balance: initial_balance,
             realized_pnl: 0.0,
             settings,
-            created_at: now_ms(),
+            created_at: self.now(),
         };
         self.snapshot.orders.retain(|order| order.account_id != id);
         self.snapshot.fills.retain(|fill| fill.account_id != id);
@@ -180,7 +209,7 @@ impl PaperTradingEngine {
     pub fn submit(&mut self, request: PaperOrderRequest) -> Result<u64, PaperTradingError> {
         let account = self.account(request.account_id)?;
         self.validate(&request, &account)?;
-        let timestamp = now_ms();
+        let timestamp = self.now();
         let id = self.mint();
         let mut order = PaperOrder {
             id,
@@ -278,7 +307,7 @@ impl PaperTradingEngine {
             return Err(PaperTradingError::InvalidTransition);
         }
         order.status = PaperOrderStatus::PendingCancel;
-        order.updated_at = now_ms();
+        order.updated_at = self.now();
         self.replace(order.clone());
         order.status = PaperOrderStatus::Canceled;
         order.reserved_margin = 0.0;
@@ -325,7 +354,7 @@ impl PaperTradingEngine {
             validate_price(price, &order.instrument)?;
             order.stop_price = Some(price);
         }
-        order.updated_at = now_ms();
+        order.updated_at = self.now();
         let account = self.account(order.account_id)?;
         // The same check as at submission, so a modification cannot grow an order past what the
         // account could have placed. The order's own current reservation is not held against it.
@@ -420,7 +449,7 @@ impl PaperTradingEngine {
         order.status = PaperOrderStatus::Rejected;
         order.rejection_reason = Some(error.message());
         order.reserved_margin = 0.0;
-        order.updated_at = now_ms();
+        order.updated_at = self.now();
         self.replace(order.clone());
         self.event(order, PaperOrderEventKind::Rejected, error.message());
     }
@@ -624,7 +653,7 @@ impl PaperTradingEngine {
         if !quote.is_market_open {
             return Ok(());
         }
-        if now_ms() - quote.timestamp > self.quote_max_age_ms {
+        if self.now() - quote.timestamp > self.quote_max_age_ms {
             if order.kind == PaperOrderType::Market {
                 return Err(PaperTradingError::StaleMarketData);
             }
@@ -650,7 +679,7 @@ impl PaperTradingEngine {
             PaperOrderType::StopLimit => {
                 if !order.stop_triggered && stop_eligible(&order, executable) {
                     order.stop_triggered = true;
-                    order.updated_at = now_ms();
+                    order.updated_at = self.now();
                     self.replace(order.clone());
                     self.event(
                         order.clone(),
@@ -711,7 +740,7 @@ impl PaperTradingEngine {
             price,
             commission,
             price_source: source,
-            timestamp: now_ms(),
+            timestamp: self.now(),
         };
         let prior_filled = order.filled_quantity;
         order.filled_quantity += quantity;
@@ -725,7 +754,7 @@ impl PaperTradingEngine {
             PaperOrderStatus::PartiallyFilled
         };
         order.reserved_margin = 0.0;
-        order.updated_at = now_ms();
+        order.updated_at = self.now();
         self.replace(order.clone());
         self.snapshot.fills.push(fill.clone());
 
@@ -953,8 +982,8 @@ impl PaperTradingEngine {
             stop_triggered: false,
             reserved_margin: 0.0,
             rejection_reason: None,
-            created_at: now_ms(),
-            updated_at: now_ms(),
+            created_at: self.now(),
+            updated_at: self.now(),
         };
         let id = child.id;
         self.snapshot.orders.push(child.clone());
@@ -985,7 +1014,7 @@ impl PaperTradingEngine {
         for index in indices {
             self.snapshot.orders[index].status = PaperOrderStatus::Canceled;
             self.snapshot.orders[index].reserved_margin = 0.0;
-            self.snapshot.orders[index].updated_at = now_ms();
+            self.snapshot.orders[index].updated_at = self.now();
             let order = self.snapshot.orders[index].clone();
             self.event(
                 order,
@@ -1034,13 +1063,13 @@ impl PaperTradingEngine {
                 };
                 self.snapshot.orders[index].status = PaperOrderStatus::Canceled;
                 self.snapshot.orders[index].reserved_margin = 0.0;
-                self.snapshot.orders[index].updated_at = now_ms();
+                self.snapshot.orders[index].updated_at = self.now();
                 let order = self.snapshot.orders[index].clone();
                 self.event(order, PaperOrderEventKind::Canceled, message.to_owned());
             } else if order.original_quantity > order.filled_quantity + size {
                 self.snapshot.orders[index].original_quantity =
                     self.snapshot.orders[index].filled_quantity + size;
-                self.snapshot.orders[index].updated_at = now_ms();
+                self.snapshot.orders[index].updated_at = self.now();
                 let order = self.snapshot.orders[index].clone();
                 self.event(
                     order,
@@ -1315,7 +1344,7 @@ impl PaperTradingEngine {
             order_id: order.id,
             account_id,
             kind,
-            timestamp: now_ms(),
+            timestamp: self.now(),
             message: message.clone(),
             order,
         });
@@ -1327,7 +1356,7 @@ impl PaperTradingEngine {
         self.snapshot.journal.push(PaperJournalEntry {
             id: entry_id,
             account_id,
-            timestamp: now_ms(),
+            timestamp: self.now(),
             message,
         });
     }

@@ -5,7 +5,9 @@
 //! host therefore persists and publishes every candidate engine state, including a domain-error
 //! result, while still refusing all writes after an initial load failure.
 
+use crate::model::Kline;
 use crate::model::paper::engine::PaperTradingEngine;
+use crate::model::paper::replay::replay_snapshot;
 use crate::model::paper::prefs::{KEY as PREFS_KEY, PaperPrefs};
 use crate::model::paper::{
     PaperAccountMetrics, PaperAccountSettings, PaperCurrency, PaperOrderChanges, PaperOrderRequest,
@@ -32,8 +34,16 @@ pub enum PaperHostError {
     StoreUnavailable,
 }
 
+/// Where a host keeps its ledger.
+enum Ledger {
+    /// The user's paper account, in the database.
+    Stored(SharedStore),
+    /// A replay's account: in memory only, never read from or written to the database.
+    Replay,
+}
+
 pub struct PaperHost {
-    store: SharedStore,
+    ledger: Ledger,
     engine: PaperTradingEngine,
     load_error: Option<PaperHostError>,
     last_error: Option<PaperHostError>,
@@ -107,7 +117,7 @@ impl PaperHost {
                 // live update arrives.
                 snapshot.quotes.clear();
                 let mut host = Self {
-                    store,
+                    ledger: Ledger::Stored(store),
                     engine: PaperTradingEngine::new(snapshot),
                     load_error: None,
                     last_error: None,
@@ -120,7 +130,7 @@ impl PaperHost {
                 host
             }
             Err(error) => Self {
-                store,
+                ledger: Ledger::Stored(store),
                 engine: PaperTradingEngine::new(PaperTradingSnapshot::default()),
                 load_error: Some(error.clone()),
                 last_error: Some(error),
@@ -132,9 +142,50 @@ impl PaperHost {
         }
     }
 
+    /// A host for a replay: one account, "Replay", with the replay balance in `prefs`. It never
+    /// touches the database, so nothing done in a replay reaches the real paper account.
+    pub fn replay(prefs: PaperPrefs) -> Self {
+        Self {
+            ledger: Ledger::Replay,
+            engine: PaperTradingEngine::new(replay_snapshot(prefs.replay_balance())),
+            load_error: None,
+            last_error: None,
+            elsewhere: HashMap::new(),
+            revision: 0,
+            prefs,
+            unheard_fills: 0,
+        }
+    }
+
+    pub fn is_replay(&self) -> bool {
+        matches!(self.ledger, Ledger::Replay)
+    }
+
+    /// Plays one bar of the replay: working orders fill as the bar trades through them.
+    pub fn process_replay_bar(&mut self, instrument_key: &str, bar: &Kline) {
+        if !self.is_replay() {
+            return;
+        }
+        let before = self.engine.snapshot().clone();
+        self.engine.process_bar(instrument_key, bar);
+        if !same_ledger(&before, self.engine.snapshot()) {
+            self.unheard_fills += new_fills(&before, self.engine.snapshot());
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    /// A fresh engine over `snapshot` that keeps this host's clock.
+    fn engine_over(&self, snapshot: PaperTradingSnapshot) -> PaperTradingEngine {
+        let mut engine = PaperTradingEngine::new(snapshot);
+        engine.set_clock(self.engine.clock());
+        engine
+    }
+
     fn refresh_ownership(&mut self) {
-        self.elsewhere = self
-            .store
+        let Ledger::Stored(store) = &self.ledger else {
+            return;
+        };
+        self.elsewhere = store
             .lock()
             .ok()
             .and_then(|store| store.paper_elsewhere().ok())
@@ -145,11 +196,13 @@ impl PaperHost {
     /// that vanished is not selected any more. A snapshot that cannot be read leaves the one in
     /// memory alone.
     pub fn reload(&mut self) {
+        let Ledger::Stored(store) = &self.ledger else {
+            return;
+        };
         if self.load_error.is_some() {
             return;
         }
-        let loaded = self
-            .store
+        let loaded = store
             .lock()
             .map_err(|_| PaperHostError::StoreUnavailable)
             .and_then(|store| {
@@ -297,6 +350,12 @@ impl PaperHost {
         initial_balance: f64,
         settings: PaperAccountSettings,
     ) -> Result<(), PaperHostError> {
+        // A replay account always starts over with the replay balance.
+        let initial_balance = if self.is_replay() {
+            self.prefs.replay_balance()
+        } else {
+            initial_balance
+        };
         self.apply_for(Some(id), move |engine| {
             engine.reset_account(id, currency, initial_balance, settings)
         })
@@ -325,7 +384,7 @@ impl PaperHost {
         if let Some(error) = &self.load_error {
             return Err(error.clone());
         }
-        let mut candidate = PaperTradingEngine::new(self.engine.snapshot().clone());
+        let mut candidate = self.engine_over(self.engine.snapshot().clone());
         candidate
             .submit(request)
             .map(|_| ())
@@ -409,7 +468,7 @@ impl PaperHost {
             self.last_error = None;
             return Ok(());
         }
-        let mut candidate = PaperTradingEngine::new(self.engine.snapshot().clone());
+        let mut candidate = self.engine_over(self.engine.snapshot().clone());
         let result = candidate.process_except(quote, &skip);
         if let Err(error) = check_integrity(candidate.snapshot()) {
             self.last_error = Some(error.clone());
@@ -419,15 +478,17 @@ impl PaperHost {
         // (80 ms at 5,000 fills): quotes are cleared on load anyway, so only a changed ledger is
         // saved.
         if !same_ledger(candidate.snapshot(), self.engine.snapshot()) {
-            let saved = self
-                .store
-                .lock()
-                .map_err(|_| PaperHostError::StoreUnavailable)
-                .and_then(|store| {
-                    store
-                        .save_paper_trading(candidate.snapshot())
-                        .map_err(|error| PaperHostError::Persistence(error.to_string()))
-                });
+            let saved = match &self.ledger {
+                Ledger::Stored(store) => store
+                    .lock()
+                    .map_err(|_| PaperHostError::StoreUnavailable)
+                    .and_then(|store| {
+                        store
+                            .save_paper_trading(candidate.snapshot())
+                            .map_err(|error| PaperHostError::Persistence(error.to_string()))
+                    }),
+                Ledger::Replay => Ok(()),
+            };
             if let Err(error) = saved {
                 self.last_error = Some(error.clone());
                 return Err(error);
@@ -546,7 +607,7 @@ impl PaperHost {
             return Err(error.clone());
         }
 
-        let mut candidate = PaperTradingEngine::new(self.engine.snapshot().clone());
+        let mut candidate = self.engine_over(self.engine.snapshot().clone());
         let result = operation(&mut candidate);
         if let Err(error) = check_integrity(candidate.snapshot()) {
             self.last_error = Some(error.clone());
@@ -560,8 +621,8 @@ impl PaperHost {
         let claim = account
             .filter(|id| self.elsewhere.contains_key(id))
             .filter(|_| result.is_ok() || changed);
-        let saved = self
-            .store
+        let saved = match &self.ledger {
+            Ledger::Stored(store) => store
             .lock()
             .map_err(|_| PaperHostError::StoreUnavailable)
             .and_then(|store| {
@@ -584,7 +645,9 @@ impl PaperHost {
                         }
                         persistence(error)
                     })
-            });
+            }),
+            Ledger::Replay => Ok(()),
+        };
         if let Err(error) = saved {
             self.last_error = Some(error.clone());
             return Err(error);
