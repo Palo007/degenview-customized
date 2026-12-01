@@ -351,6 +351,25 @@ pub fn call(
     }
 }
 
+/// The value of the argument for parameter `name`, at `position` when it is not labelled.
+pub fn given<'v>(
+    arguments: &[Argument],
+    values: &'v [Inferred],
+    name: &str,
+    position: usize,
+) -> Option<&'v Inferred> {
+    let at = arguments
+        .iter()
+        .position(|argument| argument.name.as_deref() == Some(name))
+        .or_else(|| {
+            arguments
+                .get(position)
+                .filter(|argument| argument.name.is_none())
+                .map(|_| position)
+        })?;
+    values.get(at)
+}
+
 fn is_numeric(kind: &ValueType) -> bool {
     matches!(kind, ValueType::Int | ValueType::Float)
 }
