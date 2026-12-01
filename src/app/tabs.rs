@@ -115,6 +115,7 @@ pub(super) fn show_tab(
                 pending.extend(actions.into_iter().map(|action| match action {
                     WorkspaceAction::OpenPortfolio => AppAction::OpenPortfolio,
                     WorkspaceAction::OpenPineScripts => AppAction::OpenPine,
+                    WorkspaceAction::ScriptsImported => AppAction::ScriptsImported,
                     WorkspaceAction::OpenPineSource(target) => AppAction::OpenPineSource(target),
                     WorkspaceAction::OpenAlerts => AppAction::OpenAlerts,
                     WorkspaceAction::SetAlertPanePrefs(prefs) => AppAction::SetAlertPanePrefs(prefs),

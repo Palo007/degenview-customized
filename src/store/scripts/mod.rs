@@ -717,6 +717,15 @@ impl ScriptStore {
 
     // MARK: Names
 
+    /// The names no new script can have, as [`script_name::key`]s: those of the files in the
+    /// library, from the folder's listing alone, without reading any of them.
+    pub fn names_in_use(&self) -> HashSet<String> {
+        self.taken_names(None)
+            .iter()
+            .map(|name| crate::model::pine::script_name::key(name))
+            .collect()
+    }
+
     /// Lowercased names in use: catalog scripts plus every file on disk (files not yet in the
     /// catalog still occupy their names).
     fn taken_names(&self, excluding: Option<&str>) -> HashSet<String> {

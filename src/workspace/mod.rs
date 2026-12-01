@@ -66,6 +66,7 @@ mod tab_link;
 mod test_support;
 mod toolbar;
 mod trade;
+mod tradingview;
 mod undo;
 mod watchlist;
 
@@ -125,6 +126,8 @@ pub enum WorkspaceAction {
         baseline: Option<f64>,
     },
     OpenWatchlistInNewTab(WatchlistInstrument),
+    /// An import added Pine scripts to the library, which iCloud Sync should look at.
+    ScriptsImported,
     /// Open Settings on the AI page (the co-pilot's "Open AI settings").
     OpenAiSettings,
 }
@@ -269,6 +272,8 @@ pub struct ChartWorkspace {
     grid_drag: ui::workspace::grid_drop::GridDrag,
     /// Choosing what a content tool places: the picture that waits, the sheet, the worker.
     content: drawing::content::ContentFlow,
+    /// The TradingView import, while its sheet is open.
+    tradingview: Option<crate::host::tradingview::TradingViewImport>,
 }
 
 impl ChartWorkspace {
@@ -397,6 +402,7 @@ impl ChartWorkspace {
             range_jump: Default::default(),
             grid_drag: ui::workspace::grid_drop::GridDrag::default(),
             content: drawing::content::ContentFlow::default(),
+            tradingview: None,
         }
     }
 
@@ -798,6 +804,7 @@ impl ChartWorkspace {
         }
 
         actions.extend(self.show_symbol_picker(&ctx));
+        self.show_tradingview_import(&ctx, &mut actions);
         if self.indicator_picker.is_open() {
             let target = self.indicator_target();
             match self.indicator_picker.show(&ctx, target.as_ref()) {

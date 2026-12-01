@@ -99,6 +99,8 @@ pub struct AssetPickerState {
     results: Vec<(DataSource, Answer)>,
     searched_query: String,
     searched_tab: Option<PickerTab>,
+    /// The sections offered.
+    tabs: &'static [PickerTab],
     /// The search under way, one job per provider.
     inbox: Option<PendingAll<(DataSource, Answer)>>,
     debounce: Option<Instant>,
@@ -133,6 +135,7 @@ impl AssetPickerState {
             subtitle: subtitle.to_owned(),
             action_label: action_label.to_owned(),
             tab: PickerTab::Crypto,
+            tabs: &PickerTab::ALL,
             provider: DataSource::Polymarket,
             query: String::new(),
             selected: None,
@@ -192,6 +195,19 @@ impl AssetPickerState {
     #[cfg(test)]
     pub fn results(&self) -> &[(DataSource, Result<Vec<SearchResult>, ProviderError>)] {
         &self.results
+    }
+
+    /// Offers only `tabs`, for a caller that cannot use what the others find.
+    pub fn with_tabs(mut self, tabs: &'static [PickerTab]) -> Self {
+        self.tabs = tabs;
+        self
+    }
+
+    /// Opens on a search already typed, for a caller that knows what is being looked for.
+    pub fn with_query(mut self, query: &str) -> Self {
+        self.query = query.to_owned();
+        self.touch();
+        self
     }
 
     /// Call after the query or tab changed: a search starts once typing pauses.
@@ -402,7 +418,11 @@ fn show_body(
 ) {
     widgets::header(ui, state.tab.scene(), &state.title, &state.subtitle);
     ui.add_space(16.0);
-    let items = PickerTab::ALL.map(|tab| (tab, tab.title(), tab.icon()));
+    let items: Vec<_> = state
+        .tabs
+        .iter()
+        .map(|&tab| (tab, tab.title(), tab.icon()))
+        .collect();
     if let Some(tab) = kit::icon_tabs::icon_tabs(ui, &items, state.tab) {
         state.select_tab(tab);
         state.focus = true;

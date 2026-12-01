@@ -301,6 +301,34 @@ impl WatchlistStore {
 
     // MARK: Lists
 
+    /// Keeps lists built elsewhere (an import) under their own names, saved together. One whose
+    /// name no list may have, or that there is no room for, fails alone; a save that fails, fails
+    /// all of them.
+    pub fn add_lists(&mut self, lists: Vec<Watchlist>) -> Vec<Result<EntryId, WatchlistError>> {
+        let mut answers: Vec<_> = lists.into_iter().map(|list| self.append(list)).collect();
+        if answers.iter().any(Result::is_ok) && !self.persist() {
+            for answer in answers.iter_mut().filter(|answer| answer.is_ok()) {
+                *answer = Err(WatchlistError::SaveFailed);
+            }
+        }
+        answers
+    }
+
+    /// The one way a list gets in: there is room for it and its name may be a list's. Not yet
+    /// saved.
+    fn append(&mut self, mut list: Watchlist) -> Result<EntryId, WatchlistError> {
+        if self.load_failed {
+            return Err(WatchlistError::PersistenceUnavailable);
+        }
+        if self.lists.len() >= MAX_LISTS {
+            return Err(WatchlistError::TooManyLists);
+        }
+        list.name = Watchlist::validated(&list.name)?;
+        let id = list.id;
+        self.lists.push(list);
+        Ok(id)
+    }
+
     pub fn create_list(
         &mut self,
         name: &str,

@@ -25,6 +25,7 @@ pub mod icon_tabs;
 pub mod keycap;
 pub mod loading;
 pub mod markdown_view;
+pub mod matching;
 mod menu;
 pub(in crate::ui) mod outline;
 mod page;
@@ -56,6 +57,7 @@ pub use props::{
 pub use button::{
     FooterButton, cta_button, destructive_button, destructive_sheet_button, footer_button,
     hover_button, large_button, large_prominent_button, neutral_button, open_button, push_button,
+    push_button_width,
     sheet_button, sheet_button_focusable, tinted_button,
 };
 pub use card::{CARD_RADIUS, card_frame, divider, paint_card_badge, paint_well, panel_divider};

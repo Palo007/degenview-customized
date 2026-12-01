@@ -57,6 +57,20 @@ pub fn hover_button(
     }
 }
 
+/// How wide `push_button` is for `label`. A card or row that keeps room for the button asks this, so
+/// the room follows the words in any language instead of a width tuned to English.
+pub fn push_button_width(ui: &Ui, icon: Option<Icon>, label: &str) -> f32 {
+    let text = galley(
+        ui,
+        label,
+        size::BODY,
+        REGULAR,
+        Color32::PLACEHOLDER,
+        f32::INFINITY,
+    );
+    text.size().x + if icon.is_some() { 17.0 } else { 0.0 } + 22.0
+}
+
 /// A bordered push button with an optional leading icon, at the regular control size.
 pub fn push_button(ui: &mut Ui, icon: Option<Icon>, label: &str, enabled: bool) -> egui::Response {
     let color = if enabled {

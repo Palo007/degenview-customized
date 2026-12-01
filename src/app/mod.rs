@@ -84,6 +84,8 @@ enum AppAction {
     },
     OpenPortfolio,
     OpenPine,
+    /// A TradingView import added Pine scripts to the library, which iCloud Sync should look at.
+    ScriptsImported,
     /// Open the Pine Studio on the source of a Pine logs message.
     OpenPineSource(crate::model::pine::logs_view::SourceTarget),
     /// Open Settings on the Alpaca page.
