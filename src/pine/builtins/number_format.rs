@@ -44,7 +44,9 @@ pub fn format(value: &RuntimeValue, pattern: Option<&str>, mintick: f64) -> Stri
 /// `str.tostring` of the number `x`, which `value` holds, with a number pattern.
 fn patterned(value: &RuntimeValue, x: f64, pattern: &str) -> String {
     match value {
-        RuntimeValue::Int(integer) => DecimalPattern::parse(pattern).format_int(*integer),
+        RuntimeValue::Int(integer) => {
+            DecimalPattern::parse(pattern).format_int(*integer, Rounding::Written)
+        }
         _ => written(x, pattern),
     }
 }
@@ -94,7 +96,7 @@ pub fn message_number(value: &RuntimeValue, pattern: &str) -> String {
         _ => pattern,
     };
     if let RuntimeValue::Int(integer) = value {
-        return DecimalPattern::parse(pattern).format_int(*integer);
+        return DecimalPattern::parse(pattern).format_int(*integer, Rounding::Binary);
     }
     match value.raw_number().filter(|x| !x.is_nan()) {
         Some(x) => DecimalPattern::parse(pattern).format(x, Rounding::Binary),

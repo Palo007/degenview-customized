@@ -215,8 +215,8 @@
   fresh message timestamp: an earlier rule here was measured from stale ones and was wrong.
 - Number and list text (`builtins/number_format.rs`, TradingView-measured 2026-12-02). There are two
   formatters and they must not borrow from each other. Both read the pattern syntax of Java's
-  `DecimalFormat` (`builtins/decimal_pattern.rs`: grouping, `$`/text affixes, `%`, a `;` negative
-  form; no quoting or exponents) and differ in rounding:
+  `DecimalFormat` (`builtins/decimal_pattern.rs`: grouping, text affixes with `'` quoting, `%`, `E0`
+  exponents, a `;` negative form) and differ in rounding:
   - `str.tostring`: no format prints the shortest digits, rounded to ten fraction digits, and `1E21`
     from 1e21. A pattern rounds halves up on the written digits (`1.005` with `#.##` is `1.01`) and a
     zero has no sign. `format.mintick` is `math.round_to_mintick`'s tick (`x / mintick` decides a tie:
@@ -224,7 +224,10 @@
     by 100. `format.volume` is a whole number below 1000, then `K`/`M`/`B`/`T` with up to three
     digits; the suffix is picked before rounding (`999999.9` is `1000K`). The constants' values there
     are the bare words, so `"percent"` means `format.percent`.
-  - `str.format()` and `log.*()`: Java's `MessageFormat`. A plain `{0}` number (ints too) is
+  - `str.format()` and `log.*()`: Java's `MessageFormat`, template included: `'` starts or ends
+    plain text and is not written (`it's {0}` is `its {0}`), `''` writes one, and `{ 0 }`, `{a}`,
+    `{-1}` or an unclosed brace stop the script (`PINE4042`, TradingView's words).
+  - A plain `{0}` number (ints too) is
     `#,##0.###`, ties to even on the binary value, `-0` for a negative that rounds away, `∞`.
     `{0,number,…}` takes `integer`, `percent`, `currency` or a pattern (not trimmed, and not the
     `format.*` words: `{0,number,format.percent}` writes `format1235.percent`). It stops the script
