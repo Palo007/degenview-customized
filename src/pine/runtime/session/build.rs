@@ -8,6 +8,7 @@ use crate::pine::Limits;
 use crate::pine::compiler::program::{CompiledProgram, InputValue, SymbolInfo};
 use crate::pine::outputs::drawings;
 use crate::pine::runtime::fast_hash::FastMap;
+use crate::pine::runtime::reclaim::Reclaimer;
 use crate::pine::runtime::security_slice;
 use crate::pine::runtime::state::RuntimeState;
 use crate::pine::runtime::support::{LibraryLinkage, SecurityDataProvider};
@@ -110,6 +111,7 @@ impl Session {
         let history_builtins =
             history_builtin_names(&program.statements, &linkage, &shadowing_builtins);
         let security_slices = security_slice::build(&program.statements);
+        let reclaim = Reclaimer::new(&program);
         let keeps_series_bars = replays_chart_bars(&program);
         let mut inputs = inputs;
         for input in &program.input_schema.inputs {
@@ -166,6 +168,7 @@ impl Session {
             committed: RuntimeState::default(),
             working_is_committed: false,
             working: RuntimeState::default(),
+            reclaim,
             intrabar: FastMap::default(),
             intrabar_objects: Vec::new(),
             intrabar_key: String::new(),

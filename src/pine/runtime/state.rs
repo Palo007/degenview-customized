@@ -4,6 +4,7 @@
 use super::fast_hash::FastMap;
 
 use super::containers::{Map, Matrix, Object};
+use super::reclaim::Schedule;
 use super::value::RuntimeValue;
 use crate::model::Kline;
 use crate::pine::builtins::alert::frequency::AlertFrequency;
@@ -106,7 +107,8 @@ pub struct RuntimeState {
     pub bar_colors: FastMap<usize, ColorOutput>,
     pub fills: FastMap<usize, FillOutput>,
     // Reference-typed objects live in the state so realtime rollback restores them
-    // together with the variables that point at them.
+    // together with the variables that point at them. The collections and objects among them are
+    // freed once nothing reaches them (`runtime::reclaim`).
     pub arrays: FastMap<usize, Vec<RuntimeValue>>,
     pub maps: FastMap<usize, Map>,
     pub matrices: FastMap<usize, Matrix>,
@@ -124,6 +126,8 @@ pub struct RuntimeState {
     pub alerts: Vec<AlertEvent>,
     pub broker: Broker,
     pub next_reference: usize,
+    /// When the unreachable collections are next looked for (`runtime::reclaim`).
+    pub(crate) sweep: Schedule,
     pub bar_index: i64,
     pub instructions: usize,
 }
