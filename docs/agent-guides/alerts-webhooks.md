@@ -27,6 +27,15 @@
   events). `ui::alert::banner` is drawn by every tab window from the shared `WindowEnv::alert_banner`,
   never by the hidden root viewport; the app plays `Sound::AlertTriggered` when the system
   notification carries no sound (`in_app_sound_due`).
+- Whether a script alert's script can run is runtime knowledge, never stored:
+  `PineSubscriptionHost::failure` answers a `ScriptFailure` from the run it holds (the compile
+  diagnostic, or the error the controller's script stopped with). The Scripts tab shows "Script
+  doesn't compile" or "Script stopped with an error" with it, and `degenview_list_pine_alerts`
+  reports it as `cannot_run`. A build that accepts the script again needs no re-arm. A script
+  stopped by a runtime error stays stopped, as on TradingView, until its history is replayed
+  (older bars or inputs changed, a restart,
+  Pause then Re-arm), and a replay that gets through clears it. The feed finishing its newest bars,
+  or adding to them, replays nothing.
 - New-alert sheets opened from charts/watchlists belong to the requesting `ChartWorkspace` and send
   save/webhook actions back as `WorkspaceAction`s; only Alerts-window edits host the sheet there.
 - An open sheet holds `alert_editor::quote_owner` demand and gets the current quote each frame,
