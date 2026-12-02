@@ -6,6 +6,7 @@ use super::cache::{CacheStore, Cached};
 use super::clock::Clock;
 use super::context::MarketContext;
 use super::credentials::Credentials;
+use super::diagnostics::Diagnostics;
 use super::http::{Answer, Error, Http, Pace, Request, Retry};
 use super::ledger::RequestLedger;
 use crate::catalog::registry::Registry;
@@ -233,6 +234,7 @@ pub struct Rig {
     pub cache: Arc<MemoryCache>,
     pub archive: Arc<MemoryArchive>,
     pub ledger: Arc<MemoryLedger>,
+    pub diagnostics: Arc<MemoryDiagnostics>,
     pub catalogs: Arc<Registry>,
 }
 
@@ -246,6 +248,7 @@ impl Default for Rig {
             credentials: Arc::default(),
             archive: Arc::default(),
             ledger: Arc::default(),
+            diagnostics: Arc::default(),
             catalogs: Arc::default(),
         }
     }
@@ -267,6 +270,7 @@ impl Rig {
             cache: self.cache.clone(),
             archive: self.archive.clone(),
             ledger: self.ledger.clone(),
+            diagnostics: self.diagnostics.clone(),
             catalogs: self.catalogs.clone(),
         }
     }
@@ -361,5 +365,23 @@ impl RequestLedger for MemoryLedger {
             .filter(|(of, at, _)| *of == source && *at >= since_ms)
             .map(|(_, _, candles)| *candles as u64)
             .sum())
+    }
+}
+
+/// The lines venues noted, in memory.
+#[derive(Default)]
+pub struct MemoryDiagnostics {
+    lines: Mutex<Vec<String>>,
+}
+
+impl MemoryDiagnostics {
+    pub fn lines(&self) -> Vec<String> {
+        lock(&self.lines).clone()
+    }
+}
+
+impl Diagnostics for MemoryDiagnostics {
+    fn note(&self, source: DataSource, line: &str) {
+        lock(&self.lines).push(format!("{}: {line}", source.watchlist_slug()));
     }
 }
