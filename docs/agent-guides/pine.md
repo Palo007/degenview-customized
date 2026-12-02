@@ -493,8 +493,17 @@
 - Pine v6 has no `na` bool (measured 2026-12-01). A structure or function that gives a bool reads
   `false` where it gives nothing: the type checker says which these are (`Checked::blanks`,
   `ast::Blank`, per element for a tuple) and the runtime applies it. So do history before the first
-  bar, a new bool array, a key a bool map lacks and an unset bool field. Where the checker cannot
-  type the value (an untyped parameter, a builtin it has no type for) it stays `na`.
+  bar, a new bool array or matrix, a key a bool map lacks, an unset bool field, `ta.change` (which says whether
+  it changed) and `ta.valuewhen` over a bool, and `request.security` of one before it has a value. Where the checker cannot
+  type the value (a builtin it has no type for, a library's function seen from the script that
+  imports it) it stays `na`. A last line that is a name of unknown type, an untyped parameter
+  most often, is decided when the call runs (`Blank::Dynamic`, `Session::finish_empty`): a bool
+  there makes the empty value `false`. A call of such a function as the last line of a structure
+  that did not run is a bool when an argument it hands to that parameter is (positional only; a
+  method's receiver is its first parameter, so `b.m(x)` hands `x` to the second). A comparison,
+  `and`, `or` and `not` are bools whatever their operands are, known or not. Known gaps, left at
+  `na`: a bool handed through a call chain (`g(f(true))` where `f` returns its parameter), through
+  a tuple, by name (`h(x = true)`), or as a default value of the parameter.
 - `var x = for …` (also `while`, `for … in`, `varip`) stops at the first pass that reaches the end of
   its body, which fills the variable for good; until one does, the loop runs again on the next bar
   (`Session::run_loop_initializer`). Any reassignment before that fills it too, `x := na` included. A loop deeper in the initializer (`var x = if …` holding it)
