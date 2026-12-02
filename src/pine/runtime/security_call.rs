@@ -683,6 +683,16 @@ impl Session {
     }
 
     /// `request.security` for a symbol the chart does not carry, from the provider's snapshot.
+    /// Where the chart bar opening at `bar.open_time` ends. The bar's length is not known until a
+    /// second bar has been seen (bar 0 of a bar-by-bar run), so the bar's own close stands in.
+    fn chart_bar_end(&self, bar: &Kline) -> i64 {
+        if self.bar_seconds <= 0.0 && bar.close_time > bar.open_time {
+            bar.close_time + 1
+        } else {
+            bar.open_time + (self.bar_seconds * 1000.0).round() as i64
+        }
+    }
+
     fn serve_foreign(
         &mut self,
         request: &SecurityRequest,
@@ -700,7 +710,7 @@ impl Session {
         }
         let mut fresh = false;
         if context.flags.is_confirmed {
-            let chart_close = bar.open_time + (self.bar_seconds * 1000.0).round() as i64;
+            let chart_close = self.chart_bar_end(&bar);
             while state.completed_candles < candles.len() {
                 let candle = &candles[state.completed_candles];
                 if time::bucket::end(candle.open_time, request.interval) > chart_close {
@@ -765,7 +775,7 @@ impl Session {
             self.working.securities.insert(key, state);
             return Ok(result);
         }
-        let end = bar.open_time + (self.bar_seconds * 1000.0).round() as i64;
+        let end = self.chart_bar_end(&bar);
         let mut low = 0usize;
         let mut high = candles.len();
         while low < high {
@@ -1534,10 +1544,8 @@ makeMap() =>
     map.put(m, "close", Sample.new(close))
     m
 requested = request.security("ETHUSDT", "1", makeMap())
-float x = na
-if bar_index > 0
-    Sample result = map.get(requested, "close")
-    x := result.price"#;
+Sample result = map.get(requested, "close")
+float x = result.price"#;
         assert_eq!(last_plotted(script), Some(120.0));
     }
 
@@ -1548,10 +1556,8 @@ if bar_index > 0
 makeMatrix() =>
     matrix.new<Sample>(1, 2, Sample.new(close))
 requested = request.security("ETHUSDT", "1", makeMatrix())
-float x = na
-if bar_index > 0
-    Sample result = matrix.get(requested, 0, 1)
-    x := result.price"#;
+Sample result = matrix.get(requested, 0, 1)
+float x = result.price"#;
         assert_eq!(last_plotted(script), Some(120.0));
     }
 
