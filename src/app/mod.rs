@@ -39,6 +39,7 @@ use crate::host::update::UpdateHost;
 use crate::lock::lock;
 use crate::model::Timeframe;
 use crate::model::alert::AlertState;
+use crate::model::alert::pine::ChartKey;
 use crate::model::watchlist::WatchlistInstrument;
 use crate::native_bridge;
 use crate::pine_studio::PineStudio;
@@ -141,7 +142,7 @@ enum AppAction {
     },
     /// Create a Pine alert subscription on the focused chart (the Pine Studio's "Create Alert").
     CreatePineAlert {
-        chart_id: u64,
+        on: ChartKey,
         instance_id: u64,
         script_id: Option<String>,
         script_name: String,
@@ -477,7 +478,7 @@ impl eframe::App for DegenViewApp {
         self.sync_alerts_viewport(ctx);
         self.tick_alerts(ctx);
         // Runs once per frame (not in `ui`, which also fires for the root viewport).
-        self.tick_pine();
+        self.tick_pine(ctx);
         self.tick_mcp(ctx);
         self.updates.tick(ctx);
         if self.import_offer.poll() {

@@ -19,7 +19,7 @@ use eframe::egui::{self, Id, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, ve
 pub const INLINE_CALL_LIMIT: usize = 4;
 
 pub const FOOTNOTE: &str = "Fires only while this chart shows this symbol and timeframe and its live feed is running. \
-Editing the script pauses the alert until you re-arm it.";
+Taking the indicator off the chart stops the alert until you add its script again and re-arm it.";
 
 const WIDTH: f32 = 480.0;
 const INSET: f32 = 24.0;
@@ -904,6 +904,7 @@ mod tests {
             }
             let subscription = PineAlertSubscription {
                 id: 1,
+                workspace_id: Some(1),
                 chart_id: 1,
                 instance_id: None,
                 script_id: None,
@@ -984,6 +985,7 @@ mod tests {
         }
         let subscription = PineAlertSubscription {
             id: 1,
+            workspace_id: Some(1),
             chart_id: 1,
             instance_id: None,
             script_id: None,
