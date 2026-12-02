@@ -157,6 +157,7 @@ use price_scale::tick_step;
 pub(in crate::ui) use price_scale::{AxisTicks, PriceScale};
 use scripts::{draw_script_pane, own_scale, pane_labels, pane_tag_label, readable_pane_scale};
 pub use snapshot::{FrozenOutputs, SnapshotError, SnapshotFrame, SnapshotGeometry, SnapshotInput};
+use time_axis::{TimeAxisCache, TimeLabel};
 #[cfg(test)]
 use view::Probe;
 pub use view::ViewGeometry;
@@ -410,6 +411,8 @@ pub struct ChartCard {
     constructed: Option<Arc<ConstructedSeries>>,
     /// The workspace's timeframe, for the watermark.
     timeframe: Option<Timeframe>,
+    /// The bars weighed for the time axis and the labels picked at the zooms seen lately.
+    time_axis: std::sync::Mutex<TimeAxisCache>,
     /// The time the forming bar has left, which the workspace works out each frame from the
     /// chart's data and the clock. The card draws it and never looks at either.
     countdown: Option<Countdown>,
@@ -586,6 +589,7 @@ impl Default for ChartCard {
             input_handles_cache: None,
             constructed: None,
             timeframe: None,
+            time_axis: Default::default(),
             countdown: None,
             extended: None,
             maximized_pane: None,
@@ -1059,6 +1063,7 @@ pub use bar_marker::Scrolled;
 pub use script_inputs::{InputPickEnd, input_plan};
 pub use zoom_rect::{ViewMove, ViewStep};
 mod logs_range;
+mod time_axis;
 mod time_lock;
 
 #[cfg(test)]
