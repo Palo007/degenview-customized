@@ -164,7 +164,7 @@ impl DrawingProperties {
         }
         let has_default = templates.defaults().contains_key(&tool);
         if kit::menu_item(ui, Icon::Trash, "Remove my default", has_default, false) {
-            match templates.reset_default(tool) {
+            match self.forget_default(templates) {
                 Ok(()) => self.say(
                     tr!("New drawings start with the built-in style again"),
                     false,
@@ -173,6 +173,17 @@ impl DrawingProperties {
             }
             ui.close();
         }
+    }
+
+    /// Forgets the tool's default. The look on show stays on the drawing, and OK must not
+    /// remember it again.
+    pub(super) fn forget_default(
+        &mut self,
+        templates: &mut DrawingTemplateStore,
+    ) -> Result<(), String> {
+        templates.reset_default(self.tool)?;
+        self.look_baseline = self.draft.style().copied();
+        Ok(())
     }
 
     /// The name field of "Save as template" and tr!("Rename").
