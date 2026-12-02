@@ -320,6 +320,17 @@
   local shadow outside its block (`aVFtPnUh`) and unread shadows of `low`, `hl2`, `second`
   (`mwTRA4dO`, `aVFtPnUh`, `5YEHyvSL`). Parameters may reuse the name with a warning. TradingView's
   message text is undocumented.
+- Compile errors TradingView raises that the parser and checker mirror (measured 2026-11-30):
+  `CE10025` (`syntax/parser.rs`: a collection inside the type template of `array`, `matrix` or `map`,
+  with TradingView's own message per place, and `array[]`/`matrix[]`/`map[]`) and `CE10150`
+  (`identifier_rules::RESERVED_WORDS`: `catch class do ellipse in is polygon range return struct text
+  throw try` as any *declared* name, methods, types, enums, fields, members, import aliases and names
+  inside a block used as a value included; named arguments, the `text.*` namespace and `ta.range` stay
+  free). `array.from` given a collection is `CE10123` (type checker, so only where it knows the type:
+  one passed through an untyped parameter still gets in).
+- A history offset may be a float, as on TradingView: the fraction is dropped toward zero
+  (`close[1.9]` is `close[1]`, `close[-0.5]` is `close`). `ast::history_bars` is that rule; whatever
+  reads an offset before a run (`call_binding/hoist.rs`, `reclaim/history_reads.rs`) uses it too.
 - Keep execution linear in bars: continue historical bars in working state
   (`Session::working_is_committed`), move `request.security` site state in/out, share function bodies
   with `Arc`. Benchmark: `PINE_CORPUS_BARS=5000 PINE_CORPUS_REPORT=1`.
