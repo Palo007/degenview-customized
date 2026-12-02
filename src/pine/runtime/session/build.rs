@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use super::{DEFAULT_MINTICK, STRATEGY_SERIES, Session};
+use super::{DEFAULT_MINTICK, STRATEGY_SERIES, Session, VarNames};
 use crate::pine::Limits;
 use crate::pine::compiler::program::{CompiledProgram, InputValue, SymbolInfo};
 use crate::pine::outputs::drawings;
@@ -45,6 +45,8 @@ impl Session {
         };
         let mut loop_initialized = FastMap::default();
         loop_initializers(&mut program, &mut loop_initialized);
+        let mut var_names = VarNames::default();
+        collect_var_names(&program, &mut var_names);
         let mut functions = FastMap::default();
         let mut callables = Vec::new();
         let mut methods: FastMap<String, Vec<RuntimeFunction>> = FastMap::default();
@@ -207,6 +209,7 @@ impl Session {
             halted: None,
             bulk_replay: false,
             varip_fields,
+            var_names,
             last_open_time: None,
             security_globals: None,
             security_slices,
@@ -350,6 +353,37 @@ fn loop_initializers(program: &mut CompiledProgram, found: &mut FastMap<String, 
     for import in &mut program.imports {
         if let Some(library) = &mut import.library {
             loop_initializers(library, found);
+        }
+    }
+}
+
+/// Collects the names of `program` and its libraries declared with `var`.
+fn collect_var_names(program: &CompiledProgram, found: &mut VarNames) {
+    fn visit(statements: &[Statement], in_function: bool, found: &mut VarNames) {
+        for statement in statements {
+            if let Statement::Declaration {
+                name,
+                mode: DeclarationMode::Variable,
+                ..
+            } = statement
+            {
+                let names = if in_function {
+                    &mut found.locals
+                } else {
+                    &mut found.globals
+                };
+                names.insert(name.clone());
+            }
+            let in_function = in_function || matches!(statement, Statement::Function { .. });
+            for block in crate::pine::syntax::traversal::blocks_within(statement) {
+                visit(block, in_function, found);
+            }
+        }
+    }
+    visit(&program.statements, false, found);
+    for import in &program.imports {
+        if let Some(library) = &import.library {
+            collect_var_names(library, found);
         }
     }
 }
