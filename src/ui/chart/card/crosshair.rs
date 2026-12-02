@@ -103,7 +103,7 @@ impl ChartCard {
             canvas::horizontal(painter, (plot.left(), plot.right()), y, style.crosshair);
         }
         if caps.axis_tags {
-            let label = scale.tag_label(self.appearance.price_format(), scale.price(y));
+            let label = scale.tag_label(self.price_format(), scale.price(y));
             paint_value_tag(
                 painter,
                 (layout.plot.right(), pane.right()),
@@ -182,7 +182,7 @@ impl ChartCard {
                 HoverLevel::Price(price) => {
                     let y = scale.y(price);
                     (main_visible && plot.y_range().contains(y)).then(|| {
-                        let label = scale.tag_label(self.appearance.price_format(), price);
+                        let label = scale.tag_label(self.price_format(), price);
                         (Area::Plot, y, label)
                     })
                 }
@@ -343,7 +343,7 @@ impl ChartCard {
         show_volume: bool,
     ) -> Vec<(String, String)> {
         let constructed = info.synthetic.and_then(|bars| bars.get(index));
-        let price_format = self.appearance.price_format();
+        let price_format = self.price_format();
         let mut items = readout_items(info, constructed, candle, price_format, &|time| {
             self.time_text(time)
         });

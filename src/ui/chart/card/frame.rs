@@ -412,7 +412,7 @@ impl ChartCard {
                 let budget =
                     chart::canvas::tick_budget(provisional.height(), style.price_tick_spacing());
                 let AxisTicks { prices, step } = scale.axis_ticks(budget);
-                let format = self.appearance.price_format();
+                let format = self.price_format();
                 for price in &prices {
                     widest = widest.max(measure(&scale.tick_label(format, *price, step)));
                 }
@@ -564,7 +564,7 @@ impl ChartCard {
         style: &CanvasStyle,
     ) {
         let (plot, scale) = (layout.plot, &view.scale);
-        let format = self.appearance.price_format();
+        let format = self.price_format();
         let (builtin, rsi) = indicator_tags::builtin_tags(&layout.builtin_readings);
         // The RSI tag first, so a price tag that lands on it covers it.
         if let Some(rsi) = rsi {
@@ -806,7 +806,7 @@ impl ChartCard {
                 style: &self.appearance.style,
                 chart_type,
                 recolor: bar_color,
-                price_format: self.appearance.price_format(),
+                price_format: self.price_format(),
             });
         }
 
@@ -852,7 +852,7 @@ impl ChartCard {
             }
         }
 
-        let format = self.appearance.price_format();
+        let format = self.price_format();
         let calendar = self.bar_calendar(data.chart_type, data.source);
         let projection = view.projection(plot, bars, format, calendar, painter.ctx());
         let surfaces = surfaces::surfaces(

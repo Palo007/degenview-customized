@@ -125,7 +125,7 @@ impl ChartCard {
         candle: &Kline,
         show_volume: bool,
     ) -> (Vec<(String, String)>, usize) {
-        let price_format = self.appearance.price_format();
+        let price_format = self.price_format();
         // The bar's own rows, change included, are the readout's.
         let mut rows = self.readout_rows(style, info, index, candle, show_volume);
         let bar_rows = rows.len();

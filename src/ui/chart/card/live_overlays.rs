@@ -86,7 +86,7 @@ impl Overlays for LiveOverlays<'_> {
                         position,
                         layout.plot,
                         view,
-                        self.card.appearance.price_format(),
+                        self.card.price_format(),
                         &|index| data.bar_open_time(index),
                     );
                 }
@@ -117,7 +117,7 @@ impl Overlays for LiveOverlays<'_> {
                         time_text.as_deref(),
                         &view
                             .scale
-                            .tag_label(self.card.appearance.price_format(), price),
+                            .tag_label(self.card.price_format(), price),
                     );
                 }
             }
@@ -238,7 +238,7 @@ impl Overlays for LiveOverlays<'_> {
             let projection = view.projection(
                 plot,
                 data.candles,
-                self.card.appearance.price_format(),
+                self.card.price_format(),
                 self.card.bar_calendar(data.chart_type, data.source),
                 self.ui.ctx(),
             );
@@ -247,7 +247,7 @@ impl Overlays for LiveOverlays<'_> {
             });
         }
         if let Some(set) = &self.input_handles {
-            let format = self.card.appearance.price_format();
+            let format = self.card.price_format();
             let projection = view.projection(
                 plot,
                 data.candles,
@@ -273,7 +273,7 @@ impl Overlays for LiveOverlays<'_> {
             plot,
             scale,
             &self.card.alert_lines,
-            self.card.appearance.price_format(),
+            self.card.price_format(),
             self.card.alert_market,
             &self.card.alert_open,
         );
