@@ -104,7 +104,8 @@ impl PreviewState {
         match result {
             Ok(candles) => {
                 let candles = if self.inbox_tail {
-                    crate::model::market::history::with_older(&self.candles, candles, true)
+                    crate::model::market::history::refreshed(self.market.source, &self.candles, candles)
+                        .candles
                 } else {
                     candles
                 };
