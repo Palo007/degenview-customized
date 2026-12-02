@@ -396,7 +396,7 @@ impl SettingsSection {
             Self::PineStudio => Icon::AngleBrackets,
             Self::Alpaca => Icon::AlpacaMark,
             Self::Oanda => Icon::OandaMark,
-            Self::Tiingo => Icon::Exchange,
+            Self::Tiingo => Icon::TiingoMark,
             Self::Brokers => Icon::ArrowLeftRight,
             Self::Trading => Icon::ChartUptrend,
             Self::CoinMarketCap => Icon::Gauge,
