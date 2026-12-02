@@ -213,7 +213,7 @@
   - `str.tostring`: no format prints the shortest digits, rounded to ten fraction digits, and `1E21`
     from 1e21. A pattern rounds halves up on the written digits (`1.005` with `#.##` is `1.01`) and a
     zero has no sign. `format.mintick` is `math.round_to_mintick`'s tick (`x / mintick` decides a tie:
-    `1.005` is `1.00`, `2.675` is `2.68`). `format.percent` is two fixed digits and does not multiply
+    `1.005` is `1.00`, `2.675` is `2.68`; on a tick of 1 or more a whole number stays as it is). `format.percent` is two fixed digits and does not multiply
     by 100. `format.volume` is a whole number below 1000, then `K`/`M`/`B`/`T` with up to three
     digits; the suffix is picked before rounding (`999999.9` is `1000K`). The constants' values there
     are the bare words, so `"percent"` means `format.percent`.
