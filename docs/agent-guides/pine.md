@@ -233,8 +233,15 @@
     `format.mintick` of `1e307` saturates to a wrong number; ours keeps the value.
   - Open: TradingView formats `{0,date,…}` / `{0,time,…}` (ours writes the raw number); refuses
     `str.format()` of a matrix at compile time; stops on `{0,number}` of a `string(na)` (ours `NaN`,
-    `na` is untyped here) and on `str.tostring(x, "#,")`; prints an empty float array in a message as
-    `[NaN]`; and caps some very long fractions (`1/7` with twenty `#`) at sixteen digits.
+    `na` is untyped here) and on `str.tostring` formats such as `"#,"` or `"it's #"`; prints an empty float array in a message as
+    `[NaN]`; rounds float arithmetic it can work out
+    at compile time to sixteen decimals (the constant `0.1 + 0.2` is `0.3` there, while the same sum
+    of series values is `0.30000000000000004`, as ours always is; tiny results are left alone, and
+    the exact rule is unmeasured), so probe number text with series values.
+- `math.round_to_mintick` (`builtins/math.rs`, TradingView-measured 2026-12-02): below a tick of 1
+  only the fraction is counted in ticks, and a half short by up to 1e-10 of a tick goes up (`1.005`
+  is `1.01`, `59000.005` is `59000`); from a tick of 1 the value divides by the tick. It is not
+  `format.mintick`'s rule (above).
 - Comparisons (`runtime/operators.rs`, one `apply` for the interpreter, switch arms and constant
   folding): floats are equal when they are at most 1e-10 apart (`floats_equal`, absolute, whatever
   the magnitude) and every operator goes through it: `<` and `>` are false for equal floats, `<=` and
