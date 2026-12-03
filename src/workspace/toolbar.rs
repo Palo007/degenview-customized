@@ -65,6 +65,7 @@ impl ChartWorkspace {
         let grid = crate::model::chart::arrangement::shape(&self.columns);
         let input = toolbar::ToolbarInput {
             timeframe: self.timeframe(),
+            can_pick_timeframe: self.can_pick_timeframe(),
             pinned: &pinned,
             favorites: &favorites,
             sources: &sources,

@@ -515,7 +515,7 @@ mod tests {
             60_000,
             "AAPL",
             vec![0, 60_000, 120_000, 180_000, 240_000, 300_000],
-            Timeframe::MINUTE_1,
+            None,
         );
         (workspace, shared)
     }

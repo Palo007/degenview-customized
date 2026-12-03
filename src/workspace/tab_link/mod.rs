@@ -199,8 +199,7 @@ impl ChartWorkspace {
                 if self.replay.is_bar_visible() || self.timeframe() == *timeframe {
                     false
                 } else {
-                    self.apply_timeframe(*timeframe, ctx);
-                    true
+                    self.apply_timeframe(*timeframe, ctx)
                 }
             }
             // The focused chart follows it before it next draws (`follow_sync`), once it has bars:

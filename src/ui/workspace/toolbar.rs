@@ -22,6 +22,8 @@ use std::sync::Arc;
 
 pub struct ToolbarInput<'a> {
     pub timeframe: Timeframe,
+    /// `false` when no chart would take a pick: a portfolio card in focus, timeframes unlinked.
+    pub can_pick_timeframe: bool,
     /// The custom timeframes pinned in the timeframe picker.
     pub pinned: &'a [Timeframe],
     /// The favorite timeframes, shown as buttons after the timeframe button.
@@ -284,7 +286,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
             ToolbarAction::SetTimeframe,
         )
         .into_iter()
-        .map(Item::Button),
+        .map(|button| Item::Button(button.enabled(input.can_pick_timeframe))),
     );
     // Beside the timeframe, only for a chart that holds extended-hours windows on an intraday
     // timeframe: RTH or ETH, with a menu of the two choices.
@@ -761,6 +763,7 @@ mod tests {
     fn input<'a>(layouts: &'a [(u64, String)], focused: bool) -> ToolbarInput<'a> {
         ToolbarInput {
             timeframe: Timeframe::DAY_1,
+            can_pick_timeframe: true,
             pinned: &[],
             favorites: &[],
             sources: &BINANCE_SPOT,
