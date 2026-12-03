@@ -18336,12 +18336,6 @@ msgid_plural "{count} hr. ago"
 msgstr[0] "vor {count} Std."
 msgstr[1] "vor {count} Std."
 
-#: src/ui/chart/indicator_strip.rs
-msgid "{count} indicator"
-msgid_plural "{count} indicators"
-msgstr[0] "{count} Indikator"
-msgstr[1] "{count} Indikatoren"
-
 #: src/workspace/chart/context/mod.rs
 msgid "{count} indicator will be removed from this chart. Saved scripts are kept, and you can undo it."
 msgid_plural "{count} indicators will be removed from this chart. Saved scripts are kept, and you can undo it."
@@ -18487,12 +18481,6 @@ msgid "{count} more in the orders panel"
 msgid_plural "{count} more in the orders panel"
 msgstr[0] "{count} weitere im Order-Panel"
 msgstr[1] "{count} weitere im Order-Panel"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "{count} more indicator"
-msgid_plural "{count} more indicators"
-msgstr[0] "{count} weiterer Indikator"
-msgstr[1] "{count} weitere Indikatoren"
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "{count} more point: drag it on the chart."
@@ -22319,3 +22307,21 @@ msgstr "Remove from folder"
 #: src/ui/chart/object_tree/mod.rs
 msgid "Ungroup"
 msgstr "Ungroup"
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Edit {title}"
+msgstr "Edit {title}"
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Hide indicators"
+msgstr "Hide indicators"
+
+#: src/ui/chart/indicator_strip.rs
+msgid "More for {title}"
+msgstr "More for {title}"
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Show {count} indicator"
+msgid_plural "Show {count} indicators"
+msgstr[0] "Show {count} indicator"
+msgstr[1] "Show {count} indicators"

@@ -155,6 +155,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/ui/chart/card/overlay_card.rs
+#: src/ui/chart/indicator_strip.rs
 msgid "+{count} more"
 msgstr ""
 
@@ -2548,7 +2549,6 @@ msgid ""
 msgstr ""
 
 #: src/ui/chart/indicator_picker/mod.rs
-#: src/ui/chart/indicator_strip.rs
 #: src/ui/chart/settings/templates/mod.rs
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Built-in"
@@ -6101,6 +6101,10 @@ msgstr ""
 msgid "Edit {name} settings"
 msgstr ""
 
+#: src/ui/chart/indicator_strip.rs
+msgid "Edit {title}"
+msgstr ""
+
 #: src/pine_studio/ai/tools.rs
 msgid "Edited line {line} · {summary}"
 msgstr ""
@@ -7728,6 +7732,10 @@ msgstr ""
 msgid "Hide favorites toolbar"
 msgstr ""
 
+#: src/ui/chart/indicator_strip.rs
+msgid "Hide indicators"
+msgstr ""
+
 #: src/ui/chart/settings/compare.rs
 msgid "Hide on the chart"
 msgstr ""
@@ -8381,7 +8389,6 @@ msgstr ""
 #: src/model/chart/object_tree.rs
 #: src/pine_studio/library/picker.rs
 #: src/ui/chart/indicator_picker/mod.rs
-#: src/ui/chart/indicator_strip.rs
 #: src/ui/chart/settings/indicators.rs
 #: src/ui/chart/settings/mod.rs
 #: src/ui/snapshot_studio/window/toolbar.rs
@@ -10157,6 +10164,10 @@ msgstr ""
 
 #: src/ui/fundamentals/summary/mod.rs
 msgid "More financials"
+msgstr ""
+
+#: src/ui/chart/indicator_strip.rs
+msgid "More for {title}"
 msgstr ""
 
 #: src/ui/workspace/tool_sidebar.rs
@@ -15009,7 +15020,6 @@ msgstr ""
 
 #: src/pine_studio/bar.rs
 #: src/ui/alert/center.rs
-#: src/ui/chart/indicator_strip.rs
 #: src/ui/chart/settings/mod.rs
 #: src/ui/chart/settings/scripts/mod.rs
 #: src/ui/tradingview/preview/mod.rs
@@ -15846,6 +15856,12 @@ msgstr ""
 #: src/ui/settings/brokers.rs
 msgid "Show working orders on charts"
 msgstr ""
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Show {count} indicator"
+msgid_plural "Show {count} indicators"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/chart/indicator_strip.rs
 #: src/ui/kit/field.rs
@@ -21406,12 +21422,6 @@ msgid_plural "{count} hr. ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/chart/indicator_strip.rs
-msgid "{count} indicator"
-msgid_plural "{count} indicators"
-msgstr[0] ""
-msgstr[1] ""
-
 #: src/workspace/chart/context/mod.rs
 msgid ""
 "{count} indicator will be removed from this chart. Saved scripts are kept, and"
@@ -21572,12 +21582,6 @@ msgstr[1] ""
 #: src/ui/trade/order_sheet/open_orders.rs
 msgid "{count} more in the orders panel"
 msgid_plural "{count} more in the orders panel"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui/chart/indicator_strip.rs
-msgid "{count} more indicator"
-msgid_plural "{count} more indicators"
 msgstr[0] ""
 msgstr[1] ""
 

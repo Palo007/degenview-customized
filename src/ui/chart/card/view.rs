@@ -235,9 +235,12 @@ impl ChartCard {
         if source == DataSource::CoinMarketCap {
             return 0.0;
         }
-        // LEFT (O11): the fork hung the legend under the title row; origin draws the strip inline.
-        let _ = (ctx, config, chart_id);
-        0.0
+        crate::ui::chart::indicator_strip::height(ctx, self, config, chart_id, self.legend_room())
+    }
+
+    /// The most the legend may take: the card under the header, less the time axis and a margin.
+    pub(in crate::ui) fn legend_room(&self) -> f32 {
+        (self.body_rect.height() - self.top_inset - LEGEND_FOOT).max(0.0)
     }
 
     /// The live chart's own framing: its viewport and the extent its scripts last reached.
@@ -461,3 +464,6 @@ impl ChartCard {
         self.viewport.vertical.reset();
     }
 }
+
+/// What the legend leaves free at the card's bottom: the time axis and a margin over it.
+const LEGEND_FOOT: f32 = 48.0;

@@ -105,14 +105,14 @@ impl ChartCard {
                             - if session_badge.is_some() { 104.0 } else { 0.0 })
                             * if readout.is_some() { 0.5 } else { 1.0 })
                         .max(20.0);
-                    if ui
-                        .scope(|ui| {
-                            ui.set_max_width(title_max_width);
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(self.header_title(symbol, source))
-                                        .size(13.0)
-                                        .strong(),
+                        if ui
+                            .scope(|ui| {
+                                ui.set_max_width(title_max_width);
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(self.header_title(symbol, source))
+                                            .size(13.0)
+                                            .strong(),
                                     )
                                     .truncate()
                                     .sense(Sense::click()),
@@ -164,16 +164,6 @@ impl ChartCard {
                         }
                         if let Some(readout) = &readout {
                             readout_row(ui, readout, ui.available_width());
-                        }
-                        // CoinMarketCap's indices aren't price series: nothing to overlay.
-                        if source != DataSource::CoinMarketCap {
-                            // Salted per chart: the strip keys its hover state by ui id, and
-                            // identical ids across charts made one chart's chips light up another's.
-                            action.indicator_action = ui
-                                .push_id(("indicator-strip", drag_id), |ui| {
-                                    indicator_strip::show(ui, self, indicators, drag_id)
-                                })
-                                .inner;
                         }
                     });
                     if let Some(last) = candles.last() {
@@ -323,7 +313,11 @@ impl ChartCard {
                     if let Some(price_text) = &paper_price
                         && let Some(clicked) = pills_beside_star(
                             ui,
-                            chart_trading::quick_trade_width(ui, price_text, &self.paper.order_size),
+                            chart_trading::quick_trade_width(
+                                ui,
+                                price_text,
+                                &self.paper.order_size,
+                            ),
                             |ui| {
                                 chart_trading::quick_trade_buttons(
                                     ui,
@@ -334,7 +328,9 @@ impl ChartCard {
                         )
                     {
                         match clicked {
-                            chart_trading::QuickTrade::Side(side) => action.quick_trade = Some(side),
+                            chart_trading::QuickTrade::Side(side) => {
+                                action.quick_trade = Some(side)
+                            }
                             chart_trading::QuickTrade::Size => action.quick_size = true,
                         }
                     }
@@ -385,7 +381,7 @@ impl ChartCard {
             );
             legend.set_clip_rect(rect.expand(1.0));
             action.indicator_action =
-                indicator_strip::show(&mut legend, self, indicators, drag_id);
+                indicator_strip::show(&mut legend, self, indicators, drag_id, self.legend_room());
         }
     }
 

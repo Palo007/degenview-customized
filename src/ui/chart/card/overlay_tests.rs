@@ -479,7 +479,6 @@ fn the_readout_has_the_same_padding_above_its_first_row_and_below_its_last() {
 }
 
 #[test]
-#[ignore = "LEFT (O11): the fork listed indicators as rows under the title; origin shows chips in the title row, so legend_height is 0"]
 fn the_card_is_the_only_box_in_the_plot_and_sits_under_the_legend() {
     let mut chart = harness(&[("ETHUSDT", market(300, |n| 4_000.0 + n as f64))]);
     chart.indicators.show_ema = true;
