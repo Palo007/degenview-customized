@@ -313,6 +313,9 @@ pub enum ReplayGap {
 pub struct ChartCard {
     /// The places the market last drawn is quoted in (`DataSource::quoted_decimals`).
     quoted_decimals: Option<u8>,
+    /// The symbol last drawn, which the clock of its bars is told by (`DataSource::bar_clock`) where
+    /// the card shares its time scale with others before a frame draws.
+    bar_symbol: String,
     appearance: ChartAppearance,
     /// Where the plot area was drawn at the last frame, in window points: what a snapshot is the
     /// size of, and what Select portion maps a selection from.
@@ -544,6 +547,7 @@ impl Default for ChartCard {
     fn default() -> Self {
         Self {
             quoted_decimals: None,
+            bar_symbol: String::new(),
             appearance: ChartAppearance::default(),
             body_rect: Rect::ZERO,
             pine_sessions: None,

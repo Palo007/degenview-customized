@@ -556,6 +556,9 @@ impl ChartCard {
         };
         let _ = loading;
         self.quoted_decimals = source.quoted_decimals(symbol);
+        if self.bar_symbol != symbol {
+            symbol.clone_into(&mut self.bar_symbol);
+        }
         // An input pick holds the chart as a candle pick does (no drawing, pan claims or plus
         // button); its click is its own and never `picked_ms`.
         let caller_selecting = replay.selecting;
@@ -893,7 +896,9 @@ impl ChartCard {
                 merged,
             ));
         }
-        let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
+        let time = self
+            .takes_part_in_sync(source)
+            .then(|| self.sync_axis(source, bars));
         // Over the "+" button the plot is not hovered (the button is above it), so the crosshair
         // would go and take the button with it: the pointer there reads as the crosshair line's own.
         let over_plus = previous_plus
