@@ -25,11 +25,14 @@ pub enum Supply {
 }
 
 impl Supply {
-    /// How `venue`'s prices are had, by what the venue can do.
-    pub fn of(venue: &dyn Venue) -> Self {
+    /// How the prices of `venue`'s `market` are had, by what the venue can do.
+    pub fn of(venue: &dyn Venue, market: Market) -> Self {
         if venue.quotes().is_none() {
             Self::None
-        } else if venue.quote_stream().is_some() {
+        } else if venue
+            .quote_stream()
+            .is_some_and(|stream| stream.carries(market))
+        {
             Self::Streamed
         } else if venue.pool_chains().is_some() {
             Self::Pools
@@ -41,8 +44,8 @@ impl Supply {
 
 /// What the engine asks for prices of: a source's markets in one round, answered by `Outcome`.
 pub trait QuoteProvider: Send + Sync {
-    /// How the prices of `source` are had.
-    fn supply(&self, source: DataSource) -> Supply;
+    /// How the prices of `listing`'s markets are had.
+    fn supply(&self, listing: Listing) -> Supply;
 
     /// `requests` are all of `listing`'s markets.
     fn quotes(&self, listing: Listing, requests: &[QuoteRequest])
@@ -121,12 +124,12 @@ impl<'a> LiveProvider<'a> {
 }
 
 impl QuoteProvider for LiveProvider<'_> {
-    fn supply(&self, source: DataSource) -> Supply {
+    fn supply(&self, listing: Listing) -> Supply {
         // TradingView is served by the app, not a venue of the crate: its prices are polled.
-        if source == DataSource::TradingView {
+        if listing.source == DataSource::TradingView {
             return Supply::Polled;
         }
-        Supply::of(self.venues.venue(source))
+        Supply::of(self.venues.venue(listing.source), listing.market)
     }
 
     fn quotes(
@@ -176,7 +179,6 @@ impl QuoteProvider for LiveProvider<'_> {
 mod tests {
     use super::*;
     use degenview_market::ports::fakes::Rig;
-    use degenview_market_core::exchange::Market;
     use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
     use std::sync::Mutex;
 

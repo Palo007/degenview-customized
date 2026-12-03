@@ -221,7 +221,7 @@ is read as `BTC`, so `xbtusd` finds its `BTC/USD` and ranks it as `btcusd` does)
 A prediction market has no pair to rank: the Predictions tab keeps each provider's own order,
 Polymarket first. Inside a tier: provider order (Binance, Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, Bitvavo, DEXScreener, CoinGecko, Alpaca), then quote (the
 exchange's main quote first: EUR on Bitvavo, USDT on Binance, OKX, Bybit, Gate.io and MEXC, USD on Coinbase and Kraken; then USD, USDT, USDC...), then
-a pair before its perpetual (Binance lists `BTCUSDT`, then `BTCUSDT.P`, labelled "Perpetual"), then
+a pair before its perpetual (Binance and Bybit list `BTCUSDT`, then `BTCUSDT.P`, labelled "Perpetual"), then
 Polymarket first. Inside a tier: provider order (Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Gate.io, MEXC, DEXScreener, CoinGecko, Alpaca), then quote (the
 exchange's main dollar quote first: USDT on Binance, Binance Futures, OKX, Bybit, Gate.io and MEXC, USD on Coinbase and Kraken; then USD, USDT, USDC...), then
 the provider's own order. A coin or a share has no quote and counts as dollars. Each provider still
