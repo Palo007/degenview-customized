@@ -158,6 +158,8 @@ const NAME_SIZE: f32 = 12.0;
 const NAME_MAX_WIDTH: f32 = 240.0;
 /// The room either side of a row's content.
 const ROW_PADDING: f32 = 6.0;
+/// How far a row's name starts from the legend's left edge, so others can line up with it.
+pub const TEXT_INSET: f32 = ROW_PADDING;
 /// The gap between rows.
 const ROW_GAP: f32 = 2.0;
 /// A hover control is a 16pt square with a 10pt glyph, 1pt apart.

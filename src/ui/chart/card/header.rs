@@ -59,6 +59,8 @@ impl ChartCard {
         let title_content_width = title_block_width - 18.0;
         let show_replay_badge = replaying && header_width >= 430.0;
         let readout = crosshair::readout_for_header(ui.ctx(), drag_id);
+        // Where the price row ends, so the legend hangs under it and lines up with its text.
+        let mut price_row: Option<Rect> = None;
         let session_badge = self
             .shown_extended_quote()
             .map(|extended| extended.session)
@@ -167,8 +169,11 @@ impl ChartCard {
                         }
                     });
                     if let Some(last) = candles.last() {
-                        ui.horizontal(|ui| {
+                        let row = ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
+                            // No inset before the price: it starts on the icon's left edge, and the
+                            // legend's names start there too.
+                            ui.spacing_mut().button_padding.x = 0.0;
                             let price = ui
                                 .add(
                                     egui::Button::new(
@@ -238,6 +243,7 @@ impl ChartCard {
                                 }
                             }
                         });
+                        price_row = Some(row.response.rect);
                     }
                 });
 
@@ -360,17 +366,23 @@ impl ChartCard {
             },
         );
 
-        // The indicator legend hangs under the first row, over the plot, one indicator a row.
+        // The indicator legend hangs under the price row, over the plot, one indicator a row. Its
+        // names start where the price starts, and a small gap keeps the two rows apart.
+        let anchor = price_row.map_or(Vec2::new(READOUT_MARGIN, HEADER_HEIGHT), |row| {
+            Vec2::new(
+                (row.left() - header_rect.left() - indicator_strip::TEXT_INSET).max(0.0),
+                (row.bottom() - header_rect.top() + LEGEND_GAP).max(HEADER_HEIGHT),
+            )
+        });
+        ChartCard::set_legend_anchor(ui.ctx(), drag_id, anchor);
         let legend_height = self.legend_height(ui.ctx(), indicators, source, drag_id);
         if legend_height > 0.0 {
+            let drop = anchor.y - HEADER_HEIGHT;
             let rect = Rect::from_min_size(
-                Pos2::new(
-                    header_rect.left() + READOUT_MARGIN,
-                    header_rect.top() + HEADER_HEIGHT,
-                ),
+                header_rect.min + anchor,
                 Vec2::new(
-                    (header_width - self.axis_width - 2.0 * READOUT_MARGIN).max(0.0),
-                    legend_height,
+                    (header_width - self.axis_width - anchor.x - READOUT_MARGIN).max(0.0),
+                    (legend_height - drop).max(0.0),
                 ),
             );
             let mut legend = ui.new_child(
@@ -380,8 +392,13 @@ impl ChartCard {
                     .layout(egui::Layout::top_down(egui::Align::Min)),
             );
             legend.set_clip_rect(rect.expand(1.0));
-            action.indicator_action =
-                indicator_strip::show(&mut legend, self, indicators, drag_id, self.legend_room());
+            action.indicator_action = indicator_strip::show(
+                &mut legend,
+                self,
+                indicators,
+                drag_id,
+                (self.legend_room() - drop).max(0.0),
+            );
         }
     }
 
@@ -396,6 +413,9 @@ impl ChartCard {
         parts.join(" · ")
     }
 }
+
+/// The gap between the price row and the first legend row under it.
+const LEGEND_GAP: f32 = 4.0;
 
 /// How far from the header's right edge the star's own room reaches: its width and the gap after.
 const STAR_END: f32 = 27.0 + 4.0;
@@ -439,24 +459,30 @@ fn pills_beside_star<R>(
 /// ones (volume, the market's own price) are the first to go on a narrow chart. The change needs
 /// no label, as on TradingView; the values tooltip keeps its `Chg`.
 fn readout_row(ui: &mut egui::Ui, readout: &crosshair::HeaderReadout, room: f32) {
-    const GAP: f32 = 8.0;
-    let font = egui::FontId::monospace(11.0);
+    /// The gap between two pairs, and between a label and its value.
+    const GAP: f32 = 12.0;
+    const LABEL_GAP: f32 = 3.0;
+    // The label is a touch larger and heavier than its figures, so `O` `H` `L` `C` read first.
+    let label_format = egui::TextFormat {
+        font_id: egui::FontId::proportional(12.0),
+        color: theme::text_secondary(),
+        coords: egui::epaint::text::VariationCoords::new([("wght", crate::ui::kit::SEMIBOLD)]),
+        ..Default::default()
+    };
+    let value_format = egui::TextFormat::simple(egui::FontId::monospace(11.5), readout.color);
     let galleys: Vec<_> = readout
         .items
         .iter()
         .map(|(label, value)| {
             let mut job = egui::text::LayoutJob::default();
-            if label != "Chg" {
-                job.append(
-                    label,
-                    0.0,
-                    egui::TextFormat::simple(font.clone(), theme::text_secondary()),
-                );
+            let labelled = label != "Chg";
+            if labelled {
+                job.append(label, 0.0, label_format.clone());
             }
             job.append(
                 value,
-                0.0,
-                egui::TextFormat::simple(font.clone(), readout.color),
+                if labelled { LABEL_GAP } else { 0.0 },
+                value_format.clone(),
             );
             ui.painter().layout_job(job)
         })

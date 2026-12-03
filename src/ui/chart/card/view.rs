@@ -235,7 +235,29 @@ impl ChartCard {
         if source == DataSource::CoinMarketCap {
             return 0.0;
         }
-        crate::ui::chart::indicator_strip::height(ctx, self, config, chart_id, self.legend_room())
+        // The legend starts under the header's price row: that drop counts as part of its height,
+        // so the cards under the legend stay clear of both.
+        let drop = Self::legend_anchor(ctx, chart_id).y - HEADER_HEIGHT;
+        let strip = crate::ui::chart::indicator_strip::height(
+            ctx,
+            self,
+            config,
+            chart_id,
+            (self.legend_room() - drop).max(0.0),
+        );
+        if strip > 0.0 { strip + drop } else { 0.0 }
+    }
+
+    /// Where the legend's top-left corner sits, from the header's top-left: under the price row,
+    /// its names in line with the price. The header measures it each frame; before it has, the
+    /// legend sits right under the header row.
+    pub(in crate::ui) fn legend_anchor(ctx: &egui::Context, chart_id: u64) -> Vec2 {
+        ctx.data(|data| data.get_temp(legend_anchor_id(chart_id)))
+            .unwrap_or(Vec2::new(READOUT_MARGIN, HEADER_HEIGHT))
+    }
+
+    pub(in crate::ui) fn set_legend_anchor(ctx: &egui::Context, chart_id: u64, anchor: Vec2) {
+        ctx.data_mut(|data| data.insert_temp(legend_anchor_id(chart_id), anchor));
     }
 
     /// The most the legend may take: the card under the header, less the time axis and a margin.
@@ -467,3 +489,7 @@ impl ChartCard {
 
 /// What the legend leaves free at the card's bottom: the time axis and a margin over it.
 const LEGEND_FOOT: f32 = 48.0;
+
+fn legend_anchor_id(chart_id: u64) -> egui::Id {
+    egui::Id::new(("chart-legend-anchor", chart_id))
+}
