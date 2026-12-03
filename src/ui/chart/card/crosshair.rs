@@ -237,17 +237,34 @@ impl ChartCard {
         {
             self.paint_time_tag(painter, plot, rect, x, time_ms, style);
         }
-        let (index, candle) = bar?;
+        let Some((index, candle)) = bar else {
+            return;
+        };
+        let previous_close = match index.checked_sub(1) {
+            Some(before) => Some(candles[before].close),
+            None => info.previous_close,
+        };
+        let color = self.bar_colors(info.chart_type).of(candle, previous_close);
+        self.bar_change
+            .set(BarChange::new(candle, previous_close, color));
 
         let below_header = self.below_header(plot);
+        // The readout is the price chart's: a pane maximized over it leaves nothing to label.
+        let readout_bottom = if style.ohlc_readout && caps.readout && main_visible {
+            self.draw_readout(
+                painter,
+                below_header,
+                info,
+                (index, candle, previous_close),
+                show_volume,
+            )
+        } else {
+            below_header.top() - 4.0
+        };
         let (overlay_frame, overlay_view) = info.overlays;
         self.paint_overlay_rings(painter, below_header, overlay_frame, overlay_view, index, x);
         overlay_card::remember(painter.ctx(), chart_id, index, info.legend_bottom);
         if self.shows_values_tooltip() && crosshair.owner_id == chart_id && !crosshair.frozen {
-            let previous_close = match index.checked_sub(1) {
-                Some(before) => Some(candles[before].close),
-                None => info.previous_close,
-            };
             self.draw_values_tooltip(
                 painter,
                 plot,
@@ -330,6 +347,20 @@ impl ChartCard {
             items: self.readout_rows(style, info, index, candle, show_volume),
             color: self.bar_colors(info.chart_type).of(candle, previous_close),
         })
+    }
+
+    /// The box of values for the bar under the crosshair, in the plot's top-left corner.
+    fn draw_readout(
+        &self,
+        painter: &egui::Painter,
+        plot: Rect,
+        info: &CrosshairBars,
+        bar: (usize, &Kline, Option<f64>),
+        show_volume: bool,
+    ) -> f32 {
+        let color = self.bar_colors(info.chart_type).of(bar.1, bar.2);
+        let items = self.readout_rows(info, bar.0, bar.1, show_volume);
+        paint_ohlc_readout(painter, plot, &items, color)
     }
 
     /// The `(label, value)` pairs naming the bar at `index`: what the header's first row shows, and
@@ -586,6 +617,82 @@ mod change_tests {
     }
 }
 
+/// Flows items of the given widths left to right, starting a new row whenever the next one would
+/// pass `max_width`. Returns each item's `(row, x offset)` within its row. An item wider than a
+/// whole row sits alone on its own row.
+pub(super) fn flow_readout(widths: &[f32], gap: f32, max_width: f32) -> Vec<(usize, f32)> {
+    let mut placed = Vec::with_capacity(widths.len());
+    let (mut row, mut x) = (0, 0.0_f32);
+    for &width in widths {
+        if x > 0.0 && x + width > max_width {
+            row += 1;
+            x = 0.0;
+        }
+        placed.push((row, x));
+        x += width + gap;
+    }
+    placed
+}
+
+/// The crosshair's O/H/L/C(/Vol) box in the plot's top-left corner. Each item is a `(label,
+/// value)` pair: the label in the theme's ink (white on dark, black on light), the value in
+/// `color`. The box is measured from the text, so it hugs it at any price magnitude, and the
+/// items wrap onto more rows when the plot is too narrow for one line — it never spills past
+/// the plot.
+fn paint_ohlc_readout(
+    painter: &egui::Painter,
+    plot: Rect,
+    items: &[(String, String)],
+    color: Color32,
+) -> f32 {
+    let font = FontId::monospace(10.0);
+    let label_color = theme::pick(Color32::WHITE, Color32::BLACK);
+    let galleys: Vec<_> = items
+        .iter()
+        .map(|(label, value)| {
+            let mut job = egui::text::LayoutJob::default();
+            job.append(
+                &format!("{label} "),
+                0.0,
+                egui::TextFormat::simple(font.clone(), label_color),
+            );
+            job.append(value, 0.0, egui::TextFormat::simple(font.clone(), color));
+            painter.layout_job(job)
+        })
+        .collect();
+    let widths: Vec<f32> = galleys.iter().map(|galley| galley.size().x).collect();
+    let max_width = (plot.width() - 2.0 * (READOUT_MARGIN + READOUT_PAD.x)).max(0.0);
+    let placed = flow_readout(&widths, READOUT_GAP, max_width);
+
+    let rows = placed.last().map_or(0, |(row, _)| row + 1);
+    let row_height = galleys.iter().map(|g| g.size().y).fold(0.0, f32::max);
+    let content_width = placed
+        .iter()
+        .zip(&widths)
+        .map(|((_, x), width)| x + width)
+        .fold(0.0, f32::max);
+    let content = Vec2::new(
+        content_width,
+        rows as f32 * row_height + rows.saturating_sub(1) as f32 * READOUT_ROW_GAP,
+    );
+
+    let origin = plot.min + Vec2::splat(READOUT_MARGIN) - Vec2::new(0.0, 1.0);
+    let boxed = Rect::from_min_size(origin, content + READOUT_PAD * 2.0);
+    painter.rect(
+        boxed,
+        4.0,
+        theme::chrome().gamma_multiply(0.94),
+        Stroke::new(1.0, theme::border()),
+        StrokeKind::Inside,
+    );
+    for (galley, (row, x)) in galleys.into_iter().zip(placed) {
+        let at = origin + READOUT_PAD + Vec2::new(x, row as f32 * (row_height + READOUT_ROW_GAP));
+        painter.galley(at, galley, color);
+    }
+    boxed.bottom()
+}
+
+const READOUT_GAP: f32 = 12.0;
 pub(super) const READOUT_MARGIN: f32 = 8.0;
 pub(super) const READOUT_PAD: Vec2 = Vec2::new(8.0, 5.0);
 pub(super) const READOUT_ROW_GAP: f32 = 2.0;

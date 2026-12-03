@@ -50,6 +50,19 @@ Details: [chart types](../chart-types.md), [chart canvas](../chart-canvas.md),
   Vertical pan converts pixels via `scale.height`, not `plot.height()`.
 - Snapshot: no header, zero inset, `snapshot_size()` drops the strip; geometry is the plot below the
   header.
+- The title reads like TradingView's legend: the market's name, then the timeframe, then the
+  exchange where the provider names one (`Apple Inc. · 1D · NASDAQ`; `ChartCard::header_name` and
+  `header_context`). A stock's company and exchange (`StockListing`, Alpaca's asset list) reach the
+  card through the workspace's `StockListings` book (`workspace/chart/listing.rs`), fetched on a
+  worker and held for the session; until it answers the header shows the ticker and timeframe. As the card narrows the
+  exchange goes first, then the timeframe, and only then is the name cut (`header_contexts`, longest
+  first); a prediction market or index has neither. Other providers list no exchange, so only Alpaca's stocks show one.
+- After the title comes one bar's change (`card/legend_change.rs`), as TradingView's legend reads
+  it (measured 2026-12-03): close against the previous bar's close, `+7.60 (+2.94%)`, for the bar
+  under the crosshair and else the last one, in the bar's own colour (not the change's sign); a
+  bar that did not move has no sign. Where the title row cannot hold all of it, it wraps beside the
+  price under the title. TradingView tints it with the series colour on a line chart; here it stays
+  the up/down colour. Prediction markets and indices show the percent alone.
 - No interaction on the header's empty space: no widget there, a drag pans. Portfolio cards keep
   header-above-body.
 

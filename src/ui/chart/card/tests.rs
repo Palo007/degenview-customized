@@ -1,3 +1,4 @@
+use super::crosshair::flow_readout;
 use super::*;
 
 #[test]
@@ -351,7 +352,7 @@ fn a_title_replaces_the_market_id_in_the_header() {
 }
 
 #[test]
-fn header_change_uses_visible_closes_after_pan_and_zoom() {
+fn the_visible_change_uses_visible_closes_after_pan_and_zoom() {
     let candles = [
         candle(80.0, 100.0),
         candle(105.0, 110.0),
@@ -364,53 +365,6 @@ fn header_change_uses_visible_closes_after_pan_and_zoom() {
     assert_eq!(percent(2, 1.0), Some(-20.0 / 110.0 * 100.0));
     assert_eq!(percent(1, 0.0), None);
     assert_eq!(visible_price_move(&[], 2, 0.0, 0), None);
-}
-
-#[test]
-fn the_header_change_of_several_outcomes_is_the_leaders() {
-    let mut card = ChartCard::default();
-    let line = |label: &str, closes: [f64; 2]| SeriesLine {
-        label: label.into(),
-        color: egui::Color32::WHITE,
-        candles: vec![point(0, closes[0]), point(1, closes[1])],
-    };
-    card.set_series(vec![line("A", [0.5, 0.2]), line("B", [0.4, 0.8])]);
-    let first = [point(0, 0.5), point(1, 0.2)];
-    let (_, percent) = card.header_move(&first).expect("a move");
-    assert!(
-        (percent - 100.0).abs() < 1e-9,
-        "B rose from 0.4 to 0.8, not A's fall"
-    );
-}
-
-#[test]
-fn the_header_change_reads_in_price_and_percent() {
-    let candles = [
-        candle(80.0, 100.0),
-        candle(105.0, 110.0),
-        candle(95.0, 90.0),
-    ];
-    assert_eq!(
-        visible_price_move(&candles, 2, 0.0, 0),
-        Some((-20.0, -20.0 / 110.0 * 100.0))
-    );
-    assert_eq!(
-        header::change_text(Some((67.125, "USDT")), 0.1, None),
-        "+$67.125 (+0.10%)"
-    );
-    assert_eq!(
-        header::change_text(Some((-20.0, "USD")), -18.18, None),
-        "-$20.00 (-18.18%)"
-    );
-    assert_eq!(
-        header::change_text(Some((-20.0, "EUR")), -18.18, None),
-        "-€20.00 (-18.18%)"
-    );
-    assert_eq!(
-        header::change_text(Some((0.125, "JPY")), 0.1, None),
-        "+0.125 JPY (+0.10%)"
-    );
-    assert_eq!(header::change_text(None, 0.0, None), "+0.00%");
 }
 
 fn hourly(closes: &[f64]) -> Vec<Kline> {
