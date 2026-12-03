@@ -42,6 +42,7 @@ pub(super) fn menu_width_now(ui: &egui::Ui) -> f32 {
         tr!("Set Flag"),
         tr!("Add to Watchlist"),
         tr!("Create Price Alert…"),
+        tr!("Financials…"),
         tr!("Copy Symbol"),
         tr!("Copy Qualified Symbol"),
         tr!("Remove from Watchlist"),
@@ -281,6 +282,16 @@ pub(super) fn instrument_menu(
         && kit::menu_item(ui, Icon::Bell, tr!("Create Price Alert…"), true, false)
     {
         actions.push(WatchlistAction::CreateAlert(item.clone()));
+        ui.close();
+    }
+    // A US stock, from any provider, has the Financials window: the same as the chart's menu.
+    if crate::host::fundamentals::security(&item.instrument).is_some()
+        && kit::menu_item(ui, Icon::BarChart, tr!("Financials…"), true, false)
+    {
+        actions.push(WatchlistAction::OpenFinancials {
+            instrument: item.instrument.clone(),
+            place: Default::default(),
+        });
         ui.close();
     }
 

@@ -41,6 +41,7 @@ fn menu_widths_fit_their_rows() {
                 "Set Flag",
                 "Add to Watchlist",
                 "Create Price Alert\u{2026}",
+                "Financials\u{2026}",
                 "Copy Symbol",
                 "Copy Qualified Symbol",
                 "Remove from Watchlist",
