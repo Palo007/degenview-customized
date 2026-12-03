@@ -702,7 +702,16 @@ impl ChartCard {
             .collect();
 
         // The time labels, and the vertical grid that stands on them.
-        let time_labels = self.time_labels(painter, style, bars, view.start, view.end, slot_width);
+        let calendar = self.bar_calendar(data.chart_type, (data.symbol, data.source));
+        let time_labels = self.time_labels(
+            painter,
+            style,
+            bars,
+            view,
+            plot,
+            calendar,
+            data.chart_type.is_time_based(),
+        );
         let tick_xs: Vec<f32> = time_labels.iter().map(|label| x_for(label.index)).collect();
         if data.constructed.is_none() {
             self.paint_extended_tint(&main_painter, plot, shown, &x_for, slot_width, style);
@@ -836,7 +845,6 @@ impl ChartCard {
         }
 
         let format = self.price_format();
-        let calendar = self.bar_calendar(data.chart_type, (data.symbol, data.source));
         let projection = view.projection(plot, bars, format, calendar, painter.ctx());
         let surfaces = surfaces::surfaces(
             view.projection(plot, bars, format, calendar, painter.ctx()),

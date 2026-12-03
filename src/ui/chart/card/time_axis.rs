@@ -4,6 +4,10 @@
 //! The rules are `degenview_chart_core::time_axis`'s (TradingView's, ported). This keeps what they
 //! are worked out from between frames: the bars weighed once per set of bars, and the labels
 //! picked once per zoom.
+//!
+//! As on TradingView, the axis does not end at the newest bar: the empty slots past it carry the
+//! times of the bars still to come, by the series' own calendar, and take part in the choice of
+//! labels like any bar. A price-based chart has no clock to continue, so its axis does end there.
 
 use super::*;
 use crate::i18n::{self, Locale};
@@ -11,8 +15,9 @@ use crate::model::timezone;
 use degenview_chart_core::time_axis::{Cadence, Selection, TimeAxis};
 use degenview_market_core::TimeUnit;
 use degenview_market_core::lock::lock;
+use degenview_market_core::market::bucket::Calendar;
 
-/// A label to draw: the shown bar it stands on, what it says, and whether it is bold.
+/// A label to draw: the slot it stands on, counted from the first bar shown, what it says, and whether it is bold.
 pub(super) struct TimeLabel {
     pub(super) index: usize,
     pub(super) text: String,
@@ -34,6 +39,9 @@ struct Stamp {
     len: usize,
     first: Option<i64>,
     last: Option<i64>,
+    /// Slots weighed past the newest bar, and the calendar their times come from.
+    ahead: usize,
+    calendar: Option<Calendar>,
     cadence: Cadence,
     zone: u64,
     language: Locale,
@@ -49,24 +57,38 @@ struct Zoom {
 /// The selections kept: a zoom gesture passes through many, and one chart is seen at a few.
 const KEPT_SELECTIONS: usize = 6;
 
+/// Slots past the newest bar are weighed in steps of this many: as many as the plot is wide or
+/// more, so a pan weighs nothing again and the labels do not change under it.
+const AHEAD_STEP: usize = 256;
+
 impl ChartCard {
-    /// The labels of the bars `start..end` of `bars`, with their grid lines: one chart-wide list so
-    /// the grid, the labels and the axis never disagree.
+    /// The labels across `plot` as `view` frames `bars`, with their grid lines: one chart-wide
+    /// list so the grid, the labels and the axis never disagree. They run on past the newest bar
+    /// where the chart's slots are time (`time_based`).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn time_labels(
         &self,
         painter: &egui::Painter,
         style: &CanvasStyle,
         bars: &[Kline],
-        start: usize,
-        end: usize,
-        slot_width: f32,
+        view: &View,
+        plot: Rect,
+        calendar: Option<Calendar>,
+        time_based: bool,
     ) -> Vec<TimeLabel> {
-        if bars.is_empty() || start >= end || end > bars.len() {
+        let (start, end, slot_width) = (view.start, view.end, view.slot_width);
+        if bars.is_empty() || start >= end || end > bars.len() || slot_width <= 0.0 {
             return Vec::new();
         }
+        let slots = plot.width().max(0.0) / slot_width;
+        let ahead = if time_based && slots.is_finite() {
+            (slots.ceil() as usize).max(1).next_multiple_of(AHEAD_STEP)
+        } else {
+            0
+        };
         let cadence = cadence_of(self.timeframe, bars);
         let mut cache = lock(&self.time_axis);
-        cache.weigh(bars, cadence);
+        cache.weigh(bars, ahead, calendar, cadence);
         let zoom = Zoom {
             slot_width: slot_width.to_bits(),
             font_size: style.time_size.to_bits(),
@@ -80,7 +102,14 @@ impl ChartCard {
         let Some(axis) = cache.axis.as_ref() else {
             return Vec::new();
         };
-        axis.labels(&selection, start, end - 1, &cache.months)
+        // One past the last slot to label: the plot's right edge when the newest bar is on screen.
+        let until = if end == bars.len() {
+            let across = (slots - view.lead).ceil().max(0.0) as usize;
+            start.saturating_add(across).max(end).min(axis.len())
+        } else {
+            end
+        };
+        axis.labels(&selection, start, until - 1, &cache.months)
             .into_iter()
             .map(|label| TimeLabel {
                 index: label.index - start,
@@ -92,12 +121,20 @@ impl ChartCard {
 }
 
 impl TimeAxisCache {
-    /// Weighs `bars` unless they are the ones weighed last time.
-    fn weigh(&mut self, bars: &[Kline], cadence: Cadence) {
+    /// Weighs `bars` and the `ahead` slots after them unless they are the ones weighed last time.
+    fn weigh(
+        &mut self,
+        bars: &[Kline],
+        ahead: usize,
+        calendar: Option<Calendar>,
+        cadence: Cadence,
+    ) {
         let stamp = Stamp {
             len: bars.len(),
             first: bars.first().map(|bar| bar.open_time),
             last: bars.last().map(|bar| bar.open_time),
+            ahead,
+            calendar,
             cadence,
             zone: timezone::revision(),
             language: i18n::current(),
@@ -112,8 +149,14 @@ impl TimeAxisCache {
         {
             self.months = (1..=12).map(i18n::datetime::month_short).collect();
         }
-        let calendar = matches!(cadence, Cadence::Days | Cadence::Weeks | Cadence::Months);
-        self.axis = Some(TimeAxis::new(&local_seconds(bars, calendar), cadence));
+        let by_the_day = matches!(cadence, Cadence::Days | Cadence::Weeks | Cadence::Months);
+        let times = TimeIndex::new(bars, calendar);
+        let newest = bars.len().saturating_sub(1);
+        let opens = bars
+            .iter()
+            .map(|bar| bar.open_time)
+            .chain((1..=ahead).map(|step| times.time_at((newest + step) as f64)));
+        self.axis = Some(TimeAxis::new(&local_seconds(opens, by_the_day), cadence));
         self.selections.clear();
         self.stamp = Some(stamp);
     }
@@ -170,22 +213,22 @@ fn cadence_of(timeframe: Option<Timeframe>, bars: &[Kline]) -> Cadence {
     }
 }
 
-/// The bars' open times in seconds, moved into the chart's time zone: what a calendar reads them
-/// by. Daily and longer candles open at midnight UTC and are read there. The offset is asked once
-/// an hour, not once a bar: it only changes between hours.
-fn local_seconds(bars: &[Kline], calendar: bool) -> Vec<i64> {
+/// The slots' open times (ms) in seconds, moved into the chart's time zone: what a calendar reads
+/// them by. Daily and longer candles are read as the date they trade on, at midnight UTC. The offset is asked once an hour, not once a bar:
+/// it only changes between hours.
+fn local_seconds(opens: impl Iterator<Item = i64>, by_the_day: bool) -> Vec<i64> {
     let mut offset = 0;
     let mut asked_in = i64::MIN;
-    bars.iter()
-        .map(|bar| {
-            let seconds = bar.open_time.div_euclid(1_000);
-            if calendar {
-                return seconds;
+    opens
+        .map(|open| {
+            if by_the_day {
+                return open.div_euclid(1_000);
             }
-            let hour = bar.open_time.div_euclid(3_600_000);
+            let seconds = open.div_euclid(1_000);
+            let hour = open.div_euclid(3_600_000);
             if hour != asked_in {
                 asked_in = hour;
-                offset = timezone::effective_offset_secs(bar.open_time);
+                offset = timezone::effective_offset_secs(open);
             }
             seconds + offset
         })
