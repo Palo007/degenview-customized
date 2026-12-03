@@ -14,18 +14,21 @@ const T0: i64 = 1_700_000_000_000;
 
 const POSITION: ChartSyncSettings = ChartSyncSettings {
     timeframe: true,
+    relinked: false,
     horizontal_position: true,
     horizontal_zoom: false,
     ..ChartSyncSettings::DEFAULT
 };
 const ZOOM: ChartSyncSettings = ChartSyncSettings {
     timeframe: true,
+    relinked: false,
     horizontal_position: false,
     horizontal_zoom: true,
     ..ChartSyncSettings::DEFAULT
 };
 const BOTH: ChartSyncSettings = ChartSyncSettings {
     timeframe: true,
+    relinked: false,
     horizontal_position: true,
     horizontal_zoom: true,
     ..ChartSyncSettings::DEFAULT

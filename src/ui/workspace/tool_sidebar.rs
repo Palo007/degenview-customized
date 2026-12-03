@@ -1320,6 +1320,7 @@ mod tests {
                 alerts_open: false,
                 sync: ChartSyncSettings {
                     timeframe: false,
+                    relinked: false,
                     horizontal_position: replay,
                     horizontal_zoom: false,
                     ..ChartSyncSettings::DEFAULT

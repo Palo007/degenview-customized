@@ -1203,6 +1203,7 @@ mod tests {
             focused: Some(2),
             sync: ChartSyncSettings {
                 timeframe: true,
+                relinked: false,
                 horizontal_position: true,
                 horizontal_zoom: false,
                 ..ChartSyncSettings::DEFAULT
@@ -1343,6 +1344,7 @@ mod tests {
         }
         let both = ChartSyncSettings {
             timeframe: true,
+            relinked: false,
             horizontal_position: true,
             horizontal_zoom: true,
             ..ChartSyncSettings::DEFAULT
@@ -1373,6 +1375,7 @@ mod tests {
 
         let one_off = ChartSyncSettings {
             timeframe: true,
+            relinked: false,
             horizontal_zoom: false,
             ..both
         };
@@ -1459,6 +1462,8 @@ mod tests {
         workspace.set_sync(ChartSyncSettings::UNLINKED, &egui::Context::default());
         workspace.set_sync(
             ChartSyncSettings {
+                timeframe: true,
+                relinked: false,
                 horizontal_position: true,
                 horizontal_zoom: false,
                 ..ChartSyncSettings::DEFAULT

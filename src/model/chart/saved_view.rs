@@ -73,6 +73,7 @@ mod tests {
             autosave: Some(true),
             sync: crate::model::ChartSyncSettings {
                 timeframe: true,
+                relinked: false,
                 horizontal_position: true,
                 horizontal_zoom: false,
                 ..crate::model::ChartSyncSettings::DEFAULT
