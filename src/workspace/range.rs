@@ -43,7 +43,7 @@ impl ChartWorkspace {
         self.focus_chart(chart_id);
         let source = self.charts[index].source;
         if let Some(timeframe) = range.timeframe(|timeframe| source.serves(timeframe))
-            && timeframe != self.timeframe
+            && timeframe != self.timeframe()
         {
             self.set_timeframe(timeframe, ctx);
         }
@@ -82,7 +82,7 @@ impl ChartWorkspace {
             self.range_jump.pending = None;
             return;
         }
-        let (timeframe, replay_ms) = (self.timeframe, self.replay.cut_ms());
+        let (timeframe, replay_ms) = (self.timeframe(), self.replay.cut_ms());
         let chart = &mut self.charts[index];
         let candles = displayed_candles(&chart.candles, replay_ms);
         let Some(first) = candles.first().map(|candle| candle.open_time) else {
@@ -157,11 +157,11 @@ mod tests {
         let chart = workspace.charts[0].id;
 
         workspace.show_range(chart, TimeRange::Month, &ctx);
-        assert_eq!(workspace.timeframe, Timeframe::MINUTE_30);
+        assert_eq!(workspace.timeframe(), Timeframe::MINUTE_30);
         assert!(workspace.range_jump.pending.is_some());
 
         workspace.show_range(chart, TimeRange::Year, &ctx);
-        assert_eq!(workspace.timeframe, Timeframe::DAY_1);
+        assert_eq!(workspace.timeframe(), Timeframe::DAY_1);
     }
 
     #[test]

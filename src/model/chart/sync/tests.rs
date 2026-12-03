@@ -55,16 +55,19 @@ fn view(visible: usize, right_offset: f64) -> HorizontalViewport {
 }
 
 const POSITION: ChartSyncSettings = ChartSyncSettings {
+    timeframe: true,
     horizontal_position: true,
     horizontal_zoom: false,
     ..ChartSyncSettings::DEFAULT
 };
 const ZOOM: ChartSyncSettings = ChartSyncSettings {
+    timeframe: true,
     horizontal_position: false,
     horizontal_zoom: true,
     ..ChartSyncSettings::DEFAULT
 };
 const BOTH: ChartSyncSettings = ChartSyncSettings {
+    timeframe: true,
     horizontal_position: true,
     horizontal_zoom: true,
     ..ChartSyncSettings::DEFAULT

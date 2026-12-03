@@ -47,6 +47,8 @@ pub(super) struct Chart {
     pub(super) id: u64,
     pub(super) symbol: String,
     pub(super) source: DataSource,
+    /// A timeframe of its own while the layout's are unlinked (see `workspace::timeframe`).
+    pub(super) own_timeframe: Option<Timeframe>,
     pub(super) candles: Vec<Kline>,
     pub(super) loading: bool,
     pub(super) error: Option<ProviderError>,
@@ -174,6 +176,7 @@ impl Chart {
             id,
             symbol: symbol.into(),
             source,
+            own_timeframe: None,
             candles: Vec::new(),
             loading: false,
             error: None,
@@ -411,7 +414,8 @@ impl Chart {
         chart.image_url = saved.image_url;
         // Before the fetch: it asks for the hours the chart was saved on.
         chart.session = session;
-        chart.fetch(timeframe, ctx);
+        chart.own_timeframe = saved.timeframe;
+        chart.fetch(saved.timeframe.unwrap_or(timeframe), ctx);
         chart.scale_mode = scale_mode;
         chart.chart.set_price_inverted(saved.price_inverted);
         chart.chart.set_y_zoom(saved.y_zoom);
@@ -1185,6 +1189,7 @@ mod tests {
     #[test]
     fn a_prediction_chart_keeps_its_title_and_choices_through_a_save() {
         let mut saved = PersistedChart {
+            timeframe: None,
             id: 1,
             symbol: "111".into(),
             source: DataSource::Polymarket,

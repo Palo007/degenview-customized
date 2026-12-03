@@ -85,6 +85,9 @@ pub struct ChartConfig {
     pub id: u64,
     pub symbol: String,
     pub source: DataSource,
+    /// The chart's own timeframe while the layout's are unlinked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeframe: Option<Timeframe>,
     #[serde(default)]
     pub scale_mode: crate::model::chart::price_scale::PriceScaleMode,
     /// The price axis is flipped: a change is a change to the layout.
@@ -195,6 +198,7 @@ mod tests {
                     id: 1,
                     symbol: "BTCUSDT".into(),
                     source: DataSource::Binance,
+                    timeframe: None,
                     scale_mode: Default::default(),
                     session: Default::default(),
                     price_inverted: false,
@@ -206,6 +210,7 @@ mod tests {
                     id: 2,
                     symbol: "ETHUSDT".into(),
                     source: DataSource::Binance,
+                    timeframe: None,
                     scale_mode: crate::model::chart::price_scale::PriceScaleMode::Logarithmic,
                     session: Default::default(),
                     price_inverted: false,
@@ -216,6 +221,7 @@ mod tests {
             ],
             columns: vec![vec![1], vec![2]],
             sync: crate::model::ChartSyncSettings {
+                timeframe: true,
                 horizontal_position: true,
                 horizontal_zoom: true,
                 ..crate::model::ChartSyncSettings::DEFAULT
@@ -248,6 +254,7 @@ mod tests {
                 id: 1,
                 symbol: "BTCUSDT".into(),
                 source: DataSource::Binance,
+                timeframe: None,
                 scale_mode: Default::default(),
                 session: Default::default(),
                 price_inverted: false,

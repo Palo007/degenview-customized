@@ -19,7 +19,7 @@ impl ChartWorkspace {
     pub fn persisted(&self) -> PersistedWorkspace {
         PersistedWorkspace {
             id: self.id,
-            timeframe: self.timeframe,
+            timeframe: self.shared_timeframe,
             watchlist_visible: self.watchlist_pane.is_visible(),
             charts: self
                 .charts
@@ -29,6 +29,7 @@ impl ChartWorkspace {
                     symbol: chart.symbol.clone(),
                     source: chart.source,
                     price_inverted: chart.chart.price_inverted(),
+                    timeframe: chart.own_timeframe,
                     log_scale: chart.scale_mode.is_logarithmic(),
                     scale_mode: Some(chart.scale_mode),
                     session: chart.session,
@@ -60,7 +61,7 @@ impl ChartWorkspace {
 
     pub fn layout_snapshot(&self) -> LayoutSnapshot {
         LayoutSnapshot {
-            timeframe: self.timeframe,
+            timeframe: self.shared_timeframe,
             configs: self
                 .charts
                 .iter()
@@ -68,6 +69,7 @@ impl ChartWorkspace {
                     id: chart.id,
                     symbol: chart.symbol.clone(),
                     source: chart.source,
+                    timeframe: chart.own_timeframe,
                     scale_mode: chart.scale_mode,
                     price_inverted: chart.chart.price_inverted(),
                     session: chart.session,
@@ -406,7 +408,7 @@ impl ChartWorkspace {
             self.charts
                 .push(Chart::restored(saved.clone(), view.timeframe, ctx));
         }
-        self.timeframe = view.timeframe;
+        self.shared_timeframe = view.timeframe;
         self.next_id = self
             .charts
             .iter()
@@ -417,7 +419,9 @@ impl ChartWorkspace {
         self.columns =
             ChartColumn::resolved(view.columns.as_deref(), &chart_ids, &mut self.next_id);
         self.focused = self.charts.first().map(|chart| chart.id);
-        self.set_sync(view.sync);
+        // The saved charts already carry the timeframes that go with these settings.
+        self.sync = view.sync;
+        self.sync_hub.reset();
         self.drop_rulers();
         self.history.clear();
         // Chart ids start over, so a setup would land on another chart.

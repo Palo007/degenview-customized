@@ -201,7 +201,7 @@ mod tests {
         workspace.set_sync(ChartSyncSettings {
             symbol: true,
             ..ChartSyncSettings::DEFAULT
-        });
+        }, &ctx);
         let first = workspace.charts[0].id;
         assert!(workspace.replace_chart_market(first, &item("ETHUSDT"), &ctx));
         assert_eq!(symbols(&workspace), vec!["ETHUSDT", "ETHUSDT"]);
@@ -218,7 +218,7 @@ mod tests {
             workspace.set_sync(ChartSyncSettings {
                 symbol: synced,
                 ..ChartSyncSettings::DEFAULT
-            });
+            }, &ctx);
             let first = workspace.charts[0].id;
             assert!(workspace.replace_chart_market(first, &item("ETHUSDT"), &ctx));
             let expected = if synced { "ETHUSDT" } else { "BTCUSDT" };

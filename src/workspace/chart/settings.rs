@@ -25,7 +25,7 @@ impl ChartWorkspace {
             ctx,
             &InstrumentId::new(chart.source, &chart.symbol),
         );
-        let session = chart.session_choice(self.timeframe);
+        let session = chart.session_choice(chart.timeframe_in(self.shared_timeframe));
         let outcome = settings::show(
             ctx,
             &mut self.settings_state,

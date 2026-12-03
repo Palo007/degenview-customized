@@ -96,7 +96,7 @@ impl ChartWorkspace {
                     (
                         asset.instrument.clone(),
                         asset.key(),
-                        self.timeframe.label(),
+                        self.timeframe().label(),
                     )
                 })
         });
@@ -272,7 +272,7 @@ impl ChartWorkspace {
             .timeframe
             .as_deref()
             .and_then(|label| Timeframe::parse(label).ok())
-            && timeframe != self.timeframe
+            && timeframe != self.timeframe()
         {
             self.set_timeframe(timeframe, ctx);
         }
@@ -291,7 +291,7 @@ impl ChartWorkspace {
                     .and_then(|id| self.charts.iter().find(|chart| chart.id == id))
                 {
                     let mut request = super::alerts::AlertRequest::market(Self::alert_asset(chart))
-                        .on_timeframe(&self.timeframe.label());
+                        .on_timeframe(&self.timeframe().label());
                     request.last = chart.candles.last().map(|kline| kline.close);
                     self.alerts.request(request);
                 }

@@ -658,7 +658,7 @@ fn link_tile(
     strip_right: f32,
     actions: &mut Vec<ToolSidebarAction>,
 ) {
-    let linked = input.sync.is_linked();
+    let linked = input.sync.timeframe || input.sync.is_linked();
     let tip = crate::ui::workspace::link_charts::summary(input.sync);
     let response = tile_button(
         ui,
@@ -1319,6 +1319,7 @@ mod tests {
                 unseen_alerts: unseen,
                 alerts_open: false,
                 sync: ChartSyncSettings {
+                    timeframe: false,
                     horizontal_position: replay,
                     horizontal_zoom: false,
                     ..ChartSyncSettings::DEFAULT

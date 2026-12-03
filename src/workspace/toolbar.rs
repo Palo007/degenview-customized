@@ -64,7 +64,7 @@ impl ChartWorkspace {
         let typed_timeframe = self.typed_timeframe.take();
         let grid = crate::model::chart::arrangement::shape(&self.columns);
         let input = toolbar::ToolbarInput {
-            timeframe: self.timeframe,
+            timeframe: self.timeframe(),
             pinned: &pinned,
             favorites: &favorites,
             sources: &sources,
@@ -97,7 +97,7 @@ impl ChartWorkspace {
                     settings: chart.source != DataSource::CoinMarketCap,
                     compare: self.can_compare(chart.id),
                     indicators: chart.takes_indicators(),
-                    session: chart.session_choice(self.timeframe),
+                    session: chart.session_choice(self.timeframe()),
                 }),
             can_undo: self.history.can_undo(),
             can_redo: self.history.can_redo(),
@@ -115,10 +115,10 @@ impl ChartWorkspace {
         };
         for action in toolbar::show(ui, &input) {
             match action {
-                ToolbarAction::SetTimeframe(timeframe) => self.set_timeframe(timeframe, ctx),
+                ToolbarAction::SetTimeframe(timeframe) => self.pick_timeframe(timeframe, ctx),
                 ToolbarAction::PinTimeframe(timeframe) => {
                     self.pin_timeframe(timeframe);
-                    self.set_timeframe(timeframe, ctx);
+                    self.pick_timeframe(timeframe, ctx);
                 }
                 ToolbarAction::UnpinTimeframe(timeframe) => self.unpin_timeframe(timeframe),
                 ToolbarAction::ToggleFavoriteTimeframe(timeframe) => {
@@ -126,7 +126,7 @@ impl ChartWorkspace {
                 }
                 ToolbarAction::OpenSymbolSearch => self.open_symbol_picker(),
                 ToolbarAction::Arrange(preset) => self.arrange(&preset, ctx),
-                ToolbarAction::SetSync(sync) => self.set_sync(sync),
+                ToolbarAction::SetSync(sync) => self.set_sync(sync, ctx),
                 ToolbarAction::SaveLayout => save_clicked = true,
                 ToolbarAction::CopyLayout => copy_clicked = true,
                 ToolbarAction::RenameLayout => rename_clicked = true,
@@ -197,7 +197,7 @@ impl ChartWorkspace {
     /// Puts the tab on `timeframe`, as the timeframe picker does, and tells the tabs linked to it.
     /// Picking the timeframe it is on reloads the charts and announces nothing.
     pub(super) fn set_timeframe(&mut self, timeframe: Timeframe, ctx: &egui::Context) {
-        let changed = self.timeframe != timeframe;
+        let changed = self.timeframe() != timeframe;
         self.reload_for_timeframe(timeframe, ctx);
         if changed {
             self.announce_timeframe();
@@ -242,7 +242,7 @@ impl ChartWorkspace {
             self.alerts
                 .request(
                 AlertRequest::market(Self::alert_asset(chart))
-                    .on_timeframe(&self.timeframe.label()),
+                    .on_timeframe(&self.timeframe().label()),
             );
         }
     }

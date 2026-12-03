@@ -9379,6 +9379,10 @@ msgid "Link charts: position and zoom"
 msgstr ""
 
 #: src/ui/workspace/link_charts.rs
+msgid "Link charts: separate timeframes"
+msgstr ""
+
+#: src/ui/workspace/link_charts.rs
 msgid "Link charts: zoom"
 msgstr ""
 
@@ -16802,6 +16806,10 @@ msgstr ""
 msgid "Sync horizontal position"
 msgstr ""
 
+#: src/ui/workspace/link_charts.rs
+msgid "Sync timeframe"
+msgstr ""
+
 #: src/ui/settings/sync.rs
 msgid ""
 "Sync is off. Everything on this Mac is still here, and your other Macs will "
@@ -16818,6 +16826,10 @@ msgstr ""
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync zoom level"
+msgstr ""
+
+#: src/ui/workspace/link_charts.rs
+msgid "Off, the timeframe you pick applies to the selected chart only."
 msgstr ""
 
 #: src/ui/settings/sync.rs

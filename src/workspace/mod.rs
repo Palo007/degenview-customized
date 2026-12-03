@@ -66,6 +66,7 @@ mod replay_trading;
 mod tab_link;
 #[cfg(test)]
 mod test_support;
+mod timeframe;
 mod toolbar;
 mod trade;
 mod tradingview;
@@ -198,7 +199,9 @@ impl crate::store::Document for PersistedWorkspace {
 
 pub struct ChartWorkspace {
     id: u64,
-    timeframe: Timeframe,
+    /// The timeframe of every chart that has none of its own (all of them while the layout's
+    /// timeframes are linked). [`ChartWorkspace::timeframe`] is the one the tab reports.
+    shared_timeframe: Timeframe,
     charts: Vec<Chart>,
     columns: Vec<ChartColumn>,
     /// Which parts of horizontal navigation the charts share. Saved with the layout.
@@ -218,7 +221,8 @@ pub struct ChartWorkspace {
     typed_timeframe: Option<String>,
     /// How portfolio cards reach the app's portfolios; set by the window that draws this tab.
     card_env: Option<PortfolioCardEnv>,
-    live_feeds: HashMap<Listing, LiveFeed>,
+    /// The live candle streams, by listing and the candle length streamed.
+    live_feeds: HashMap<(Listing, Timeframe), LiveFeed>,
     /// The candles of every overlay market on this workspace's charts, fetched once per market.
     overlay_hub: overlay::OverlayHub,
     settings_chart: Option<u64>,
@@ -374,7 +378,7 @@ impl ChartWorkspace {
     ) -> Self {
         Self {
             id,
-            timeframe,
+            shared_timeframe: timeframe,
             charts: Vec::new(),
             columns: Vec::new(),
             sync: ChartSyncSettings::default(),
@@ -550,19 +554,6 @@ impl ChartWorkspace {
         self.id
     }
 
-    /// Links or unlinks the charts. Nothing moves when a setting turns on: it takes effect with
-    /// the next navigation, and a setting that turns off leaves every chart where it is.
-    pub fn set_sync(&mut self, sync: ChartSyncSettings) {
-        if self.sync != sync {
-            self.sync = sync;
-            self.sync_hub.reset();
-        }
-    }
-
-    pub fn timeframe(&self) -> Timeframe {
-        self.timeframe
-    }
-
     pub fn title(&self) -> String {
         let Some(chart) = self
             .resolved_focused_id()
@@ -580,7 +571,11 @@ impl ChartWorkspace {
             // A card has no timeframe to name.
             return chart.display_title();
         }
-        format!("{} · {}", chart.display_title(), self.timeframe.label())
+        format!(
+            "{} · {}",
+            chart.display_title(),
+            chart.timeframe_in(self.shared_timeframe).label()
+        )
     }
 
     /// The focused chart's market, when it is one (a portfolio card has none). The strip's
@@ -1135,6 +1130,7 @@ mod tests {
             watchlist_visible: false,
             charts: vec![
                 PersistedChart {
+                    timeframe: None,
                     id: 1,
                     symbol: "BTCUSDT".into(),
                     source: DataSource::Binance,
@@ -1156,6 +1152,7 @@ mod tests {
                     overlays: Default::default(),
                 },
                 PersistedChart {
+                    timeframe: None,
                     id: 2,
                     symbol: "ETHUSDT".into(),
                     source: DataSource::Coinbase,
@@ -1205,6 +1202,7 @@ mod tests {
             columns: vec![ChartColumn::new(10, vec![1]), ChartColumn::new(11, vec![2])],
             focused: Some(2),
             sync: ChartSyncSettings {
+                timeframe: true,
                 horizontal_position: true,
                 horizontal_zoom: false,
                 ..ChartSyncSettings::DEFAULT
@@ -1344,15 +1342,16 @@ mod tests {
             workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, symbol), &ctx);
         }
         let both = ChartSyncSettings {
+            timeframe: true,
             horizontal_position: true,
             horizontal_zoom: true,
             ..ChartSyncSettings::DEFAULT
         };
         assert_eq!(workspace.sync, both, "new tabs start linked both ways");
         workspace.mark_clean();
-        workspace.set_sync(both);
+        workspace.set_sync(both, &egui::Context::default());
         assert!(!workspace.is_dirty(), "keeping the default is no change");
-        workspace.set_sync(ChartSyncSettings::UNLINKED);
+        workspace.set_sync(ChartSyncSettings::UNLINKED, &egui::Context::default());
         assert!(workspace.is_dirty(), "unlinking is a change to the layout");
 
         let decoded: PersistedWorkspace =
@@ -1373,10 +1372,11 @@ mod tests {
         );
 
         let one_off = ChartSyncSettings {
+            timeframe: true,
             horizontal_zoom: false,
             ..both
         };
-        workspace.set_sync(one_off);
+        workspace.set_sync(one_off, &egui::Context::default());
         assert_eq!(
             workspace.persisted().sync,
             one_off,
@@ -1456,13 +1456,16 @@ mod tests {
                 });
         }
         let before = workspace.persisted().charts;
-        workspace.set_sync(ChartSyncSettings::UNLINKED);
-        workspace.set_sync(ChartSyncSettings {
-            horizontal_position: true,
-            horizontal_zoom: false,
-            ..ChartSyncSettings::DEFAULT
-        });
-        workspace.set_sync(ChartSyncSettings::default());
+        workspace.set_sync(ChartSyncSettings::UNLINKED, &egui::Context::default());
+        workspace.set_sync(
+            ChartSyncSettings {
+                horizontal_position: true,
+                horizontal_zoom: false,
+                ..ChartSyncSettings::DEFAULT
+            },
+            &egui::Context::default(),
+        );
+        workspace.set_sync(ChartSyncSettings::default(), &egui::Context::default());
         let after = workspace.persisted().charts;
         for (before, after) in before.iter().zip(&after) {
             assert_eq!(before.viewport, after.viewport);

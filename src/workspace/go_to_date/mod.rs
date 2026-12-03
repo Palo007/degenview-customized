@@ -64,7 +64,7 @@ impl ChartWorkspace {
         let Some(mut sheet) = self.go_to.sheet.take() else {
             return;
         };
-        let intraday = self.timeframe.is_intraday();
+        let intraday = self.timeframe().is_intraday();
         let subtitle = if intraday {
             "Times follow the chart's time zone."
         } else {
@@ -106,7 +106,7 @@ impl ChartWorkspace {
         let date = GoToDate::parse(text)?;
         let index = self.chart_index(chart_id).ok_or(GoToError::Empty)?;
         let card = &self.charts[index].chart;
-        let intraday = self.timeframe.is_intraday();
+        let intraday = self.timeframe().is_intraday();
         // The zone's offset depends on the moment (daylight saving): ask at the date read as UTC.
         let offset = card.utc_offset_secs(date.to_ms(0), intraday);
         Ok(date.to_ms(offset))
@@ -122,7 +122,7 @@ impl ChartWorkspace {
             self.go_to.pending = None;
             return;
         };
-        let (timeframe, replay_ms) = (self.timeframe, self.replay.cut_ms());
+        let (timeframe, replay_ms) = (self.timeframe(), self.replay.cut_ms());
         let chart = &mut self.charts[index];
         let candles = displayed_candles(&chart.candles, replay_ms);
         let older_wanted = replay_ms.is_none()

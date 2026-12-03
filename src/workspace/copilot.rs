@@ -1007,7 +1007,7 @@ impl ChartWorkspace {
             provider: chart.source.display_name().to_string(),
             symbol: chart.symbol.to_string(),
             currency: None,
-            resolution: self.timeframe.label().to_string(),
+            resolution: self.timeframe().label().to_string(),
             session: None,
             adjustment: None,
         };
@@ -1068,7 +1068,7 @@ impl ChartWorkspace {
         FocusedChart {
             chart_id: chart.id.to_string(),
             market: format!("{} on {}", chart.symbol, chart.source.display_name()),
-            timeframe: self.timeframe.label().to_string(),
+            timeframe: self.timeframe().label().to_string(),
             chart_type: chart
                 .chart
                 .effective_chart_type(chart.source)
