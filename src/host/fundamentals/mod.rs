@@ -4,6 +4,7 @@
 
 use degenview_fundamentals::{Fundamentals, Part, Priority, Snapshot, Symbol};
 use degenview_market_core::lock::lock;
+use degenview_market_core::market::venue::US_EXCHANGES;
 use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui;
 use std::collections::HashSet;
@@ -72,11 +73,27 @@ impl FundamentalsHost {
     }
 }
 
-/// The security behind a market, if it is one: only Alpaca's markets are securities.
+/// The security behind a market, if it is one: a US stock on Alpaca, on TradingView
+/// (`NASDAQ:NVDA` on a US exchange) or on Yahoo (a plain ticker such as `NVDA`). All three name
+/// the same SEC security, so they share one set of fundamentals.
 pub fn security(instrument: &InstrumentId) -> Option<Symbol> {
-    (instrument.source == DataSource::Alpaca)
-        .then(|| Symbol::new(&instrument.symbol))
-        .flatten()
+    let symbol = instrument.symbol.trim();
+    let ticker = match instrument.source {
+        DataSource::Alpaca => symbol,
+        DataSource::TradingView => {
+            let (exchange, ticker) = symbol.split_once(':')?;
+            let exchange = exchange.trim();
+            US_EXCHANGES
+                .iter()
+                .any(|us| us.eq_ignore_ascii_case(exchange))
+                .then_some(ticker.trim())?
+        }
+        // An exchange suffix (`VOD.L`), an index (`^GSPC`), a currency or future (`=`) or a
+        // crypto pair (`-`) is not a US stock.
+        DataSource::Yahoo => (!symbol.contains(['.', '^', '=', '-'])).then_some(symbol)?,
+        _ => return None,
+    };
+    Symbol::new(ticker)
 }
 
 #[cfg(test)]
@@ -89,5 +106,34 @@ mod tests {
         assert_eq!(security(&stock).expect("security").as_str(), "BRK.B");
         let crypto = InstrumentId::new(DataSource::Binance, "BTCUSDT");
         assert_eq!(security(&crypto), None);
+    }
+
+    #[test]
+    fn a_us_stock_on_tradingview_or_yahoo_is_the_same_security() {
+        for (source, symbol) in [
+            (DataSource::TradingView, "NASDAQ:NVDA"),
+            (DataSource::TradingView, "nyse: nvda"),
+            (DataSource::Yahoo, "NVDA"),
+        ] {
+            let found = security(&InstrumentId::new(source, symbol));
+            assert_eq!(
+                found.map(|s| s.as_str().to_owned()).as_deref(),
+                Some("NVDA"),
+                "{symbol}"
+            );
+        }
+        for (source, symbol) in [
+            (DataSource::TradingView, "BINANCE:BTCUSDT"),
+            (DataSource::TradingView, "NVDA"),
+            (DataSource::Yahoo, "VOD.L"),
+            (DataSource::Yahoo, "BTC-USD"),
+            (DataSource::Yahoo, "^GSPC"),
+        ] {
+            assert_eq!(
+                security(&InstrumentId::new(source, symbol)),
+                None,
+                "{symbol}"
+            );
+        }
     }
 }
