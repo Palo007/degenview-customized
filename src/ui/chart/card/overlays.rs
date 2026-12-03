@@ -7,9 +7,11 @@
 //! price range, the lines, the tags and the readout, so they cannot disagree.
 //!
 //! The chart's bars are the time axis: an overlay has a value on a bar or it has none (see
-//! `model::overlay::align`), and a bar without one breaks the line. Replay needs nothing of its
-//! own: the bars the card is given are already cut at the replay cursor, and an overlay candle
-//! can only land on one of them.
+//! `model::overlay::align`), and a bar without one breaks the line. In a replay the bars the
+//! card is given are already cut, but that is not enough: another market's candle on the same bar
+//! may still be forming (a crypto day under a stock's, whose session closed hours earlier). So
+//! every read of an overlay's candles goes through `shown_candles`, which keeps the ones that
+//! were over when the replayed bar was, on that market's own grid.
 
 use super::{ChartCard, View};
 use crate::model::PriceFormat;
@@ -91,6 +93,8 @@ struct MemoKey {
     source: PriceSource,
     bar_ms: i64,
     candles: bool,
+    /// How many of the market's candles a replay lets through.
+    shown: usize,
 }
 
 /// Why an overlay is or is not on the chart right now.
@@ -327,14 +331,35 @@ impl ChartCard {
     pub fn overlay_last_price(&self, id: OverlayId) -> Option<f64> {
         let overlay = self.overlay.config.get(id)?;
         let feed = self.overlay_feed(id)?;
-        feed.candles.iter().rev().find_map(|candle| {
-            let value = overlay.source.value(candle);
-            (value.is_finite() && value > 0.0).then_some(value)
-        })
+        self.shown_candles(overlay, feed)
+            .iter()
+            .rev()
+            .find_map(|candle| {
+                let value = overlay.source.value(candle);
+                (value.is_finite() && value > 0.0).then_some(value)
+            })
+    }
+
+    fn feed_timeframe(&self) -> Timeframe {
+        self.timeframe.unwrap_or(Timeframe::HOUR_1)
     }
 
     fn bar_ms(&self) -> i64 {
-        self.timeframe.unwrap_or(Timeframe::HOUR_1).nominal_ms()
+        self.feed_timeframe().nominal_ms()
+    }
+
+    /// The candles of `overlay`'s market that may be seen: all of them live, in a replay those
+    /// that were over by its moment.
+    fn shown_candles<'f>(&self, overlay: &ChartOverlay, feed: &'f OverlayFeed) -> &'f [Kline] {
+        let Some(end) = self.replay_end else {
+            return &feed.candles;
+        };
+        let timeframe = self.feed_timeframe();
+        let grid = overlay.instrument.source.grid();
+        let over = feed
+            .candles
+            .partition_point(|candle| grid.session_end_ms(timeframe, candle.open_time) <= end);
+        &feed.candles[..over]
     }
 
     /// Resolves the overlays against `bars[start..end]`. `reference` is the main series'
@@ -357,6 +382,7 @@ impl ChartCard {
         let mut memo = lock(&state.memo);
         let mut resolved: Vec<Resolved<'_>> = Vec::new();
         for (overlay, feed) in state.config.iter().zip(&state.feeds) {
+            let shown = self.shown_candles(overlay, feed);
             let candles = overlay.style == OverlayStyle::Candles;
             let source = if candles {
                 // Rebasing starts from the first close, as the candles' own close reads.
@@ -367,7 +393,7 @@ impl ChartCard {
             let wanted = supported
                 && overlay.visible
                 && !matches!(feed.status, OverlayStatus::Blocked(_))
-                && !feed.candles.is_empty();
+                && !shown.is_empty();
             let values = if wanted {
                 let key = MemoKey {
                     revision: feed.revision,
@@ -379,6 +405,7 @@ impl ChartCard {
                     source,
                     bar_ms,
                     candles,
+                    shown: shown.len(),
                 };
                 match memo.get(&overlay.id) {
                     Some(held) if held.key == key => (held.values.clone(), held.ohlc.clone()),
@@ -387,12 +414,12 @@ impl ChartCard {
                             bars,
                             start..end,
                             bar_ms,
-                            &feed.candles,
+                            shown,
                             bar_ms,
                             source,
                         ));
                         let ohlc = candles.then(|| {
-                            Arc::new(align_ohlc(bars, start..end, bar_ms, &feed.candles, bar_ms))
+                            Arc::new(align_ohlc(bars, start..end, bar_ms, shown, bar_ms))
                         });
                         memo.insert(
                             overlay.id,
