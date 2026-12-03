@@ -4,11 +4,11 @@
 
 // Consumed by the alerts pane view (slice B2); until then only the tests and the store use it.
 
-use crate::model::InstrumentId;
 use crate::model::alert::pine::{PineAlertState, PineAlertSubscription};
 use crate::model::alert::{
     AlertAsset, AlertId, AlertState, AlertTriggerEvent, LineTarget, PriceAlert,
 };
+use degenview_market_core::InstrumentId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

@@ -52,7 +52,7 @@ impl ClaudeCodeHost {
     fn check(&mut self, ctx: &egui::Context, configured: Option<&str>) {
         let path = configured.map(str::to_owned);
         self.checked_path = Some(path.clone());
-        self.checking = Some(work_queue::start(Some(ctx), move || {
+        self.checking = Some(work_queue::start(Some(ctx.into()), move || {
             check::run(path.as_deref())
         }));
     }

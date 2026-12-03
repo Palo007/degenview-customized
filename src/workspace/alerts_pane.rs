@@ -2,16 +2,16 @@
 //! The view is `ui::alert::pane`; this file docks it and turns what it asks into workspace actions.
 
 use super::{ChartWorkspace, WorkspaceAction};
-use crate::model::Timeframe;
+use crate::clock::now_ms;
 use crate::model::alert::pane::{
     AlertPanePrefs, AlertTarget, Focus, PaneFocus, PaneRow, target_of,
 };
 use crate::model::alert::{AlertId, AlertState, AlertTriggerEvent, PriceAlert};
 use crate::model::watchlist::WatchlistInstrument;
-use crate::model::watchlist::now_ms;
 use crate::ui::alert::pane::{self, AlertPaneAction, AlertPaneInput, AlertPaneState, BulkIds};
 use crate::ui::theme;
 use crate::workspace::chart::displayed_candles;
+use degenview_market_core::Timeframe;
 use eframe::egui;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -378,8 +378,8 @@ mod tests {
     use super::*;
     use crate::model::alert::pane::AlertPanePrefs;
     use crate::model::alert::{AlertAsset, AlertCondition};
-    use crate::model::{DataSource, InstrumentId};
     use crate::workspace::test_support::empty_workspace;
+    use degenview_market_core::{DataSource, InstrumentId};
 
     fn alert(id: u64, state: AlertState) -> PriceAlert {
         let asset = AlertAsset::new(
@@ -448,9 +448,9 @@ mod tests {
         assert_eq!(workspace.alerts_pane.alerts.len(), 1);
     }
 
-    fn bars(count: i64) -> Vec<crate::model::Kline> {
+    fn bars(count: i64) -> Vec<degenview_market_core::Kline> {
         (0..count)
-            .map(|index| crate::model::Kline {
+            .map(|index| degenview_market_core::Kline {
                 open_time: (1_000 + index) * 3_600_000,
                 close_time: (1_001 + index) * 3_600_000 - 1,
                 open: 100.0,

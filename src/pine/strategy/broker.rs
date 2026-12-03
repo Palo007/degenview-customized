@@ -2,7 +2,8 @@
 //! value type the runtime keeps inside its per-bar state.
 
 use super::{OpenTrade, StrategyReport, StrategySettings, Trade};
-use crate::model::Kline;
+use crate::pine::runtime::rewind::Log;
+use degenview_market_core::Kline;
 
 pub const EPSILON: f64 = 1e-12;
 const MAX_FILLS_PER_SEGMENT: usize = 64;
@@ -153,12 +154,12 @@ pub struct Broker {
     /// The script's own settings, before Properties overrides; reported for the form's defaults.
     declared: StrategySettings,
     pub open_trades: Vec<OpenTrade>,
-    pub closed_trades: Vec<Trade>,
+    pub closed_trades: Log<Trade>,
     pub net_profit: f64,
     pub orders: Vec<Order>,
-    equity_curve: Vec<f64>,
-    times: Vec<i64>,
-    closes: Vec<f64>,
+    equity_curve: Log<f64>,
+    times: Log<i64>,
+    closes: Log<f64>,
     extremes: super::EquityExtremes,
     last_close: f64,
     /// Open time of the bar being run, set by `process`.
@@ -179,12 +180,12 @@ impl Broker {
             declared: settings.clone(),
             settings,
             open_trades: Vec::new(),
-            closed_trades: Vec::new(),
+            closed_trades: Log::default(),
             net_profit: 0.0,
             orders: Vec::new(),
-            equity_curve: Vec::new(),
-            times: Vec::new(),
-            closes: Vec::new(),
+            equity_curve: Log::default(),
+            times: Log::default(),
+            closes: Log::default(),
             extremes,
             last_close: 0.0,
             bar_time: 0,
@@ -195,6 +196,48 @@ impl Broker {
             consecutive_loss_days: 0,
             zone: None,
         }
+    }
+
+    // MARK: Rollback
+
+    /// Marks the trade list and the equity curve, which grow with the chart, and returns a copy of
+    /// the rest for `rewind` (see `runtime::rewind`).
+    pub(crate) fn checkpoint(&mut self) -> Self {
+        self.closed_trades.checkpoint();
+        self.equity_curve.checkpoint();
+        self.times.checkpoint();
+        self.closes.checkpoint();
+        let trades = std::mem::take(&mut self.closed_trades);
+        let curve = std::mem::take(&mut self.equity_curve);
+        let times = std::mem::take(&mut self.times);
+        let closes = std::mem::take(&mut self.closes);
+        let rest = self.clone();
+        self.closed_trades = trades;
+        self.equity_curve = curve;
+        self.times = times;
+        self.closes = closes;
+        rest
+    }
+
+    /// Puts back what `checkpoint` found, given what it returned.
+    pub(crate) fn rewind(&mut self, mut mark: Self) {
+        self.closed_trades.rewind();
+        self.equity_curve.rewind();
+        self.times.rewind();
+        self.closes.rewind();
+        mark.closed_trades = std::mem::take(&mut self.closed_trades);
+        mark.equity_curve = std::mem::take(&mut self.equity_curve);
+        mark.times = std::mem::take(&mut self.times);
+        mark.closes = std::mem::take(&mut self.closes);
+        *self = mark;
+    }
+
+    /// Keeps what happened since the newest checkpoint.
+    pub(crate) fn release(&mut self) {
+        self.closed_trades.release();
+        self.equity_curve.release();
+        self.times.release();
+        self.closes.release();
     }
 
     // MARK: Position and equity
@@ -279,11 +322,11 @@ impl Broker {
         StrategyReport {
             settings: self.settings.clone(),
             declared: self.declared.clone(),
-            trades: self.closed_trades.clone(),
+            trades: self.closed_trades.to_vec(),
             open_trades: self.open_trades.clone(),
-            equity: self.equity_curve.clone(),
-            times: self.times.clone(),
-            closes: self.closes.clone(),
+            equity: self.equity_curve.to_vec(),
+            times: self.times.to_vec(),
+            closes: self.closes.to_vec(),
             open_profit: self.open_profit(self.last_close) - self.open_entry_commission(),
             chart: crate::model::ChartKind::Standard,
         }

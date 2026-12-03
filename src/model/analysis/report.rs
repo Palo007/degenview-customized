@@ -38,7 +38,7 @@ impl TimeFormat {
 
     pub(super) fn format(self, time_ms: i64) -> String {
         let days = time_ms.div_euclid(86_400_000);
-        let (year, month, day) = crate::format::civil_from_days(days);
+        let (year, month, day) = degenview_market_core::calendar::civil_from_days(days);
         if self.date_only {
             return format!("{year:04}-{month:02}-{day:02}");
         }

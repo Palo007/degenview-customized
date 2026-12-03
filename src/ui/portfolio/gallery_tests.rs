@@ -1,7 +1,6 @@
 //! Pictures of the Portfolio pages at several window sizes, for a person to look at. Run by hand:
 //! `DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib portfolio_gallery -- --ignored`.
 
-use crate::model::DataSource;
 use crate::model::portfolio::format::PortfolioValueFormatter;
 use crate::model::portfolio::gaps::{HistoryGap, UnpricedAsset};
 use crate::model::portfolio::{
@@ -14,6 +13,7 @@ use crate::ui::portfolio::statistics::{self, StatisticsInput};
 use crate::ui::portfolio::transactions::{self, Projection, TransactionsInput, TransactionsState};
 use crate::ui::render_tests::Screen;
 use crate::ui::{icons::Icon, kit::header_controls, theme};
+use degenview_market_core::DataSource;
 use eframe::egui::{self, vec2};
 use std::collections::HashMap;
 
@@ -685,7 +685,7 @@ fn portfolio_gallery_asset_picker() {
             ] {
                 crate::ui::chart::picker_kit::recents::record_recent(
                     &mut recents,
-                    &crate::service::SearchResult {
+                    &degenview_market::venue::search::SearchResult {
                         symbol: symbol.into(),
                         full_symbol: full.into(),
                         source,
@@ -693,6 +693,7 @@ fn portfolio_gallery_asset_picker() {
                         event: None,
                         base: None,
                         quote: None,
+                        names: Default::default(),
                     },
                 );
             }
@@ -1112,4 +1113,158 @@ fn portfolio_gallery_asset_detail() {
             );
         });
     }
+}
+
+/// A page drawn in the pseudo-locale in both themes: every word put through `tr!` shows in
+/// brackets, so a text with words and no bracket is a literal that skipped it, and a label that
+/// does not fit shows without its closing one. `data` names the texts that are data.
+fn in_pseudo_locale(
+    name: &str,
+    size: egui::Vec2,
+    data: &[&str],
+    body: impl Fn(&mut egui::Ui) + Copy,
+) {
+    use crate::i18n::{Locale, with_locale};
+    let _theme = theme::RestoreDefaultTheme;
+    with_locale(Locale::PSEUDO, || {
+        for (theme_name, app_theme) in [
+            ("dark", theme::AppTheme::Dark),
+            ("light", theme::AppTheme::Light),
+        ] {
+            let mut screen = Screen::new(size);
+            egui_extras::install_image_loaders(&screen.ctx);
+            theme::apply(&screen.ctx, app_theme);
+            let mut last = None;
+            for _ in 0..4 {
+                last = Some(screen.run(Vec::new(), |ui| {
+                    ui.painter()
+                        .rect_filled(ui.max_rect(), 0.0, theme::background());
+                    body(ui);
+                }));
+            }
+            let output = last.expect("a frame");
+            let loose = crate::ui::trade::pseudo_text::untranslated(&output, data);
+            screen.save(&format!("{name}-pseudo-{theme_name}"), output);
+            assert!(
+                loose.is_empty(),
+                "{name} ({theme_name}): texts that skipped `tr!`: {loose:?}"
+            );
+        }
+    });
+}
+
+#[test]
+fn the_pages_draw_in_the_pseudo_locale() {
+    // Tickers, names and the figures the callers hand in are data; the model's range titles
+    // ("1D", "ALL") are identifiers it still writes in English.
+    let data = [
+        "BTC",
+        "ETH",
+        "SOL",
+        "LINK",
+        "ARB",
+        "DOGE",
+        "PEPE",
+        "Bitcoin",
+        "Ethereum",
+        "Solana",
+        "Chainlink",
+        "Arbitrum",
+        "Dogecoin",
+        "Pepe",
+        "Main",
+        "USD",
+        "Live market value",
+        "ALL",
+    ];
+    for (name, scene) in [
+        ("portfolio-page-overview", Scene::Overview),
+        ("portfolio-page-holdings", Scene::Holdings),
+        ("portfolio-page-transactions", Scene::Transactions),
+    ] {
+        in_pseudo_locale(name, vec2(900.0, 520.0), &data, move |ui| {
+            // The page's own copy; the buttons are given by the tab, which draws its own text.
+            empty::page(ui, scene, |_| {});
+        });
+    }
+    in_pseudo_locale("portfolio-overview", vec2(1100.0, 1000.0), &data, |ui| {
+        overview(ui, &mut OverviewState::default(), false, false, &[]);
+    });
+    // The badge, in a header the translation has made too narrow for it, and the empty chart's reason.
+    in_pseudo_locale(
+        "portfolio-overview-incomplete",
+        vec2(1100.0, 1000.0),
+        &data,
+        |ui| {
+            overview(
+                ui,
+                &mut OverviewState::default(),
+                false,
+                false,
+                &unpriced(true),
+            );
+        },
+    );
+    in_pseudo_locale(
+        "portfolio-overview-incomplete-420",
+        vec2(420.0, 1700.0),
+        &data,
+        |ui| {
+            overview(
+                ui,
+                &mut OverviewState::default(),
+                false,
+                false,
+                &unpriced(true),
+            );
+        },
+    );
+    in_pseudo_locale(
+        "portfolio-overview-unavailable",
+        vec2(900.0, 1000.0),
+        &data,
+        |ui| {
+            overview(
+                ui,
+                &mut OverviewState::default(),
+                false,
+                true,
+                &unpriced(true),
+            );
+        },
+    );
+    in_pseudo_locale(
+        "portfolio-statistics-incomplete-420",
+        vec2(420.0, 1500.0),
+        &data,
+        |ui| {
+            statistics::show_statistics(
+                ui,
+                &StatisticsInput {
+                    holdings: &holdings(),
+                    closed: &[],
+                    history: &history(),
+                    unpriced: &unpriced(true),
+                    transactions: &[],
+                    formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                    now_ms: NOW,
+                    utc_offset_secs: 0,
+                },
+            );
+        },
+    );
+    let subtitle = |asset: &PortfolioAsset| asset.name.clone();
+    in_pseudo_locale("portfolio-holdings", vec2(1100.0, 640.0), &data, |ui| {
+        holdings::show(
+            ui,
+            &mut HoldingsState::default(),
+            &HoldingsInput {
+                holdings: &holdings(),
+                saved_sort: crate::model::portfolio::PortfolioHoldingsSort::CurrentValue,
+                formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+                is_loading: false,
+                subtitle: &subtitle,
+            },
+        );
+    });
 }

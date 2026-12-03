@@ -6,6 +6,7 @@ use super::rows::{
     Page, color_card, color_check_row, dash_card, pick_row, stroke_card, stroke_check_row,
     toggle_row,
 };
+use crate::i18n::tr;
 use crate::model::drawings::style::{DrawingStyle, Emoji, LineEnd, StatsPosition};
 use crate::model::{Caps, Geometry, PitchforkVariant, Tool};
 use crate::ui::chart::settings::style::number_field;
@@ -47,7 +48,7 @@ impl DrawingProperties {
         // The four pitchforks are one drawing in four constructions: switching keeps the three
         // pivots, so a fork can be tried every way without redrawing it.
         if let Some(current) = variant {
-            page.section(ui, "Pitchfork", None);
+            page.section(ui, tr!("Pitchfork"), None);
             let options: Vec<(PitchforkVariant, &str)> = PitchforkVariant::ALL
                 .iter()
                 .map(|option| (*option, option.label()))
@@ -55,8 +56,8 @@ impl DrawingProperties {
             let mut chosen = current;
             pick_row(
                 ui,
-                "Style",
-                Some("Where the median starts and ends."),
+                tr!("Style"),
+                Some(tr!("Where the median starts and ends.")),
                 &options,
                 &mut chosen,
             );
@@ -68,13 +69,13 @@ impl DrawingProperties {
         let fib_trend = self.fib_has_trend_row();
         if line && !fib_trend {
             let title = if variant.is_some() {
-                "Median"
+                tr!("Median")
             } else if caps.has(Caps::FIB) {
-                "Trend line"
+                tr!("Trend line")
             } else if caps.has(Caps::WIDTH) || caps.has(Caps::DASH) {
-                "Line"
+                tr!("Line")
             } else {
-                "Marker"
+                tr!("Marker")
             };
             page.section(ui, title, None);
         }
@@ -84,7 +85,7 @@ impl DrawingProperties {
             // A wave's labels are in its line's colour until they are given one of their own.
             let labels_follow = caps.has(Caps::WAVE) && style.text.color == style.stroke.color;
             if merged {
-                let title = if variant.is_some() { "Median" } else { "Line" };
+                let title = if variant.is_some() { tr!("Median") } else { tr!("Line") };
                 let stroke = &mut style.stroke;
                 stroke_card(
                     ui,
@@ -95,9 +96,9 @@ impl DrawingProperties {
                 );
             } else {
                 let title = if variant.is_some() {
-                    "Median color"
+                    tr!("Median color")
                 } else {
-                    "Color"
+                    tr!("Color")
                 };
                 color_card(ui, title, None, &mut style.stroke.color);
             }
@@ -109,7 +110,7 @@ impl DrawingProperties {
         if !merged && !fib_trend {
             if caps.has(Caps::WIDTH) {
                 let max = crate::model::drawings::style::MAX_STROKE_WIDTH as f64;
-                if let Some(width) = kit::prop_row(ui, "Thickness", None, |ui| {
+                if let Some(width) = kit::prop_row(ui, tr!("Thickness"), None, |ui| {
                     number_field(
                         ui,
                         Id::new("drawing-width"),
@@ -123,35 +124,35 @@ impl DrawingProperties {
                 }
             }
             if caps.has(Caps::DASH) {
-                dash_card(ui, "Line style", &mut style.stroke.dash);
+                dash_card(ui, tr!("Line style"), &mut style.stroke.dash);
             }
         }
         if caps.has(Caps::FIB) {
             self.fib_level_rows(ui, &mut page, &mut style);
         }
         if caps.has(Caps::ENDS) {
-            page.section(ui, "Arrowheads", None);
+            page.section(ui, tr!("Arrowheads"), None);
             let options: Vec<(LineEnd, &str)> =
                 LineEnd::ALL.iter().map(|end| (*end, end.label())).collect();
-            pick_row(ui, "Start", None, &options, &mut style.head_start);
-            pick_row(ui, "End", None, &options, &mut style.head_end);
+            pick_row(ui, tr!("Start"), None, &options, &mut style.head_start);
+            pick_row(ui, tr!("End"), None, &options, &mut style.head_end);
         }
         if shape {
-            page.section(ui, if boxed { "Box" } else { "Shape" }, None);
+            page.section(ui, if boxed { tr!("Box") } else { tr!("Shape") }, None);
         }
         if caps.has(Caps::FILL) {
             // A channel or a fork fills the space between its lines: a background.
             let title = if self.tool.spec().group == crate::model::ToolGroup::Shapes {
-                "Fill"
+                tr!("Fill")
             } else if self.tool == Tool::Signpost {
-                "Plate"
+                tr!("Plate")
             } else {
-                "Background"
+                tr!("Background")
             };
             color_check_row(
                 ui,
                 title,
-                "Fill color",
+                tr!("Fill color"),
                 &mut style.fill.color,
                 &mut style.fill.enabled,
             );
@@ -159,8 +160,8 @@ impl DrawingProperties {
         if boxed {
             stroke_check_row(
                 ui,
-                "Border",
-                "Border color",
+                tr!("Border"),
+                tr!("Border color"),
                 &mut style.border.enabled,
                 &mut style.border.color,
                 Some(&mut style.border.width),
@@ -168,11 +169,11 @@ impl DrawingProperties {
             );
         }
         if caps.has(Caps::EMOJI) {
-            page.section(ui, "Emoji pin", None);
+            page.section(ui, tr!("Emoji pin"), None);
             toggle_row(
                 ui,
-                "Emoji pin",
-                "Show an emoji on the marker at the anchor.",
+                tr!("Emoji pin"),
+                tr!("Show an emoji on the marker at the anchor."),
                 &mut style.emoji_shown,
             );
             if style.emoji_shown {
@@ -185,15 +186,15 @@ impl DrawingProperties {
                     .zip(&names)
                     .map(|(emoji, name)| (*emoji, name.as_str()))
                     .collect();
-                pick_row(ui, "Emoji", None, &options, &mut style.emoji);
-                color_card(ui, "Emoji background", None, &mut style.emoji_fill);
+                pick_row(ui, tr!("Emoji"), None, &options, &mut style.emoji);
+                color_card(ui, tr!("Emoji background"), None, &mut style.emoji_fill);
             }
         }
         if caps.has(Caps::MIDDLE_LINE) {
             stroke_check_row(
                 ui,
-                "Middle line",
-                "Middle line color",
+                tr!("Middle line"),
+                tr!("Middle line color"),
                 &mut style.middle_line.enabled,
                 &mut style.middle_line.color,
                 None,
@@ -201,28 +202,28 @@ impl DrawingProperties {
             );
         }
         if caps.has(Caps::EXTEND) && !self.fib_has_extend_row() {
-            page.section(ui, "Extend", None);
+            page.section(ui, tr!("Extend"), None);
             toggle_row(
                 ui,
-                "Extend left",
-                "Continue to the left edge of the chart.",
+                tr!("Extend left"),
+                tr!("Continue to the left edge of the chart."),
                 &mut style.extend_left,
             );
             toggle_row(
                 ui,
-                "Extend right",
-                "Continue to the right edge of the chart.",
+                tr!("Extend right"),
+                tr!("Continue to the right edge of the chart."),
                 &mut style.extend_right,
             );
         }
         if details {
-            page.section(ui, "Details", None);
+            page.section(ui, tr!("Details"), None);
         }
         if caps.has(Caps::MIDDLE_POINT) {
             toggle_row(
                 ui,
-                "Middle point",
-                "A dot halfway along the line.",
+                tr!("Middle point"),
+                tr!("A dot halfway along the line."),
                 &mut style.middle_point,
             );
         }
@@ -235,14 +236,14 @@ impl DrawingProperties {
             toggle_row(
                 ui,
                 if on_axis {
-                    "Price label"
+                    tr!("Price label")
                 } else {
-                    "Price labels"
+                    tr!("Price labels")
                 },
                 if on_axis {
-                    "A tag with the price on the price axis."
+                    tr!("A tag with the price on the price axis.")
                 } else {
-                    "The price at each end."
+                    tr!("The price at each end.")
                 },
                 &mut style.price_labels,
             );
@@ -250,8 +251,8 @@ impl DrawingProperties {
         if caps.has(Caps::TIME_LABEL) {
             toggle_row(
                 ui,
-                "Time label",
-                "A tag with the time on the time axis.",
+                tr!("Time label"),
+                tr!("A tag with the time on the time axis."),
                 &mut style.time_label,
             );
         }
@@ -268,62 +269,58 @@ impl DrawingProperties {
 
     fn stats_section(&self, ui: &mut Ui, page: &mut Page, style: &mut DrawingStyle) {
         // Always titled: its subtitle says what the switches below it print.
-        let noun = if self.tool == Tool::Arrow {
-            "arrow"
+        let subtitle = if self.tool == Tool::Arrow {
+            tr!("Measurements printed beside the arrow.")
         } else {
-            "line"
+            tr!("Measurements printed beside the line.")
         };
-        page.titled_section(
-            ui,
-            "Statistics",
-            Some(&format!("Measurements printed beside the {noun}.")),
-        );
+        page.titled_section(ui, tr!("Statistics"), Some(subtitle));
         let stats = &mut style.stats;
         toggle_row(
             ui,
-            "Price range",
-            "The price change between the ends.",
+            tr!("Price range"),
+            tr!("The price change between the ends."),
             &mut stats.price_range,
         );
         toggle_row(
             ui,
-            "Percent change",
-            "The change as a percentage of the start.",
+            tr!("Percent change"),
+            tr!("The change as a percentage of the start."),
             &mut stats.percent,
         );
         toggle_row(
             ui,
             "Bars",
-            "How many bars the arrow spans.",
+            tr!("How many bars the arrow spans."),
             &mut stats.bars,
         );
         toggle_row(
             ui,
-            "Time range",
-            "How long the arrow spans.",
+            tr!("Time range"),
+            tr!("How long the arrow spans."),
             &mut stats.time,
         );
         toggle_row(
             ui,
-            "Distance",
-            "The signed number of bars from start to end.",
+            tr!("Distance"),
+            tr!("The signed number of bars from start to end."),
             &mut stats.distance,
         );
         toggle_row(
             ui,
-            "Angle",
-            "The arrow's angle as drawn on screen.",
+            tr!("Angle"),
+            tr!("The arrow's angle as drawn on screen."),
             &mut stats.angle,
         );
         let options: Vec<(StatsPosition, &str)> = StatsPosition::ALL
             .iter()
             .map(|position| (*position, position.label()))
             .collect();
-        pick_row(ui, "Position", None, &options, &mut stats.position);
+        pick_row(ui, tr!("Position"), None, &options, &mut stats.position);
         toggle_row(
             ui,
-            "Always show",
-            "Off shows the statistics only while the arrow is selected.",
+            tr!("Always show"),
+            tr!("Off shows the statistics only while the arrow is selected."),
             &mut stats.always_show,
         );
     }

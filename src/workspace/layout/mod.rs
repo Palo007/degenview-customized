@@ -6,9 +6,11 @@ pub(in crate::workspace) mod session;
 use super::chart::Chart;
 use super::drawing::merge_remote_markets;
 use super::layout::autosave::AutosaveState;
+use crate::i18n::tr;
 
 use super::{ChartWorkspace, PersistedChart, PersistedWorkspace};
-use crate::model::watchlist::{new_id, now_ms};
+use crate::clock::now_ms;
+use crate::model::watchlist::new_id;
 use crate::model::{ChartColumn, ChartConfig, LayoutSnapshot, SavedView};
 use crate::ui::workspace::layout_prompts::{self, NameOutcome, NamePrompt, UnsavedChoice};
 use eframe::egui;
@@ -200,7 +202,10 @@ impl ChartWorkspace {
     pub(super) fn open_name_prompt(&mut self, prompt: NamePrompt, ctx: &egui::Context) {
         let base = self.layout.active_view_name.clone();
         self.layout.prompt_name = match prompt {
-            NamePrompt::Copy => format!("{} copy", base.as_deref().unwrap_or("My Chart")),
+            NamePrompt::Copy => tr!(
+                "{name} copy",
+                name = base.as_deref().unwrap_or(tr!("My Chart"))
+            ),
             NamePrompt::Rename => base.unwrap_or_default(),
             NamePrompt::Save { .. } => String::new(),
         };
@@ -235,7 +240,11 @@ impl ChartWorkspace {
             }
             Err(error) => {
                 if report {
-                    self.layout.error = Some(format!("Couldn’t save “{}”: {error}", existing.name));
+                    self.layout.error = Some(tr!(
+                        "Couldn’t save “{layout}”: {error}",
+                        layout = existing.name,
+                        error = error
+                    ));
                 }
                 false
             }
@@ -255,7 +264,7 @@ impl ChartWorkspace {
                 true
             }
             Err(error) => {
-                self.layout.error = Some(format!("Couldn’t save the layout: {error}"));
+                self.layout.error = Some(tr!("Couldn’t save the layout: {error}", error = error));
                 false
             }
         }
@@ -361,7 +370,7 @@ impl ChartWorkspace {
         match self.update_active_view(|view| view.name = renamed) {
             Ok(()) => self.layout.active_view_name = Some(name),
             Err(error) => {
-                self.layout.error = Some(format!("Couldn’t rename the layout: {error}"));
+                self.layout.error = Some(tr!("Couldn’t rename the layout: {error}", error = error));
             }
         }
     }
@@ -379,7 +388,7 @@ impl ChartWorkspace {
                     .map_err(|error| error.to_string())
             });
         if let Err(error) = result {
-            self.layout.error = Some(format!("Couldn’t delete the layout: {error}"));
+            self.layout.error = Some(tr!("Couldn’t delete the layout: {error}", error = error));
             return;
         }
         // The tab keeps its charts and becomes unnamed.
@@ -411,6 +420,9 @@ impl ChartWorkspace {
         self.set_sync(view.sync);
         self.drop_rulers();
         self.history.clear();
+        // Chart ids start over, so a setup would land on another chart.
+        self.script_setups.clear();
+        self.selected_indicator = None;
         self.layout.active_view_id = Some(view.id);
         self.layout.active_view_name = Some(view.name.clone());
         self.set_baseline();
@@ -463,7 +475,7 @@ impl ChartWorkspace {
             .layout
             .active_view_name
             .clone()
-            .unwrap_or_else(|| "Unnamed".to_owned());
+            .unwrap_or_else(|| tr!("Unnamed").to_owned());
         match layout_prompts::show_unsaved(ctx, &name) {
             Some(UnsavedChoice::Save) => {
                 if self.layout.active_view_id.is_none() {
@@ -492,10 +504,11 @@ impl ChartWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{DataSource, Drawing, DrawingCommand, InstrumentId};
+    use crate::model::{Drawing, DrawingCommand};
     use crate::workspace::test_support::{
         chart_with_drawings, drawing_ids, empty_workspace, rectangle, unreadable,
     };
+    use degenview_market_core::{DataSource, InstrumentId};
 
     /// What another Mac's edit looks like once iCloud Sync has stored it: the saved layout's
     /// drawings for one chart replaced.

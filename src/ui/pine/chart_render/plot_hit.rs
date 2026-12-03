@@ -292,6 +292,8 @@ mod tests {
             slot_width: 20.0,
             x_for_index: &x,
             y_for: &y,
+            margins: region().y_range(),
+            price_y: &y,
         };
         let shapes = layer.plot_shapes();
         assert_eq!(shapes.paths.len(), 2);
@@ -342,6 +344,8 @@ mod tests {
             slot_width: 20.0,
             x_for_index: &x,
             y_for: &y,
+            margins: region().y_range(),
+            price_y: &y,
         };
         let shapes = layer.plot_shapes();
         assert!(shapes.hit(Pos2::new(50.0, 91.0), LINE_REACH));
@@ -380,6 +384,8 @@ mod tests {
             slot_width: 20.0,
             x_for_index: &x,
             y_for: &y,
+            margins: region().y_range(),
+            price_y: &y,
         };
         let shapes = layer.plot_shapes();
         assert_eq!(shapes.paths.len(), 1);

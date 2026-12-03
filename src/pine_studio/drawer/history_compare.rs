@@ -2,6 +2,7 @@
 //! figures side by side with what changed, then which inputs, properties and market differ.
 //! Everything is borrowed from the two entries; the buttons come back as `Action::Apply`.
 
+use crate::i18n::tr;
 use super::history::{date_of, market_text, run_name, small};
 use super::tab_chrome::{self as chrome, SECTION, card, hairline};
 use crate::pine_studio::inputs::format_time;
@@ -57,9 +58,9 @@ fn percent_fraction(row: &FigureRow, value: f64) -> f64 {
 pub(super) fn show(ui: &mut Ui, first: &Entry, second: &Entry) -> Vec<Action> {
     let mut actions = Vec::new();
     let (before, after) = compare::ordered(first, second);
-    chrome::caption(ui, "Compare");
+    chrome::caption(ui, tr!("Compare"));
     chrome::panel(ui, |ui| {
-        for (side, entry) in [("Before", before), ("After", after)] {
+        for (side, entry) in [(tr!("Before"), before), (tr!("After"), after)] {
             small(
                 ui,
                 format!(
@@ -89,10 +90,10 @@ pub(super) fn show(ui: &mut Ui, first: &Entry, second: &Entry) -> Vec<Action> {
     ui.add_space(SECTION);
     match (&before.figures, &after.figures) {
         (Some(b), Some(a)) => table(ui, &figure_rows(b, a)),
-        _ => chrome::footnote(ui, "No figures were kept for one of these runs"),
+        _ => chrome::footnote(ui, tr!("No figures were kept for one of these runs")),
     }
     ui.add_space(SECTION);
-    chrome::caption(ui, "What changed");
+    chrome::caption(ui, tr!("What changed"));
     let mut diffs = compare::input_diffs(before, after);
     diffs.extend(compare::property_diffs(before, after));
     diffs.extend(compare::context_diffs(before, after));
@@ -100,7 +101,7 @@ pub(super) fn show(ui: &mut Ui, first: &Entry, second: &Entry) -> Vec<Action> {
         if diffs.is_empty() {
             small(
                 ui,
-                "Same inputs, properties, market and script",
+                tr!("Same inputs, properties, market and script"),
                 theme::text_tertiary(),
             );
         }
@@ -108,12 +109,12 @@ pub(super) fn show(ui: &mut Ui, first: &Entry, second: &Entry) -> Vec<Action> {
             small(ui, diff_text(diff), theme::text_secondary());
         }
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            if kit::push_button(ui, None, "Apply Before inputs", true).clicked() {
+            if kit::push_button(ui, None, tr!("Apply Before inputs"), true).clicked() {
                 actions.push(Action::Apply(before.id));
             }
-            if kit::push_button(ui, None, "Apply After inputs", true).clicked() {
+            if kit::push_button(ui, None, tr!("Apply After inputs"), true).clicked() {
                 actions.push(Action::Apply(after.id));
             }
         });
@@ -123,7 +124,7 @@ pub(super) fn show(ui: &mut Ui, first: &Entry, second: &Entry) -> Vec<Action> {
 
 fn diff_text(diff: &Diff) -> String {
     if diff.name == "Script" {
-        return "Script: changed".to_owned();
+        return tr!("Script: changed").to_owned();
     }
     let side = |v: &Option<String>| v.clone().unwrap_or_else(|| "not set".to_owned());
     format!(
@@ -167,13 +168,13 @@ fn header(ui: &mut Ui) {
             width,
         )
     };
-    let title = cell(ui, "Figure", name);
+    let title = cell(ui, tr!("Figure"), name);
     painter.galley(
         pos2(rect.left() + PAD_X, rect.center().y - title.size().y / 2.0),
         title,
         Color32::PLACEHOLDER,
     );
-    for (text, left) in ["Before", "After", "Change"].into_iter().zip(lefts) {
+    for (text, left) in [tr!("Before"), tr!("After"), tr!("Change")].into_iter().zip(lefts) {
         let galley = cell(ui, text, value);
         painter.galley(
             pos2(

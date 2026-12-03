@@ -38,8 +38,8 @@ moves described.";
 pub fn visible(from_ms: i64, to_ms: i64) -> String {
     format!(
         "Explain this range: {} to {}",
-        crate::format::iso8601(from_ms),
-        crate::format::iso8601(to_ms)
+        degenview_market_core::calendar::iso8601(from_ms),
+        degenview_market_core::calendar::iso8601(to_ms)
     )
 }
 
@@ -75,7 +75,7 @@ pub fn title(symbol: &str, from_ms: i64, to_ms: i64) -> String {
 }
 
 fn short(ms: i64) -> String {
-    let iso = crate::format::iso8601(ms);
+    let iso = degenview_market_core::calendar::iso8601(ms);
     if iso.ends_with("T00:00:00.000Z") {
         iso[..10].to_owned()
     } else {

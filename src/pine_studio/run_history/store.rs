@@ -4,7 +4,7 @@ use super::{
     DIR_NAME, Entry, HistoryFile, MAX_LABEL_CHARS, MAX_OPTIMIZER_RUNS, MAX_PINNED, MAX_RUNS,
     VERSION,
 };
-use crate::store::data_dir;
+use crate::paths::data_dir;
 use crate::store::scripts::hash_source;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -231,9 +231,9 @@ pub fn write_file(path: &Path, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DataSource;
     use crate::model::pine::instance::StoredInput;
     use crate::pine_studio::run_history::{InputRow, Origin};
+    use degenview_market_core::DataSource;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Tmp(PathBuf);

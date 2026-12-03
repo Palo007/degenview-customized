@@ -84,7 +84,7 @@ fn a_session_is_asked_about_a_delete_even_when_the_setting_is_off() {
         json!({"workspace_id": "1", "chart_id": "2", "drawing_ids": ["1"]}),
     );
     assert_eq!(error_code(&result), "CONFIRMATION_DENIED");
-    assert!(!view.summary.action.is_empty());
+    assert!(!view.summary.line().is_empty());
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn a_session_writes_a_script_draft_unasked_but_is_asked_before_saving_applying_o
     ] {
         let (result, view) = asked_and_declined(&harness, &token, tool, arguments);
         assert_eq!(error_code(&result), "CONFIRMATION_DENIED", "{tool}");
-        assert!(!view.summary.action.is_empty(), "{tool}");
+        assert!(!view.summary.line().is_empty(), "{tool}");
     }
     assert_eq!(*harness.stub.pine_calls.lock().unwrap(), ["edit"]);
     assert!(harness.stub.applied.lock().unwrap().is_empty());
@@ -256,10 +256,7 @@ fn a_session_is_audited_under_the_co_pilots_name_and_never_listed_as_a_client() 
     let (token, _grant) = session(&harness);
     call(&url, &token, "degenview_list_workspaces", json!({}));
     assert!(harness.shared.clients().is_empty());
-    let rows = harness
-        .shared
-        .audit()
-        .take(crate::model::watchlist::now_ms(), true);
+    let rows = harness.shared.audit().take(crate::clock::now_ms(), true);
     assert!(
         rows.iter()
             .any(|row| row.client_name == COPILOT_CLIENT_NAME),
@@ -399,7 +396,7 @@ fn co_pilot_live_helper_turn() {
     let harness = Harness::start(&[]);
     let (token, _grant) = session(&harness);
     let root = std::env::temp_dir().join(format!("dv-live-logs-{}", std::process::id()));
-    let path = runlog::next_path(&root, "live", crate::model::watchlist::now_ms());
+    let path = runlog::next_path(&root, "live", crate::clock::now_ms());
     let backend = ClaudeCodeBackend::new(locate::locate(None).expect("claude is installed"))
         .with_helpers(true)
         .with_run_log(Some(path.clone()));
@@ -722,7 +719,7 @@ fn co_pilot_live_strategy_loop() {
             // Bound first: a guard in the `for` head would live through the loop and deadlock approve.
             let open = harness.confirmations().pending(Instant::now());
             for view in open {
-                asked.push(view.summary.action.clone());
+                asked.push(view.summary.line());
                 harness.confirmations().approve(Instant::now(), view.id);
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -807,7 +804,7 @@ fn co_pilot_live_elliott() {
             // Bound first: a guard in the `for` head would live through the loop and deadlock approve.
             let open = harness.confirmations().pending(Instant::now());
             for view in open {
-                asked.push(view.summary.action.clone());
+                asked.push(view.summary.line());
                 harness.confirmations().approve(Instant::now(), view.id);
             }
             std::thread::sleep(Duration::from_millis(100));

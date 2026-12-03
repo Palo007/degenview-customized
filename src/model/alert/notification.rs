@@ -3,6 +3,7 @@
 //! settings applied, and the delivery state machine (pending → delivered, or failed with
 //! a growing back-off until it is given up on). Pure: the OS call itself is the host's.
 
+use crate::i18n::tr;
 use crate::model::alert::{
     AlertDeliveryRecord, AlertDeliveryState, AlertEventOrigin, AlertNotificationSettings,
     AlertTriggerEvent,
@@ -46,15 +47,15 @@ pub fn in_app_sound_due(settings: &AlertNotificationSettings, system_carries_sou
 pub fn price_alert_title(event: &AlertTriggerEvent) -> String {
     let symbol = &event.asset.symbol;
     if event.origin == AlertEventOrigin::CatchUp {
-        format!("Delayed {symbol} price alert")
+        tr!("Delayed {symbol} price alert", symbol = symbol)
     } else {
-        format!("{symbol} price alert")
+        tr!("{symbol} price alert", symbol = symbol)
     }
 }
 
 /// "Reached $70,000.00".
 pub fn price_alert_body(event: &AlertTriggerEvent) -> String {
-    format!("Reached {}", event.currency.format_price(event.target))
+    tr!("Reached {price}", price = event.format_price(event.target))
 }
 
 pub fn price_alert_content(
@@ -85,7 +86,7 @@ pub fn script_alert_content(
     NotificationContent {
         title: title.to_owned(),
         body: if message.is_empty() {
-            "Alert".to_owned()
+            tr!("Alert").to_owned()
         } else {
             message.to_owned()
         },
@@ -172,6 +173,8 @@ pub fn failed(attempted: &AlertDeliveryRecord, error: &str, now_ms: i64) -> Aler
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::alert::{AlertAsset, PriceUnit};
+    use degenview_market_core::{DataSource, InstrumentId};
 
     #[test]
     fn the_app_chimes_only_when_delivery_and_sound_are_on_and_the_system_does_not() {
@@ -185,8 +188,6 @@ mod tests {
         assert!(!in_app_sound_due(&settings(true, false), false));
         assert!(!in_app_sound_due(&settings(false, true), false));
     }
-    use crate::model::alert::{AlertAsset, AlertCurrency};
-    use crate::model::{DataSource, InstrumentId};
 
     fn event(origin: AlertEventOrigin) -> AlertTriggerEvent {
         AlertTriggerEvent {
@@ -199,7 +200,7 @@ mod tests {
             ),
             observed_value: 70_050.0,
             target: 70_000.0,
-            currency: AlertCurrency::Usd,
+            unit: PriceUnit::Quote,
             timestamp_ms: 1_000,
             quote_fingerprint: "f".into(),
             origin,

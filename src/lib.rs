@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod alloc_count;
 mod app;
+mod build_info;
 mod clock;
 mod crash_report;
 mod format;
@@ -9,10 +10,10 @@ mod host;
 mod i18n;
 #[cfg(test)]
 mod layout_tests;
-mod lock;
 mod mcp;
 mod model;
 mod native_bridge;
+mod paths;
 mod pine;
 mod pine_studio;
 mod platform;
@@ -47,7 +48,14 @@ pub fn run_gui_with(
     let store = store::open_default()?;
     crash_report::note("database open");
     // Before the first request: every agent and live feed follows this proxy setting.
-    service::net::proxy::init(&crate::lock::lock(&store));
+    service::net::proxy::init(&degenview_market_core::lock::lock(&store));
+    // Before the first window draws: every label is looked up in this language.
+    host::language::init(&degenview_market_core::lock::lock(&store));
+    // Register the system time-zone offset provider and load the saved chart time zone.
+    model::timezone::set_system_offset_provider(service::system::timezone::local_utc_offset_secs);
+    model::timezone::set_active_timezone(
+        degenview_market_core::lock::lock(&store).chart_timezone(),
+    );
     // A database copied from another Mac becomes this Mac's own before anything reads its ids.
     host::sync::adopt_this_mac(&store);
     // A finished update leaves the previous app in a hidden folder until the new one has started.
@@ -76,7 +84,12 @@ pub fn run_gui_with(
                 .with_transparent(ui::window::chrome::rounded_corners())
                 .with_icon(icon.clone())
                 .with_inner_size([1.0, 1.0])
-                .with_position([-10_000.0, -10_000.0]),
+                .with_position([-10_000.0, -10_000.0])
+                // The root is only the coordinator. Wayland cannot hide a window, so `degenview-eframe`
+                // (eframe with a Wayland fix) never presents a viewport asked to be hidden: the root
+                // stays unmapped.
+                // Elsewhere eframe still shows it for its first frame, and `DegenViewApp::ui` hides it.
+                .with_visible(false),
             ..Default::default()
         };
 

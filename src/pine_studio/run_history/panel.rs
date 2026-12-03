@@ -3,8 +3,8 @@
 //! the History view. Nothing here starts a thread; files are written after the lock is let go.
 use super::store::{self, RunHistory};
 use super::{Action, Entry, InputRow, MAX_PINNED, SETTLE, View, record};
-use crate::model::DataSource;
 use crate::model::pine::instance::StoredInput;
+use degenview_market_core::DataSource;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};

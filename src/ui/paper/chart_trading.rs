@@ -6,6 +6,7 @@
 //! exactly at its price when the chart zooms or the axis is dragged. Pure views returning actions;
 //! the host applies them to the store.
 
+use crate::i18n::tr;
 use crate::model::chart::context::Target;
 use crate::model::paper::display::{LabelSide, PnlUnit, label_x, pnl_text};
 use crate::model::paper::engine::pnl_at;
@@ -29,7 +30,11 @@ pub const PILL_HEIGHT: f32 = 20.0;
 
 /// "Sell $67,432.19" tooltips and accessibility text for the header pills.
 pub fn quick_trade_help(side: PaperOrderSide, price_text: &str) -> String {
-    format!("{} {price_text} — places a market order at the size shown", side.label())
+    tr!(
+        "{side} {price} — places a market order at the size shown",
+        side = side.label(),
+        price = price_text
+    )
 }
 
 /// Height of a header pill.
@@ -148,10 +153,16 @@ pub fn quick_trade_buttons(
                 tint,
             );
             // The header is drawn over the plot, whose crosshair cursor would show here.
-            let response =
-                accessibility::label(response, format!("{} at {price_text}", side.badge_text()))
-                    .on_hover_text(quick_trade_help(side, price_text))
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let response = accessibility::label(
+                response,
+                tr!(
+                    "{side} at {price}",
+                    side = side.badge_text(),
+                    price = price_text
+                ),
+            )
+            .on_hover_text(quick_trade_help(side, price_text))
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
             if response.clicked() {
                 clicked = Some(QuickTrade::Side(side));
             }
@@ -187,10 +198,11 @@ pub fn position_pill(position: &PaperPosition, pnl: f64, currency: PaperCurrency
             fmt::signed_money(pnl, currency),
             pnl_color(pnl_tone(pnl), theme::text_secondary()),
         )),
-        close_label: format!(
-            "Close paper {} position, {size}",
-            side.label().to_lowercase()
-        ),
+        close_label: if side.is_long() {
+            tr!("Close paper long position, {size}", size = size)
+        } else {
+            tr!("Close paper short position, {size}", size = size)
+        },
     }
 }
 
@@ -218,10 +230,31 @@ pub fn order_pill(order: &PaperOrder, displayed_price: f64) -> Pill {
         tint: order_tint(order),
         text: format!("{} {quantity} @ {price}", order.side.badge_text()),
         pnl: None,
-        close_label: format!(
-            "Cancel paper {} {} order at {price}",
-            order.side.label().to_lowercase(),
-            order.kind.label().to_lowercase()
+        close_label: cancel_label(order.side, order.kind, &price),
+    }
+}
+
+/// "Cancel paper buy limit order at 67,432": the pill's tooltip and spoken name. One whole message
+/// for each side and type, because a language that changes a word with the ones beside it cannot
+/// do that from two translated labels, and lowercasing a label is not how every language writes
+/// one inside a sentence.
+fn cancel_label(side: PaperOrderSide, kind: PaperOrderType, price: &str) -> String {
+    use PaperOrderSide::{Buy, Sell};
+    use PaperOrderType::{Limit, Market, Stop, StopLimit};
+    match (side, kind) {
+        (Buy, Market) => tr!("Cancel paper buy market order at {price}", price = price),
+        (Buy, Limit) => tr!("Cancel paper buy limit order at {price}", price = price),
+        (Buy, Stop) => tr!("Cancel paper buy stop order at {price}", price = price),
+        (Buy, StopLimit) => tr!(
+            "Cancel paper buy stop limit order at {price}",
+            price = price
+        ),
+        (Sell, Market) => tr!("Cancel paper sell market order at {price}", price = price),
+        (Sell, Limit) => tr!("Cancel paper sell limit order at {price}", price = price),
+        (Sell, Stop) => tr!("Cancel paper sell stop order at {price}", price = price),
+        (Sell, StopLimit) => tr!(
+            "Cancel paper sell stop limit order at {price}",
+            price = price
         ),
     }
 }
@@ -661,7 +694,7 @@ pub(in crate::ui) fn marker(
         ui.ctx().request_repaint();
     }
     if draggable && body.hovered() && !close.hovered() {
-        body.on_hover_text("Drag to modify; release to commit");
+        body.on_hover_text(tr!("Drag to modify; release to commit"));
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
     MarkerResult {
@@ -1465,8 +1498,8 @@ impl PaperCardState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DataSource;
     use crate::model::paper::{PaperInstrument, PaperOrderStatus};
+    use degenview_market_core::DataSource;
 
     fn instrument() -> PaperInstrument {
         let mut instrument = PaperInstrument::chart("BTCUSDT", "BTC/USDT", DataSource::Binance);

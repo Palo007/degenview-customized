@@ -5,10 +5,8 @@ use crate::host::tab::link::TabLinkHost;
 use crate::host::tab::title::TabTitleHost;
 use crate::host::tab::window::{Placement, TabWindowHost};
 use crate::host::tradingview::Start;
-use crate::model::InstrumentId;
-use crate::model::Timeframe;
 use crate::model::tab::link::LinkHub;
-use crate::model::tab::windows::WindowId;
+use crate::model::tab::windows::{LAST_WINDOW_QUITS, WindowId};
 use crate::model::watchlist::WatchlistInstrument;
 use crate::pine_studio::{ExitReason, PineStudio, PineStudioAction};
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
@@ -16,6 +14,8 @@ use crate::ui::icons::Icon;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::ui::window::tab_bar::TabView;
 use crate::workspace::{ChartWorkspace, WorkspaceAction};
+use degenview_market_core::InstrumentId;
+use degenview_market_core::Timeframe;
 use eframe::egui;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -94,7 +94,11 @@ pub(super) fn show_tab(
                 let snapshot = host.snapshot();
                 workspace.set_price_alerts(&snapshot.alerts);
                 if workspace.alerts_pane_open() && workspace.alert_feed_stale(snapshot.revision) {
-                    workspace.set_alert_feed(snapshot.revision, &snapshot.alerts, &snapshot.history);
+                    workspace.set_alert_feed(
+                        snapshot.revision,
+                        &snapshot.alerts,
+                        &snapshot.history,
+                    );
                 }
             }
             env.alert_fx
@@ -104,6 +108,7 @@ pub(super) fn show_tab(
             workspace.set_snapshots(&env.snapshots);
             workspace.set_chart_tools(&env.chart_tools);
             workspace.set_market_flow(&env.liquidations, &env.taker_flow, &env.depth);
+            workspace.set_fundamentals(env.fundamentals.as_ref());
             workspace.set_link_host(env.tabs.links());
             let actions = workspace.ui(ui, &env.paper_host);
             if workspace.has_link_signals() {
@@ -119,11 +124,18 @@ pub(super) fn show_tab(
                     WorkspaceAction::ScriptsImported => AppAction::ScriptsImported,
                     WorkspaceAction::OpenPineSource(target) => AppAction::OpenPineSource(target),
                     WorkspaceAction::OpenAlerts => AppAction::OpenAlerts,
-                    WorkspaceAction::SetAlertPanePrefs(prefs) => AppAction::SetAlertPanePrefs(prefs),
+                    WorkspaceAction::SetAlertPanePrefs(prefs) => {
+                        AppAction::SetAlertPanePrefs(prefs)
+                    }
                     WorkspaceAction::PauseScript(id) => AppAction::PauseScript(id),
                     WorkspaceAction::RearmScript(id) => AppAction::RearmScript(id),
                     WorkspaceAction::DeleteScript(id) => AppAction::DeleteScript(id),
-                    WorkspaceAction::OpenNotificationSettings => AppAction::OpenNotificationSettings,
+                    WorkspaceAction::OpenNotificationSettings => {
+                        AppAction::OpenNotificationSettings
+                    }
+                    WorkspaceAction::OpenFinancials(instrument, place) => {
+                        AppAction::OpenFinancials(instrument, place)
+                    }
                     WorkspaceAction::SavePriceAlert { alert, baseline } => {
                         AppAction::SavePriceAlert { alert, baseline }
                     }
@@ -132,6 +144,8 @@ pub(super) fn show_tab(
                         AppAction::OpenWatchlistInNewTab(item)
                     }
                     WorkspaceAction::OpenAlpacaSettings => AppAction::OpenAlpacaSettings,
+                    WorkspaceAction::OpenSecSettings => AppAction::OpenSecSettings,
+                    WorkspaceAction::OpenOandaSettings => AppAction::OpenOandaSettings,
                     WorkspaceAction::OpenBrokerSettings => AppAction::OpenBrokerSettings,
                     WorkspaceAction::OpenSnapshotSettings => AppAction::OpenSnapshotSettings,
                     WorkspaceAction::OpenTradingSettings => AppAction::OpenTradingSettings,
@@ -331,6 +345,10 @@ pub(super) struct TabState {
     title_revision: u64,
     /// The broker host's revision they were last repainted for.
     broker_revision: u64,
+    /// The interface language's revision they were last repainted for.
+    language_revision: u64,
+    /// The chart time zone's revision they were last repainted for.
+    timezone_revision: u64,
 }
 
 impl TabState {
@@ -366,6 +384,8 @@ impl TabState {
             quote_revision: 0,
             title_revision: 0,
             broker_revision: 0,
+            language_revision: 0,
+            timezone_revision: 0,
         }
     }
 
@@ -467,7 +487,7 @@ impl TabState {
     }
 
     /// Forgets the contents of tabs the window host closed. Without a window left there is
-    /// nothing to show, so Windows and Linux quit; macOS stays in the Dock as it always did.
+    /// nothing to show, so Windows and Linux quit (`LAST_WINDOW_QUITS`); macOS stays in the Dock.
     pub(super) fn drop_closed(&mut self, ctx: &egui::Context) {
         let closed = self.shared.windows.take_closed();
         if closed.is_empty() {
@@ -479,7 +499,7 @@ impl TabState {
                 registry.remove(id);
             }
         }
-        if self.shared.windows.is_empty() && !cfg!(target_os = "macos") {
+        if self.shared.windows.is_empty() && LAST_WINDOW_QUITS {
             ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
         }
     }
@@ -541,15 +561,22 @@ impl TabState {
         // The same for a new title style from Settings or another window: each window repaints
         // on its own schedule, and one with nothing animating would show the old titles.
         // A broker's orders and balances change on their own threads; every window shows them.
+        // A new language is every word in every window.
         let revision = quote_book.revision();
         let style_revision = self.shared.titles.revision();
+        let language_revision = crate::i18n::revision();
+        let timezone_revision = crate::model::timezone::revision();
         if revision != self.quote_revision
             || style_revision != self.title_revision
             || broker_revision != self.broker_revision
+            || language_revision != self.language_revision
+            || timezone_revision != self.timezone_revision
         {
             self.quote_revision = revision;
             self.title_revision = style_revision;
             self.broker_revision = broker_revision;
+            self.language_revision = language_revision;
+            self.timezone_revision = timezone_revision;
             self.repaint_windows(ctx);
         }
     }

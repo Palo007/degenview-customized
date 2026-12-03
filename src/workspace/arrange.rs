@@ -117,11 +117,12 @@ impl ChartWorkspace {
 
 #[cfg(test)]
 mod tests {
+    use crate::model::ChartSyncSettings;
     use crate::model::chart::arrangement::{ARRANGEMENTS, shape};
     use crate::model::watchlist::WatchlistInstrument;
-    use crate::model::{ChartSyncSettings, DataSource, InstrumentId};
     use crate::workspace::ChartWorkspace;
     use crate::workspace::test_support::empty_workspace;
+    use degenview_market_core::{DataSource, InstrumentId};
     use eframe::egui;
 
     fn preset(columns: &[usize]) -> crate::model::chart::arrangement::Arrangement {

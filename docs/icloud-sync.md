@@ -37,6 +37,7 @@ against SQLite, and every sync problem leaves the app fully usable.
 | Price alert definitions | one per alert | arrive **switched off** on other Macs, see below |
 | Portfolios | one per portfolio, and one per transaction | valuation history is not synced; it is rebuilt on each Mac |
 | Paper trading | one record per account holding the account, its orders, fills, positions, events, closed trades and journal, and which Mac runs it | see [Portfolios and paper trading](#portfolios-and-paper-trading) |
+| Preferences | `appTheme`, `drawing.defaults`, `drawing.prefs`, `drawing.favorites` (the starred drawing tools and cursors, in the order starred; an older build keeps the cursors' names it does not know), `snapshot.prefs` (which provider is on, each provider's non-secret settings merged per provider, scale, include-trading only), `editor.prefs` (which editor theme, the editor font, size and line height), `indicatorPicker.favorites`, `timeframePicker.pinned` (the custom timeframes pinned in the picker), `chart.defaultTemplate` (the id of the chart template new charts start from; a Mac that does not have that template yet starts them from the app's look until it arrives) | |
 | Preferences | `appTheme`, `drawing.defaults`, `drawing.prefs`, `drawing.favorites` (the starred drawing tools and cursors, in the order starred; an older build keeps the cursors' names it does not know), `snapshot.prefs` (which provider is on, each provider's non-secret settings merged per provider, scale, include-trading only), `editor.prefs` (which editor theme, the editor font, size and line height), `indicatorPicker.favorites`, `timeframePicker.pinned` (the custom timeframes pinned in the picker), `pine.defaults` (the inputs and style a user saved as a script's defaults, by script id), `volume.defaults` (the Volume settings a user saved as their default), `chart.defaultTemplate` (the id of the chart template new charts start from; a Mac that does not have that template yet starts them from the app's look until it arrives) | |
 
 Never synced: market and icon caches, portfolio valuation history, which paper account or
@@ -114,7 +115,13 @@ entity's identity, so repeated uploads and downloads hit the same record. Plain 
 arrives (a kind it does not know, `unknown_type`, or a schema above its own, `newer_schema`) is kept
 untouched in the inbox. An update that teaches it to read the record applies it: `apply_batch` looks at
 those entries again on every apply, and a launch with any waiting (after the first sync) asks for one
-empty apply, so nothing waits for new changes.
+empty apply, so nothing waits for new changes. A record that passes validation but makes no row
+this build can read (`invalid`: often a newer build's value under the same schema number, such as a
+data source this one lacks) is kept too, and looked at once by each later version
+(`sync.invalid_seen_by`). A newer copy of any record replaces what was kept of it, and before any
+retry a kept record is dropped if this Mac and iCloud have agreed on that entity since it arrived
+(`sync_entity.cloud_modified_ms` past its `received_ms`), so nothing replaced comes back. Revision
+numbers do not decide this: a local edit raises them before anything is sent.
 A *deletion* is kept just as carefully: when iCloud deletes a record this version set aside, the copy
 is removed by name even though the kind cannot be parsed (and during the first-sync wait, a copy held
 as `initial_pending` goes too), so an update cannot bring a deleted record back. A deletion that
@@ -187,6 +194,7 @@ stays safe. (Read from the code; it has not been tried between two real builds.)
 | A drawing with a name or a folder (`"label"` in its body, `"since": 3`; only those drawings, the rest still say 2) | The same: kept whole as `Unreadable`, never re-saved without the label, so the older build shows that drawing as "From a newer version" until it is updated. |
 | Drawings that name their market (`"market"`, `"since": 2`; every drawing from this version on) | The same: every such drawing is kept whole as `Unreadable`, so the build shows no drawing of this layout until it is updated, and never strips the market. |
 | A new field on an existing tool **without** the marker | The older build decodes the drawing, ignores the field and re-saves it without it, and the stripped copy syncs back over the newer one. Not allowed: see the rule below. |
+| A new kind of paper journal note (`order_retired`, `position_retired`: [currency checks](architecture/runtime.md)) | The paper account holding it does not decode there, so the record is kept in the inbox as `invalid` and the mirror stays as it was until the app is updated. A downgrade on the same Mac cannot read paper trading at all. |
 | A new record kind (as pictures were), or a higher `SCHEMA_VERSION` | Kept in the inbox, applied by the first launch that reads it (see above). |
 | A news note (`Geometry::News`, from `degenview_add_news_notes`) | The first build to carry it is a release candidate: older builds keep each note as `Unreadable` like any new tool, and never strip or re-save it. Its optional `label` (where the pill was dragged) is part of that same unreleased variant, so no shipped build can drop it. |
 | A new tool, magnet or cursor value in `drawing.prefs` (and the values-tooltip switch) | That one option falls back to its default; the others are kept. (The fallback is then what this build saves.) An older build that re-saves the setting leaves out the `cursor` it does not know, and that copy syncs back. |
@@ -204,6 +212,11 @@ A chart's compared markets (`overlays` in the layout's chart rows, [chart overla
 are the same: no marker, dropped by an older build that re-saves the layout, which makes a "conflict
 from" copy. The field is left out of a row while it is empty, so a layout that compares nothing is
 unchanged for older builds.
+
+A chart's countdown to the bar's close (`canvas.bar_countdown`, [chart canvas](chart-canvas.md)) is
+written only while it is off. A build that predates it drops the key when it re-saves the layout, which
+turns the countdown back on and, by changing `layout_structure_hash`, can make a "conflict from" copy.
+The default is part of the format: changing it later would silently change every row that has no key.
 
 A chart's price-scale mode (`scale_mode` in the layout's chart rows) is not a drawing field and has no
 such marker. A layout field an older build does not know is dropped when that build re-saves the

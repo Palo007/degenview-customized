@@ -1,6 +1,6 @@
 use super::*;
-use crate::lock::lock;
 use crate::mcp::session::{COPILOT_CLIENT_NAME, copilot_permissions};
+use degenview_market_core::lock::lock;
 use std::net::TcpStream;
 
 fn port_of(host: &McpHost) -> u16 {

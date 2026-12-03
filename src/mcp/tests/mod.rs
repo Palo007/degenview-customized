@@ -21,8 +21,8 @@ use crate::mcp::types::{
     PineAlertsResult, PineReportResult, PineStylesResult, RunStatus, ScriptStatus,
     UpdateAlertResult, UpdateAlertStatus, WorkspaceInfo,
 };
-use crate::model::InstrumentId;
 use crate::model::mcp::{McpClient, Permission, PermissionSet};
+use degenview_market_core::InstrumentId;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -114,7 +114,7 @@ const DAY: i64 = 86_400_000;
 
 /// Thirty daily bars, then whatever the tests draw on them.
 struct StubChart {
-    candles: Vec<crate::model::Kline>,
+    candles: Vec<degenview_market_core::Kline>,
     drawings: Vec<crate::model::Drawing>,
     next_id: u64,
     /// The script panes under the price chart: an RSI (instance 4) and a MACD (instance 5).
@@ -129,7 +129,7 @@ impl Default for StubChart {
                     // A zig-zag with a swing low every ten days (5, 15, 25) and shallower dips between.
                     let wave = [0.0, 2.0, 4.0, 2.0, 1.0, -3.0, 1.0, 3.0, 5.0, 4.0];
                     let base = 100.0 + wave[(day % 10) as usize] + day as f64 * 0.5;
-                    crate::model::Kline {
+                    degenview_market_core::Kline {
                         open_time: T0 + day * DAY,
                         close_time: T0 + (day + 1) * DAY - 1,
                         open: base,
@@ -165,9 +165,7 @@ fn stub_drawings_changed(stub: &Stub, status: DrawingsStatus, ids: &[u64]) -> Mc
             .drawings
             .iter()
             .filter(|drawing| ids.contains(&drawing.id()))
-            .filter_map(|drawing| {
-                crate::mcp::chart::data::drawing_info_in(drawing, &chart.panes)
-            })
+            .filter_map(|drawing| crate::mcp::chart::data::drawing_info_in(drawing, &chart.panes))
             .collect(),
         total_drawings: crate::mcp::chart::data::counted(&chart.drawings),
     }))
@@ -285,10 +283,13 @@ impl Harness {
                                 origin.remote,
                                 &command,
                                 || {
-                                    let tool = crate::mcp::confirm::tool_of(&command)
-                                        .unwrap_or("a request");
+                                    use crate::mcp::confirm::Operation;
+                                    let operation = match crate::mcp::confirm::tool_of(&command) {
+                                        Some("degenview_remove_chart") => Operation::RemoveChart,
+                                        _ => Operation::DeleteAlert,
+                                    };
                                     Ok(crate::mcp::confirm::Summary::new(
-                                        format!("Run {tool}"),
+                                        operation,
                                         "the stub's target",
                                     ))
                                 },
@@ -388,6 +389,7 @@ fn instance_changed(status: InstanceStatus, instance_id: &str) -> McpReply {
     McpReply::PineInstanceChanged(Box::new(crate::mcp::types::PineInstanceChangeResult {
         status,
         instance_id: instance_id.into(),
+        confirm_inputs_at_default: Vec::new(),
         chart: AppliedPineList {
             workspace_id: "1".into(),
             chart_id: "2".into(),
@@ -687,7 +689,10 @@ fn stub_app(
                 target_price: Some(request.target_text.clone()),
                 percent: None,
                 reference_price: None,
-                currency: request.currency.code().into(),
+                currency: request
+                    .currency
+                    .map_or("USD", |currency| currency.code())
+                    .into(),
                 frequency: AlertFrequencyKind::Once,
                 status: AlertStatus::Active,
                 note: request.note.clone(),
@@ -864,7 +869,10 @@ fn stub_app(
             let meta = crate::mcp::chart::data::CandleMeta {
                 workspace_id,
                 chart_id,
-                instrument: InstrumentId::new(crate::model::DataSource::Binance, "BTCUSDT"),
+                instrument: InstrumentId::new(
+                    degenview_market_core::DataSource::Binance,
+                    "BTCUSDT",
+                ),
                 timeframe: "1D".into(),
                 chart_type: crate::model::ChartType::Candles,
                 older_supported: true,
@@ -946,8 +954,11 @@ fn stub_app(
             stub_chart_known(workspace_id, chart_id)?;
             Ok(McpReply::AnalysisTarget(Box::new(
                 crate::mcp::chart::analysis::AnalysisTarget {
-                    instrument: InstrumentId::new(crate::model::DataSource::Binance, "BTCUSDT"),
-                    chart_timeframe: crate::model::Timeframe::DAY_1,
+                    instrument: InstrumentId::new(
+                        degenview_market_core::DataSource::Binance,
+                        "BTCUSDT",
+                    ),
+                    chart_timeframe: degenview_market_core::Timeframe::DAY_1,
                     replay_ms: None,
                 },
             )))

@@ -197,6 +197,7 @@ fn path_rows(
         .vertical(|ui| {
             field(
                 ui,
+                "claude-code-path",
                 "Claude Code path",
                 Some("Leave empty to find it automatically."),
                 "Path to the claude program",
@@ -256,6 +257,7 @@ fn sign_in_panel(
                     ui.set_max_width((ui.available_width() - 190.0).max(160.0));
                     field(
                         ui,
+                        "claude-code-auth-code",
                         "Auth code",
                         Some("Only if the browser shows a code to paste."),
                         "Paste the code",

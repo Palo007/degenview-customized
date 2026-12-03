@@ -1,9 +1,10 @@
 use super::*;
-use crate::model::depth::{
+use degenview_market::venue::depth::Sessions;
+use degenview_market::venue::socket::{Keepalive, Session};
+use degenview_market_core::depth::{
     BookSync, Delta, DiffStream, Levels, Link, Price, Snapshot, SnapshotAndDeltas, View,
 };
-use crate::model::exchange::{Exchange, Market, Venue};
-use crate::service::net::ws::{Keepalive, Session};
+use degenview_market_core::exchange::{Exchange, ExchangeMarket, Market};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn price(text: &str) -> Price {
@@ -43,16 +44,17 @@ impl Scripted {
 }
 
 impl DepthVenue for Scripted {
-    fn session(&self, _symbol: &str) -> Session {
-        Session {
-            url: String::new(),
-            host: String::new(),
-            port: 0,
-            subscribe: Vec::new(),
-            max_data_silence: Duration::from_secs(1),
-            keepalive: Keepalive::Frame,
-            headers: Vec::new(),
-            reply: None,
+    fn sessions(&self, _symbol: &str) -> Sessions {
+        Sessions {
+            book: Session {
+                url: String::new(),
+                host: String::new(),
+                port: 0,
+                subscribe: Vec::new(),
+                max_data_silence: Duration::from_secs(1),
+                keepalive: Keepalive::Frame,
+            },
+            trades: None,
         }
     }
 
@@ -225,58 +227,45 @@ fn a_tick_size_is_learned_and_an_unlisted_market_is_marked_so() {
 #[test]
 fn each_exchange_judges_its_book_by_its_own_rules() {
     let market = |exchange| DepthMarket {
-        venue: Venue {
+        venue: ExchangeMarket {
             exchange,
             market: Market::Spot,
         },
         symbol: "BTCUSDT".to_owned(),
+        quote: Some("USDT".to_owned()),
     };
     assert!(new_record(&market(Exchange::Binance)).needs_snapshot());
     assert!(!new_record(&market(Exchange::Bybit)).needs_snapshot());
+    assert!(new_record(&market(Exchange::Bitvavo)).needs_snapshot());
 }
 
-#[test]
-fn a_perpetual_is_followed_by_its_own_venue() {
-    for exchange in [Exchange::Binance, Exchange::Bybit] {
-        let perp = Venue::new(exchange, Market::Perpetual);
-        let session = venue::for_venue(perp).session("BTCUSDT");
-        let spot = venue::for_venue(Venue::new(exchange, Market::Spot)).session("BTCUSDT");
-        assert_ne!(session.url, spot.url, "{exchange:?}");
-    }
-    // Binance's futures sockets keep the trades apart from the book; Bybit's carry both.
-    let trades = |exchange| {
-        venue::for_venue(Venue::new(exchange, Market::Perpetual))
-            .trade_session("BTCUSDT")
-            .is_some()
-    };
-    assert!(trades(Exchange::Binance));
-    assert!(!trades(Exchange::Bybit));
-    let record = |market| {
-        new_record(&DepthMarket {
-            venue: Venue::new(Exchange::Binance, market),
-            symbol: "BTCUSDT".to_owned(),
-        })
-    };
-    assert!(record(Market::Perpetual).needs_snapshot());
-}
-
-/// Listens to the real sockets of BTCUSDT until each venue has a book and a trade, and prints the
-/// best bid and ask and a trade of each. Run with
+/// Listens to the real sockets of a busy market (and of Bitvavo's cheapest-priced kind) until each
+/// venue has a book and a trade, and prints the best bid and ask and a trade of each. Run with
 /// `cargo test --lib service::depth::tests::live_books_fill -- --ignored --nocapture`.
 #[test]
 #[ignore = "needs the network"]
 fn live_books_fill() {
-    for venue in Venue::ALL {
-        let exchange = venue.exchange;
+    for (exchange, kind, symbol, quote) in [
+        (Exchange::Binance, Market::Spot, "BTCUSDT", "USDT"),
+        (Exchange::Binance, Market::Perpetual, "BTCUSDT", "USDT"),
+        (Exchange::Bybit, Market::Spot, "BTCUSDT", "USDT"),
+        (Exchange::Bitvavo, Market::Spot, "BTC-EUR", "EUR"),
+        (Exchange::Bitvavo, Market::Spot, "PEPE-EUR", "EUR"),
+    ] {
         let market = DepthMarket {
-            venue,
-            symbol: "BTCUSDT".to_owned(),
+            venue: ExchangeMarket {
+                exchange,
+                market: kind,
+            },
+            symbol: symbol.to_owned(),
+            quote: Some(quote.to_owned()),
         };
         let record = Arc::new(Mutex::new(new_record(&market)));
         let lease = Lease::default();
-        lease.renew(Duration::from_secs(120));
-        let feed = DepthFeed::start(market, Arc::clone(&record), lease, Arc::new(|| {}));
-        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        lease.renew(Duration::from_secs(240));
+        let feed = DepthFeed::start(market, Arc::clone(&record), lease, Notify::new(|| {}));
+        // A quiet market can go minutes without a trade.
+        let deadline = std::time::Instant::now() + Duration::from_secs(180);
         let shown = loop {
             std::thread::sleep(Duration::from_millis(500));
             let shown = lock(&record).snapshot(view(), now_ms());
@@ -296,17 +285,18 @@ fn live_books_fill() {
         );
         assert!(bid < ask, "a crossed book");
         let trade = shown.tape.trades[0];
+        let places = shown.tick.decimals() as usize;
         println!(
-            "{}: tick {}, best bid {} ask {}, last trade {} x {} ({:?}), {} rows around {}",
+            "{}: tick {:.places$}, best bid {:.places$} ask {:.places$}, last trade {:.places$} x {} ({:?}), {} rows around {:.places$}",
             exchange.name(),
-            shown.tick.format(shown.tick.decimals()),
-            bid.format(shown.tick.decimals()),
-            ask.format(shown.tick.decimals()),
-            trade.price.format(shown.tick.decimals()),
+            shown.tick.as_f64(),
+            bid.as_f64(),
+            ask.as_f64(),
+            trade.price.as_f64(),
             trade.size,
             trade.taker,
             shown.ladder.rows.len(),
-            shown.ladder.centre().unwrap().format(shown.tick.decimals()),
+            shown.ladder.centre().unwrap().as_f64(),
         );
         // Let the diffs flow for a while: the book must stay uncrossed.
         for _ in 0..20 {

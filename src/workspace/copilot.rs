@@ -3,6 +3,7 @@
 
 use super::chart::{Chart, displayed_candles};
 use super::{ChartWorkspace, WorkspaceAction};
+use crate::clock::now_ms;
 use crate::host::copilot::compact::Compaction;
 use crate::host::copilot::history::{self, Listing};
 use crate::host::copilot::range as explain_text;
@@ -12,7 +13,6 @@ use crate::host::copilot::title;
 use crate::host::copilot::{
     self, ChartContext, Ended, FocusedChart, Run, ToolAccess, VisibleRange,
 };
-use crate::lock::lock;
 use crate::mcp::state::McpShared;
 use crate::model::analysis::FeatureBar;
 use crate::model::analysis::range::{RangeSource, summarize_range};
@@ -21,7 +21,6 @@ use crate::model::copilot::{
     COMPACT_SYSTEM, CliSession, Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding,
     Role, SessionSummary, Step, Transcript, parse_command,
 };
-use crate::model::watchlist::now_ms;
 use crate::service::llm::LlmError;
 use crate::service::llm::backend::{AgentBackend, Replies};
 use crate::service::llm::claude_code::models::{self, ModelChoice};
@@ -33,6 +32,7 @@ use crate::ui::chart::ai_band::{AiRunBand, MAX_LINES};
 use crate::ui::copilot::{
     Action, Approval, Choice, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, Notice, Picker, View, tool_label,
 };
+use degenview_market_core::lock::lock;
 use eframe::egui;
 use eframe::egui::containers::panel::PanelState;
 use serde::{Deserialize, Serialize};
@@ -876,7 +876,7 @@ impl CopilotPane {
         let summary = &question.view.summary;
         Some(Approval {
             id: question.view.id,
-            action: summary.action.clone(),
+            action: summary.operation.label(),
             target: summary.target.clone(),
             note: summary.note.clone(),
             seconds_left: left.as_secs() + u64::from(left.subsec_nanos() > 0),
@@ -1330,7 +1330,7 @@ mod tests {
         let store = &workspace.store;
         let mut pane = saved_pane(store, "s-clear", "hi");
         pane.open = true;
-        history::clear(&crate::lock::lock(store)).unwrap();
+        history::clear(&degenview_market_core::lock::lock(store)).unwrap();
         pane.poll(&egui::Context::default(), store);
         assert!(pane.session.is_none() && pane.transcript.is_empty());
         assert!(pane.sessions.is_empty());
@@ -2093,7 +2093,7 @@ mod tests {
             view: PendingView {
                 id,
                 client_name: "Chart co-pilot".into(),
-                summary: Summary::new("Do it", "on a chart"),
+                summary: Summary::new(crate::model::mcp::operation::Operation::AddChart, "on a chart"),
                 expires_in: Duration::from_secs(60),
             },
             published: Instant::now(),

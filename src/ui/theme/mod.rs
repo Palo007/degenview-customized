@@ -1,6 +1,12 @@
+mod cjk;
+#[cfg(test)]
+mod coverage;
 #[cfg(test)]
 mod fonts_tests;
+#[cfg(test)]
+pub(crate) use coverage::covers;
 
+use degenview_market_core::market::quote::ExtendedSession;
 use eframe::egui::{self, Color32};
 use serde::{Deserialize, Serialize};
 
@@ -18,9 +24,9 @@ impl AppTheme {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::System => "System",
-            Self::Light => "Light",
-            Self::Dark => "Dark",
+            Self::System => crate::i18n::tr!("System"),
+            Self::Light => crate::i18n::tr!("Light"),
+            Self::Dark => crate::i18n::tr!("Dark"),
         }
     }
 
@@ -41,6 +47,9 @@ pub const THEME_KEY: &str = "appTheme";
 struct Palette {
     background: Color32,
     chrome: Color32,
+    /// Behind the window's tabs, set apart from `chrome` so the showing tab reads as one with
+    /// the bar under it.
+    tab_strip: Color32,
     surface: Color32,
     surface_selected: Color32,
     border: Color32,
@@ -57,6 +66,7 @@ struct Palette {
 const DARK: Palette = Palette {
     background: Color32::from_rgb(18, 22, 25),
     chrome: Color32::from_rgb(24, 29, 32),
+    tab_strip: Color32::from_rgb(21, 25, 28),
     surface: Color32::from_rgb(20, 26, 28),
     surface_selected: Color32::from_rgb(34, 41, 44),
     border: Color32::from_rgb(44, 53, 57),
@@ -74,6 +84,7 @@ const DARK: Palette = Palette {
 const LIGHT: Palette = Palette {
     background: Color32::from_rgb(246, 246, 247),
     chrome: Color32::from_rgb(236, 236, 238),
+    tab_strip: Color32::from_rgb(219, 220, 224),
     surface: Color32::from_rgb(255, 255, 255),
     surface_selected: Color32::from_rgb(226, 228, 232),
     border: Color32::from_rgb(208, 209, 213),
@@ -184,6 +195,9 @@ pub fn background() -> Color32 {
 }
 pub fn chrome() -> Color32 {
     palette().chrome
+}
+pub fn tab_strip() -> Color32 {
+    palette().tab_strip
 }
 pub fn surface() -> Color32 {
     palette().surface
@@ -361,9 +375,9 @@ pub fn event_split() -> Color32 {
 pub const UP: Color32 = Color32::from_rgb(23, 201, 114);
 pub const DOWN: Color32 = Color32::from_rgb(245, 72, 76);
 pub const ACCENT: Color32 = Color32::from_rgb(191, 82, 203);
-pub const RSI: Color32 = Color32::from_rgb(160, 130, 255);
 pub const EMA: Color32 = Color32::from_rgb(255, 165, 0);
 pub const BOLLINGER: Color32 = Color32::from_rgb(0, 200, 255);
+pub const RSI: Color32 = Color32::from_rgb(160, 130, 255);
 /// Marks a time-travelled chart: replay bar, plot border and badge.
 pub const REPLAY: Color32 = Color32::from_rgb(255, 149, 0);
 
@@ -456,6 +470,17 @@ fn visuals(theme: egui::Theme, palette: &Palette) -> egui::Visuals {
 
 pub const YELLOW: Color32 = Color32::from_rgb(255, 214, 10);
 pub const ORANGE: Color32 = Color32::from_rgb(255, 159, 10);
+/// The pre market (TradingView's orange) and the post market (violet: this app uses no blue).
+pub const PRE_MARKET: Color32 = ORANGE;
+pub const POST_MARKET: Color32 = Color32::from_rgb(171, 112, 255);
+
+/// The colour of a price traded outside the regular session.
+pub fn extended_session(session: ExtendedSession) -> Color32 {
+    match session {
+        ExtendedSession::Pre => PRE_MARKET,
+        ExtendedSession::Post => POST_MARKET,
+    }
+}
 pub const WIN: Color32 = Color32::from_rgb(0x26, 0xA6, 0x9A);
 pub const LOSS: Color32 = Color32::from_rgb(0xEF, 0x53, 0x50);
 
@@ -545,7 +570,8 @@ pub const SYSTEM_ACCENT: Color32 = Color32::from_rgb(10, 132, 255);
 /// system monospace font (SF Mono) first in the monospace one. The fonts egui ships stay as glyph
 /// fallbacks, and a machine without SF Mono simply keeps them. STIX Two Math and Apple Symbols go last
 /// in both families so characters the others lack — "𝓑𝓾𝔂" and other math alphanumerics, arrows,
-/// geometric shapes — draw instead of showing tofu squares.
+/// geometric shapes — draw instead of showing tofu squares. A language written in Han characters adds
+/// the system's font for them, and the languages' own names have a bundled one (`cjk`).
 fn base_fonts() -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     fonts
@@ -588,9 +614,24 @@ fn base_fonts() -> egui::FontDefinitions {
             }
         }
     }
+    if let Some(data) = cjk::system_font(crate::i18n::current(), INTER) {
+        fonts
+            .font_data
+            .insert("han".to_owned(), std::sync::Arc::new(data));
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts
+                .families
+                .entry(family)
+                .or_default()
+                .push("han".to_owned());
+        }
+    }
+    add_language_names_fallback(&mut fonts);
     add_symbol_fallback(&mut fonts);
     fonts
 }
+
+const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 
 /// Inter Regular (`assets/fonts`, SIL OFL 1.1; the licence and where the file comes from are in
 /// `assets/fonts/README.md`): the font of the app's text on every platform.
@@ -600,7 +641,6 @@ fn base_fonts() -> egui::FontDefinitions {
 /// compared with a 2x screen. Unhinted keeps the font's own proportions at any scale.
 pub fn bundled_ui_font() -> std::sync::Arc<egui::FontData> {
     static FONT: std::sync::OnceLock<std::sync::Arc<egui::FontData>> = std::sync::OnceLock::new();
-    const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
     FONT.get_or_init(|| {
         std::sync::Arc::new(egui::FontData::from_static(INTER).tweak(egui::FontTweak {
             hinting: Some(false),
@@ -685,6 +725,22 @@ fn install_fonts(ctx: &egui::Context) {
 /// this is called when the choice changes, not every frame.
 pub fn install_editor_font(ctx: &egui::Context, font: &EditorFontSource) {
     ctx.set_fonts(font_definitions(font));
+}
+
+/// The characters of the languages' own names that no other font is sure to have, in both families:
+/// the language picker lists them whatever language is in use.
+fn add_language_names_fallback(fonts: &mut egui::FontDefinitions) {
+    fonts.font_data.insert(
+        "language-names".to_owned(),
+        std::sync::Arc::new(cjk::language_names_font(INTER)),
+    );
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .push("language-names".to_owned());
+    }
 }
 
 /// A subset of Noto Sans Symbols 2 (`assets/fonts`), the last fallback in both families. Neither

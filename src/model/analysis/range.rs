@@ -179,8 +179,8 @@ impl RangeBrief {
         let price = |value: f64| format!("{value:.digits$}");
         let pct = |value: f64| format!("{value:+.2}%");
         let (from, to) = (
-            crate::format::iso8601(self.from_ms),
-            crate::format::iso8601(self.to_ms),
+            degenview_market_core::calendar::iso8601(self.from_ms),
+            degenview_market_core::calendar::iso8601(self.to_ms),
         );
         let listing: Value = json!({
             "provider": source.provider,
@@ -213,8 +213,8 @@ impl RangeBrief {
             format!(
                 "{}. {} to {}: {} -> {} ({}, {} bars).",
                 index + 1,
-                crate::format::iso8601(wave.from_ms),
-                crate::format::iso8601(wave.to_ms),
+                degenview_market_core::calendar::iso8601(wave.from_ms),
+                degenview_market_core::calendar::iso8601(wave.to_ms),
                 price(wave.start_price),
                 price(wave.end_price),
                 pct(wave.change_pct),

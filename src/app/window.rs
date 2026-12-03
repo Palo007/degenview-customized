@@ -17,7 +17,7 @@ use crate::host::snapshot::SnapshotHost;
 use crate::host::tab::window::TabWindowHost;
 use crate::host::tradingview::offer::ImportOffer;
 use crate::host::update::{Phase, UpdateHost, UpdateView};
-use crate::lock::lock;
+use crate::i18n::tr;
 use crate::model::alert::{AlertRuntimeCommand, AlertRuntimeCommandPayload};
 use crate::model::tab::windows::WindowId;
 use crate::native_bridge;
@@ -31,6 +31,7 @@ use crate::ui::shortcut;
 use crate::ui::theme;
 use crate::ui::window::tab_bar::{self, TabBar, TabView, WindowChoice};
 use crate::ui::window::update_sheet;
+use degenview_market_core::lock::lock;
 use eframe::egui;
 use std::sync::{Arc, Mutex};
 
@@ -80,6 +81,7 @@ pub(super) struct WindowEnv {
     pub(super) import_offer: ImportOffer,
     pub(super) snapshots: SnapshotHost,
     pub(super) liquidations: crate::host::liquidation::LiquidationHost,
+    pub(super) fundamentals: Option<crate::host::fundamentals::FundamentalsHost>,
     pub(super) taker_flow: crate::host::taker_flow::TakerFlowHost,
     pub(super) depth: crate::host::depth::DepthHost,
     pub(super) mcp_questions: McpQuestions,
@@ -108,12 +110,11 @@ fn show_window(
     let Some(window) = env.tabs.windows().window(window_id) else {
         return;
     };
-    crate::ui::window::chrome::handle_resize_edges(&ctx);
     crate::ui::window::chrome::paint_rounded_corners(&ctx);
     native_bridge::center_traffic_lights(tab_bar::HEIGHT);
     let focused = ui.input(|input| input.viewport().focused == Some(true));
     if focused {
-        crate::service::market::live::note_window_focused();
+        crate::service::live::note_window_focused();
         env.tabs.windows().note_focused(window_id);
         // A tab change reaches the root's frame, which publishes the Edit menu's state.
         if env.tabs.note_focused_tab(window.active) {
@@ -153,9 +154,7 @@ fn show_window(
         })
         .collect();
     let update = env.updates.view_for(&ctx);
-    let output = egui::Panel::top("window_tabs")
-        .exact_size(tab_bar::HEIGHT)
-        .frame(egui::Frame::new())
+    let output = tab_bar::panel()
         .show(ui, |ui| {
             TabBar {
                 window: window_id,
@@ -291,8 +290,10 @@ fn show_session_save_error(ctx: &egui::Context, error: &SessionSaveError) {
     let spec = kit::Notice {
         icon: Icon::Triangle,
         tint: kit::ORANGE,
-        title: "Couldn\u{2019}t Save Open Tabs",
-        message: "DegenView couldn\u{2019}t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background.",
+        title: tr!("Couldn\u{2019}t Save Open Tabs"),
+        message: tr!(
+            "DegenView couldn\u{2019}t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
+        ),
     };
     let dismissed = kit::notice_with(ctx, egui::Id::new("session-save-error"), &spec, |ui| {
         ui.add_space(10.0);
@@ -321,17 +322,20 @@ fn show_restart_prompt(ctx: &egui::Context, env: &WindowEnv, update: &UpdateView
     if !env.updates.restart_prompt_pending() {
         return;
     }
-    let message = format!("DegenView {version} is ready. DegenView will close and reopen.");
+    let message = tr!(
+        "DegenView {version} is ready. DegenView will close and reopen.",
+        version = version
+    );
     let outcome = kit::alert(
         ctx,
         egui::Id::new("update-restart-prompt"),
         &kit::Alert {
             icon: Icon::Cycle,
             tint: kit::ORANGE,
-            title: "Restart to finish updating?",
+            title: tr!("Restart to finish updating?"),
             message: &message,
-            accept: "Restart Now",
-            dismiss: "Later",
+            accept: tr!("Restart Now"),
+            dismiss: tr!("Later"),
             cautious: false,
         },
     );
@@ -382,6 +386,7 @@ impl DegenViewApp {
             import_offer: self.import_offer.clone(),
             snapshots: self.snapshots.clone(),
             liquidations: self.liquidations.clone(),
+            fundamentals: self.fundamentals.clone(),
             taker_flow: self.taker_flow.clone(),
             depth: self.depth.clone(),
             mcp_questions: self.mcp.questions().clone(),
@@ -422,6 +427,8 @@ impl DegenViewApp {
                 builder,
                 move |ui, _class| {
                     show_window(ui, &env, window_id, chart_info.clone());
+                    // Over everything the window drew.
+                    crate::ui::window::chrome::handle_resize_edges(ui.ctx());
                 },
             );
         }
@@ -455,7 +462,7 @@ impl DegenViewApp {
         let trading_hub = Arc::clone(&self.trading_hub);
         let builder = crate::ui::window::chrome::branded(
             egui::ViewportBuilder::default()
-                .with_title("Settings")
+                .with_title(tr!("Settings"))
                 .with_inner_size(window::WINDOW_SIZE)
                 .with_min_inner_size(window::MIN_SIZE),
         );
@@ -565,6 +572,12 @@ impl DegenViewApp {
                             // about before the app goes.
                             if let Ok(mut pending) = app_actions.lock() {
                                 pending.push(AppAction::Quit);
+                            }
+                            ui.ctx().request_repaint();
+                        }
+                        SettingsHostAction::Restart => {
+                            if let Ok(mut pending) = app_actions.lock() {
+                                pending.push(AppAction::Restart);
                             }
                             ui.ctx().request_repaint();
                         }

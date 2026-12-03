@@ -4,10 +4,10 @@
 //! names, newest first. No egui, no files: the store is read through a [`HistoryLink`].
 
 use super::tools::Outcome;
-use crate::format::civil_from_days;
 use crate::pine_studio::run_history::compare::{self, Tone};
 use crate::pine_studio::run_history::panel::lock;
 use crate::pine_studio::run_history::{Entry, HistoryLink, StoredFigures};
+use degenview_market_core::calendar::civil_from_days;
 use serde_json::Value;
 
 /// Runs `list` shows unless the call asks for fewer or more, and the most it will show.

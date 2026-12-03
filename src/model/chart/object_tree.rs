@@ -6,6 +6,7 @@
 //! the chart paints them back to front reversed, so the row on top is the one drawn on top.
 //! Pure: the panel draws the rows and the workspace applies what the user does to them.
 
+use crate::i18n::{tr, tr_c};
 use crate::model::drawings::Drawing;
 use crate::model::drawings::folders::folders;
 use crate::model::drawings::label::Folder;
@@ -46,10 +47,10 @@ pub enum Section {
 impl Section {
     fn title(self) -> &'static str {
         match self {
-            Self::Symbol => "Symbol",
-            Self::Overlays => "Compared symbols",
-            Self::Indicators => "Indicators",
-            Self::Drawings => "Drawings",
+            Self::Symbol => tr!("Symbol"),
+            Self::Overlays => tr!("Compared symbols"),
+            Self::Indicators => tr!("Indicators"),
+            Self::Drawings => tr!("Drawings"),
         }
     }
 }
@@ -117,9 +118,6 @@ fn pane_detail(scripts: &[PineInstance], pane: &PaneRef) -> String {
     }
 }
 
-/// What a drawing this version cannot read is called.
-const NEWER: &str = "From a newer version";
-
 /// The rows for `filter` (empty lists everything; otherwise a case-insensitive match on the
 /// label or detail, with only the headings that still have rows).
 pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
@@ -161,7 +159,7 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
         .filter(|indicator| indicator.applied(inputs.indicators))
     {
         indicators.push(Row {
-            detail: indicator.menu_title().to_owned(),
+            detail: indicator.display_title().to_owned(),
             shown: Some(!indicator.hidden(inputs.indicators)),
             ..Row::new(
                 Key::Indicator(IndicatorKey::BuiltIn(indicator)),
@@ -171,7 +169,7 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
     }
     for script in inputs.scripts {
         indicators.push(Row {
-            detail: "Script".to_owned(),
+            detail: tr!("Script").to_owned(),
             shown: Some(script.visible),
             ..Row::new(
                 Key::Indicator(IndicatorKey::Script(script.id)),
@@ -181,11 +179,32 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
     }
     sections.push((Section::Indicators, indicators));
 
-    // Topmost first, numbered per tool from the bottom so a name stays with its drawing. A drawing
-    // this version cannot read (a tool, or a field, from a newer build) is listed too, so it is not
-    // just invisible: it can be deleted, nothing else.
-    let mut counts: std::collections::HashMap<&'static str, usize> =
+    // Topmost first. A name is its drawing's rank among the drawings of its tool by id, oldest
+    // first, so it stays with the drawing when the stack is reordered (by id, not by place: a
+    // drawing dropped to the bottom still reads "Trend line 4"). A drawing this version cannot
+    // read (a tool, or a field, from a newer build) is listed too, so it is not just invisible: it
+    // can be deleted, nothing else.
+    let name_of = |drawing: &Drawing| drawing.tool().map_or(tr!("Drawing"), |tool| tool.label());
+    let listed = |drawing: &&Drawing| {
+        !matches!(drawing, Drawing::Unreadable(_))
+            && drawing.tool().is_some()
+            && !drawing.is_ruler()
+    };
+    let mut ids: std::collections::HashMap<&'static str, Vec<u64>> =
         std::collections::HashMap::new();
+    for drawing in inputs.drawings.iter().filter(listed) {
+        ids.entry(name_of(drawing)).or_default().push(drawing.id());
+    }
+    let mut unreadable_ids: Vec<u64> = inputs
+        .drawings
+        .iter()
+        .filter(|drawing| matches!(drawing, Drawing::Unreadable(_)))
+        .map(Drawing::stored_id)
+        .collect();
+    for list in ids.values_mut().chain([&mut unreadable_ids]) {
+        list.sort_unstable();
+    }
+    let rank = |list: &[u64], id: u64| list.partition_point(|other| *other < id) + 1;
     let mut drawings: Vec<Row> = inputs
         .drawings
         .iter()
@@ -193,22 +212,29 @@ pub fn rows(inputs: &Inputs, filter: &str) -> Vec<Row> {
             if let Drawing::Unreadable(_) = drawing {
                 // A row that is not even a drawing (no id) is not an object.
                 let id = drawing.stored_id();
-                let number = counts.entry(NEWER).or_insert(0);
-                *number += 1;
                 return (id != 0).then(|| Row {
-                    detail: "Update DegenView to see it".to_owned(),
-                    ..Row::new(Key::Drawing(id), format!("{NEWER} {number}"))
+                    detail: tr!("Update DegenView to see it").to_owned(),
+                    ..Row::new(
+                        Key::Drawing(id),
+                        tr!(
+                            "From a newer version {number}",
+                            number = rank(&unreadable_ids, id)
+                        ),
+                    )
                 });
             }
-            if drawing.tool().is_none() || drawing.is_ruler() {
+            if !listed(&drawing) {
                 return None;
             }
             // A name is the user's; the tool's numbered label stays beside it as the detail, so a
             // named drawing is still found by what it is.
-            let tool_name = drawing.tool().map_or("Drawing", |tool| tool.label());
-            let number = counts.entry(tool_name).or_insert(0);
-            *number += 1;
-            let default = format!("{tool_name} {number}");
+            let tool_name = name_of(drawing);
+            let default = tr_c!(
+                "a numbered drawing, such as Trend Line 3",
+                "{name} {number}",
+                name = tool_name,
+                number = rank(&ids[tool_name], drawing.id())
+            );
             let summary = drawing
                 .summary()
                 .unwrap_or_else(|| drawing.text().to_owned());
@@ -323,6 +349,56 @@ fn filter_folders(rows: Vec<Row>, matches: &dyn Fn(&Row) -> bool) -> Vec<Row> {
     out
 }
 
+// MARK: Reordering
+
+/// What a row can be moved among: rows of one kind are one stack. Built-in indicators have a fixed
+/// order, so they are in none.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stack {
+    Overlays,
+    Scripts,
+    Drawings,
+}
+
+fn stack_of(key: Key) -> Option<Stack> {
+    match key {
+        Key::Overlay(_) => Some(Stack::Overlays),
+        Key::Indicator(IndicatorKey::Script(_)) => Some(Stack::Scripts),
+        Key::Drawing(_) => Some(Stack::Drawings),
+        Key::Heading(_)
+        | Key::Symbol
+        | Key::Folder(_)
+        | Key::Indicator(IndicatorKey::BuiltIn(_)) => None,
+    }
+}
+
+/// Whether the user can pick the row up to reorder it. A drawing from a newer version (it has no
+/// tool) stays where it is, as in the row menu.
+pub fn draggable(row: &Row) -> bool {
+    stack_of(row.key).is_some() && (!matches!(row.key, Key::Drawing(_)) || row.tool.is_some())
+}
+
+/// The rows `key` can be dropped among, in the order the tree shows them (itself included).
+pub fn siblings(rows: &[Row], key: Key) -> Vec<Key> {
+    let Some(stack) = stack_of(key) else {
+        return Vec::new();
+    };
+    rows.iter()
+        .map(|row| row.key)
+        .filter(|candidate| stack_of(*candidate) == Some(stack))
+        .collect()
+}
+
+/// The row `from` takes the place of when it is dropped into insertion gap `gap` (0 is above the
+/// first sibling, `siblings.len()` below the last; a larger gap counts as the last). `None` when
+/// the drop leaves it where it is: its own two gaps, or a row that is not among `siblings`.
+pub fn drop_over(siblings: &[Key], from: Key, gap: usize) -> Option<Key> {
+    let from_index = siblings.iter().position(|key| *key == from)?;
+    let gap = gap.min(siblings.len());
+    let to = if gap > from_index { gap - 1 } else { gap };
+    (to != from_index).then(|| siblings[to])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,8 +510,8 @@ mod tests {
     fn indicators_scripts_and_drawings_are_listed_in_sections() {
         let mut config = IndicatorConfig::default();
         BuiltIn::Ema.set_applied(&mut config, true);
-        BuiltIn::Rsi.set_applied(&mut config, true);
-        BuiltIn::Rsi.toggle_visible(&mut config);
+        BuiltIn::Bollinger.set_applied(&mut config, true);
+        BuiltIn::Bollinger.toggle_visible(&mut config);
         let scripts = [PineInstance::new(3, None, "My script", "//@version=6")];
         let drawings = [line(1), line(2)];
         let rows = rows(&inputs(&config, &scripts, &drawings), "");
@@ -445,16 +521,16 @@ mod tests {
                 "Symbol",
                 "BTCUSDT",
                 "Indicators",
-                "RSI 14",
                 "EMA 20",
+                "BB",
                 "My script",
                 "Drawings",
                 "Trend line 2",
                 "Trend line 1",
             ]
         );
-        let rsi = rows.iter().find(|row| row.label == "RSI 14").unwrap();
-        assert_eq!(rsi.shown, Some(false), "hidden by its eye");
+        let bands = rows.iter().find(|row| row.label == "BB").unwrap();
+        assert_eq!(bands.shown, Some(false), "hidden by its eye");
         let script = rows.iter().find(|row| row.label == "My script").unwrap();
         assert_eq!(script.key, Key::Indicator(IndicatorKey::Script(3)));
         assert_eq!(script.shown, Some(true));
@@ -463,7 +539,7 @@ mod tests {
     #[test]
     fn compared_markets_are_listed_after_the_symbol_in_the_order_the_list_holds_them() {
         use crate::model::overlay::OverlayCommand;
-        use crate::model::{DataSource, InstrumentId};
+        use degenview_market_core::{DataSource, InstrumentId};
         let config = IndicatorConfig::default();
         let main = InstrumentId::new(DataSource::Binance, "BTCUSDT");
         let mut overlays = OverlayList::new();
@@ -527,6 +603,31 @@ mod tests {
         // The bottom drawing is number 1 whatever the order shown.
         let bottom = rows.iter().find(|row| row.key == Key::Drawing(10)).unwrap();
         assert_eq!(bottom.label, "Trend line 1");
+    }
+
+    #[test]
+    fn a_drawing_keeps_its_name_when_the_stack_is_reordered() {
+        let config = IndicatorConfig::default();
+        // Stacked 30, 10, 20 from the bottom: ids 10, 20, 30 are numbered 1, 2, 3 whatever the order.
+        let drawings = [line(30), line(10), line(20)];
+        let rows = rows(&inputs(&config, &[], &drawings), "");
+        let label = |id| {
+            rows.iter()
+                .find(|row| row.key == Key::Drawing(id))
+                .map(|row| row.label.as_str())
+        };
+        assert_eq!(label(10), Some("Trend line 1"));
+        assert_eq!(label(20), Some("Trend line 2"));
+        assert_eq!(label(30), Some("Trend line 3"));
+        let order: Vec<Key> = rows
+            .iter()
+            .filter(|row| matches!(row.key, Key::Drawing(_)))
+            .map(|row| row.key)
+            .collect();
+        assert_eq!(
+            order,
+            [Key::Drawing(20), Key::Drawing(10), Key::Drawing(30)]
+        );
     }
 
     #[test]
@@ -620,6 +721,61 @@ mod tests {
             .find(|row| row.key == Key::Heading(Section::Drawings))
             .unwrap();
         assert_eq!(heading.count, 2);
+    }
+
+    #[test]
+    fn a_drop_takes_the_place_of_the_row_it_lands_on() {
+        let keys: Vec<Key> = (1..=4).map(Key::Drawing).collect();
+        // Gaps are numbered 0 (above the first) to 4 (below the last).
+        assert_eq!(drop_over(&keys, Key::Drawing(3), 0), Some(Key::Drawing(1)));
+        assert_eq!(drop_over(&keys, Key::Drawing(3), 1), Some(Key::Drawing(2)));
+        assert_eq!(drop_over(&keys, Key::Drawing(1), 4), Some(Key::Drawing(4)));
+        assert_eq!(drop_over(&keys, Key::Drawing(1), 3), Some(Key::Drawing(3)));
+        // The two gaps beside a row leave it where it is, as does a row that is not listed.
+        assert_eq!(drop_over(&keys, Key::Drawing(3), 2), None);
+        assert_eq!(drop_over(&keys, Key::Drawing(3), 3), None);
+        assert_eq!(drop_over(&keys, Key::Drawing(9), 0), None);
+        // Past the end is the end.
+        assert_eq!(drop_over(&keys, Key::Drawing(1), 99), Some(Key::Drawing(4)));
+        assert_eq!(drop_over(&[], Key::Drawing(1), 0), None);
+    }
+
+    #[test]
+    fn only_overlays_scripts_and_readable_drawings_move_among_their_own_kind() {
+        let config = IndicatorConfig::default();
+        let mut with_ema = config;
+        BuiltIn::Ema.set_applied(&mut with_ema, true);
+        let scripts = [
+            PineInstance::new(3, None, "One", "//@version=6"),
+            PineInstance::new(4, None, "Two", "//@version=6"),
+        ];
+        let future = Drawing::Unreadable(serde_json::json!({"Spiral": {"id": 9}}));
+        let drawings = [line(1), future, line(2)];
+        let rows = rows(&inputs(&with_ema, &scripts, &drawings), "");
+        let row = |key| rows.iter().find(|row| row.key == key).unwrap();
+
+        assert_eq!(
+            siblings(&rows, Key::Indicator(IndicatorKey::Script(4))),
+            [
+                Key::Indicator(IndicatorKey::Script(3)),
+                Key::Indicator(IndicatorKey::Script(4))
+            ],
+            "the built-in indicator is not among them"
+        );
+        assert_eq!(
+            siblings(&rows, Key::Drawing(1)),
+            [Key::Drawing(2), Key::Drawing(9), Key::Drawing(1)],
+            "an unreadable drawing holds its place in the stack"
+        );
+        assert!(draggable(row(Key::Drawing(1))));
+        assert!(!draggable(row(Key::Drawing(9))), "from a newer version");
+        assert!(draggable(row(Key::Indicator(IndicatorKey::Script(3)))));
+        assert!(!draggable(row(Key::Indicator(IndicatorKey::BuiltIn(
+            BuiltIn::Ema
+        )))));
+        assert!(!draggable(row(Key::Symbol)));
+        assert!(!draggable(row(Key::Heading(Section::Drawings))));
+        assert!(siblings(&rows, Key::Symbol).is_empty());
     }
 
     #[test]

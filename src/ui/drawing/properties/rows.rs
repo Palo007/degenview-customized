@@ -80,7 +80,7 @@ pub(super) fn pick_row<T: Copy + PartialEq>(
         .position(|(option, _)| option == value)
         .unwrap_or(0);
     if let Some(index) = kit::prop_row(ui, title, tip, |ui| {
-        kit::menu_picker(ui, 140.0, &labels, selected, true)
+        kit::menu_picker_fitted(ui, 140.0, &labels, selected, true)
     }) {
         *value = options[index].0;
     }

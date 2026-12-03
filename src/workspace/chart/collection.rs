@@ -3,14 +3,16 @@
 use super::{Chart, displayed_candles};
 use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::host::trading::TradingHub;
+use crate::i18n::tr;
 use crate::model::chart::price_scale::PriceScaleMode;
+use crate::model::pine::bundled;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
-use crate::model::{
-    ChartType, DataSource, Drawing, IndicatorConfig, InstrumentId, Kline, SessionMode, Timeframe,
-};
-use crate::service::SearchResult;
+use crate::model::{ChartType, Drawing, IndicatorConfig, SessionMode};
+use crate::service::provider_message;
 use crate::workspace::ChartWorkspace;
+use degenview_market::venue::search::SearchResult;
+use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use eframe::egui;
 use std::sync::Arc;
 
@@ -37,6 +39,8 @@ pub struct ChartSummary {
     pub indicators: IndicatorConfig,
     /// `(instance id, script name)` of each applied Pine script.
     pub pine_instances: Vec<(u64, String)>,
+    /// The ids of the bundled indicators drawn on the chart: applied, with their eye on.
+    pub bundled_shown: Vec<&'static str>,
     /// `(instance id, script name)` of each script pane the chart drew last.
     pub panes: Vec<(u64, String)>,
 }
@@ -108,7 +112,7 @@ impl ChartWorkspace {
                 is_line_chart: chart.source.is_line_chart(),
                 chart_type: chart.chart.effective_chart_type(chart.source),
                 loading: chart.loading,
-                error: chart.error.as_ref().map(ToString::to_string),
+                error: chart.error.as_ref().map(provider_message::message),
                 focused: focused == Some(chart.id),
                 indicators: chart.indicators,
                 pine_instances: chart
@@ -116,6 +120,19 @@ impl ChartWorkspace {
                     .pine_instances()
                     .iter()
                     .map(|instance| (instance.id, instance.name.clone()))
+                    .collect(),
+                bundled_shown: chart
+                    .chart
+                    .pine_instances()
+                    .iter()
+                    .filter(|instance| instance.visible)
+                    .filter_map(|instance| {
+                        let id = instance
+                            .script_id
+                            .as_deref()?
+                            .strip_prefix(bundled::SCRIPT_ID_PREFIX)?;
+                        bundled::find(id).map(|indicator| indicator.id)
+                    })
                     .collect(),
                 panes: pane_targets(&chart.chart)
                     .into_iter()
@@ -276,7 +293,7 @@ impl ChartWorkspace {
         ctx: &egui::Context,
     ) -> Chart {
         let mut chart = Chart::new(id, symbol, source, self.timeframe, ctx);
-        let chosen = crate::lock::lock(&self.store).default_chart_template_cached();
+        let chosen = degenview_market_core::lock::lock(&self.store).default_chart_template_cached();
         if let Some(look) = &chosen.look {
             let scope = crate::model::chart::template::scope_for_new_chart(look, source);
             chart.chart.apply_template(look, scope);
@@ -359,15 +376,17 @@ impl ChartWorkspace {
             self.removing_chart = None;
             return;
         };
-        let title = format!("Remove {}?", chart.display_title());
+        let title = tr!("Remove {chart}?", chart = chart.display_title());
         let result = crate::ui::kit::confirm(
             ctx,
             egui::Id::new("remove-chart"),
             &crate::ui::kit::Confirm {
                 icon: crate::ui::icons::Icon::Trash,
                 title: &title,
-                message: "The chart leaves this tab. You can add it again from the symbol search.",
-                destructive: "Remove",
+                message: tr!(
+                    "The chart leaves this tab. You can add it again from the symbol search."
+                ),
+                destructive: tr!("Remove"),
             },
         );
         if result == Some(crate::ui::kit::ConfirmOutcome::Confirmed) {
@@ -449,7 +468,10 @@ impl ChartWorkspace {
     pub(in crate::workspace) fn remove_chart(&mut self, chart_id: u64) {
         self.sync_hub.forget(chart_id);
         self.overlay_hub.forget_chart(chart_id);
+        self.script_setups.forget_chart(chart_id);
         self.charts.retain(|chart| chart.id != chart_id);
+        self.reconcile_selection();
+        self.history.forget_chart(chart_id);
         if self.maximized == Some(chart_id) {
             self.maximized = None;
         }
@@ -579,7 +601,7 @@ mod tests {
         );
 
         let preset = &crate::model::chart::template::BUILT_INS[3];
-        crate::lock::lock(&workspace.store)
+        degenview_market_core::lock::lock(&workspace.store)
             .set_default_chart_template(Some(preset.id))
             .expect("chosen");
         let after =
@@ -596,7 +618,7 @@ mod tests {
         );
 
         // Choosing none again puts the app's look back for the next chart.
-        crate::lock::lock(&workspace.store)
+        degenview_market_core::lock::lock(&workspace.store)
             .set_default_chart_template(None)
             .expect("cleared");
         let last =
@@ -618,7 +640,7 @@ mod tests {
             ..Default::default()
         };
         {
-            let store = crate::lock::lock(&workspace.store);
+            let store = degenview_market_core::lock::lock(&workspace.store);
             store
                 .replace_chart_templates(&[ChartAppearanceTemplate {
                     id: 2_000,
@@ -782,6 +804,7 @@ mod tests {
             event: None,
             base: None,
             quote: None,
+            names: Default::default(),
         };
 
         workspace.add_from_search(&result, &ctx);

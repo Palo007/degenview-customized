@@ -11,8 +11,6 @@
 use std::sync::Arc;
 
 use crate::host::pine::KlineSecurityDataProvider;
-use crate::model::DataSource;
-use crate::model::Kline;
 use crate::model::alert::pine::{
     ChartKey, PineAlertState, PineAlertSubscription, RearmBlock, ScriptFailure,
 };
@@ -23,8 +21,13 @@ use crate::pine::compiler::program::SymbolInfo;
 use crate::pine::runtime::execution::ExecutionController;
 use crate::pine::runtime::state::AlertEvent;
 use crate::pine::syntax::token::Limits;
-use crate::pine_studio::library::registry::LibraryRegistry;
+use crate::pine::time::bucket::seconds_of;
 use crate::store::Store;
+use crate::store::scripts::registry::LibraryRegistry;
+use degenview_market_core::DataSource;
+use degenview_market_core::Kline;
+use degenview_market_core::Timeframe;
+use degenview_market_core::market::bucket::Grid;
 use std::collections::HashMap;
 
 /// What a running controller was built from. Any difference means the controller is stale and
@@ -191,12 +194,14 @@ fn rearm_target(
 
 /// What the chart a script alert runs on feeds it. A price-based chart gives the script its
 /// constructed bars (`bars` are those, and `bar_seconds` is the market candles' length, which
-/// their times cannot tell); every other chart type gives the market's own candles. Price alerts
+/// their times cannot tell); every other chart type gives the market's own candles. Either way
+/// `timeframe_seconds` is the length of the timeframe the chart is set to. Price alerts
 /// are not affected: they read the market's quotes.
 #[derive(Clone, Debug, Default)]
 pub struct ChartRun {
     pub construction: Option<Construction>,
     pub bar_seconds: Option<f64>,
+    pub timeframe_seconds: Option<f64>,
     /// The market's candles under a Heikin Ashi chart, which a strategy with
     /// `fill_orders_on_standard_ohlc` fills at. Compared by presence only: they are the candles
     /// the bars were built from, which the bars already say.
@@ -217,17 +222,21 @@ impl ChartRun {
     pub fn feed(
         construction: Option<Construction>,
         candles: &[Kline],
+        timeframe: Timeframe,
         now_ms: i64,
     ) -> (Vec<Kline>, Self) {
+        let timeframe_seconds = Some(seconds_of(timeframe));
         let Some(construction) = construction else {
-            return (candles.to_vec(), Self::default());
+            return (
+                candles.to_vec(),
+                Self {
+                    timeframe_seconds,
+                    ..Self::default()
+                },
+            );
         };
         let bars =
             crate::model::chart::synthetic::build_with(construction, candles, now_ms).klines();
-        let bar_seconds = candles
-            .last()
-            .map(|last| ((last.close_time - last.open_time + 1) as f64 / 1000.0).round())
-            .filter(|seconds| *seconds > 0.0);
         let standard_bars = (construction.chart_type().kind()
             == crate::model::ChartKind::HeikinAshi)
             .then(|| Arc::new(candles.to_vec()));
@@ -235,7 +244,8 @@ impl ChartRun {
             bars,
             Self {
                 construction: Some(construction),
-                bar_seconds,
+                bar_seconds: timeframe_seconds,
+                timeframe_seconds,
                 standard_bars,
             },
         )
@@ -514,6 +524,10 @@ impl PineSubscriptionHost {
                     }
                     _ => controller,
                 })
+                .map(|controller| match chart.timeframe_seconds {
+                    Some(seconds) => controller.with_timeframe_seconds(seconds),
+                    None => controller,
+                })
                 .map(|controller| match chart.bar_seconds {
                     Some(seconds) => controller.with_bar_seconds(seconds),
                     None => controller,
@@ -548,7 +562,7 @@ impl PineSubscriptionHost {
 fn source_of(symbol_key: &str) -> Option<DataSource> {
     symbol_key
         .split_once(':')
-        .and_then(|(prefix, _)| crate::model::market::venue::source_for_prefix(prefix))
+        .and_then(|(prefix, _)| degenview_market_core::market::venue::source_for_prefix(prefix))
 }
 
 /// Builds the `SymbolInfo` a subscription's `"<source>:<ticker>"` key implies. Ticker id is the
@@ -558,12 +572,14 @@ pub fn symbol_info(symbol_key: &str) -> SymbolInfo {
         .split_once(':')
         .map(|(_, symbol)| symbol)
         .unwrap_or(symbol_key);
+    let source = source_of(symbol_key);
     SymbolInfo {
         ticker: ticker.to_owned(),
         ticker_id: symbol_key.to_owned(),
-        currency: "USD".to_owned(),
+        currency: source.map_or_else(|| "USD".to_owned(), |source| source.price_currency(ticker)),
         kind: "crypto".to_owned(),
         base_currency: None,
+        grid: source.map_or(Grid::Utc, |source| source.grid()),
         ..SymbolInfo::default()
     }
 }
@@ -1254,6 +1270,7 @@ mod tests {
         let chart = ChartRun {
             construction: Some(construction),
             bar_seconds: Some(3_600.0),
+            timeframe_seconds: Some(3_600.0),
             standard_bars: None,
         };
         let bricks = build_with(construction, &candles, LIVE_NOW + 2).klines();
@@ -1280,6 +1297,18 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn a_subscriptions_symbol_carries_the_grid_of_its_market() {
+        // A stock (by its exchange or by Alpaca's slug) is cut on the session, a crypto pair on the
+        // UTC day, a key with no market the UTC day too.
+        for key in ["NASDAQ:AAPL", "ALPACA:AAPL", "NYSE:IBM"] {
+            assert_eq!(symbol_info(key).grid, Grid::UsEquities, "{key}");
+        }
+        for key in ["BINANCE:BTCUSDT", "COINBASE:ETH-USD", "BTCUSDT"] {
+            assert_eq!(symbol_info(key).grid, Grid::Utc, "{key}");
+        }
     }
 
     /// Fine on history, then stops on a live tick that closes above 102.5.
@@ -1431,6 +1460,7 @@ mod tests {
         let chart = ChartRun {
             construction: Some(Construction::LineBreak { lines: 3 }),
             bar_seconds: Some(3_600.0),
+            timeframe_seconds: Some(3_600.0),
             standard_bars: None,
         };
         let feed = ChartFeed {
@@ -1440,5 +1470,18 @@ mod tests {
         let mut run = |now: i64| host.run_active_on(&feed, now).len();
         assert_eq!(run(LIVE_NOW), 0);
         assert_eq!(run(18_000_000), 1);
+    }
+
+    #[test]
+    fn a_scripts_currency_is_the_markets_own() {
+        for (key, currency) in [
+            ("BITVAVO:BTC-EUR", "EUR"),
+            ("COINBASE:ETH-GBP", "GBP"),
+            ("BINANCE:BTCUSDT", "USDT"),
+            ("COINGECKO:bitcoin", "USD"),
+            ("NOWHERE:THING", "USD"),
+        ] {
+            assert_eq!(symbol_info(key).currency, currency, "{key}");
+        }
     }
 }

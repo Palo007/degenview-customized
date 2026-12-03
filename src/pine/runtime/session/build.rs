@@ -16,6 +16,7 @@ use crate::pine::runtime::types::RuntimeFunction;
 use crate::pine::strategy::broker::Broker;
 use crate::pine::syntax::ast::{Expression, Statement};
 use crate::pine::syntax::rename;
+use degenview_market_core::market::bucket::Grid;
 
 impl Session {
     #[allow(clippy::too_many_arguments)]
@@ -44,7 +45,6 @@ impl Session {
         let mut callables = Vec::new();
         let mut methods: FastMap<String, Vec<RuntimeFunction>> = FastMap::default();
         let mut script_overloads: FastMap<String, Vec<RuntimeFunction>> = FastMap::default();
-        let mut input_variables = HashMap::new();
         let mut types = FastMap::default();
         let mut enums = FastMap::default();
         let linkage = LibraryLinkage::new(&program);
@@ -83,13 +83,6 @@ impl Session {
                         methods.entry(name.clone()).or_default().push(function);
                     }
                 }
-                Statement::Declaration {
-                    name,
-                    value: Expression::Call { site, .. },
-                    ..
-                } => {
-                    input_variables.insert(*site, name.clone());
-                }
                 _ => {}
             }
         }
@@ -112,8 +105,25 @@ impl Session {
             history_builtin_names(&program.statements, &linkage, &shadowing_builtins);
         let security_slices = security_slice::build(&program.statements);
         let reclaim = Reclaimer::new(&program);
-        let keeps_series_bars = replays_chart_bars(&program);
+        // A call a script skips is replayed from the log (`request.security`), and a stock's periods
+        // are named by the first bar the series has in them (`timeframe.change`).
+        let keeps_series_bars = calls(&program, "request.security")
+            || (symbol.grid != Grid::Utc && calls(&program, "timeframe.change"));
+        let keeps_known_bars = looks_ahead(&program);
         let mut inputs = inputs;
+        program.input_schema.type_values(&mut inputs);
+        let input_ids = program.input_sites.clone();
+        // A source input reads another series on every bar; every other input is one value.
+        let constant: HashSet<usize> = input_ids
+            .iter()
+            .filter(|(_, id)| {
+                program.input_schema.inputs.iter().any(|input| {
+                    input.id == **id && !matches!(input.default_value, InputValue::Source(_))
+                })
+            })
+            .map(|(site, _)| *site)
+            .collect();
+        let input_variables = input_variables(&program.statements, &constant);
         for input in &program.input_schema.inputs {
             inputs
                 .entry(input.id.clone())
@@ -159,14 +169,16 @@ impl Session {
                 }
                 merged
             },
+            input_ids,
             input_variables,
             linkage,
             security_data,
             security_series: HashMap::new(),
+            security_retry_after: super::SECURITY_RETRY_AFTER,
+            security_live_refresh: super::SECURITY_LIVE_REFRESH,
             library_constants: FastMap::default(),
             constants_in_progress: HashSet::new(),
-            committed: RuntimeState::default(),
-            working_is_committed: false,
+            uncommitted: false,
             working: RuntimeState::default(),
             reclaim,
             intrabar: FastMap::default(),
@@ -187,6 +199,8 @@ impl Session {
             last_bar_index: -1,
             last_bar_time: None,
             first_bar_time: None,
+            history_end: None,
+            now_ms: None,
             visible_range,
             last_committed_open_time: None,
             once_per_bar_ledger: HashSet::new(),
@@ -194,14 +208,19 @@ impl Session {
             logs: crate::pine::logs::LogSink::default(),
             mintick: supplied_mintick.unwrap_or(DEFAULT_MINTICK),
             footprints: Default::default(),
-            series_bars: Vec::new(),
+            series_bars: Default::default(),
+            request_grid: None,
             replay_globals: None,
             keeps_series_bars,
+            bar_opens: Vec::new(),
+            known_bars: None,
+            keeps_known_bars,
             bar_seconds: 0.0,
             chart_bar_seconds: None,
             alert_mode: false,
             fixed_bar_seconds: None,
             standard_bars: None,
+            configured_bar_seconds: None,
             drawing_limits,
             supplied_mintick,
             deadline_at: None,
@@ -209,8 +228,7 @@ impl Session {
             hooks: None,
             strategy_override: None,
         };
-        session.committed = session.fresh_state();
-        session.working = session.committed.clone();
+        session.working = session.fresh_state();
         session
     }
 
@@ -221,8 +239,7 @@ impl Session {
         properties: crate::pine::strategy::properties::StrategyProperties,
     ) {
         self.strategy_override = Some(properties);
-        self.committed = self.fresh_state();
-        self.working = self.committed.clone();
+        self.working = self.fresh_state();
     }
 
     pub(super) fn fresh_state(&self) -> RuntimeState {
@@ -243,9 +260,7 @@ impl Session {
         );
         RuntimeState {
             broker,
-            // The first bar executes as bar 0.
-            bar_index: -1,
-            ..RuntimeState::default()
+            ..RuntimeState::before_first_bar()
         }
     }
 }
@@ -267,6 +282,27 @@ fn rename_locals(program: &mut CompiledProgram, kind: rename::Program, libraries
             rename_locals(library, rename::Program::Library(*libraries), libraries);
         }
     }
+}
+
+/// The variables the input calls at `sites` declare in `statements`, by the names the renamed
+/// tree gives them: a local that shares an input's written name has one of its own.
+fn input_variables(statements: &[Statement], sites: &HashSet<usize>) -> HashSet<String> {
+    let mut variables = HashSet::new();
+    for statement in statements {
+        if let Statement::Declaration {
+            name,
+            value: Expression::Call { site, .. },
+            ..
+        } = statement
+            && sites.contains(site)
+        {
+            variables.insert(name.clone());
+        }
+        for block in crate::pine::syntax::traversal::blocks_within(statement) {
+            variables.extend(input_variables(block, sites));
+        }
+    }
+    variables
 }
 
 /// The builtin variable names (`low`, `time`) that `statements` declare anew anywhere: a global, a
@@ -357,20 +393,55 @@ fn history_builtin_names(
     names
 }
 
-/// Whether the script, or a library it imports, calls `request.security` anywhere (in a function
-/// body or a block too), so that a call site which skipped a chart bar has to replay it
-/// (`replay_skipped_bars`). Read off the parsed calls, so the way the call is spelled cannot hide
-/// it. `request.security_lower_tf` is not counted: it does not replay skipped chart bars.
-fn replays_chart_bars(program: &CompiledProgram) -> bool {
+/// Whether the script, or a library it imports, calls `function` anywhere (in a function body or a
+/// block too). Read off the parsed calls, so the way the call is spelled cannot hide it.
+fn calls(program: &CompiledProgram, function: &str) -> bool {
     let mut found = false;
     crate::pine::syntax::traversal::for_each_call(&program.statements, &mut |name, _| {
-        found |= name == "request.security";
+        found |= name == function;
     });
+    found
+        || program.imports.iter().any(|import| {
+            import
+                .library
+                .as_deref()
+                .is_some_and(|library| calls(library, function))
+        })
+}
+
+/// Whether a `request.security` call, in the script or an imported library, may read its
+/// higher-timeframe bar ahead: its `lookahead` is given and is not literally `barmerge.lookahead_off`.
+fn looks_ahead(program: &CompiledProgram) -> bool {
+    const LOOKAHEAD_POSITION: usize = 4;
+    let mut found = false;
+    crate::pine::syntax::traversal::for_each_call_with_args(
+        &program.statements,
+        &mut |name, arguments, _| {
+            if name != "request.security" {
+                return;
+            }
+            let mut position = 0;
+            let lookahead = arguments.iter().find_map(|argument| {
+                let at = position;
+                if argument.name.is_none() {
+                    position += 1;
+                }
+                match argument.name.as_deref() {
+                    Some("lookahead") => Some(&argument.value),
+                    None if at == LOOKAHEAD_POSITION => Some(&argument.value),
+                    _ => None,
+                }
+            });
+            found |= lookahead.is_some_and(|value| {
+                !matches!(value, Expression::Identifier(name, _) if name == "barmerge.lookahead_off")
+            });
+        },
+    );
     found
         || program
             .imports
             .iter()
-            .any(|import| import.library.as_deref().is_some_and(replays_chart_bars))
+            .any(|import| import.library.as_deref().is_some_and(looks_ahead))
 }
 
 #[cfg(test)]
@@ -383,7 +454,28 @@ mod request_detection_tests {
         let source = format!("//@version=6\nindicator(\"T\")\n{body}\n");
         let program = compiler::compile(&source, Limits::default(), &NoLibraries);
         assert!(program.is_valid(), "{:?}", program.diagnostics);
-        replays_chart_bars(&program)
+        calls(&program, "request.security")
+    }
+
+    fn looks(arguments: &str) -> bool {
+        let source = format!(
+            "//@version=6\nindicator(\"T\")\nplot(request.security(syminfo.tickerid, \"D\", close{arguments}))\n"
+        );
+        let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+        assert!(program.is_valid(), "{:?}", program.diagnostics);
+        looks_ahead(&program)
+    }
+
+    #[test]
+    fn a_request_looks_ahead_unless_its_lookahead_is_literally_off() {
+        assert!(!looks(""));
+        assert!(!looks(", lookahead = barmerge.lookahead_off"));
+        assert!(!looks(", barmerge.gaps_off, barmerge.lookahead_off"));
+        assert!(looks(", lookahead = barmerge.lookahead_on"));
+        assert!(looks(", barmerge.gaps_off, barmerge.lookahead_on"));
+        assert!(looks(
+            ", lookahead = true ? barmerge.lookahead_off : barmerge.lookahead_on"
+        ));
     }
 
     #[test]

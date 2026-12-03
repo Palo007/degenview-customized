@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 
-use crate::model::Kline;
 use crate::pine::compiler::program::SymbolInfo;
 use crate::pine::compiler::{self, NoLibraries};
 use crate::pine::runtime::session::Session;
 use crate::pine::runtime::value::RuntimeValue;
 use crate::pine::syntax::token::Limits;
+use degenview_market_core::Kline;
 
 fn bars(count: usize) -> Vec<Kline> {
     (0..count)
@@ -564,15 +564,21 @@ fn a_tuple_builtin_may_be_returned_and_requested() {
         "[a, b] = request.security_lower_tf(syminfo.tickerid, \"1\", ta.supertrend(3, 10))\nplot(close)",
         // A statement on its own discards the tuple.
         "ta.supertrend(3, 10)\nplot(close)",
-        // A block that ends in the tuple hands it to the declaration.
-        "[x, y] = if close > open\n    ta.supertrend(3, 10)\nelse\n    [1.0, 1]\nplot(x)",
-        "[x, y] = switch\n    close > open => ta.supertrend(3, 10)\n    => [1.0, 1]\nplot(x)",
-        "for i = 0 to 1\n    [a, b] = ta.supertrend(3, 10)\nplot(close)",
         "f() =>\n    [a, b] = ta.supertrend(3, 10)\n    [a, b]\n[x, y] = f()\nplot(x)",
     ];
     for body in allowed {
         let codes = diagnostic_codes(body);
         assert!(codes.is_empty(), "{body}: {codes:?}");
+    }
+    // Allowed as well, with TradingView's warning for the call a bar can skip.
+    let in_a_local_block = [
+        // A block that ends in the tuple hands it to the declaration.
+        "[x, y] = if close > open\n    ta.supertrend(3, 10)\nelse\n    [1.0, 1]\nplot(x)",
+        "[x, y] = switch\n    close > open => ta.supertrend(3, 10)\n    => [1.0, 1]\nplot(x)",
+        "for i = 0 to 1\n    [a, b] = ta.supertrend(3, 10)\nplot(close)",
+    ];
+    for body in in_a_local_block {
+        assert_eq!(diagnostic_codes(body), ["CW10003"], "{body}");
     }
 }
 
@@ -1356,6 +1362,109 @@ fn a_reserved_word_inside_a_block_used_as_a_value_is_ce10150() {
     );
 }
 
+/// Every form below was compiled on TradingView (2026-12-01).
+#[test]
+fn fill_takes_two_plots_or_two_hlines() {
+    let head = "p = plot(close)\nq = plot(open)\nh = hline(80)\ng = hline(20)\n";
+    for (call, parameter) in [
+        ("fill(h, p)", "hline2"),
+        ("fill(p, h)", "hline1"),
+        ("fill(h, p, 80, 20, color.red, color.green)", "plot1"),
+        ("fill(h, g, show_last = 5)", "plot1"),
+        ("fill(plot1 = h, plot2 = g)", "plot1"),
+    ] {
+        let found = error_messages(&format!("{head}{call}"), "CE10123");
+        assert_eq!(found.len(), 1, "{call}: {found:?}");
+        assert!(
+            found[0].contains(&format!("argument \"{parameter}\"")),
+            "{call}: {found:?}"
+        );
+    }
+    for call in [
+        "fill(p, q)",
+        "fill(h, g)",
+        "fill(p, q, show_last = 5)",
+        "fill(h, g, 80, 20, color.red, color.green)",
+        "fill(hline1 = h, hline2 = g, color = close > open ? color.red : color.green)",
+        "fill(plot(high), plot(low))",
+        "fill(hline(1), h, color.red, \"t\", true)",
+    ] {
+        // `show_last` still warns that it is not honoured, so only errors count.
+        let found = error_messages(&format!("{head}{call}"), "CE10123");
+        assert!(found.is_empty(), "{call}: {found:?}");
+    }
+}
+
+/// What TradingView draws across the whole pane between two hlines, and what bar by bar.
+/// Not matched yet, both spanning the pane there: a colour a user function returns (the checker
+/// keeps no qualifier for those) and a plain variable reassigned with another constant.
+#[test]
+fn only_a_const_coloured_fill_is_marked_constant() {
+    let head = "//@version=6\nindicator(\"T\")\na = hline(80)\nb = hline(20)\n";
+    for (body, constant) in [
+        ("fill(a, b)", true),
+        ("fill(a, b, color.new(color.blue, 94), \"Range\")", true),
+        (
+            "c = color.rgb(1, 2, 3)\nfill(a, b, color = c, display = display.all)",
+            true,
+        ),
+        ("fill(a, b, 80, 20, color.red, color.green)", true),
+        ("var c = color.rgb(1, 2, 3)\nfill(a, b, color = c)", true),
+        ("varip c = color.rgb(1, 2, 3)\nfill(a, b, color = c)", true),
+        (
+            "c = true ? color.new(color.blue, 0) : color.red\nfill(a, b, c)",
+            true,
+        ),
+        (
+            "fill(a, b, input.int(40), 30, color.red, color.green)",
+            false,
+        ),
+        ("fill(a, b, color.new(color.blue, input.int(0)))", false),
+        ("fill(a, b, color = input.color(color.blue))", false),
+        (
+            "fill(a, b, color = syminfo.mintick > 0 ? color.red : color.blue)",
+            false,
+        ),
+        (
+            "fill(a, b, color = bar_index >= 0 ? color.red : color.blue)",
+            false,
+        ),
+        ("var c = color.red\nc := color.blue\nfill(a, b, c)", false),
+        (
+            "fill(a, b, bar_index >= 0 ? 80 : 0, 20, color.red, color.green)",
+            false,
+        ),
+        (
+            "fill(a, b, top_value = 80, bottom_value = 20, top_color = input.color(color.red), bottom_color = color.green)",
+            false,
+        ),
+    ] {
+        let program = compiler::compile(&format!("{head}{body}"), Limits::default(), &NoLibraries);
+        assert!(program.is_valid(), "{body}: {:?}", program.diagnostics);
+        assert_eq!(!program.constant_fills.is_empty(), constant, "{body}");
+    }
+}
+
+/// `var` alone does not make a value `series`; compiled on TradingView (2026-12-01).
+#[test]
+fn a_var_keeps_its_values_qualifier() {
+    for body in [
+        "var int n = 14\nplot(ta.ema(close, n))",
+        "varip int n = 14\nplot(ta.ema(close, n))",
+        "var int n = 14\nsimple int m = n",
+    ] {
+        assert!(error_messages(body, "PINE3031").is_empty(), "{body}");
+    }
+    for body in [
+        "var int n = bar_index + 1\nsimple int m = n",
+        "var int n = 14\nn := 15\nsimple int m = n",
+        // Reassigned inside a block used as a value.
+        "var int n = 14\nx = if close > open\n    n := n + 1\n    n\nsimple int m = n",
+    ] {
+        assert_eq!(error_messages(body, "PINE3031").len(), 1, "{body}");
+    }
+}
+
 #[test]
 fn array_from_cannot_be_given_a_collection() {
     for body in [
@@ -2100,6 +2209,64 @@ fn a_named_argument_finds_a_parameter_that_was_renamed() {
 }
 
 #[test]
+fn a_var_in_a_functions_block_initializes_the_first_time_the_block_runs() {
+    // Measured on TradingView: the calls before the block first runs leave the variable
+    // undeclared, so the declaration still initializes it then. `var` and `varip` count on the
+    // odd bars (1, 3, 5); the array is made on bar 3 and holds that bar's value.
+    let session = run(
+        "f() =>\n    r = 0.0\n    if bar_index % 2 == 1\n        var float d = 6.0\n        d += 1\n        r := d\n    r\n\
+         g() =>\n    r = 0.0\n    if bar_index % 2 == 1\n        varip float d = 6.0\n        d += 1\n        r := d\n    r\n\
+         h() =>\n    r = 0.0\n    if bar_index >= 3\n        var array<float> a = array.from(bar_index * 100.0)\n        r := a.get(0)\n    r\n\
+         x = f()\ny = g()\nz = h()",
+        6,
+    );
+    assert_eq!(value(&session, "x"), RuntimeValue::Float(9.0));
+    assert_eq!(value(&session, "y"), RuntimeValue::Float(9.0));
+    assert_eq!(value(&session, "z"), RuntimeValue::Float(300.0));
+}
+
+#[test]
+fn each_call_site_initializes_a_blocks_var_on_its_own_first_run() {
+    let session = run(
+        "f(bool on) =>\n    r = -1\n    if on\n        var int n = bar_index\n        r := n\n    r\n\
+         late = f(bar_index >= 4)\nearly = f(bar_index >= 2)",
+        6,
+    );
+    assert_eq!(value(&session, "late"), RuntimeValue::Int(4));
+    assert_eq!(value(&session, "early"), RuntimeValue::Int(2));
+}
+
+#[test]
+fn a_library_functions_and_a_methods_late_block_initialize_their_var() {
+    struct Lib;
+    impl compiler::LibraryResolver for Lib {
+        fn source_for_library(&self, path: &str) -> Option<String> {
+            (path == "user/Late/1").then(|| {
+                "//@version=6\nlibrary(\"Late\")\nexport first() =>\n    r = -1\n    if bar_index >= 2\n        var int n = bar_index\n        r := n\n    r\n"
+                    .to_owned()
+            })
+        }
+    }
+    let source = "//@version=6\nindicator(\"T\")\nimport user/Late/1 as late\n\
+        method since(int from) =>\n    r = -1\n    if bar_index >= from\n        var int n = bar_index\n        r := n\n    r\n\
+        start = 3\na = late.first()\nb = start.since()\n";
+    let program = compiler::compile(source, Limits::default(), &Lib);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.evaluate(&bars(6)).expect("runs");
+    assert_eq!(value(&session, "a"), RuntimeValue::Int(2));
+    assert_eq!(value(&session, "b"), RuntimeValue::Int(3));
+}
+
+#[test]
 fn a_var_in_a_block_named_like_a_global_is_not_the_global() {
     let session = run(
         "var g = 0.0\nif close > 0\n    var g = 10.0\n    g += 1\nafter = g",
@@ -2563,65 +2730,6 @@ fn a_loop_with_a_known_trip_count_is_still_run_ahead() {
         assert_eq!(r[bar], want, "bar {bar}");
     }
 }
-
-#[test]
-fn a_var_in_a_functions_block_initializes_the_first_time_the_block_runs() {
-    // Measured on TradingView: the calls before the block first runs leave the variable
-    // undeclared, so the declaration still initializes it then. `var` and `varip` count on the
-    // odd bars (1, 3, 5); the array is made on bar 3 and holds that bar's value.
-    let session = run(
-        "f() =>\n    r = 0.0\n    if bar_index % 2 == 1\n        var float d = 6.0\n        d += 1\n        r := d\n    r\n\
-         g() =>\n    r = 0.0\n    if bar_index % 2 == 1\n        varip float d = 6.0\n        d += 1\n        r := d\n    r\n\
-         h() =>\n    r = 0.0\n    if bar_index >= 3\n        var array<float> a = array.from(bar_index * 100.0)\n        r := a.get(0)\n    r\n\
-         x = f()\ny = g()\nz = h()",
-        6,
-    );
-    assert_eq!(value(&session, "x"), RuntimeValue::Float(9.0));
-    assert_eq!(value(&session, "y"), RuntimeValue::Float(9.0));
-    assert_eq!(value(&session, "z"), RuntimeValue::Float(300.0));
-}
-
-#[test]
-fn each_call_site_initializes_a_blocks_var_on_its_own_first_run() {
-    let session = run(
-        "f(bool on) =>\n    r = -1\n    if on\n        var int n = bar_index\n        r := n\n    r\n\
-         late = f(bar_index >= 4)\nearly = f(bar_index >= 2)",
-        6,
-    );
-    assert_eq!(value(&session, "late"), RuntimeValue::Int(4));
-    assert_eq!(value(&session, "early"), RuntimeValue::Int(2));
-}
-
-#[test]
-fn a_library_functions_and_a_methods_late_block_initialize_their_var() {
-    struct Lib;
-    impl compiler::LibraryResolver for Lib {
-        fn source_for_library(&self, path: &str) -> Option<String> {
-            (path == "user/Late/1").then(|| {
-                "//@version=6\nlibrary(\"Late\")\nexport first() =>\n    r = -1\n    if bar_index >= 2\n        var int n = bar_index\n        r := n\n    r\n"
-                    .to_owned()
-            })
-        }
-    }
-    let source = "//@version=6\nindicator(\"T\")\nimport user/Late/1 as late\n\
-        method since(int from) =>\n    r = -1\n    if bar_index >= from\n        var int n = bar_index\n        r := n\n    r\n\
-        start = 3\na = late.first()\nb = start.since()\n";
-    let program = compiler::compile(source, Limits::default(), &Lib);
-    assert!(program.is_valid(), "{:?}", program.diagnostics);
-    let mut session = Session::new(
-        program,
-        HashMap::new(),
-        Limits::default(),
-        None,
-        SymbolInfo::default(),
-        None,
-        None,
-    );
-    session.evaluate(&bars(6)).expect("runs");
-    assert_eq!(value(&session, "a"), RuntimeValue::Int(2));
-    assert_eq!(value(&session, "b"), RuntimeValue::Int(3));
-}
-
 
 #[test]
 fn trade_properties_read_the_closed_and_open_trades() {
@@ -3457,14 +3565,82 @@ fn text_sizes_may_be_numbers_of_points() {
 fn the_cell_properties_the_chart_cannot_draw_are_warned_about() {
     let codes = diagnostic_codes(
         "t = table.new(position.top_left, 1, 1)\n\
-         table.cell(t, 0, 0, \"x\", tooltip = \"tip\", text_font_family = font.family_monospace)\n\
+         table.cell(t, 0, 0, \"x\", tooltip = \"tip\", text_formatting = text.format_bold, text_font_family = font.family_monospace)\n\
          table.cell_set_tooltip(t, 0, 0, \"tip\")\n\
          table.cell_set_text_formatting(t, 0, 0, text.format_bold)\n\
          table.cell_set_text_font_family(t, 0, 0, font.family_monospace)",
     );
-    // The tooltip is drawn now: only the font family and the text formatting are still ignored.
+    // The tooltip and the font family are drawn: only the text formatting is still ignored.
     assert_eq!(codes.iter().filter(|c| *c == "PINE7001").count(), 1);
-    assert_eq!(codes.iter().filter(|c| *c == "PINE7005").count(), 2);
+    assert_eq!(codes.iter().filter(|c| *c == "PINE7005").count(), 1);
+}
+
+fn diagnostic_messages(body: &str) -> Vec<String> {
+    let source = format!("//@version=6\nindicator(\"T\")\n{body}");
+    compiler::compile(&source, Limits::default(), &NoLibraries)
+        .diagnostics
+        .into_iter()
+        .filter(|d| d.code.starts_with("PINE7"))
+        .map(|d| d.message)
+        .collect()
+}
+
+#[test]
+fn an_ignored_argument_is_warned_about_by_name_and_by_position() {
+    let named = diagnostic_messages(
+        "label.new(0, 1.0, \"x\", text_formatting = text.format_bold)\n\
+         box.new(0, 1.0, 1, 2.0, text_formatting = text.format_bold)",
+    );
+    // `text_formatting` is the last parameter of both, whichever way it is passed.
+    let by_position = diagnostic_messages(
+        "label.new(0, 1.0, \"x\", xloc.bar_index, yloc.price, color.red, label.style_label_down, color.white, size.normal, text.align_center, \"tip\", font.family_default, false, text.format_bold)\n\
+         box.new(0, 1.0, 1, 2.0, color.red, 1, line.style_solid, extend.none, xloc.bar_index, color.blue, \"t\", size.normal, color.white, text.align_center, text.align_center, text.wrap_none, font.family_default, false, text.format_bold)",
+    );
+    assert_eq!(named.len(), 2, "{named:?}");
+    // The box's positional `text.wrap_none` fills `text_wrap`, which is ignored too.
+    assert_eq!(by_position.len(), 3, "{by_position:?}");
+    assert!(by_position[1].contains("`text_wrap`"), "{by_position:?}");
+    assert_eq!([&by_position[0], &by_position[2]], [&named[0], &named[1]]);
+    let point_form = diagnostic_messages(
+        "label.new(chart.point.now(1.0), \"x\", xloc.bar_index, yloc.price, color.red, label.style_label_down, color.white, size.normal, text.align_center, \"tip\", font.family_default, false, text.format_bold)",
+    );
+    assert_eq!(point_form.len(), 1, "{point_form:?}");
+    let table_cell = diagnostic_messages(
+        "t = table.new(position.top_left, 1, 1)\n\
+         table.cell(t, 0, 0, \"x\", 0, 0, color.white, text.align_center, text.align_center, size.normal, color.black, \"tip\", font.family_default, text.format_bold)",
+    );
+    assert_eq!(table_cell.len(), 1, "{table_cell:?}");
+    let plot = diagnostic_messages(
+        "plot(close, \"c\", color.red, 1, plot.style_line, true)\nplot(close, \"d\", color.red, 1, plot.style_line, false)",
+    );
+    assert!(plot.is_empty(), "trackprice is drawn, so never warned about: {plot:?}");
+}
+
+#[test]
+fn an_ignored_setter_is_warned_about_when_called_as_a_method() {
+    let function_form = diagnostic_messages(
+        "l = label.new(0, 1.0, \"x\")\nlabel.set_text_formatting(l, text.format_italic)",
+    );
+    let method_form = diagnostic_messages(
+        "l = label.new(0, 1.0, \"x\")\nl.set_text_formatting(text.format_italic)",
+    );
+    assert_eq!(function_form.len(), 1, "{function_form:?}");
+    assert_eq!(method_form, function_form);
+    let on_a_call = diagnostic_messages(
+        "pick() => label.new(0, 1.0, \"x\")\npick().set_text_formatting(text.format_italic)",
+    );
+    assert_eq!(on_a_call, function_form);
+    let table_method = diagnostic_messages(
+        "t = table.new(position.top_left, 1, 1)\nt.cell_set_text_formatting(0, 0, text.format_bold)",
+    );
+    assert_eq!(table_method.len(), 1, "{table_method:?}");
+    // What is drawn, and a method the script declares itself, is never warned about.
+    let quiet = diagnostic_messages(
+        "l = label.new(0, 1.0, \"x\")\nl.set_text_font_family(font.family_monospace)\n\
+         method set_text_formatting(label this, int style) => this\n\
+         l.set_text_formatting(1)",
+    );
+    assert!(quiet.is_empty(), "{quiet:?}");
 }
 
 #[test]
@@ -4489,8 +4665,166 @@ fn the_input_arguments_that_change_nothing_are_warned_about() {
     );
 }
 
+/// TradingView keeps a block's input apart from the global of the same name: the probe
+/// `len = input.int(1)` / `if … len = input.int(2)` reads 1 outside the block and 2 inside.
+#[test]
+fn inputs_declared_under_one_name_keep_their_own_values() {
+    use crate::pine::compiler::program::InputValue;
+    let body = "len = input.int(1, \"Global\")\n\
+                inner = 0\n\
+                if close > 0\n    len = input.int(2, \"Block\")\n    inner := len\n\
+                other = 0\n\
+                if close > 0\n    len = input.int(3, \"Sibling\")\n    other := len";
+    let source = format!("//@version=6\nindicator(\"T\")\n{body}\nplot(1)");
+    let schema = input_schema(&format!("{body}\nplot(1)"));
+    let ids: Vec<&str> = schema
+        .inputs
+        .iter()
+        .map(|input| input.id.as_str())
+        .collect();
+    assert_eq!(ids, ["len", "len#1", "len#2"]);
+
+    let session = run(body, 3);
+    assert_eq!(value(&session, "len"), RuntimeValue::Int(1));
+    assert_eq!(value(&session, "inner"), RuntimeValue::Int(2));
+    assert_eq!(value(&session, "other"), RuntimeValue::Int(3));
+
+    let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+    let edited = HashMap::from([("len#1".to_owned(), InputValue::Int(20))]);
+    let mut session = Session::new(
+        program,
+        edited,
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.evaluate(&bars(3)).unwrap();
+    assert_eq!(value(&session, "len"), RuntimeValue::Int(1));
+    assert_eq!(value(&session, "inner"), RuntimeValue::Int(20));
+    assert_eq!(value(&session, "other"), RuntimeValue::Int(3));
+}
+
+/// A global's saved value is found by its name, and a block's input is always numbered.
+#[test]
+fn a_global_input_keeps_its_name_when_a_block_declares_it_first() {
+    let body = "if close > 0\n    len = input.int(2, \"Block\")\n\
+                len = input.int(1, \"Global\")\n\
+                plot(len)";
+    let schema = input_schema(body);
+    let ids: Vec<(&str, Option<&str>)> = schema
+        .inputs
+        .iter()
+        .map(|input| (input.id.as_str(), input.title.as_deref()))
+        .collect();
+    assert_eq!(ids, [("len#1", Some("Block")), ("len", Some("Global"))]);
+}
+
 fn active_inputs(body: &str) -> crate::pine::compiler::program::InputSchema {
     input_schema(&format!("{body}\nplot(1)"))
+}
+
+#[test]
+fn active_follows_the_input_its_block_sees_when_names_repeat() {
+    use crate::pine::compiler::program::InputValue;
+    let schema = active_inputs(
+        "use = input.bool(false, \"Global\")\n\
+         if close > 0\n    use = input.bool(true, \"Block\")\n    \
+         n = input.int(5, \"N\", active = use)\n\
+         m = input.int(6, \"M\", active = use)",
+    );
+    let active = |title: &str, values: &HashMap<String, InputValue>| {
+        let input = schema
+            .inputs
+            .iter()
+            .find(|i| i.title.as_deref() == Some(title))
+            .unwrap();
+        schema.is_active(input, values)
+    };
+    let none = HashMap::new();
+    assert!(active("N", &none), "the block's checkbox is on");
+    assert!(!active("M", &none), "the global one is off");
+    let block_off = HashMap::from([("use#1".to_owned(), InputValue::Bool(false))]);
+    assert!(!active("N", &block_off));
+}
+
+/// A value saved for a block's input must not turn into a global's when one of its name is
+/// declared later.
+#[test]
+fn declaring_a_global_moves_no_saved_value_of_a_blocks_input() {
+    let block = "if close > 0\n    len = input.int(2, \"Block\")\n    plot(len)";
+    let id_of = |body: &str| {
+        input_schema(body)
+            .inputs
+            .into_iter()
+            .find(|input| input.title.as_deref() == Some("Block"))
+            .expect("the block's input")
+            .id
+    };
+    let with_global = format!("len = input.int(1, \"Global\")\n{block}\nplot(len)");
+    assert_eq!(id_of(block), id_of(&with_global));
+}
+
+#[test]
+fn active_does_not_follow_an_input_a_tuple_or_a_local_hides() {
+    for hidden in ["[on, other] = [false, 0]", "on = close > 0"] {
+        let schema = active_inputs(&format!(
+            "const bool off = false\n\
+             on = input.bool(true, \"On\")\n\
+             if close > 0\n    {hidden}\n    n = input.int(5, \"N\", active = on)"
+        ));
+        let n = schema.inputs.iter().find(|i| i.label() == "N").expect("N");
+        assert_eq!(n.active, None, "{hidden}");
+    }
+}
+
+/// An `if` or `switch` used for its value holds inputs like any other.
+#[test]
+fn an_input_in_a_block_used_for_its_value_has_its_value() {
+    let body = "picked = if true\n    n = input.int(7, \"If\")\n    n\n\
+                chosen = switch\n    true =>\n        m = input.int(8, \"Switch\")\n        m\n\
+                enum Kind\n    a\n    b\n\
+                word = if true\n    k = input.enum(Kind.b, \"Enum\")\n    str.tostring(k)";
+    let source = format!(
+        "//@version=6\nindicator(\"T\")\nenum Kind\n    a\n    b\n{}\nplot(1)",
+        body.replace("enum Kind\n    a\n    b\n", "")
+    );
+    let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let labels: Vec<&str> = program
+        .input_schema
+        .inputs
+        .iter()
+        .map(|i| i.label())
+        .collect();
+    assert_eq!(labels, ["If", "Switch", "Enum"]);
+    let mut session = Session::new(
+        program,
+        std::collections::HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.evaluate(&bars(3)).unwrap();
+    assert_eq!(value(&session, "picked"), RuntimeValue::Int(7));
+    assert_eq!(value(&session, "chosen"), RuntimeValue::Int(8));
+}
+
+/// An input named like a namespace takes nothing from the namespace's constants.
+#[test]
+fn active_reads_a_namespaces_constant_though_an_input_has_the_namespaces_name() {
+    use crate::pine::compiler::program::InputValue;
+    let schema = active_inputs(
+        "size = input.string(size.small, \"Size\", options = [size.small, size.normal])\n\
+         n = input.int(5, \"N\", active = size == size.small)",
+    );
+    let n = schema.inputs.iter().find(|i| i.id == "n").expect("n");
+    assert!(schema.is_active(n, &HashMap::new()));
+    let other = HashMap::from([("size".to_owned(), InputValue::String("normal".into()))]);
+    assert!(!schema.is_active(n, &other));
 }
 
 #[test]
@@ -4615,6 +4949,78 @@ fn an_active_the_settings_cannot_know_is_warned_about_and_stays_editable() {
         "{:?}",
         honoured.diagnostics
     );
+}
+
+/// `indicator(scale = ...)` compiled and run over a few bars.
+fn with_scale(declaration: &str) -> (compiler::program::CompiledProgram, Session) {
+    let source = format!("//@version=6\nindicator(\"T\"{declaration})\nplot(close)\n");
+    let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program.clone(),
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session.evaluate(&bars(5)).expect("the script runs");
+    (program, session)
+}
+
+#[test]
+fn scale_none_is_honoured_and_the_other_scales_are_still_warned_about() {
+    let (program, session) = with_scale(", overlay = true, scale = scale.none");
+    assert!(
+        program.diagnostics.iter().all(|d| d.code != "PINE7001"),
+        "{:?}",
+        program.diagnostics
+    );
+    assert!(program.declaration.scale_none);
+    assert!(session.output().scale_none, "the output carries it");
+    for scale in ["scale.left", "scale.right"] {
+        let (program, session) = with_scale(&format!(", overlay = true, scale = {scale}"));
+        let warnings: Vec<_> = program
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "PINE7001")
+            .collect();
+        assert_eq!(warnings.len(), 1, "{scale}: {:?}", program.diagnostics);
+        assert!(
+            warnings[0].message.contains("scale"),
+            "{}",
+            warnings[0].message
+        );
+        assert!(!program.declaration.scale_none);
+        assert!(!session.output().scale_none);
+    }
+}
+
+#[test]
+fn scale_none_only_means_something_for_an_overlay() {
+    // A script with its own pane has its own axis already: the argument is warned about.
+    let (program, session) = with_scale(", scale = scale.none");
+    let warnings: Vec<_> = program
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "PINE7001")
+        .collect();
+    assert_eq!(warnings.len(), 1, "{:?}", program.diagnostics);
+    assert!(
+        warnings[0].message.contains("overlay"),
+        "{}",
+        warnings[0].message
+    );
+    assert!(!program.declaration.scale_none);
+    assert!(!session.output().scale_none);
+    let (program, session) = with_scale(", overlay = true");
+    assert!(!program.declaration.scale_none);
+    assert!(!session.output().scale_none);
+    // The order of the arguments does not matter.
+    let (program, _) = with_scale(", scale = scale.none, overlay = true");
+    assert!(program.declaration.scale_none);
+    assert!(program.diagnostics.iter().all(|d| d.code != "PINE7001"));
 }
 
 #[test]
@@ -4743,6 +5149,166 @@ fn a_timeframe_change_in_a_loop_compares_every_run_with_the_previous_bar() {
     );
 }
 
+/// TradingView keeps the opening time of the period the previous run fell in, by that run's own
+/// timeframe, and compares it with this run's (probes R6, R8): bars are a minute apart here.
+#[test]
+fn a_timeframe_that_changes_between_runs_compares_the_periods_each_run_found() {
+    // Even bars name 5-minute periods, odd bars 10-minute ones. The periods differ at bars 6 to 10
+    // and 16 to 19; comparing the previous bar under the current timeframe would count two.
+    assert_eq!(
+        changes_counted("n += timeframe.change(bar_index % 2 == 0 ? \"5\" : \"10\") ? 1 : 0"),
+        RuntimeValue::Int(9)
+    );
+}
+
+#[test]
+fn the_runs_of_a_bar_compare_with_what_the_last_run_of_the_previous_bar_found() {
+    // The previous bar's last run named a 10-minute period, which both runs of this bar compare with.
+    let session = run(
+        "var int five = 0\nvar int ten = 0\n\
+         for i = 0 to 1\n    changed = timeframe.change(i == 0 ? \"5\" : \"10\")\n    \
+         five += i == 0 and changed ? 1 : 0\n    ten += i == 1 and changed ? 1 : 0",
+        20,
+    );
+    assert_eq!(
+        value(&session, "five"),
+        RuntimeValue::Int(11),
+        "bars 5-10 and 15-19"
+    );
+    assert_eq!(value(&session, "ten"), RuntimeValue::Int(1), "bar 10");
+}
+
+#[test]
+fn an_empty_timeframe_is_the_charts_own() {
+    // TradingView, probe R8: `""` changes on every bar after the first run.
+    assert_eq!(
+        changes_counted("n += timeframe.change(\"\") ? 1 : 0"),
+        RuntimeValue::Int(19)
+    );
+}
+
+/// `body` over the regular-session 30-minute bars of 9, 10 and 11 November 2026 on a US stock.
+fn run_on_a_stock(body: &str) -> Session {
+    // 9 Nov 2026 14:30 UTC, the New York open.
+    let open = crate::pine::time::calendar::make(2026, 11, 9, 14, 30, 0, 0).unwrap();
+    run_over_sessions(open, &[0, 1, 2], body)
+}
+
+/// `body` over the 13 regular-session 30-minute bars of each of `days`, counted from the one whose
+/// session opens at `open`.
+fn run_over_sessions(open: i64, days: &[i64], body: &str) -> Session {
+    const MINUTE_MS: i64 = 60_000;
+    let data: Vec<Kline> = days
+        .iter()
+        .flat_map(|day| {
+            (0..13).map(move |bar| open + day * 1_440 * MINUTE_MS + bar * 30 * MINUTE_MS)
+        })
+        .zip(bars(13 * days.len()))
+        .map(|(open_time, bar)| Kline {
+            open_time,
+            close_time: open_time + 30 * MINUTE_MS,
+            ..bar
+        })
+        .collect();
+    let source = format!("//@version=6\nindicator(\"T\")\n{body}");
+    let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let symbol = SymbolInfo {
+        kind: "stock".to_owned(),
+        grid: degenview_market_core::market::bucket::Grid::UsEquities,
+        ..SymbolInfo::default()
+    };
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        symbol,
+        None,
+        None,
+    );
+    session.fixed_bar_seconds = Some(1_800.0);
+    session.evaluate(&data).expect("runs");
+    session
+}
+
+#[test]
+fn a_stocks_four_hour_periods_are_its_sessions() {
+    // 09:30 and 13:30 New York open a period each day, not the UTC clock's four hours (TradingView,
+    // probe R9: 35 over eighteen sessions).
+    let session = run_on_a_stock("var int n = 0\nn += timeframe.change(\"240\") ? 1 : 0");
+    assert_eq!(value(&session, "n"), RuntimeValue::Int(5));
+}
+
+#[test]
+fn a_stocks_day_opens_with_its_session() {
+    // The day and the session's first four hours both open at 09:30, so a call that names the day
+    // before noon and four hours after changes only at 13:30 and at the next open (probe R9).
+    let session = run_on_a_stock(
+        "var int n = 0\n\
+         n += timeframe.change(hour(time, \"America/New_York\") < 12 ? \"D\" : \"240\") ? 1 : 0",
+    );
+    assert_eq!(value(&session, "n"), RuntimeValue::Int(5));
+}
+
+#[test]
+fn after_a_holiday_a_stocks_week_begins_with_the_first_day_that_trades() {
+    // Monday 31 August to Friday 4 September 2026, then Tuesday 8 and Wednesday 9: the 7th is Labor
+    // Day. The call names the day before noon and the week after, and is counted from the 8th. On
+    // the 8th both periods open with that day's first bar, so noon is no change (TradingView,
+    // probe Q2).
+    let open = crate::pine::time::calendar::make(2026, 8, 31, 13, 30, 0, 0).unwrap();
+    let session = run_over_sessions(
+        open,
+        &[0, 1, 2, 3, 4, 8, 9],
+        "var int n = 0\n\
+         changed = timeframe.change(hour(time, \"America/New_York\") < 12 ? \"D\" : \"W\")\n\
+         n += dayofmonth >= 8 and month == 9 and changed ? 1 : 0",
+    );
+    // The open of the 8th, the open of the 9th and noon of the 9th.
+    assert_eq!(value(&session, "n"), RuntimeValue::Int(3));
+}
+
+#[test]
+fn an_inputs_default_and_options_hold_the_type_its_function_declares() {
+    use crate::pine::compiler::program::InputValue;
+    let schema = input_schema(
+        "level = input.price(100, \"Level\")\n\
+         ratio = input.float(2, \"Ratio\", options = [1, 2, 3])\n\
+         plot(level + ratio)",
+    );
+    assert_eq!(schema.inputs[0].default_value, InputValue::Float(100.0));
+    assert_eq!(schema.inputs[1].default_value, InputValue::Float(2.0));
+    assert_eq!(
+        schema.inputs[1].options,
+        Some(vec![
+            InputValue::Float(1.0),
+            InputValue::Float(2.0),
+            InputValue::Float(3.0)
+        ])
+    );
+}
+
+#[test]
+fn confirm_takes_any_constant_that_is_true() {
+    let schema = input_schema(
+        "const bool ask = true\n\
+         from = input.time(0, \"From\", confirm = ask)\n\
+         plot(from)",
+    );
+    assert!(schema.inputs[0].confirm);
+}
+
+#[test]
+fn an_input_declared_in_a_block_reads_its_value() {
+    let session = run(
+        "seen = 0\n\
+         if bar_index >= 0\n    from = input.int(7, \"From\")\n    seen := from",
+        2,
+    );
+    assert_eq!(value(&session, "seen"), RuntimeValue::Int(7));
+}
+
 #[test]
 fn a_local_named_like_an_import_alias_leaves_the_librarys_calls_alone() {
     struct Lib;
@@ -4786,31 +5352,42 @@ fn a_parameter_named_like_a_type_leaves_its_constructor_alone() {
     );
     assert_eq!(value(&session, "r"), RuntimeValue::Float(5.0));
 }
+
+/// The committed scripts are original work that must compile without a single diagnostic, warnings
+/// included: none may call a stateful function where a bar can skip it (`CW10002` to `CW10004`).
 #[test]
-fn an_infinity_through_orderings_and_math_functions_matches_probe_v7() {
+fn committed_scripts_have_no_diagnostics() {
+    let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pine/corpus/scripts");
+    let mut checked = 0;
+    for kind in ["indicator", "strategy", "library"] {
+        for entry in std::fs::read_dir(scripts.join(kind)).unwrap().flatten() {
+            let source = std::fs::read_to_string(entry.path()).unwrap();
+            let program = compiler::compile(&source, Limits::default(), &compiler::NoLibraries);
+            assert!(
+                program.diagnostics.is_empty(),
+                "{}: {:?}",
+                entry.path().display(),
+                program.diagnostics
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 3, "only {checked} committed scripts found");
+}
+
+/// The warnings read what the type checker knows and never change it: it also decides which method
+/// a call runs, and so which calls run before their guard. A `var Zone z = na` stays untyped.
+#[test]
+fn a_method_of_an_object_declared_na_runs_only_behind_its_guard() {
     let session = run(
-        "zero = close - close\n\
-         x = close / zero\n\
-         nx = -close / zero\n\
-         u4 = str.tostring(x > x) + str.tostring(x >= x) + str.tostring(x <= x) + str.tostring(nx < x) + str.tostring(nx > -1e300)\n\
-         u4b = str.tostring(x == x) + str.tostring(x >= x) + str.tostring(nx <= x) + str.tostring(x != x) + str.tostring(nx < x) + str.tostring(x == nx)\n\
-         u5a = str.tostring(math.abs(x) > 1e300) + str.tostring(math.sqrt(x) > 1e300) + str.tostring(math.exp(x) > 1e300) + str.tostring(math.floor(x) > 1e300)\n\
-         u5b = str.tostring(math.round(x) > 1e300) + str.tostring(math.ceil(x) > 1e300) + str.tostring(math.pow(x, 2.0) > 1e300) + str.tostring(math.avg(x, 1.0) > 1e300)\n\
-         u5c = str.tostring(math.sign(x) == 1) + str.tostring(math.sign(nx) == -1) + str.tostring(math.log(x) > 1e300) + str.tostring(math.exp(nx) == 0.0)\n\
-         u8 = str.tostring(math.pow(2.0, x) > 1e300) + str.tostring(math.pow(x, 0.0) == 1.0)",
-        3,
+        "type Zone\n    float v\n\
+         method val(Zone this) => this.v * 2\n\
+         var Zone z = na\n\
+         if bar_index == 3\n    z := Zone.new(close)\n\
+         x = not na(z) ? z.val()[1] : -1.0\n",
+        8,
     );
-    let text = |name: &str| match value(&session, name) {
-        RuntimeValue::String(text) => text,
-        other => panic!("{name}: {other:?}"),
-    };
-    let flags = |name: &str| text(name).replace("true", "T").replace("false", "F");
-    assert_eq!(flags("u4"), "FFFTF");
-    assert_eq!(flags("u4b"), "FFTFTF");
-    assert_eq!(flags("u5a"), "TTTT");
-    assert_eq!(flags("u5b"), "FTTT");
-    assert_eq!(flags("u5c"), "TTTT");
-    assert_eq!(flags("u8"), "TT");
+    assert_eq!(value(&session, "x"), RuntimeValue::Float(208.0));
 }
 
 /// A history of a call is run ahead of its guard only if running it there cannot fail. Reading a
@@ -4846,4 +5423,32 @@ fn a_dotted_name_that_reads_no_field_does_not_keep_a_call_behind_its_guard() {
     );
     assert_eq!(value(&session, "x"), RuntimeValue::Int(6));
     assert!(matches!(value(&session, "y"), RuntimeValue::Float(v) if v > 0.0));
+}
+
+/// TradingView, probe V7 (BTCUSDT 4h, 2026-11-21), the rows that differ from a plain "infinity is na".
+#[test]
+fn an_infinity_through_orderings_and_math_functions_matches_probe_v7() {
+    let session = run(
+        "zero = close - close\n\
+         x = close / zero\n\
+         nx = -close / zero\n\
+         u4 = str.tostring(x > x) + str.tostring(x >= x) + str.tostring(x <= x) + str.tostring(nx < x) + str.tostring(nx > -1e300)\n\
+         u4b = str.tostring(x == x) + str.tostring(x >= x) + str.tostring(nx <= x) + str.tostring(x != x) + str.tostring(nx < x) + str.tostring(x == nx)\n\
+         u5a = str.tostring(math.abs(x) > 1e300) + str.tostring(math.sqrt(x) > 1e300) + str.tostring(math.exp(x) > 1e300) + str.tostring(math.floor(x) > 1e300)\n\
+         u5b = str.tostring(math.round(x) > 1e300) + str.tostring(math.ceil(x) > 1e300) + str.tostring(math.pow(x, 2.0) > 1e300) + str.tostring(math.avg(x, 1.0) > 1e300)\n\
+         u5c = str.tostring(math.sign(x) == 1) + str.tostring(math.sign(nx) == -1) + str.tostring(math.log(x) > 1e300) + str.tostring(math.exp(nx) == 0.0)\n\
+         u8 = str.tostring(math.pow(2.0, x) > 1e300) + str.tostring(math.pow(x, 0.0) == 1.0)",
+        3,
+    );
+    let text = |name: &str| match value(&session, name) {
+        RuntimeValue::String(text) => text,
+        other => panic!("{name}: {other:?}"),
+    };
+    let flags = |name: &str| text(name).replace("true", "T").replace("false", "F");
+    assert_eq!(flags("u4"), "FFFTF");
+    assert_eq!(flags("u4b"), "FFTFTF");
+    assert_eq!(flags("u5a"), "TTTT");
+    assert_eq!(flags("u5b"), "FTTT");
+    assert_eq!(flags("u5c"), "TTTT");
+    assert_eq!(flags("u8"), "TT");
 }

@@ -1,6 +1,7 @@
 //! Saved styles: the template bar and menu, the name prompt and a template's row in the menu.
 
 use super::{DrawingProperties, Notice, Prompt};
+use crate::i18n::tr;
 use crate::model::chart::template::TemplateId;
 use crate::model::drawings::template::style_for;
 use crate::store::drawing_template::DrawingTemplateStore;
@@ -44,7 +45,7 @@ impl DrawingProperties {
                     ));
             }
         }
-        let button = kit::push_button(ui, Some(Icon::Layers), "Template", true);
+        let button = kit::push_button(ui, Some(Icon::Layers), tr!("Template"), true);
         // A saved row keeps room for its pencil and bin after the name.
         let mut labels: Vec<String> = [
             "Save as...",
@@ -68,7 +69,7 @@ impl DrawingProperties {
         let unreadable = self.notice.is_none() && templates.load_error().is_some();
         let shown: Option<(String, bool)> = if unreadable {
             Some((
-                "Saved templates could not be read, so none are changed.".to_string(),
+                tr!("Saved templates could not be read, so none are changed.").to_string(),
                 true,
             ))
         } else {
@@ -110,7 +111,7 @@ impl DrawingProperties {
             .map(|template| (template.id, template.name.clone()))
             .collect();
         if saved.is_empty() {
-            kit::menu_item(ui, Icon::Layers, "No saved templates yet", false, false);
+            kit::menu_item(ui, Icon::Layers, tr!("No saved templates yet"), false, false);
         }
         for (id, name) in saved {
             match template_row(ui, &name) {
@@ -118,7 +119,7 @@ impl DrawingProperties {
                     if let Some(template) = templates.book().get(id) {
                         let style = template.style;
                         self.set_style(style);
-                        self.say(format!("Applied “{name}”"), false);
+                        self.say(tr!("Applied “{name}”", name = name), false);
                     }
                     ui.close();
                 }
@@ -133,7 +134,7 @@ impl DrawingProperties {
                 }
                 Some(RowAction::Delete) => {
                     match templates.delete(id) {
-                        Ok(()) => self.say(format!("Deleted “{name}”"), false),
+                        Ok(()) => self.say(tr!("Deleted “{name}”", name = name), false),
                         Err(error) => self.say(error, true),
                     }
                     ui.close();
@@ -145,15 +146,15 @@ impl DrawingProperties {
         if kit::menu_item(ui, Icon::Undo, "Apply default", true, false) {
             let style = style_for(tool, templates.defaults());
             self.set_style(style);
-            self.say("Back to the default style", false);
+            self.say(tr!("Back to the default style"), false);
             ui.close();
         }
         if kit::menu_item(ui, Icon::Check, "Save as default", true, false) {
             match templates.set_default(tool, &self.style()) {
                 Ok(()) => self.say(
-                    format!(
-                        "New {} drawings start with this style",
-                        tool.label().to_lowercase()
+                    tr!(
+                        "New {tool} drawings start with this style",
+                        tool = crate::i18n::in_sentence(tool.label())
                     ),
                     false,
                 ),
@@ -164,14 +165,17 @@ impl DrawingProperties {
         let has_default = templates.defaults().contains_key(&tool);
         if kit::menu_item(ui, Icon::Trash, "Remove my default", has_default, false) {
             match templates.reset_default(tool) {
-                Ok(()) => self.say("New drawings start with the built-in style again", false),
+                Ok(()) => self.say(
+                    tr!("New drawings start with the built-in style again"),
+                    false,
+                ),
                 Err(error) => self.say(error, true),
             }
             ui.close();
         }
     }
 
-    /// The name field of "Save as template" and "Rename".
+    /// The name field of "Save as template" and tr!("Rename").
     fn prompt_row(&mut self, ui: &mut Ui, templates: &mut DrawingTemplateStore) {
         let tool = self.tool;
         let style = self.style();
@@ -195,7 +199,7 @@ impl DrawingProperties {
                                 ui,
                                 id,
                                 &mut prompt.name,
-                                "Template name",
+                                tr!("Template name"),
                                 12.0,
                                 kit::REGULAR,
                                 180.0,
@@ -211,14 +215,14 @@ impl DrawingProperties {
             }
             let enter = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
             let label = if prompt.rename.is_some() {
-                "Rename"
+                tr!("Rename")
             } else {
-                "Save"
+                tr!("Save")
             };
             if kit::push_button(ui, None, label, true).clicked() || enter {
                 done = Some(true);
             }
-            if kit::push_button(ui, None, "Cancel", true).clicked() {
+            if kit::push_button(ui, None, tr!("Cancel"), true).clicked() {
                 done = Some(false);
             }
             if let Some(error) = &prompt.error {
@@ -234,10 +238,10 @@ impl DrawingProperties {
                 let result = match prompt.rename {
                     Some(id) => templates
                         .rename(id, &name)
-                        .map(|()| format!("Renamed to “{}”", name.trim())),
+                        .map(|()| tr!("Renamed to “{name}”", name = name.trim())),
                     None => templates
                         .save(&name, tool, &style)
-                        .map(|_| format!("Saved “{}”", name.trim())),
+                        .map(|_| tr!("Saved “{name}”", name = name.trim())),
                 };
                 match result {
                     Ok(text) => {
@@ -264,7 +268,8 @@ enum RowAction {
 fn template_row(ui: &mut Ui, name: &str) -> Option<RowAction> {
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
-    let response = crate::ui::accessibility::label(response, format!("Apply template {name}"));
+    let response =
+        crate::ui::accessibility::label(response, tr!("Apply template {name}", name = name));
     let hovered = response.hovered();
     let painter = ui.painter();
     if hovered {

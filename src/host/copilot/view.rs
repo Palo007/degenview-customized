@@ -48,7 +48,7 @@ pub struct FocusedChart {
 }
 
 fn time(ms: i64) -> Value {
-    json!({ "ms": ms, "iso": crate::format::iso8601(ms) })
+    json!({ "ms": ms, "iso": degenview_market_core::calendar::iso8601(ms) })
 }
 
 impl FocusedChart {
@@ -57,8 +57,8 @@ impl FocusedChart {
             json!({
                 "from_ms": range.from_ms,
                 "to_ms": range.to_ms,
-                "from_iso": crate::format::iso8601(range.from_ms),
-                "to_iso": crate::format::iso8601(range.to_ms),
+                "from_iso": degenview_market_core::calendar::iso8601(range.from_ms),
+                "to_iso": degenview_market_core::calendar::iso8601(range.to_ms),
             })
         });
         json!({

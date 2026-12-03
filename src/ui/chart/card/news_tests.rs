@@ -185,6 +185,8 @@ fn gallery_of_news_notes() {
                     replay_active: false,
                     include_trading: false,
                     frame: SnapshotFrame::default(),
+                    countdown: None,
+                    extended: None,
                 };
                 card.paint_snapshot(&ui.painter_at(rect), rect, &input)
                     .expect("a chart to paint");

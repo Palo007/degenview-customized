@@ -94,9 +94,9 @@ impl Source {
         Backends::from_env().map_or_else(
             || {
                 Self::Remembered(Box::new(Session::open(
-                    crate::store::data_dir(),
+                    crate::paths::data_dir(),
                     ladder::LADDER,
-                    crate::host::update::BUILD_ID,
+                    crate::build_info::BUILD_ID,
                     session::new_launch_id(),
                 )))
             },

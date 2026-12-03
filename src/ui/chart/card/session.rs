@@ -1,17 +1,13 @@
-//! The session look of a chart card: the wash behind pre-market and after-hours bars, the time
-//! left in the forming bar on the last-price label and the tag the values tooltip gives an
-//! extended-hours bar. The rules live in `model::chart::session_view`; this paints them.
+//! The session look of a chart card: the wash behind pre-market and after-hours bars and the tag the
+//! values tooltip gives an extended-hours bar. The rules live in `model::chart::session_view`; this paints them.
 
 use super::ChartCard;
+use crate::model::SessionMode;
 use crate::model::chart::session_view;
-use crate::model::{DataSource, Kline, SessionMode};
 use crate::ui::chart::canvas::CanvasStyle;
+use degenview_market_core::Kline;
 use eframe::egui::{Painter, Pos2, Rect};
 use std::ops::Range;
-use std::time::Duration;
-
-/// How often the countdown is redrawn.
-const COUNTDOWN_REFRESH: Duration = Duration::from_secs(1);
 
 /// The horizontal span a run of bars takes on the plot (left, right), cut at the plot's edges;
 /// `None` when none of it is on the plot. `x_for` is a bar's centre.
@@ -61,36 +57,6 @@ impl ChartCard {
                 );
             }
         }
-    }
-
-    /// The time left in the forming bar, when the label carries it: the setting is on, the chart
-    /// is live (not a replay or a snapshot) on a source that streams, and the bar has not closed.
-    /// Schedules the next redraw.
-    pub(super) fn bar_countdown(
-        &self,
-        painter: &Painter,
-        source: DataSource,
-        last: Option<&Kline>,
-        live: bool,
-        style: &CanvasStyle,
-    ) -> Option<String> {
-        if !(style.bar_countdown && live && DataSource::CANDLE_STREAMS.contains(&source)) {
-            return None;
-        }
-        let (last, timeframe) = (last?, self.timeframe?);
-        // Only a chart of the regular hours ends its last bar at the bell.
-        let regular_hours = self
-            .pine_sessions
-            .as_ref()
-            .filter(|_| self.pine_session_mode == SessionMode::Regular);
-        let text = session_view::countdown_text(
-            last.open_time,
-            timeframe,
-            regular_hours,
-            crate::model::watchlist::now_ms(),
-        )?;
-        painter.ctx().request_repaint_after(COUNTDOWN_REFRESH);
-        Some(text)
     }
 
     /// "Pre-market" or "After hours" for the bar that opens at `open_ms`, on a chart that shows

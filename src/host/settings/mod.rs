@@ -4,23 +4,27 @@
 //! reach outside the settings it owns (notifications, login items, alert reference bookkeeping) are
 //! handed back to the caller.
 
-use crate::model::DataSource;
+use crate::i18n::tr;
 use crate::model::alert::{AlertNotificationSettings, AlertRuntimeHealth};
 use crate::model::webhook::{EndpointId, WebhookDeliveryResult, WebhookEndpoint};
 use crate::service::cache::control;
 use crate::service::cache::disk::{CacheStats, ClearOutcome};
+use crate::service::fundamentals;
 use crate::service::keychain::webhook_secrets::KeychainWebhookSecretStore;
 use crate::service::llm::prefs::AiPrefs;
+use crate::service::net::proxy::ProxyConfig;
 use crate::service::net::proxy::{self, ApplyReport};
 use crate::service::webhook::delivery::{self, Mode, UreqTransport, WebhookSecretStore};
 use crate::service::work_queue::{self, Pending};
 use crate::store::Store;
+use crate::store::frame_cache::ChangeCached;
 use crate::ui::settings::card::StatusMessage;
 use crate::ui::settings::network::NetworkAction;
 use crate::ui::settings::snapshots::SnapshotsAction;
 use crate::ui::settings::storage::StorageAction;
 use crate::ui::settings::window::{SettingsAction, SettingsInput, SettingsState};
 use crate::ui::webhook::settings::{WebhookSettingsAction, WebhookSettingsInput};
+use degenview_market_core::DataSource;
 use eframe::egui;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
@@ -38,6 +42,8 @@ pub enum SettingsHostAction {
     Mcp(crate::model::mcp::McpAction),
     /// The About page installed an update; quit so the helper can reopen the app.
     QuitForUpdate,
+    /// Quit and open the app again, for a choice that only applies at startup (the language).
+    Restart,
 }
 
 /// What the Storage page's background work reports back, on the UI thread's next frame.
@@ -66,6 +72,9 @@ pub struct SettingsHost {
     editor_themes: crate::host::editor_theme::EditorThemeHost,
     /// How chart tabs name themselves, which the Appearance page edits.
     tab_titles: crate::host::tab::title::TabTitleHost,
+    /// The language chosen in this run, which the next start puts in use. `None` until one is
+    /// chosen: the saved choice is then the one in use.
+    language: Option<crate::i18n::Preference>,
     /// The saved assistant settings, read from the store when Settings first needs them.
     ai_prefs: Option<AiPrefs>,
     /// The Claude Code card on the AI page.
@@ -73,6 +82,10 @@ pub struct SettingsHost {
     ai_prefs_read_at: Option<std::time::Instant>,
     /// What the co-pilot is always allowed to do, read with the assistant settings.
     ai_rules: crate::model::copilot::AllowRules,
+    /// The `net.proxy` setting the Network page shows, read again only after a write.
+    network_config: ChangeCached<ProxyConfig>,
+    /// The saved SEC contact address, read again only after a write.
+    sec_contact: ChangeCached<String>,
     /// When the snapshot choices were last read again, for what iCloud Sync applied meanwhile.
     snapshots_read_at: Option<std::time::Instant>,
     state: SettingsState,
@@ -110,6 +123,18 @@ impl SettingsHost {
     /// Opens Settings on the Alpaca page (the Pine Studio's "Open Settings").
     pub fn open_alpaca(&mut self) {
         self.state.section = crate::ui::settings::window::SettingsSection::Alpaca;
+        self.open = true;
+    }
+
+    /// Opens Settings on the SEC EDGAR page (the watchlist's "Set up SEC EDGAR").
+    pub fn open_sec_edgar(&mut self) {
+        self.state.section = crate::ui::settings::window::SettingsSection::SecEdgar;
+        self.open = true;
+    }
+
+    /// Opens Settings on the Oanda page (the symbol picker's "Set up Oanda" notice).
+    pub fn open_oanda(&mut self) {
+        self.state.section = crate::ui::settings::window::SettingsSection::Oanda;
         self.open = true;
     }
 
@@ -203,7 +228,14 @@ impl SettingsHost {
             ai_prefs.claude_code_path.as_deref(),
             self.state.section == crate::ui::settings::window::SettingsSection::Ai,
         );
-        let network_config = store.proxy_config_cached();
+        let network_config = self
+            .network_config
+            .get(store.change_stamp(), || ProxyConfig::load(store));
+        let sec_contact = self.sec_contact.get(store.change_stamp(), || {
+            store
+                .setting::<String>(fundamentals::CONTACT_KEY)
+                .unwrap_or_default()
+        });
         let proxy_status = proxy::status();
         self.collect_network();
         let input = SettingsInput {
@@ -230,11 +262,13 @@ impl SettingsHost {
                 config: &network_config,
                 status: &proxy_status,
             },
+            sec_contact: &sec_contact,
             updates,
             sync,
             trading_hub,
             editor_themes: &self.editor_themes,
             tab_title_style: self.tab_titles.style(),
+            language: self.language.unwrap_or_else(crate::i18n::preference),
             now_ms,
         };
         for action in view(&mut self.state, &input) {
@@ -245,10 +279,24 @@ impl SettingsHost {
                 SettingsAction::Storage(action) => self.apply_storage(action, ctx),
                 SettingsAction::Snapshots(action) => self.apply_snapshots(action, store),
                 SettingsAction::Network(action) => self.apply_network(action, store, ctx),
+                SettingsAction::SetSecContact(contact) => {
+                    self.state.sec_edgar.status =
+                        match store.set_setting(fundamentals::CONTACT_KEY, &contact) {
+                            Ok(()) => {
+                                fundamentals::set_contact(&contact);
+                                None
+                            }
+                            Err(error) => Some(StatusMessage::error(tr!(
+                                "Could not save the settings: {error}",
+                                error = error
+                            ))),
+                        };
+                }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::SavePrefs(prefs)) => {
                     if let Err(error) = prefs.save(store) {
-                        self.state.ai.status = Some(StatusMessage::error(format!(
-                            "Could not save the settings: {error}"
+                        self.state.ai.status = Some(StatusMessage::error(tr!(
+                            "Could not save the settings: {error}",
+                            error = error
                         )));
                     }
                     self.ai_prefs = Some(prefs);
@@ -261,19 +309,21 @@ impl SettingsHost {
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClearHistory) => {
                     self.state.ai.status =
                         Some(match crate::pine_studio::ai::history::store::clear(store) {
-                            Ok(()) => StatusMessage::ok("Saved conversations cleared."),
-                            Err(error) => {
-                                StatusMessage::error(format!("Could not clear them: {error}"))
-                            }
+                            Ok(()) => StatusMessage::ok(tr!("Saved conversations cleared.")),
+                            Err(error) => StatusMessage::error(tr!(
+                                "Could not clear them: {error}",
+                                error = error
+                            )),
                         });
                 }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::ClearCopilotHistory) => {
                     self.state.ai.status =
                         Some(match crate::host::copilot::history::clear(store) {
                             Ok(()) => StatusMessage::ok("Saved co-pilot conversations cleared."),
-                            Err(error) => {
-                                StatusMessage::error(format!("Could not clear them: {error}"))
-                            }
+                            Err(error) => StatusMessage::error(tr!(
+                                "Could not clear them: {error}",
+                                error = error
+                            )),
                         });
                 }
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::RemoveRule(tool)) => {
@@ -297,6 +347,18 @@ impl SettingsHost {
                     // The page draws under the store's lock, so it is written through it.
                     let _ = self.tab_titles.set(Some(store), style);
                 }
+                SettingsAction::SetLanguage(preference) => {
+                    // Taken as the choice even when the save fails, so the card offers the restart
+                    // for what was picked.
+                    self.language = Some(preference);
+                    let _ = crate::host::language::save(store, preference);
+                }
+                SettingsAction::SetChartTimezone(tz) => {
+                    // Applied in memory even when the save fails, like the theme and language.
+                    crate::model::timezone::set_active_timezone(tz);
+                    let _ = store.set_chart_timezone(tz);
+                }
+                SettingsAction::Restart => out.push(SettingsHostAction::Restart),
                 SettingsAction::UpdateNotifications(settings) => {
                     out.push(SettingsHostAction::UpdateNotifications(settings));
                 }
@@ -331,8 +393,9 @@ impl SettingsHost {
     fn apply_network(&mut self, action: NetworkAction, store: &Store, ctx: &egui::Context) {
         let NetworkAction::Save { config, password } = action;
         if let Err(error) = config.save(store) {
-            self.state.network.status = Some(StatusMessage::error(format!(
-                "Could not save the settings: {error}"
+            self.state.network.status = Some(StatusMessage::error(tr!(
+                "Could not save the settings: {error}",
+                error = error
             )));
             return;
         }
@@ -351,10 +414,10 @@ impl SettingsHost {
             return;
         };
         self.state.network.status = Some(match report {
-            ApplyReport::PasswordSaved => StatusMessage::ok(crate::platform::saved_securely()),
-            ApplyReport::PasswordNotKept(error) => StatusMessage::error(format!(
-                "The password could not be saved for later ({}). It works until you quit DegenView.",
-                error.0
+            ApplyReport::PasswordSaved => StatusMessage::saved_securely(),
+            ApplyReport::PasswordNotKept(error) => StatusMessage::error(tr!(
+                "The password could not be saved for later ({error}). It works until you quit DegenView.",
+                error = error.0
             )),
         });
     }
@@ -406,66 +469,60 @@ impl SettingsHost {
     fn apply_snapshots(&mut self, action: SnapshotsAction, store: &Store) {
         let held = Some(store);
         // The row a result is about, if it is about one, and what to say.
-        let (row, result): (Option<&'static str>, Result<String, String>) = match action {
-            SnapshotsAction::SetProvider(provider) => (
-                None,
-                self.snapshots
-                    .set_provider(held, provider)
-                    .map(|()| String::new()),
-            ),
-            SnapshotsAction::Save {
-                provider,
-                fields,
-                secrets,
-            } => {
-                let result = self
-                    .snapshots
-                    .set_fields(held, provider, &fields)
-                    .and_then(|()| {
-                        secrets.iter().try_for_each(|(key, value)| {
-                            self.snapshots.save_secret(provider, key, value)
-                        })
-                    });
-                if result.is_ok() {
-                    self.state.snapshots.saved(provider);
+        let (row, result): (Option<&'static str>, Result<Option<StatusMessage>, String>) =
+            match action {
+                SnapshotsAction::SetProvider(provider) => (
+                    None,
+                    self.snapshots.set_provider(held, provider).map(|()| None),
+                ),
+                SnapshotsAction::Save {
+                    provider,
+                    fields,
+                    secrets,
+                } => {
+                    let result =
+                        self.snapshots
+                            .set_fields(held, provider, &fields)
+                            .and_then(|()| {
+                                secrets.iter().try_for_each(|(key, value)| {
+                                    self.snapshots.save_secret(provider, key, value)
+                                })
+                            });
+                    if result.is_ok() {
+                        self.state.snapshots.saved(provider);
+                    }
+                    (
+                        Some(provider),
+                        result.map(|()| {
+                            Some(if secrets.is_empty() {
+                                StatusMessage::saved()
+                            } else {
+                                StatusMessage::saved_securely()
+                            })
+                        }),
+                    )
                 }
-                (
+                SnapshotsAction::RemoveSecret { provider, field } => (
                     Some(provider),
-                    result.map(|()| {
-                        if secrets.is_empty() {
-                            "Saved".to_owned()
-                        } else {
-                            crate::platform::saved_securely().to_string()
-                        }
-                    }),
-                )
-            }
-            SnapshotsAction::RemoveSecret { provider, field } => (
-                Some(provider),
-                self.snapshots
-                    .remove_secret(provider, field)
-                    .map(|()| "Removed".to_owned()),
-            ),
-            SnapshotsAction::IncludeTrading(include) => (
-                None,
-                self.snapshots
-                    .set_include_trading(held, include)
-                    .map(|()| String::new()),
-            ),
-            SnapshotsAction::Scale(scale) => (
-                None,
-                self.snapshots
-                    .set_scale(held, scale)
-                    .map(|()| String::new()),
-            ),
-            SnapshotsAction::ForgetConsent => (
-                None,
-                self.snapshots.forget_consent(held).map(|()| String::new()),
-            ),
-        };
+                    self.snapshots
+                        .remove_secret(provider, field)
+                        .map(|()| Some(StatusMessage::removed())),
+                ),
+                SnapshotsAction::IncludeTrading(include) => (
+                    None,
+                    self.snapshots
+                        .set_include_trading(held, include)
+                        .map(|()| None),
+                ),
+                SnapshotsAction::Scale(scale) => {
+                    (None, self.snapshots.set_scale(held, scale).map(|()| None))
+                }
+                SnapshotsAction::ForgetConsent => {
+                    (None, self.snapshots.forget_consent(held).map(|()| None))
+                }
+            };
         let status = match result {
-            Ok(text) if text.is_empty() => None,
-            Ok(text) => Some(StatusMessage::ok(text)),
+            Ok(status) => status,
             Err(error) => Some(StatusMessage::error(error)),
         };
         match row {
@@ -594,7 +651,12 @@ impl SettingsHost {
             self.secrets.set_secret(target_id, &result.secret)
         };
         match secret_written {
-            Ok(()) => self.state.webhooks.save_succeeded(),
+            Ok(()) => {
+                // A test, in flight or finished, was of the endpoint as it was.
+                self.tests.retain(|(id, _)| *id != target_id);
+                self.state.webhooks.forget(target_id);
+                self.state.webhooks.save_succeeded();
+            }
             Err(error) => {
                 let _ = store.replace_webhook_endpoints(&original);
                 self.state.webhooks.save_failed(error.0);

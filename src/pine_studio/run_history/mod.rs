@@ -9,11 +9,12 @@ pub mod panel;
 pub mod record;
 pub mod store;
 
-use crate::model::DataSource;
+use crate::i18n::tr;
 use crate::model::pine::instance::StoredInput;
 use crate::pine::compiler::program::InputValue;
 use crate::pine::strategy::optimizer::space::{Axis, Range};
 use crate::pine::strategy::optimizer::{Cell, Figures, Heatmap, Metric, Row};
+use degenview_market_core::DataSource;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -85,9 +86,9 @@ impl Origin {
 
     pub fn title(self) -> &'static str {
         match self {
-            Origin::Preview => "Preview",
+            Origin::Preview => tr!("Preview"),
             Origin::Assistant => "Assistant",
-            Origin::Optimizer => "Optimizer",
+            Origin::Optimizer => tr!("Optimizer"),
             Origin::AssistantOptimizer => "Assistant optimizer",
         }
     }

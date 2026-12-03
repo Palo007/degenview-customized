@@ -1,6 +1,7 @@
 mod alert;
 mod background;
 mod commands;
+mod financials;
 mod mcp;
 mod pine;
 mod repaint_log;
@@ -22,6 +23,7 @@ use crate::app::tabs::TabContent;
 use crate::app::tabs::TabSlot;
 use crate::app::tabs::TabState;
 use crate::app::window::settings_viewport_id;
+use crate::clock::now_ms;
 use crate::host::alert::AlertHost;
 use crate::host::editor_theme::EditorThemeHost;
 use crate::host::paper::PaperHost;
@@ -36,8 +38,6 @@ use crate::host::tab::title::TabTitleHost;
 use crate::host::tab::window::Placement;
 use crate::host::tradingview::offer::ImportOffer;
 use crate::host::update::UpdateHost;
-use crate::lock::lock;
-use crate::model::Timeframe;
 use crate::model::alert::AlertState;
 use crate::model::alert::pine::ChartKey;
 use crate::model::watchlist::WatchlistInstrument;
@@ -51,6 +51,8 @@ use crate::store::SharedStore;
 use crate::store::watchlist::WatchlistStore;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::workspace::ChartWorkspace;
+use degenview_market_core::Timeframe;
+use degenview_market_core::lock::lock;
 use eframe::egui;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -69,17 +71,14 @@ fn open_system_settings(pane: &str) {
         .spawn();
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 #[derive(Clone, Debug, PartialEq)]
 enum AppAction {
+    /// An import added Pine scripts to the library.
+    ScriptsImported,
     /// Quit, after asking about unsaved scripts.
     Quit,
+    /// Quit, after asking about unsaved scripts, and open the app again.
+    Restart,
     /// A Pine Studio answered the "save changes?" question a quit raised.
     QuitDecided {
         proceed: bool,
@@ -88,12 +87,13 @@ enum AppAction {
     OpenPine,
     /// The offer to import from TradingView was taken.
     AcceptImportOffer,
-    /// A TradingView import added Pine scripts to the library, which iCloud Sync should look at.
-    ScriptsImported,
     /// Open the Pine Studio on the source of a Pine logs message.
     OpenPineSource(crate::model::pine::logs_view::SourceTarget),
     /// Open Settings on the Alpaca page.
     OpenAlpacaSettings,
+    OpenSecSettings,
+    /// Open Settings on the Oanda page.
+    OpenOandaSettings,
     OpenBrokerSettings,
     /// Open Settings on the AI Assistant page.
     OpenAiSettings,
@@ -114,6 +114,11 @@ enum AppAction {
     DeleteScript(u64),
     /// Open Settings on the Notifications page.
     OpenNotificationSettings,
+    /// Show a stock's financials.
+    OpenFinancials(
+        degenview_market_core::InstrumentId,
+        Option<crate::ui::fundamentals::financials::Place>,
+    ),
     /// The price-alert sheet in a chart window saved an alert.
     SavePriceAlert {
         alert: Box<crate::model::alert::PriceAlert>,
@@ -176,6 +181,10 @@ pub struct DegenViewApp {
     snapshots: SnapshotHost,
     /// The forced-liquidation feed every window's panel reads.
     liquidations: crate::host::liquidation::LiquidationHost,
+    /// The Financials window.
+    financials: financials::FinancialsWindow,
+    /// Corporate events for every window's stock charts; absent without a cache folder.
+    fundamentals: Option<crate::host::fundamentals::FundamentalsHost>,
     /// The taker-flow feed every window's panel reads.
     taker_flow: crate::host::taker_flow::TakerFlowHost,
     /// The order-book feeds, one per market a panel is looking at.
@@ -192,6 +201,9 @@ pub struct DegenViewApp {
     updates: UpdateHost,
     /// The one-time offer to import from TradingView.
     import_offer: ImportOffer,
+    /// Set by Settings' Restart: open the app again when it exits, so a choice that applies at
+    /// startup takes effect. Cleared when the quit is called off.
+    reopen_on_exit: bool,
     /// iCloud Sync: applies other Macs' changes and carries out the Settings page's requests.
     sync: crate::host::sync::SyncHost,
     /// The Pine Studio's library as last seen by sync, to notice a save.
@@ -200,7 +212,10 @@ pub struct DegenViewApp {
     actions: Arc<Mutex<Vec<AppAction>>>,
     session: SessionState,
     /// The root window is a hidden 1×1 surface; it is asked to hide once, because every viewport
-    /// command asks egui for another frame.
+    /// command asks egui for another frame. Windows, macOS and X11 show it for eframe's first frame
+    /// and this hides it. Wayland cannot hide a window, so the root is built hidden and
+    /// `degenview-eframe` (eframe with a Wayland fix) never presents it there; it never maps, and its
+    /// passes never wait on frame callbacks.
     root_hidden: bool,
 }
 
@@ -217,7 +232,7 @@ impl DegenViewApp {
             .unwrap_or_default();
         crate::ui::theme::install(&creation.egui_ctx, app_theme);
         if let Ok(store) = store.lock() {
-            crate::model::DataSource::set_disabled(&store.disabled_sources());
+            degenview_market_core::DataSource::set_disabled(&store.disabled_sources());
         }
         egui_extras::install_image_loaders(&creation.egui_ctx);
         crate::service::annotation::asset_host::install(
@@ -314,7 +329,7 @@ impl DegenViewApp {
         }));
         let sync = {
             let ctx = creation.egui_ctx.clone();
-            let backups = crate::store::data_dir()
+            let backups = crate::paths::data_dir()
                 .map(|dir| dir.join("SyncBackups"))
                 .unwrap_or_else(|| std::env::temp_dir().join("DegenViewSyncBackups"));
             crate::host::sync::SyncHost::new(
@@ -332,7 +347,8 @@ impl DegenViewApp {
         };
         let actions = Arc::new(Mutex::new(Vec::new()));
         let notifier = macos_notifications::default_notifier();
-        let alerts = AlertCoordinator::new(alert_host, Arc::clone(&notifier), fx_rates);
+        let alerts =
+            AlertCoordinator::new(alert_host, Arc::clone(&notifier), Arc::clone(&fx_rates));
 
         let (saved_tabs, saved_next_id) = {
             let store = lock(&store);
@@ -427,6 +443,11 @@ impl DegenViewApp {
         if saved_window.is_some_and(|(_, maximized)| maximized) {
             tabs.windows().open_maximized();
         }
+        let sec_contact = lock(&store)
+            .setting::<String>(crate::service::fundamentals::CONTACT_KEY)
+            .unwrap_or_default();
+        let fundamentals =
+            crate::host::fundamentals::FundamentalsHost::start(&creation.egui_ctx, &sec_contact);
         Self {
             tabs,
             store,
@@ -442,7 +463,11 @@ impl DegenViewApp {
             settings_host,
             snapshots,
             liquidations: crate::host::liquidation::LiquidationHost::default(),
-            taker_flow: crate::host::taker_flow::TakerFlowHost::default(),
+            fundamentals,
+            financials: Default::default(),
+            taker_flow: crate::host::taker_flow::TakerFlowHost::new(
+                crate::service::taker_flow::euro_rate(fx_rates),
+            ),
             depth: crate::host::depth::DepthHost::default(),
             editor_themes,
             mcp,
@@ -450,6 +475,7 @@ impl DegenViewApp {
             pine_host,
             updates,
             import_offer,
+            reopen_on_exit: false,
             sync,
             script_signature: 0,
             notifier,
@@ -476,6 +502,16 @@ impl eframe::App for DegenViewApp {
         self.sync_viewports(ctx);
         self.sync_settings_viewport(ctx);
         self.sync_alerts_viewport(ctx);
+        self.financials.sync_viewport(
+            ctx,
+            self.fundamentals
+                .clone()
+                .map(|fundamentals| financials::Sources {
+                    fundamentals,
+                    quotes: self.quote_book.clone(),
+                    coordinator: self.quote_coordinator.clone(),
+                }),
+        );
         self.tick_alerts(ctx);
         // Runs once per frame (not in `ui`, which also fires for the root viewport).
         self.tick_pine(ctx);
@@ -533,6 +569,11 @@ impl eframe::App for DegenViewApp {
         // written about once a second, so a quit would lose the final moments).
         self.mcp.shutdown();
         if let Err(error) = self.updates.relaunch_if_armed() {
+            eprintln!("{error}");
+        }
+        if self.reopen_on_exit
+            && let Err(error) = crate::service::update::install::relaunch_running_app()
+        {
             eprintln!("{error}");
         }
     }

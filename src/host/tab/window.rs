@@ -7,11 +7,13 @@
 //! `DegenViewApp::process_commands`.
 
 use super::saved_window::SavedWindow;
-use crate::lock::lock;
 use crate::model::tab::window_frames::{Frame, FrameMemory, Layout, Sample};
-use crate::model::tab::windows::{TabId, TabWindow, TabWindows, WindowId};
+use crate::model::tab::windows::{
+    LAST_WINDOW_QUITS, TabId, TabWindow, TabWindows, WindowClose, WindowId,
+};
 use crate::ui::window::chrome;
 use crate::ui::window::tab_bar::{self, TabBarEvent};
+use degenview_market_core::lock::lock;
 use eframe::egui::{self, Pos2, Rect, Vec2, ViewportCommand, ViewportId, vec2};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -67,7 +69,8 @@ pub enum TabRequest {
     New(WindowId),
     /// Close one tab (a Pine Studio with edits asks first).
     Close(TabId),
-    /// The OS close button: close every tab of the window.
+    /// The OS close button: `TabWindowHost::close_window` says whether it quits or closes the
+    /// window's tabs.
     CloseWindow(WindowId),
     /// The settings button or its shortcut (Windows and Linux): show the Settings window.
     OpenSettings,
@@ -256,13 +259,6 @@ impl TabWindowHost {
             .collect()
     }
 
-    /// Whether `window` is the only one open, so its close button quits the app.
-    pub fn is_last_window(&self, window: WindowId) -> bool {
-        let state = self.lock();
-        let windows = state.windows.windows();
-        windows.len() == 1 && windows[0].id == window
-    }
-
     /// Makes every window open now come up maximized (the last run ended that way).
     pub fn open_maximized(&self) {
         let mut state = self.lock();
@@ -369,6 +365,11 @@ impl TabWindowHost {
 
     pub fn request_close_window(&self, window: WindowId) {
         self.lock().requests.push(TabRequest::CloseWindow(window));
+    }
+
+    /// What the OS close button of `window` means on this platform.
+    pub fn close_window(&self, window: WindowId) -> WindowClose {
+        self.lock().windows.close_window(window, LAST_WINDOW_QUITS)
     }
 
     /// The tabs of `window`, for closing them one by one.
@@ -737,7 +738,11 @@ impl TabWindowHost {
             }
         }
         for (viewport, command) in commands {
-            ctx.send_viewport_cmd_to(viewport, command);
+            if command == ViewportCommand::StartDrag {
+                chrome::start_window_drag(ctx, viewport);
+            } else {
+                ctx.send_viewport_cmd_to(viewport, command);
+            }
         }
         for viewport in repaint {
             ctx.request_repaint_of(viewport);
@@ -923,15 +928,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_lone_window_is_the_last() {
-        let host = TabWindowHost::restore([1, 2], Placement::default());
-        let first = host.focused_window().unwrap();
-        assert!(host.is_last_window(first));
-        host.apply(first, vec![TabBarEvent::MoveToNewWindow(2)]);
-        assert!(!host.is_last_window(first));
-    }
-
-    #[test]
     fn restore_opens_one_window_with_every_tab() {
         let host = TabWindowHost::restore([4, 2, 7], Placement::default());
         let windows = host.snapshot();
@@ -952,6 +948,18 @@ mod tests {
         host.add_tab(3);
         assert_eq!(host.window_of(3), Some(second));
         assert_eq!(host.ordered_tabs(), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn the_os_close_of_the_only_window_follows_the_platform_policy() {
+        let host = TabWindowHost::restore([1, 2], Placement::default());
+        let window = host.focused_window().unwrap();
+        let expected = if LAST_WINDOW_QUITS {
+            WindowClose::Quit
+        } else {
+            WindowClose::CloseTabs
+        };
+        assert_eq!(host.close_window(window), expected);
     }
 
     #[test]

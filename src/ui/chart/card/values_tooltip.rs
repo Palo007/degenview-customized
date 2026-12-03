@@ -139,20 +139,21 @@ impl ChartCard {
         }
         if let Some(bands) = &series.bollinger {
             for (name, values) in [
-                ("BB upper", &bands.upper),
-                ("BB basis", &bands.middle),
-                ("BB lower", &bands.lower),
+                (tr!("BB upper"), &bands.upper),
+                (tr!("BB basis"), &bands.middle),
+                (tr!("BB lower"), &bands.lower),
             ] {
                 if let Some(value) = at(values) {
                     rows.push((name.to_owned(), price_format.format(value)));
                 }
             }
         }
-        if let Some(value) = at(&series.rsi) {
-            rows.push(("RSI".to_owned(), format!("{value:.2}")));
-        }
         if let Some(flip) = series.trend_flips.get(index).copied().flatten() {
-            let name = if flip { "Bullish flip" } else { "Bearish flip" };
+            let name = if flip {
+                tr!("Bullish flip")
+            } else {
+                tr!("Bearish flip")
+            };
             rows.push(("Supertrend".to_owned(), name.to_owned()));
         }
         // The scripts' plots that ask for the data window, on the chart and in their panes, at the
@@ -173,7 +174,7 @@ impl ChartCard {
                     .title
                     .clone()
                     .filter(|title| !title.is_empty())
-                    .unwrap_or_else(|| "Plot".to_owned());
+                    .unwrap_or_else(|| tr!("Plot").to_owned());
                 let row = (name, price_format.format(value));
                 if !rows.contains(&row) {
                     rows.push(row);
@@ -199,7 +200,7 @@ impl ChartCard {
         };
         let (rows, bar_rows) = self.values_rows(style, info, index, candle, show_volume);
         let font = FontId::monospace(11.0);
-        let mut when = style.clock(candle.open_time, self.shows_clock());
+        let mut when = self.time_text(candle.open_time);
         if let Some(tag) = self.session_tag(candle.open_time) {
             when = format!("{when} · {tag}");
         }
@@ -221,7 +222,7 @@ impl ChartCard {
             job.wrap.break_anywhere = true;
             painter.layout_job(job)
         };
-        let bar_color = self.bar_color(candle, previous_close);
+        let bar_color = self.bar_colors(info.chart_type).of(candle, previous_close);
         // Rows in order while they fit, keeping room for the counter when some are left out.
         let mut shown: Vec<(&str, std::sync::Arc<egui::Galley>, f32)> = Vec::new();
         let mut used = 0.0;
@@ -275,7 +276,7 @@ impl ChartCard {
         if hidden > 0 && used + ROW_GAP + row_height <= spare {
             used += ROW_GAP + row_height;
             cells.push((
-                cut(format!("+{hidden} more")),
+                cut(tr!("+{hidden} more", hidden = hidden)),
                 painter.layout_no_wrap(String::new(), font.clone(), theme::text_primary()),
                 row_height,
             ));

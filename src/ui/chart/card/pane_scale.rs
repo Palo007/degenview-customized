@@ -10,7 +10,7 @@
 
 use crate::model::chart::pane::PaneZoom;
 use crate::pine::compiler::program::VisualOutput;
-use crate::ui::pine::geometry::{PaneFit, PaneWindow, pane_value_range};
+use crate::ui::pine::geometry::{PaneFit, VisibleBars, pane_fit_range};
 
 /// Padding of a pane's range, as a share of it: roomy when level lines and drawings are in it, tight
 /// when the pane is fitted to the plotted values alone.
@@ -35,12 +35,13 @@ impl PaneView {
             PaneFit::Everything => EVERYTHING_PADDING,
             PaneFit::Visible => VISIBLE_PADDING,
         };
-        let window = PaneWindow {
+        let visible = VisibleBars {
             count: shown,
             tail: self.tail,
+            future: 0,
         };
         self.zoom
-            .apply(pane_value_range(pine, window, self.fit, padding))
+            .apply(pane_fit_range(pine, visible, self.fit, padding))
     }
 }
 

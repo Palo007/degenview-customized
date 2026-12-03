@@ -9,13 +9,14 @@ mod tiles;
 
 pub use tabs::Tab;
 
-use crate::model::market::trend::Trend;
+use crate::i18n::tr;
 use crate::model::watchlist::WatchlistInstrument;
-use crate::model::{DataSource, InstrumentId, Timeframe};
 use crate::ui::chart::picker_kit::recents::RecentMarket;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
+use degenview_market_core::market::trend::Trend;
+use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use eframe::egui::{self, Color32, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use std::collections::HashMap;
 
@@ -141,7 +142,7 @@ fn centred<R>(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
 fn hero(ui: &mut Ui, has_history: bool) {
     centred_line(
         ui,
-        "Start a new chart",
+        tr!("Start a new chart"),
         size::TITLE2 + 11.0,
         SEMIBOLD,
         theme::text_primary(),
@@ -150,9 +151,9 @@ fn hero(ui: &mut Ui, has_history: bool) {
     centred_line(
         ui,
         if has_history {
-            "Search a market, or pick up where you left off."
+            tr!("Search a market, or pick up where you left off.")
         } else {
-            "Search crypto, stocks and prediction markets."
+            tr!("Search crypto, stocks and prediction markets.")
         },
         size::BODY + 2.0,
         REGULAR,
@@ -173,7 +174,7 @@ fn centred_line(ui: &mut Ui, text: &str, font: f32, weight: f32, color: Color32)
 
 /// The way in for someone who already has charts elsewhere: a quiet, centred link.
 fn import_link(ui: &mut Ui) -> egui::Response {
-    let text = "Import from TradingView\u{2026}";
+    let text = tr!("Import from TradingView\u{2026}");
     let galley = kit::galley(
         ui,
         text,
@@ -208,8 +209,8 @@ fn import_link(ui: &mut Ui) -> egui::Response {
 fn launcher(ui: &mut Ui) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), LAUNCHER_HEIGHT), Sense::click());
-    let response = crate::ui::accessibility::label(response, "Search markets")
-        .on_hover_text("Search markets")
+    let response = crate::ui::accessibility::label(response, tr!("Search markets"))
+        .on_hover_text(tr!("Search markets"))
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     let hovered = response.hovered();
     tiles::surface(ui, rect, rect.height() / 2.0, hovered);
@@ -242,7 +243,7 @@ fn launcher(ui: &mut Ui) -> egui::Response {
     );
     let prompt = kit::galley(
         ui,
-        "Search crypto, stocks, prediction markets…",
+        tr!("Search crypto, stocks, prediction markets…"),
         size::BODY + 2.0,
         REGULAR,
         theme::text_secondary(),
@@ -277,6 +278,9 @@ mod tests {
             symbol: symbol.into(),
             full_symbol: symbol.into(),
             source: DataSource::Binance,
+            base: None,
+            quote: None,
+            names: Default::default(),
         }
     }
 
@@ -352,6 +356,7 @@ mod tests {
 
     #[test]
     fn suggestions_always_include_stocks() {
+        use degenview_market_core::market::well_known;
         let trends = HashMap::new();
         let input = EmptyStateInput {
             favorites: &[],
@@ -360,7 +365,9 @@ mod tests {
             layouts: &[],
             trends: &trends,
         };
-        assert_eq!(wanted(&input, Tab::Suggestions), 20);
+        // Every starter coin and stock asks for its week.
+        let starters = well_known::COINS.len() + well_known::STOCKS.len();
+        assert_eq!(wanted(&input, Tab::Suggestions), starters);
     }
 
     #[test]
@@ -401,6 +408,7 @@ mod tests {
     fn gallery_of_the_page() {
         use crate::ui::render_tests::{Screen, gallery_dir};
         use crate::ui::theme::AppTheme;
+        use degenview_market_core::market::well_known;
         if gallery_dir().is_none() {
             return;
         }
@@ -428,10 +436,7 @@ mod tests {
         ];
         // A week for every market on the page: some climbing, some falling.
         let mut trends = HashMap::new();
-        let symbols = [
-            "BTC", "ETH", "SOL", "BNB", "XRP", "ADA", "DOGE", "AVAX", "DOT", "LINK",
-        ];
-        for (index, base) in symbols.iter().enumerate() {
+        for (index, base) in well_known::COINS.map(|coin| coin.ticker).iter().enumerate() {
             let slope = if index % 4 == 1 { -0.6 } else { 1.0 };
             let week: Vec<f32> = (0..7)
                 .map(|day| 10.0 + slope * day as f32 + ((day * 5 + index * 3) % 4) as f32 * 0.7)
@@ -443,11 +448,10 @@ mod tests {
                 );
             }
         }
-        for (index, ticker) in [
-            "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "SPY", "QQQ", "AMD",
-        ]
-        .into_iter()
-        .enumerate()
+        for (index, ticker) in well_known::STOCKS
+            .map(|stock| stock.ticker)
+            .into_iter()
+            .enumerate()
         {
             let slope = if index % 3 == 1 { -0.5 } else { 0.8 };
             let week: Vec<f32> = (0..7)

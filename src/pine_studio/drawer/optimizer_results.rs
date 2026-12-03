@@ -3,6 +3,7 @@
 //! feeds the Monte Carlo card. Everything is borrowed from `optimizer::View`; clicks come back as
 //! `Action`s.
 
+use crate::i18n::tr;
 use super::optimizer::thousands;
 use super::simulation::simulation_card;
 use super::tab_chrome::{self as chrome, SECTION, card, hairline};
@@ -216,13 +217,13 @@ fn header_text(kind: Kind, axes: &[Axis], metric: Metric, wide: bool) -> String 
     match kind {
         Kind::Rank => "#".to_owned(),
         Kind::Axis(i) => axes.get(i).map_or_else(String::new, |a| a.title.clone()),
-        Kind::Score => metric.title().to_owned(),
-        Kind::OutOfSample if wide => "Out-of-sample".to_owned(),
-        Kind::OutOfSample => "OOS".to_owned(),
-        Kind::Trades => "Trades".to_owned(),
-        Kind::Net => "Net profit".to_owned(),
-        Kind::ProfitFactor => "PF".to_owned(),
-        Kind::MaxDrawdown => "Max DD".to_owned(),
+        Kind::Score => crate::pine_studio::optimizer::metric_label(metric).to_owned(),
+        Kind::OutOfSample if wide => tr!("Out-of-sample").to_owned(),
+        Kind::OutOfSample => tr!("OOS").to_owned(),
+        Kind::Trades => tr!("Trades").to_owned(),
+        Kind::Net => tr!("Net profit").to_owned(),
+        Kind::ProfitFactor => tr!("PF").to_owned(),
+        Kind::MaxDrawdown => tr!("Max DD").to_owned(),
     }
 }
 
@@ -262,7 +263,7 @@ pub(super) fn show(ui: &mut Ui, view: &View) -> Vec<Action> {
         return actions;
     }
     ui.add_space(SECTION);
-    chrome::caption(ui, "Results");
+    chrome::caption(ui, tr!("Results"));
     let split = view.rows.iter().any(|r| r.out_of_sample.is_some());
     let wide = ui.available_width() >= WIDE;
     let title_chars: Vec<usize> = view.axes.iter().map(|a| a.title.chars().count()).collect();
@@ -390,7 +391,7 @@ fn data_row(
 }
 
 fn selected_card(ui: &mut Ui, view: &View, pos: usize, actions: &mut Vec<Action>) {
-    chrome::caption(ui, "Selected inputs");
+    chrome::caption(ui, tr!("Selected inputs"));
     let row = &view.rows[pos];
     let inputs = view
         .axes
@@ -410,7 +411,7 @@ fn selected_card(ui: &mut Ui, view: &View, pos: usize, actions: &mut Vec<Action>
             .wrap(),
         );
         ui.add_space(8.0);
-        if kit::push_button(ui, None, "Apply these inputs", row.in_sample.is_ok()).clicked() {
+        if kit::push_button(ui, None, tr!("Apply these inputs"), row.in_sample.is_ok()).clicked() {
             actions.push(Action::Apply(pos));
         }
         ui.add_space(8.0);
@@ -421,7 +422,7 @@ fn selected_card(ui: &mut Ui, view: &View, pos: usize, actions: &mut Vec<Action>
                     ui.spacing_mut().item_spacing.x = 8.0;
                     ui.add(LoadingIndicator::new().size(14.0));
                     ui.label(kit::text(
-                        "Running these inputs on every bar",
+                        tr!("Running these inputs on every bar"),
                         kit::size::CAPTION,
                         kit::REGULAR,
                         theme::text_secondary(),

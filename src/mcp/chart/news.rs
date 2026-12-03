@@ -8,7 +8,8 @@ use crate::model::annotation::news_note::{
     MAX_BODY, MAX_SITE, MAX_SOURCE_TITLE, MAX_SOURCES, MAX_TITLE, MAX_URL, NewsNote, NewsSource,
     clean_url,
 };
-use crate::model::{Anchor, Drawing, Geometry, Kline};
+use crate::model::{Anchor, Drawing, Geometry};
+use degenview_market_core::Kline;
 use schemars::JsonSchema;
 use serde::Deserialize;
 

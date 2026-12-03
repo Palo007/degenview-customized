@@ -238,6 +238,28 @@ fn percent_uses_a_real_minus() {
 }
 
 #[test]
+fn a_fetch_on_its_way_is_dropped_with_the_market_or_timeframe_it_was_for() {
+    let mut preview = state();
+    let in_flight = || Some(crate::service::work_queue::start(None, || Ok(Vec::new())));
+    preview.inbox = in_flight();
+    preview.loading = true;
+    preview.select_timeframe(Timeframe::WEEK_1);
+    assert!(preview.inbox.is_none() && !preview.loading);
+    assert!(
+        preview.want_fetch(),
+        "the new timeframe is asked for at once"
+    );
+
+    preview.inbox = in_flight();
+    preview.select_market(PreviewMarket {
+        ticker: "AAPL".into(),
+        source: DataSource::Alpaca,
+    });
+    assert!(preview.inbox.is_none());
+    assert!(preview.want_fetch());
+}
+
+#[test]
 fn a_finished_run_counts_only_when_every_part_matches() {
     use crate::host::pine::chart::FinishedRun;
     use crate::pine::compiler::program::VisualOutput;
@@ -280,7 +302,7 @@ fn applying_a_stored_run_sets_present_inputs_and_notes_a_missing_one() {
     s.input_schema = crate::pine::compiler::compile(
         "//@version=6\nstrategy(\"s\")\nlen = input.int(10, \"Len\")\n",
         crate::pine::syntax::token::Limits::default(),
-        &crate::pine_studio::library::registry::LibraryRegistry,
+        &crate::store::scripts::registry::LibraryRegistry,
     )
     .input_schema;
     let row = |id: &str, value| InputRow {

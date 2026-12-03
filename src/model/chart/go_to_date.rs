@@ -1,6 +1,6 @@
 //! The date typed into "Go to date": parsed in pure code, then turned into a time for a chart.
 
-use crate::format::{civil_from_days, days_from_civil};
+use degenview_market_core::calendar::{civil_from_days, days_from_civil};
 
 /// A calendar date and an optional time of day, as typed. Where it lands in time depends on the
 /// chart's zone, which only the caller knows.

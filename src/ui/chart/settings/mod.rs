@@ -5,6 +5,7 @@ mod appearance;
 pub use appearance::{SESSION_MODES, session_label};
 pub(in crate::ui) mod canvas;
 pub(in crate::ui) mod compare;
+mod events;
 mod indicators;
 pub(in crate::ui) mod overlay;
 pub mod overlay_popover;
@@ -16,14 +17,17 @@ pub mod templates;
 use super::card::ChartCard;
 use super::settings::compare::CompareInput;
 use super::settings::templates::{TemplateAction, TemplateState};
+use crate::i18n::tr;
+use crate::model::IndicatorConfig;
 use crate::model::chart::price_scale::PriceScaleMode;
-use crate::model::{DataSource, IndicatorConfig};
+use crate::model::pine::command::{NewScript, ScriptCommand};
 use crate::store::SharedStore;
 use crate::ui::icons::Icon;
 use crate::ui::kit::sheet;
 use crate::ui::kit::{self, TabItem};
 use crate::ui::theme;
 use appearance::appearance_page;
+use degenview_market_core::DataSource;
 use eframe::egui::{self, Align, Id, Layout, Margin, Rect, Sense, Ui, Vec2, vec2};
 use indicators::indicators_page;
 use scripts::scripts_page;
@@ -50,34 +54,53 @@ pub enum Tab {
     Canvas,
     /// The markets compared on the chart.
     Overlays,
+    /// The corporate events marked on a stock's chart.
+    Events,
 }
 
 impl Tab {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Indicators,
         Self::Scripts,
         Self::Overlays,
         Self::Appearance,
         Self::Canvas,
+        Self::Events,
     ];
 
     /// The pages a chart from `source` offers: CoinMarketCap's indices take no indicators or
-    /// scripts.
+    /// compared markets, a line chart takes no scripts, and only a stock has corporate events.
     fn for_source(source: DataSource) -> &'static [Self] {
         if source == DataSource::CoinMarketCap {
             &[Self::Appearance, Self::Canvas]
-        } else {
+        } else if !source.takes_indicators() {
+            &[
+                Self::Indicators,
+                Self::Overlays,
+                Self::Appearance,
+                Self::Canvas,
+            ]
+        } else if source == DataSource::Alpaca {
             &Self::ALL
+        } else {
+            &[
+                Self::Indicators,
+                Self::Scripts,
+                Self::Overlays,
+                Self::Appearance,
+                Self::Canvas,
+            ]
         }
     }
 
     fn title(self) -> &'static str {
         match self {
-            Self::Indicators => "Indicators",
-            Self::Scripts => "Scripts",
-            Self::Appearance => "Appearance",
-            Self::Canvas => "Canvas",
-            Self::Overlays => "Compare",
+            Self::Indicators => tr!("Indicators"),
+            Self::Scripts => tr!("Scripts"),
+            Self::Appearance => tr!("Appearance"),
+            Self::Canvas => tr!("Canvas"),
+            Self::Overlays => tr!("Compare"),
+            Self::Events => tr!("Events"),
         }
     }
 
@@ -88,6 +111,7 @@ impl Tab {
             Self::Appearance => Icon::Palette,
             Self::Canvas => Icon::MacWindow,
             Self::Overlays => Icon::Compare,
+            Self::Events => Icon::Calendar,
         }
     }
 }
@@ -114,8 +138,6 @@ pub struct ChartSettingsContext<'a> {
     pub title: &'a str,
     pub symbol: &'a str,
     pub source: DataSource,
-    /// How many candles the chart has loaded, for the RSI warm-up note.
-    pub loaded_candles: usize,
     pub indicators: &'a mut IndicatorConfig,
     pub card: &'a mut ChartCard,
     /// The chart's price-scale mode, which is not part of its appearance.
@@ -126,16 +148,22 @@ pub struct ChartSettingsContext<'a> {
     pub session: Option<crate::model::SessionMode>,
     /// Where chart templates are kept.
     pub store: &'a SharedStore,
+    /// Why some of the stock's corporate events could not be loaded.
+    pub events_errors: &'a [degenview_fundamentals::Error],
 }
 
 /// What the sheet asks the workspace to do.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ChartSettingsAction {
     Done,
     RemoveChart,
     OpenPineStudio,
     /// Open (or put away) the Inputs and Style popover of an applied script, pointing at `Rect`.
     ConfigureScript(u64, Rect),
+    /// Put a script on the chart.
+    AddScript(NewScript),
+    /// Change a script on the chart.
+    Script(ScriptCommand),
     /// Take an applied script off the chart, with its drawings.
     RemoveScript(u64),
     /// Give every chart of the workspace this look.
@@ -184,6 +212,7 @@ pub fn show(
                             ui.set_width(WIDTH - 2.0 * f32::from(sheet::INSET));
                             match state.tab {
                                 Tab::Indicators => indicators_page(ui, &mut c),
+                                Tab::Events => events::events_page(ui, &mut c),
                                 Tab::Scripts => {
                                     if let Some(next) = scripts_page(ui, state, &mut c) {
                                         action = Some(next);
@@ -258,9 +287,9 @@ fn rule(ui: &mut Ui) {
 }
 
 fn header(ui: &mut Ui, c: &ChartSettingsContext) {
-    let subtitle = format!(
-        "{} · Changes apply as you make them",
-        c.source.display_name()
+    let subtitle = tr!(
+        "{market} · Changes apply as you make them",
+        market = c.source.display_name()
     );
     sheet::header_with(ui, c.title, &subtitle, |ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(46.0), Sense::hover());
@@ -291,11 +320,11 @@ fn footer(ui: &mut Ui, state: &mut ChartSettingsState) -> Option<ChartSettingsAc
     let mut action = None;
     ui.add_space(14.0);
     ui.horizontal(|ui| {
-        if kit::destructive_sheet_button(ui, Icon::Trash, "Remove Chart").clicked() {
+        if kit::destructive_sheet_button(ui, Icon::Trash, tr!("Remove Chart")).clicked() {
             action = Some(ChartSettingsAction::RemoveChart);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if kit::sheet_button(ui, "Done", true, true).clicked() {
+            if kit::sheet_button(ui, tr!("Done"), true, true).clicked() {
                 action = Some(ChartSettingsAction::Done);
             }
             // What the last template action did, between the buttons.

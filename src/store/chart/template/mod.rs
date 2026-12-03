@@ -8,13 +8,13 @@
 
 pub mod default_look;
 
-use crate::lock::lock;
+use crate::clock::now_ms;
 use crate::model::ChartAppearance;
 use crate::model::chart::template::{
     ChartAppearanceTemplate, TemplateBook, TemplateError, TemplateId, new_user_id,
 };
-use crate::model::watchlist::now_ms;
 use crate::store::{Document, SharedStore, Store};
+use degenview_market_core::lock::lock;
 
 const TABLE: &str = "chart_template";
 

@@ -2,14 +2,15 @@
 //! renaming, duplicating, exporting and deleting scripts, saving, the panels and the sheets.
 
 use super::library::prefs::{ChartPosition, DrawerTab};
-use super::library::registry::LibraryRegistry;
 use super::{AlertSheet, PineStudio, PineStudioAction, Sheet, ai, debug, editor, library};
+use crate::i18n::tr;
 use crate::model::editor_theme::ThemeSelection;
 use crate::model::pine::script::{ScriptId, ScriptType};
 use crate::pine::compiler;
 use crate::pine::syntax::token::Limits;
 use crate::service::work_queue;
 use crate::store::scripts::hash_source;
+use crate::store::scripts::registry::LibraryRegistry;
 use eframe::egui;
 
 /// UI events collected while drawing and applied once the frame's closures have finished.
@@ -205,7 +206,7 @@ impl PineStudio {
         };
         let Some(chart) = self.chart.clone() else {
             self.error = Some(
-                "Open a chart first: a script alert watches one chart's market and timeframe."
+                tr!("Open a chart first: a script alert watches one chart's market and timeframe.")
                     .to_owned(),
             );
             return;
@@ -219,14 +220,15 @@ impl PineStudio {
         let instance = match matching.as_slice() {
             [] => {
                 self.error = Some(
-                    "Add this script to the focused chart before creating an alert.".to_owned(),
+                    tr!("Add this script to the focused chart before creating an alert.")
+                        .to_owned(),
                 );
                 return;
             }
             [instance] => instance.clone(),
             _ => {
                 self.error = Some(
-                    "This script is applied more than once. Remove the duplicate instance or arm it from the chart instance you want to watch."
+                    tr!("This script is applied more than once. Remove the duplicate instance or arm it from the chart instance you want to watch.")
                         .to_owned(),
                 );
                 return;
@@ -265,7 +267,7 @@ impl PineStudio {
     /// Gives the script a new name; the message is what the Rename sheet says when it cannot.
     pub(crate) fn rename_script(&mut self, id: &str, name: &str) -> Result<(), String> {
         let Some(store) = self.script_store.as_mut() else {
-            return Err("The scripts folder isn't available.".to_owned());
+            return Err(tr!("The scripts folder isn't available.").to_owned());
         };
         store.rename(id, name).map_err(|error| error.to_string())?;
         self.refresh();
@@ -325,7 +327,7 @@ impl PineStudio {
 
     pub(crate) fn create_script(&mut self, name: &str) -> Result<(), String> {
         let Some(store) = self.script_store.as_mut() else {
-            return Err("The scripts folder isn't available.".to_owned());
+            return Err(tr!("The scripts folder isn't available.").to_owned());
         };
         match store.create(name, ScriptType::Indicator, None, false) {
             Ok(script) => {
@@ -345,20 +347,39 @@ impl PineStudio {
         };
         let default = format!("{}.pine", script.name);
         let id = id.to_owned();
-        self.export = Some(work_queue::SNAPSHOTS.start(Some(ctx), move || {
+        let prompt = tr!("Export Script");
+        self.export = Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
             // A failed panel reads as a cancel, as it always has here.
-            let path =
-                crate::service::system::file_dialog::choose_save_path("Export Script", &default)
-                    .ok()
-                    .flatten();
+            let path = crate::service::system::file_dialog::choose_save_path(prompt, &default)
+                .ok()
+                .flatten();
             (id, path)
         }));
+    }
+
+    /// Whether `raw` is the name the script being renamed already has, which stays as it is.
+    fn is_own_name(&self, raw: &str, renaming: Option<&str>) -> bool {
+        renaming
+            .and_then(|id| self.script_named(id))
+            .is_some_and(|script| script.name == raw)
+    }
+
+    /// What `raw` will be saved as, when that is not what was typed.
+    pub(crate) fn name_note(&self, raw: &str, renaming: Option<&str>) -> Option<String> {
+        if self.is_own_name(raw, renaming) {
+            return None;
+        }
+        let name = crate::model::pine::script_name::portable(raw).ok()?;
+        (name != raw.trim()).then(|| tr!("Will be saved as “{name}”.", name = name))
     }
 
     /// What is wrong with `raw` as a script's name, if anything. `renaming` is the script being
     /// renamed: its own name is not taken.
     pub(crate) fn name_problem(&self, raw: &str, renaming: Option<&str>) -> Option<String> {
-        match library::name::validate(raw) {
+        if self.is_own_name(raw, renaming) {
+            return None;
+        }
+        match crate::model::pine::script_name::portable(raw) {
             Err(error) => (!raw.trim().is_empty()).then(|| error.to_string()),
             Ok(clean) => self
                 .scripts

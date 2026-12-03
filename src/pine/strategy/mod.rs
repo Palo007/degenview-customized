@@ -233,7 +233,8 @@ impl StrategyReport {
     /// Whether this run's orders filled at the market's own prices although the chart is Heikin
     /// Ashi. False when the market bars were not supplied (the settings snapshot says so).
     pub fn standard_fills(&self) -> bool {
-        self.settings.fill_orders_on_standard_ohlc && self.chart == crate::model::ChartKind::HeikinAshi
+        self.settings.fill_orders_on_standard_ohlc
+            && self.chart == crate::model::ChartKind::HeikinAshi
     }
 
     pub fn net_profit(&self) -> f64 {

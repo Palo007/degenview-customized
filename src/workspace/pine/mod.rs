@@ -1,7 +1,9 @@
 //! Pine scripts and built-in indicators on a chart: the views the app and MCP take, and applying, changing and removing them.
 
 pub(in crate::workspace) mod logs;
-pub(in crate::workspace) mod input_pick;
+mod scripts;
+mod selection;
+pub mod setup;
 mod volume;
 
 use super::ChartWorkspace;
@@ -9,11 +11,17 @@ use super::chart::Chart;
 use super::undo::Snapshot;
 use crate::host::pine::subscription::{ChartFeed, ChartRun};
 use crate::model::alert::pine::ChartKey;
-use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig, InstrumentId, Kline, Timeframe};
-use crate::ui::pine::settings_dialog::{self, PineSettingsDialog};
+use crate::model::pine::bundled::{self, BundledIndicator};
+use crate::model::pine::command::{NewScript, ScriptChange, ScriptCommand};
+use crate::model::overlay::OverlayCommand;
+use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig};
+use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::chart::settings::ChartSettingsState;
+use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
 use crate::ui::{self};
+use crate::workspace::pine::setup::AddOutcome;
+use degenview_market_core::{InstrumentId, Timeframe};
 use eframe::egui;
-use std::collections::HashMap;
 
 /// The focused chart's identity, read by the Pine integration (alert subscription + tick loop).
 pub struct PineChartTarget {
@@ -23,15 +31,14 @@ pub struct PineChartTarget {
     pub instances: Vec<crate::model::pine::instance::PineInstance>,
 }
 
-/// What a chart's run of one applied Pine script has produced so far. A script runs only while its
-/// chart is drawn, so a chart in a window nobody has looked at yet has none.
+/// What a chart's run of one applied Pine script produced for the script, inputs and bars the chart
+/// has now. A script runs only while its chart is drawn, so a chart nobody has looked at since one
+/// of those changed has none.
 #[derive(Clone, Debug)]
 pub struct PineRunView {
     /// The last run's failure; the chart keeps showing the previous good output meanwhile.
     pub error: Option<crate::pine::syntax::token::Diagnostic>,
     pub bar_count: usize,
-    /// What the script lets the user restyle (empty until it has run).
-    pub style_rows: Vec<crate::pine::outputs::style_overrides::StyleRow>,
     pub is_strategy: bool,
     /// The backtest report, only when it was asked for (it can be large).
     pub strategy: Option<crate::pine::strategy::StrategyReport>,
@@ -45,6 +52,9 @@ pub struct PineInstanceView {
     pub timeframe: Timeframe,
     pub instance: crate::model::pine::instance::PineInstance,
     pub run: Option<PineRunView>,
+    /// What the script lets the user restyle, whatever bars it last ran over; `None` until it has
+    /// run.
+    pub style_rows: Option<Vec<crate::pine::outputs::style_overrides::StyleRow>>,
 }
 
 /// What [`ChartWorkspace::remove_indicator`] did.
@@ -113,11 +123,16 @@ impl ChartWorkspace {
                     instance: instance.clone(),
                     run: chart
                         .chart
-                        .pine_status(instance.id)
+                        .current_pine_status(
+                            instance,
+                            &chart.symbol,
+                            chart.source,
+                            self.timeframe,
+                            &chart.candles,
+                        )
                         .map(|status| PineRunView {
                             error: status.error.cloned(),
                             bar_count: status.output.bar_count,
-                            style_rows: chart.chart.pine_style_rows(instance.id),
                             is_strategy: status.output.strategy.is_some(),
                             strategy: if with_report {
                                 status.output.strategy.clone()
@@ -125,6 +140,7 @@ impl ChartWorkspace {
                                 None
                             },
                         }),
+                    style_rows: chart.chart.pine_style_rows(instance.id),
                 })
                 .collect(),
         )
@@ -248,75 +264,124 @@ impl ChartWorkspace {
         Ok((RemoveOutcome::Removed, chart.indicators))
     }
 
-    /// Adds a Pine script to the focused chart, after the ones already there (the Pine
-    /// Studio's "Add to Chart").
-    ///
-    /// Returns whether the chart began asking for the script's points instead of adding it.
-    pub fn add_pine_on_focused(
-        &mut self,
-        script_id: Option<String>,
-        name: &str,
-        source: &str,
-    ) -> bool {
-        let Some(focused) = self.resolved_focused_id() else {
-            return false;
-        };
-        matches!(
-            self.add_script_by_person(focused, script_id, name, source, false),
-            input_pick::AddStart::Picking
-        )
-    }
-
-    /// Gives a script just added the inputs and style its user saved as its default. Not part of
-    /// `add_pine_instance_to`, so an agent's add runs with exactly the inputs it passed.
-    fn apply_saved_default(&mut self, chart_id: u64, instance_id: u64, script_id: &str) {
-        let saved = self
-            .store
-            .lock()
-            .ok()
-            .and_then(|store| store.pine_defaults_cached().get(script_id).cloned());
-        let (Some(saved), Some(chart)) = (
-            saved,
-            self.charts.iter_mut().find(|chart| chart.id == chart_id),
-        ) else {
-            return;
-        };
-        let inputs = saved
-            .inputs
-            .into_iter()
-            .map(|(id, value)| (id, value.into()))
-            .collect();
-        chart.chart.set_pine_instance_inputs(instance_id, &inputs);
-        chart
-            .chart
-            .set_pine_instance_style(instance_id, saved.style);
-    }
-
-    /// Applies a saved script to a market chart for an agent, as the chart's Scripts tab does,
-    /// with the inputs it was given. Undo takes it off again. `None` when the chart is not one
-    /// that takes indicators in this workspace.
-    pub fn add_pine_instance_to(
+    /// Applies a bundled indicator the way a built-in one is applied: once per chart, shown again
+    /// if its eye was off. An undoable step.
+    pub fn apply_bundled_indicator(
         &mut self,
         chart_id: u64,
-        script_id: String,
-        name: &str,
-        source: &str,
-        inputs: &HashMap<String, crate::pine::compiler::program::InputValue>,
-        visible: bool,
-    ) -> Option<u64> {
-        if !self
+        indicator: &'static BundledIndicator,
+    ) -> Result<IndicatorOutcome, IndicatorError> {
+        let chart = self
             .charts
             .iter()
-            .any(|chart| chart.id == chart_id && chart.takes_indicators())
-        {
-            return None;
+            .find(|chart| chart.id == chart_id)
+            .ok_or(IndicatorError::NoSuchChart)?;
+        if !chart.takes_indicators() {
+            return Err(IndicatorError::UnsupportedOnLineChart);
         }
-        self.remember_indicators(chart_id);
-        let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;
-        let id = chart.chart.add_pine_instance(Some(script_id), name, source);
-        chart.chart.set_pine_instance_inputs(id, inputs);
-        chart.chart.set_pine_visible(id, visible);
-        Some(id)
+        let script_id = bundled::script_id(indicator);
+        // The picker may have added it more than once: it is on the chart when any copy is drawn.
+        let copies: Vec<(u64, bool)> = chart
+            .chart
+            .pine_instances()
+            .iter()
+            .filter(|instance| instance.script_id.as_deref() == Some(script_id.as_str()))
+            .map(|instance| (instance.id, instance.visible))
+            .collect();
+        if copies.iter().any(|(_, visible)| *visible) {
+            return Ok(IndicatorOutcome::AlreadyApplied);
+        }
+        match copies.first() {
+            Some((instance, _)) => {
+                self.edit_script(chart_id, &ScriptCommand::show(*instance, true));
+                Ok(IndicatorOutcome::Updated)
+            }
+            None => self
+                .insert_script(chart_id, bundled_script(indicator))
+                .map(|_| IndicatorOutcome::Added)
+                .ok_or(IndicatorError::NoSuchChart),
+        }
+    }
+
+    /// Takes an applied script off a chart (its saved source and alerts are left alone). Undo
+    /// brings it back. Returns whether the instance existed.
+    pub fn remove_pine_instance_from(&mut self, chart_id: u64, instance_id: u64) -> bool {
+        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+            return false;
+        };
+        let Some(pane) = chart
+            .chart
+            .pine_instances()
+            .iter()
+            .find(|instance| instance.id == instance_id)
+            .map(|instance| instance.pane_ref())
+        else {
+            return false;
+        };
+        // The drawings in the instance's pane go with it, in the same undo step.
+        let scripts = Snapshot::scripts_of(chart);
+        let removed = if chart.names_pane(&pane) {
+            chart.take_pane_drawings(&pane)
+        } else {
+            Vec::new()
+        };
+        chart.chart.remove_pine_instance(instance_id);
+        let gone: Vec<u64> = removed
+            .iter()
+            .map(|(_, _, drawing)| drawing.stored_id())
+            .collect();
+        let before = if removed.is_empty() {
+            scripts
+        } else {
+            Snapshot::All(vec![
+                scripts,
+                Snapshot::PaneDrawings {
+                    removed,
+                    put_back: true,
+                },
+            ])
+        };
+        self.history.record(chart_id, before);
+        if !gone.is_empty() {
+            for id in gone {
+                self.tools.deselect(id);
+            }
+            self.layout.drawings_edited();
+        }
+        true
+    }
+
+    /// Takes every copy of a bundled indicator off a chart, as one undo step. A hidden copy
+    /// counts as on the chart.
+    pub fn remove_bundled_indicator(
+        &mut self,
+        chart_id: u64,
+        indicator: &'static BundledIndicator,
+    ) -> Result<RemoveOutcome, IndicatorError> {
+        let chart = self
+            .charts
+            .iter()
+            .find(|chart| chart.id == chart_id)
+            .ok_or(IndicatorError::NoSuchChart)?;
+        let script_id = bundled::script_id(indicator);
+        let copies: Vec<u64> = chart
+            .chart
+            .pine_instances()
+            .iter()
+            .filter(|instance| instance.script_id.as_deref() == Some(script_id.as_str()))
+            .map(|instance| instance.id)
+            .collect();
+        if copies.is_empty() {
+            return Ok(RemoveOutcome::NotApplied);
+        }
+        let before = Snapshot::scripts_of(chart);
+        self.history.record(chart_id, before);
+        if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
+            for instance in copies {
+                chart.chart.remove_pine_instance(instance);
+            }
+        }
+        Ok(RemoveOutcome::Removed)
     }
 
     /// The chart the indicator picker adds to: the focused market chart, with what is already on
@@ -339,31 +404,16 @@ impl ChartWorkspace {
         })
     }
 
-    /// Applies what the indicator picker asked for to the focused chart. The picker goes away when
-    /// the add made the chart ask for points: they are clicked on the chart behind it.
-    pub(in crate::workspace) fn apply_picker_output(&mut self, action: &ui::chart::indicator_strip::Action) {
-        let Some(chart_id) = self.resolved_focused_id() else {
-            return;
-        };
-        self.apply_indicator_action(chart_id, action);
-        if self
-            .charts
-            .iter()
-            .any(|chart| chart.id == chart_id && chart.chart.is_picking_inputs())
-        {
-            self.indicator_picker.close();
-        }
-    }
-
-    /// Applies an "add or take off an indicator" action from a chart's menus or the indicator
-    /// picker to `chart_id`, as one undo step. Returns whether the action was one of those and
-    /// changed the chart or started asking for its points; every other `Action` is the caller's to handle.
+    /// Does what a chart's indicator chips, menus or the indicator picker asked for on
+    /// `chart_id`: every action there is, so none can be dropped on the way. Returns whether the
+    /// chart's indicators or scripts were added, taken off or changed, or points are being asked.
     pub fn apply_indicator_action(
         &mut self,
         chart_id: u64,
         action: &ui::chart::indicator_strip::Action,
     ) -> bool {
-        use ui::chart::indicator_strip::Action;
+        use ui::chart::indicator_strip::{Action, Kind};
+        let saved_volume = self.saved_volume_default();
         // A chart that takes no indicators (a prediction market, a gauge) can still be told to
         // take one off, to clear what an older layout left on it; adding is refused.
         let takes_indicators = self
@@ -376,8 +426,7 @@ impl ChartWorkspace {
                 if !takes_indicators {
                     return false;
                 }
-                self.remember_indicators(chart_id);
-                let saved_volume = self.saved_volume_default();
+                self.remember_built_ins(chart_id);
                 if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
                     let was_applied = kind.applied(&chart.indicators);
                     kind.set_applied(&mut chart.indicators, true);
@@ -394,117 +443,89 @@ impl ChartWorkspace {
                 if !self.charts.iter().any(|chart| chart.id == chart_id) {
                     return false;
                 }
-                self.remember_indicators(chart_id);
+                self.remember_built_ins(chart_id);
                 if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
                     kind.set_applied(&mut chart.indicators, false);
                 }
                 true
             }
             Action::AddScript(_) | Action::AddBundled(_) if !takes_indicators => false,
-            Action::AddScript(script) => !matches!(
-                self.add_script_by_person(
-                    chart_id,
-                    Some(script.id.clone()),
-                    &script.name,
-                    &script.source,
-                    true,
-                ),
-                input_pick::AddStart::Refused
-            ),
-            Action::AddBundled(indicator) => !matches!(
-                self.add_script_by_person(
-                    chart_id,
-                    Some(crate::model::pine::bundled::script_id(indicator)),
-                    indicator.name,
-                    indicator.source,
-                    true,
-                ),
-                input_pick::AddStart::Refused
-            ),
-            Action::RemoveScript(id) => self.remove_pine_instance_from(chart_id, *id),
-            Action::SetScriptInputs(id, inputs) => self
-                .change_pine_instance(chart_id, *id, Some(inputs), None)
-                .unwrap_or(false),
-            _ => false,
-        }
-    }
-
-    /// Changes an applied script's inputs and/or visibility. Returns whether anything differed;
-    /// only then does it take an undo step.
-    pub fn change_pine_instance(
-        &mut self,
-        chart_id: u64,
-        instance_id: u64,
-        inputs: Option<&HashMap<String, crate::pine::compiler::program::InputValue>>,
-        visible: Option<bool>,
-    ) -> Option<bool> {
-        let chart = self.charts.iter().find(|chart| chart.id == chart_id)?;
-        let instance = chart
-            .chart
-            .pine_instances()
-            .iter()
-            .find(|instance| instance.id == instance_id)?;
-        let changed = inputs.is_some_and(|inputs| *inputs != instance.input_values())
-            || visible.is_some_and(|visible| visible != instance.visible);
-        if changed {
-            self.remember_indicators(chart_id);
-            let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;
-            if let Some(inputs) = inputs {
-                chart.chart.set_pine_instance_inputs(instance_id, inputs);
+            Action::AddScript(script) => {
+                let script = NewScript::new(Some(script.id.clone()), &script.name, &script.source);
+                self.add_script(chart_id, script) != AddOutcome::Refused
             }
-            if let Some(visible) = visible {
-                chart.chart.set_pine_visible(instance_id, visible);
+            Action::AddBundled(indicator) => {
+                self.add_script(chart_id, bundled_script(indicator)) != AddOutcome::Refused
+            }
+            Action::RemoveScript(id) => {
+                self.cancel_pending_script(chart_id, *id)
+                    || self.remove_pine_instance_from(chart_id, *id)
+            }
+            Action::ConfigureVolume => {
+                self.toggle_volume_dialog(chart_id);
+                true
+            }
+            Action::ResetPoints(id) => {
+                self.reset_points(chart_id, *id);
+                true
+            }
+            Action::ToggleVisible(Kind::Script(id)) => {
+                self.toggle_script(chart_id, *id);
+                true
+            }
+            Action::ToggleVisible(Kind::Overlay(id)) => {
+                let visible = self
+                    .charts
+                    .iter()
+                    .find(|chart| chart.id == chart_id)
+                    .and_then(|chart| chart.overlays.get(*id))
+                    .map(|overlay| overlay.visible);
+                match visible {
+                    Some(visible) => {
+                        self.apply_overlay_command(chart_id, OverlayCommand::SetVisible(*id, !visible));
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Action::ToggleVisible(Kind::BuiltIn(kind)) => {
+                let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id);
+                chart
+                    .map(|chart| kind.toggle_visible(&mut chart.indicators))
+                    .is_some()
+            }
+            Action::EmaPeriod(period) => {
+                let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id);
+                chart
+                    .map(|chart| chart.indicators.ema_period = *period)
+                    .is_some()
+            }
+            Action::OpenIndicatorSettings => {
+                self.settings_state = ChartSettingsState::default();
+                self.settings_chart = Some(chart_id);
+                false
+            }
+            Action::ConfigureScript(id, anchor) => {
+                self.toggle_script_popover(chart_id, *id, *anchor);
+                false
+            }
+            Action::OpenPineLogs(id) => {
+                self.open_pine_logs(chart_id, Some(*id));
+                false
+            }
+            Action::Select(kind) => {
+                self.select_indicator(chart_id, *kind);
+                false
+            }
+            Action::ConfigureOverlay(id, anchor) => {
+                self.toggle_overlay_popover(chart_id, *id, *anchor);
+                false
+            }
+            Action::Overlay(command) => {
+                self.apply_overlay_command(chart_id, *command);
+                true
             }
         }
-        Some(changed)
-    }
-
-    /// Takes an applied script off a chart (its saved source and alerts are left alone). Undo
-    /// brings it back. Returns whether the instance existed.
-    pub fn remove_pine_instance_from(&mut self, chart_id: u64, instance_id: u64) -> bool {
-        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
-            return false;
-        };
-        let Some(pane) = chart
-            .chart
-            .pine_instances()
-            .iter()
-            .find(|instance| instance.id == instance_id)
-            .map(|instance| instance.pane_ref())
-        else {
-            return false;
-        };
-        // The drawings in the instance's pane go with it, in the same undo step.
-        let indicators = Snapshot::indicators_of(chart);
-        let removed = if chart.names_pane(&pane) {
-            chart.take_pane_drawings(&pane)
-        } else {
-            Vec::new()
-        };
-        chart.chart.remove_pine_instance(instance_id);
-        let gone: Vec<u64> = removed
-            .iter()
-            .map(|(_, _, drawing)| drawing.stored_id())
-            .collect();
-        let before = if removed.is_empty() {
-            indicators
-        } else {
-            Snapshot::All(vec![
-                indicators,
-                Snapshot::PaneDrawings {
-                    removed,
-                    put_back: true,
-                },
-            ])
-        };
-        self.history.record(chart_id, before);
-        if !gone.is_empty() {
-            for id in gone {
-                self.tools.deselect(id);
-            }
-            self.layout.drawings_edited();
-        }
-        true
     }
 
     /// The focused chart's identity for the Pine integration (alert subscription creation).
@@ -555,6 +576,7 @@ impl ChartWorkspace {
                 let (bars, run) = ChartRun::feed(
                     chart.chart.construction(chart.source),
                     &chart.candles,
+                    self.timeframe,
                     now_ms,
                 );
                 ChartFeed {
@@ -569,24 +591,39 @@ impl ChartWorkspace {
             .collect()
     }
 
+    /// What the user saved as `script_id`'s default, when they did.
+    pub(super) fn saved_default(
+        &self,
+        script_id: Option<&str>,
+    ) -> Option<crate::model::pine::defaults::ScriptDefault> {
+        let script_id = script_id?;
+        let store = self.store.lock().ok()?;
+        store.pine_defaults_cached().get(script_id).cloned()
+    }
+
+    /// Puts away the script popover and Volume's dialog, keeping nothing either previewed.
+    pub(super) fn cancel_script_dialog(&mut self) {
+        self.cancel_volume_dialog();
+        self.script_popover = None;
+    }
+
     /// Opens an applied script's Inputs and Style popover beside `anchor`, or puts it away when it
     /// is already up for that script.
     pub(super) fn toggle_script_popover(
         &mut self,
         chart_id: u64,
         instance_id: u64,
-        _anchor: egui::Rect,
+        anchor: egui::Rect,
     ) {
         if self
             .script_popover
             .as_ref()
             .is_some_and(|popover| popover.is_for(chart_id, instance_id))
         {
-            self.cancel_script_dialog();
+            self.script_popover = None;
             return;
         }
-        self.cancel_script_dialog();
-        let mut dialog = self
+        self.script_popover = self
             .charts
             .iter()
             .find(|chart| chart.id == chart_id)
@@ -596,23 +633,31 @@ impl ChartWorkspace {
                     .pine_instances()
                     .iter()
                     .find(|instance| instance.id == instance_id)?;
-                Some(PineSettingsDialog::open(
+                Some(PineSettingsPopover::open(
                     chart_id,
                     instance,
-                    chart.chart.pine_style_rows(instance_id),
+                    chart.chart.pine_style_rows(instance_id).unwrap_or_default(),
+                    anchor,
                 ))
             });
-        if let Some(dialog) = &mut dialog
-            && let Some(script_id) = dialog.original().script_id.clone()
-            && let Ok(store) = self.store.lock()
-        {
-            dialog.set_saved_default(store.pine_defaults_cached().get(&script_id).cloned());
+        let saved = self
+            .script_popover
+            .as_ref()
+            .and_then(|popover| self.saved_default(popover.script_id()));
+        if let Some(popover) = self.script_popover.as_mut() {
+            popover.set_saved_default(saved);
         }
-        self.script_popover = dialog;
+        if self.script_popover.is_some() {
+            self.select_indicator(chart_id, Kind::Script(instance_id));
+        }
     }
 
     /// Draws the script popover, if one is up, and applies what it returns.
     pub(super) fn show_script_popover(&mut self, ctx: &egui::Context) {
+        // The Confirm Inputs sheet takes over: the same inputs are never edited in two places.
+        if self.script_setups.dialog_open() {
+            self.script_popover = None;
+        }
         let Some(mut popover) = self.script_popover.take() else {
             ui::chart::indicator_strip::set_open_script_popover(ctx, None);
             return;
@@ -622,396 +667,95 @@ impl ChartWorkspace {
             .charts
             .iter()
             .find(|chart| chart.id == chart_id)
-            .is_some_and(|chart| {
+            .and_then(|chart| {
                 chart
                     .chart
                     .pine_instances()
                     .iter()
-                    .any(|instance| instance.id == instance_id)
+                    .find(|instance| instance.id == instance_id)
             });
-        if !applied {
-            ui::chart::indicator_strip::set_open_script_popover(ctx, None);
-            return;
-        }
-        let outcome = popover.show(ctx);
-        self.script_dialog_outcome(popover, outcome, ctx);
-    }
-
-    /// What the dialog asked for: a preview goes to the chart, Cancel puts the original back, and
-    /// OK keeps the draft as one undo step.
-    pub(super) fn script_dialog_outcome(
-        &mut self,
-        mut dialog: PineSettingsDialog,
-        outcome: settings_dialog::Outcome,
-        ctx: &egui::Context,
-    ) {
-        let (chart_id, instance_id) = (dialog.chart_id(), dialog.instance_id());
-        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+        let Some(applied) = applied else {
             ui::chart::indicator_strip::set_open_script_popover(ctx, None);
             return;
         };
+        popover.follow(applied);
+        let outcome = popover.show(ctx);
+        self.script_popover_outcome(popover, outcome, ctx);
+    }
+
+    /// Does what the script popover asked for after a frame.
+    fn script_popover_outcome(
+        &mut self,
+        mut popover: PineSettingsPopover,
+        outcome: settings_popover::Outcome,
+        ctx: &egui::Context,
+    ) {
+        let (chart_id, instance_id) = (popover.chart_id(), popover.instance_id());
         match outcome {
-            settings_dialog::Outcome::Open(preview) => {
+            settings_popover::Outcome::Open => {
                 ui::chart::indicator_strip::set_open_script_popover(
                     ctx,
                     Some((chart_id, instance_id)),
                 );
-                if let Some(preview) = preview {
-                    if let Some(inputs) = preview.inputs {
-                        chart.chart.set_pine_instance_inputs(instance_id, &inputs);
-                    }
-                    if let Some(style) = preview.style {
-                        chart.chart.set_pine_instance_style(instance_id, style);
-                    }
-                    if let Some(visibility) = preview.visibility {
-                        chart
-                            .chart
-                            .set_pine_instance_visibility(instance_id, visibility);
-                    }
-                }
-                self.script_popover = Some(dialog);
+                self.script_popover = Some(popover);
             }
-            settings_dialog::Outcome::Defaults(request) => {
+            settings_popover::Outcome::Cancel => {
+                ui::chart::indicator_strip::set_open_script_popover(ctx, None);
+            }
+            settings_popover::Outcome::Defaults(request) => {
                 ui::chart::indicator_strip::set_open_script_popover(
                     ctx,
                     Some((chart_id, instance_id)),
                 );
-                if let Some(script_id) = dialog.original().script_id.clone()
+                if let Some(script_id) = popover.script_id().map(str::to_owned)
                     && let Ok(store) = self.store.lock()
                 {
                     // A failed write leaves the menu showing what is really saved.
                     let _ = match request {
-                        settings_dialog::DefaultsRequest::Save(default) => {
+                        settings_popover::DefaultsRequest::Save(default) => {
                             store.save_pine_default(&script_id, default)
                         }
-                        settings_dialog::DefaultsRequest::Remove => {
+                        settings_popover::DefaultsRequest::Remove => {
                             store.remove_pine_default(&script_id)
                         }
                     };
-                    dialog.set_saved_default(store.pine_defaults().get(&script_id).cloned());
+                    popover.set_saved_default(store.pine_defaults().get(&script_id).cloned());
                 }
-                self.script_popover = Some(dialog);
+                self.script_popover = Some(popover);
             }
-            settings_dialog::Outcome::Cancel => {
-                ui::chart::indicator_strip::set_open_script_popover(ctx, None);
-                Self::restore_script(chart, dialog.original());
-            }
-            settings_dialog::Outcome::Ok {
+            settings_popover::Outcome::Apply {
                 inputs,
                 style,
                 visibility,
             } => {
                 ui::chart::indicator_strip::set_open_script_popover(ctx, None);
-                let original = dialog.original();
-                // The step goes back to the chart as it is now, but with this script's settings
-                // as they were: other edits made meanwhile are not part of it.
-                let mut before = Snapshot::indicators_of(chart);
-                if let Snapshot::Indicators { scripts, .. } = &mut before
-                    && let Some(script) = scripts.iter_mut().find(|s| s.id == instance_id)
-                {
-                    script.set_input_values(&original.input_values());
-                    script.style_overrides = original.style_overrides.clone();
-                    script.visibility = original.visibility;
-                }
-                let changed = inputs != original.input_values()
-                    || style != original.style_overrides
-                    || visibility != original.visibility;
-                chart.chart.set_pine_instance_inputs(instance_id, &inputs);
-                chart.chart.set_pine_instance_style(instance_id, style);
-                chart
-                    .chart
-                    .set_pine_instance_visibility(instance_id, visibility);
-                if changed {
-                    self.history.record(chart_id, before);
-                }
+                let change = ScriptChange {
+                    inputs,
+                    style,
+                    visibility,
+                    ..ScriptChange::default()
+                };
+                self.edit_script(chart_id, &ScriptCommand::Change(instance_id, change));
             }
         }
     }
+}
 
-    /// Puts back the settings the dialog may have previewed.
-    fn restore_script(chart: &mut Chart, original: &crate::model::pine::instance::PineInstance) {
-        chart
-            .chart
-            .set_pine_instance_inputs(original.id, &original.input_values());
-        chart
-            .chart
-            .set_pine_instance_style(original.id, original.style_overrides.clone());
-        chart
-            .chart
-            .set_pine_instance_visibility(original.id, original.visibility);
-    }
-
-    /// Closes the script dialog without keeping what it previewed. Used by anything that takes the
-    /// dialog away (another popover, a layout switch, quitting).
-    pub(super) fn cancel_script_dialog(&mut self) {
-        self.cancel_volume_dialog();
-        let Some(dialog) = self.script_popover.take() else {
-            return;
-        };
-        if let Some(chart) = self
-            .charts
-            .iter_mut()
-            .find(|chart| chart.id == dialog.chart_id())
-        {
-            Self::restore_script(chart, dialog.original());
-        }
-    }
+/// A bundled indicator as a script to put on a chart.
+fn bundled_script(indicator: &BundledIndicator) -> NewScript {
+    NewScript::new(
+        Some(bundled::script_id(indicator)),
+        indicator.name.text(),
+        indicator.source,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{DataSource, Visibility};
     use crate::workspace::test_support::empty_workspace;
-
-    const SETTINGS_SOURCE: &str =
-        "//@version=5\nindicator(\"X\")\nlen = input.int(14, \"Length\")\nplot(close)";
-
-    fn settings_rig() -> (ChartWorkspace, egui::Context, u64, u64) {
-        let ctx = egui::Context::default();
-        let mut workspace = empty_workspace(7);
-        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
-        let chart_id = workspace.add_chart_for(&btc, &ctx).chart_id;
-        let id = workspace
-            .add_pine_instance_to(
-                chart_id,
-                "s1".into(),
-                "X",
-                SETTINGS_SOURCE,
-                &HashMap::new(),
-                true,
-            )
-            .expect("market chart");
-        workspace.toggle_script_popover(chart_id, id, egui::Rect::NOTHING);
-        assert!(workspace.script_popover.is_some());
-        (workspace, ctx, chart_id, id)
-    }
-
-    fn settings_len(
-        workspace: &ChartWorkspace,
-        chart_id: u64,
-    ) -> Option<crate::pine::compiler::program::InputValue> {
-        let views = workspace
-            .pine_instance_views(chart_id, None, false)
-            .unwrap();
-        views[0].instance.input_values().get("len").cloned()
-    }
-
-    fn send(
-        workspace: &mut ChartWorkspace,
-        ctx: &egui::Context,
-        outcome: settings_dialog::Outcome,
-    ) {
-        let dialog = workspace.script_popover.take().expect("dialog open");
-        workspace.script_dialog_outcome(dialog, outcome, ctx);
-    }
-
-    fn len_20() -> HashMap<String, crate::pine::compiler::program::InputValue> {
-        HashMap::from([(
-            "len".to_owned(),
-            crate::pine::compiler::program::InputValue::Int(20),
-        )])
-    }
-
-    #[test]
-    fn saved_default_is_written_applied_to_new_scripts_and_removed() {
-        use crate::model::pine::defaults::ScriptDefault;
-        use crate::model::pine::instance::StoredInput;
-        use crate::pine::compiler::program::InputValue;
-        let (mut workspace, ctx, chart_id, _) = settings_rig();
-        let saved = ScriptDefault {
-            inputs: HashMap::from([("len".to_owned(), StoredInput::Int(33))]),
-            style: HashMap::new(),
-        };
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Defaults(settings_dialog::DefaultsRequest::Save(
-                saved.clone(),
-            )),
-        );
-        assert!(workspace.script_popover.is_some());
-        let stored = workspace.store.lock().unwrap().pine_defaults();
-        assert_eq!(stored.get("s1"), Some(&saved));
-        // An agent's add keeps exactly the inputs it passed; a picker add takes the default.
-        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
-        let other = workspace.add_chart_for(&btc, &ctx).chart_id;
-        let plain = workspace
-            .add_pine_instance_to(
-                other,
-                "s1".into(),
-                "X",
-                SETTINGS_SOURCE,
-                &HashMap::new(),
-                true,
-            )
-            .unwrap();
-        let len_of = |workspace: &ChartWorkspace| {
-            let views = workspace.pine_instance_views(other, Some(plain), false);
-            views.unwrap()[0]
-                .instance
-                .input_values()
-                .get("len")
-                .cloned()
-        };
-        assert_eq!(len_of(&workspace), None);
-        workspace.apply_saved_default(other, plain, "s1");
-        assert_eq!(len_of(&workspace), Some(InputValue::Int(33)));
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Defaults(settings_dialog::DefaultsRequest::Remove),
-        );
-        assert!(
-            workspace
-                .store
-                .lock()
-                .unwrap()
-                .pine_defaults()
-                .get("s1")
-                .is_none()
-        );
-        assert_eq!(settings_len(&workspace, chart_id), None);
-    }
-
-    #[test]
-    fn unticking_days_hides_the_script_after_ok_and_cancel_restores_it() {
-        use crate::model::drawings::style::VisibilityRow;
-        let hidden = Visibility::ALL.with_row(VisibilityRow::Days, false);
-        let shown_on_days = |workspace: &ChartWorkspace, chart_id: u64| {
-            let views = workspace
-                .pine_instance_views(chart_id, None, false)
-                .unwrap();
-            views[0].instance.shows_on(Some(Timeframe::DAY_1))
-        };
-        let (mut workspace, ctx, chart_id, _) = settings_rig();
-        let base = workspace.history.steps();
-        let preview = settings_dialog::Preview {
-            visibility: Some(hidden),
-            ..Default::default()
-        };
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Open(Some(preview)),
-        );
-        assert!(!shown_on_days(&workspace, chart_id));
-        send(&mut workspace, &ctx, settings_dialog::Outcome::Cancel);
-        assert!(shown_on_days(&workspace, chart_id));
-        assert_eq!(workspace.history.steps(), base);
-
-        workspace.toggle_script_popover(chart_id, 1, egui::Rect::NOTHING);
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Ok {
-                inputs: HashMap::new(),
-                style: HashMap::new(),
-                visibility: hidden,
-            },
-        );
-        assert!(!shown_on_days(&workspace, chart_id));
-        assert_eq!(workspace.history.steps(), base + 1);
-    }
-
-    #[test]
-    fn settings_preview_applies_live_and_cancel_restores() {
-        use crate::pine::compiler::program::InputValue;
-        let (mut workspace, ctx, chart_id, _) = settings_rig();
-        let base = workspace.history.steps();
-        let preview = settings_dialog::Preview {
-            inputs: Some(len_20()),
-            style: None,
-            visibility: None,
-        };
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Open(Some(preview)),
-        );
-        assert_eq!(
-            settings_len(&workspace, chart_id),
-            Some(InputValue::Int(20))
-        );
-        assert!(workspace.script_popover.is_some());
-        send(&mut workspace, &ctx, settings_dialog::Outcome::Cancel);
-        assert_eq!(settings_len(&workspace, chart_id), None);
-        assert!(workspace.script_popover.is_none());
-        assert_eq!(workspace.history.steps(), base);
-    }
-
-    #[test]
-    fn settings_ok_takes_one_undo_step() {
-        use crate::pine::compiler::program::InputValue;
-        let (mut workspace, ctx, chart_id, _) = settings_rig();
-        let base = workspace.history.steps();
-        let preview = settings_dialog::Preview {
-            inputs: Some(len_20()),
-            style: None,
-            visibility: None,
-        };
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Open(Some(preview)),
-        );
-        let style = HashMap::from([("plot.0.visible".to_owned(), "false".to_owned())]);
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Ok {
-                inputs: len_20(),
-                style: style.clone(),
-                visibility: Visibility::ALL,
-            },
-        );
-        assert_eq!(workspace.history.steps(), base + 1);
-        assert_eq!(
-            settings_len(&workspace, chart_id),
-            Some(InputValue::Int(20))
-        );
-        workspace.undo(&ctx);
-        assert_eq!(settings_len(&workspace, chart_id), None);
-        let views = workspace
-            .pine_instance_views(chart_id, None, false)
-            .unwrap();
-        assert!(views[0].instance.style_overrides.is_empty());
-    }
-
-    #[test]
-    fn settings_ok_without_change_takes_no_step() {
-        let (mut workspace, ctx, _, _) = settings_rig();
-        let base = workspace.history.steps();
-        send(
-            &mut workspace,
-            &ctx,
-            settings_dialog::Outcome::Ok {
-                inputs: HashMap::new(),
-                style: HashMap::new(),
-                visibility: Visibility::ALL,
-            },
-        );
-        assert_eq!(workspace.history.steps(), base);
-    }
-
-    #[test]
-    fn undo_key_is_ignored_while_settings_are_open() {
-        let (mut workspace, ctx, chart_id, id) = settings_rig();
-        // A step exists to undo: remove the script it was added with? Use a real edit.
-        workspace.change_pine_instance(chart_id, id, Some(&len_20()), None);
-        let base = workspace.history.steps();
-        assert!(base > 0);
-        workspace.undo(&ctx);
-        workspace.redo(&ctx);
-        assert_eq!(workspace.history.steps(), base);
-        assert_eq!(
-            settings_len(&workspace, chart_id),
-            Some(crate::pine::compiler::program::InputValue::Int(20))
-        );
-        workspace.cancel_script_dialog();
-        workspace.undo(&ctx);
-        assert_eq!(settings_len(&workspace, chart_id), None);
-    }
+    use degenview_market_core::DataSource;
+    use std::collections::HashMap;
 
     #[test]
     fn agent_script_changes_are_undoable_and_only_real_changes_take_a_step() {
@@ -1023,12 +767,14 @@ mod tests {
         let base = workspace.history.steps();
 
         let inputs = HashMap::from([("len".to_owned(), InputValue::Int(50))]);
-        assert_eq!(
-            workspace.add_pine_instance_to(999, "s1".into(), "SMA", "src", &inputs, true),
-            None
-        );
+        let script = NewScript {
+            inputs: inputs.clone(),
+            visible: false,
+            ..NewScript::new(Some("s1".into()), "SMA", "src")
+        };
+        assert_eq!(workspace.insert_script(999, script.clone()), None);
         let id = workspace
-            .add_pine_instance_to(chart_id, "s1".into(), "SMA", "src", &inputs, false)
+            .insert_script(chart_id, script)
             .expect("market chart");
         let instance = |workspace: &ChartWorkspace| {
             workspace
@@ -1045,24 +791,33 @@ mod tests {
         assert_eq!(applied[0].input_values(), inputs);
 
         // Saying what is already true is not a change, so it is not an undo step.
+        let change = |id, inputs: &HashMap<String, InputValue>, visible| {
+            let change = ScriptChange {
+                inputs: Some(inputs.clone()),
+                visible: Some(visible),
+                ..ScriptChange::default()
+            };
+            ScriptCommand::Change(id, change)
+        };
         assert_eq!(
-            workspace.change_pine_instance(chart_id, id, Some(&inputs), Some(false)),
+            workspace.edit_script(chart_id, &change(id, &inputs, false)),
             Some(false)
         );
         assert_eq!(workspace.history.steps(), base + 1);
         assert_eq!(
-            workspace.change_pine_instance(chart_id, 99, None, Some(true)),
+            workspace.edit_script(chart_id, &ScriptCommand::show(99, true)),
             None
         );
         assert_eq!(
-            workspace.change_pine_instance(chart_id, id, Some(&HashMap::new()), Some(true)),
+            workspace.edit_script(chart_id, &change(id, &HashMap::new(), true)),
             Some(true)
         );
         assert!(instance(&workspace)[0].visible);
         assert!(instance(&workspace)[0].inputs.is_empty());
 
-        assert!(workspace.remove_pine_instance_from(chart_id, id));
-        assert!(!workspace.remove_pine_instance_from(chart_id, id));
+        let remove = ScriptCommand::Remove(id);
+        assert_eq!(workspace.edit_script(chart_id, &remove), Some(true));
+        assert_eq!(workspace.edit_script(chart_id, &remove), None);
         assert!(instance(&workspace).is_empty());
 
         workspace.undo(&eframe::egui::Context::default());
@@ -1076,7 +831,8 @@ mod tests {
 
     #[test]
     fn mcp_chart_control_changes_timeframe_type_and_removes_charts() {
-        use crate::model::{ChartType, Timeframe};
+        use crate::model::ChartType;
+        use degenview_market_core::Timeframe;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(5);
         let btc = workspace
@@ -1136,21 +892,29 @@ mod tests {
             .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
             .chart_id;
         assert_eq!(
-            workspace.remove_indicator(btc, BuiltIn::Rsi).unwrap().0,
+            workspace
+                .remove_indicator(btc, BuiltIn::Bollinger)
+                .unwrap()
+                .0,
             RemoveOutcome::NotApplied
         );
-        workspace.apply_indicator(btc, BuiltIn::Rsi, None).unwrap();
+        workspace
+            .apply_indicator(btc, BuiltIn::Bollinger, None)
+            .unwrap();
         // A hidden indicator is still applied, so it can be removed.
-        BuiltIn::Rsi.toggle_visible(&mut workspace.charts[0].indicators);
-        let (outcome, config) = workspace.remove_indicator(btc, BuiltIn::Rsi).unwrap();
+        BuiltIn::Bollinger.toggle_visible(&mut workspace.charts[0].indicators);
+        let (outcome, config) = workspace.remove_indicator(btc, BuiltIn::Bollinger).unwrap();
         assert_eq!(outcome, RemoveOutcome::Removed);
-        assert!(!config.show_rsi);
+        assert!(!config.show_bollinger);
         assert_eq!(
-            workspace.remove_indicator(btc, BuiltIn::Rsi).unwrap().0,
+            workspace
+                .remove_indicator(btc, BuiltIn::Bollinger)
+                .unwrap()
+                .0,
             RemoveOutcome::NotApplied
         );
         assert_eq!(
-            workspace.remove_indicator(999, BuiltIn::Rsi),
+            workspace.remove_indicator(999, BuiltIn::Bollinger),
             Err(IndicatorError::NoSuchChart)
         );
     }
@@ -1163,12 +927,14 @@ mod tests {
             .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
             .chart_id;
 
-        let (outcome, config) = workspace.apply_indicator(btc, BuiltIn::Rsi, None).unwrap();
+        let (outcome, config) = workspace
+            .apply_indicator(btc, BuiltIn::Bollinger, None)
+            .unwrap();
         assert_eq!(outcome, IndicatorOutcome::Added);
-        assert!(config.show_rsi);
+        assert!(config.show_bollinger);
         assert_eq!(
             workspace
-                .apply_indicator(btc, BuiltIn::Rsi, None)
+                .apply_indicator(btc, BuiltIn::Bollinger, None)
                 .unwrap()
                 .0,
             IndicatorOutcome::AlreadyApplied
@@ -1194,27 +960,242 @@ mod tests {
 
         // Only EMA takes a parameter.
         assert_eq!(
-            workspace.apply_indicator(btc, BuiltIn::Bollinger, Some(20)),
+            workspace.apply_indicator(btc, BuiltIn::TrendFlips, Some(20)),
             Err(IndicatorError::NoParameters)
         );
-        assert!(!workspace.chart_summaries()[0].indicators.show_bollinger);
+        assert!(!workspace.chart_summaries()[0].indicators.show_trend_flips);
 
         // A hidden indicator is shown again by applying it.
-        BuiltIn::Rsi.toggle_visible(&mut workspace.charts[0].indicators);
-        assert!(workspace.charts[0].indicators.hide_rsi);
+        BuiltIn::Bollinger.toggle_visible(&mut workspace.charts[0].indicators);
+        assert!(workspace.charts[0].indicators.hide_bollinger);
         assert_eq!(
             workspace
-                .apply_indicator(btc, BuiltIn::Rsi, None)
+                .apply_indicator(btc, BuiltIn::Bollinger, None)
                 .unwrap()
                 .0,
             IndicatorOutcome::Updated
         );
-        assert!(!workspace.charts[0].indicators.hide_rsi);
+        assert!(!workspace.charts[0].indicators.hide_bollinger);
 
         assert_eq!(
-            workspace.apply_indicator(999, BuiltIn::Rsi, None),
+            workspace.apply_indicator(999, BuiltIn::Bollinger, None),
             Err(IndicatorError::NoSuchChart)
         );
+    }
+
+    #[test]
+    fn rsi_is_the_bundled_pane_indicator_applied_once_and_shown_again() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(5);
+        let btc = workspace
+            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
+            .chart_id;
+        let rsi = bundled::find("rsi").unwrap();
+
+        assert_eq!(
+            workspace.remove_bundled_indicator(btc, rsi),
+            Ok(RemoveOutcome::NotApplied)
+        );
+        assert_eq!(
+            workspace.apply_bundled_indicator(btc, rsi),
+            Ok(IndicatorOutcome::Added)
+        );
+        let chart = &workspace.charts[0];
+        assert_eq!(chart.chart.pine_instances().len(), 1, "a pane, not a flag");
+        assert_eq!(
+            chart.chart.pine_instances()[0].script_id.as_deref(),
+            Some("builtin:rsi")
+        );
+        assert_eq!(workspace.chart_summaries()[0].bundled_shown, ["rsi"]);
+        assert_eq!(
+            workspace.apply_bundled_indicator(btc, rsi),
+            Ok(IndicatorOutcome::AlreadyApplied)
+        );
+        assert_eq!(workspace.charts[0].chart.pine_instances().len(), 1);
+
+        // A hidden one is not drawn, still counts as on the chart, and applying shows it again.
+        let instance = workspace.charts[0].chart.pine_instances()[0].id;
+        workspace.charts[0].chart.set_pine_visible(instance, false);
+        assert!(workspace.chart_summaries()[0].bundled_shown.is_empty());
+        assert_eq!(
+            workspace.apply_bundled_indicator(btc, rsi),
+            Ok(IndicatorOutcome::Updated)
+        );
+        assert_eq!(workspace.chart_summaries()[0].bundled_shown, ["rsi"]);
+
+        assert_eq!(
+            workspace.remove_bundled_indicator(btc, rsi),
+            Ok(RemoveOutcome::Removed)
+        );
+        assert!(workspace.charts[0].chart.pine_instances().is_empty());
+        workspace.undo(&ctx);
+        assert_eq!(workspace.charts[0].chart.pine_instances().len(), 1);
+        assert_eq!(
+            workspace.apply_bundled_indicator(999, rsi),
+            Err(IndicatorError::NoSuchChart)
+        );
+    }
+
+    #[test]
+    fn applying_a_bundled_indicator_counts_any_visible_copy() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(5);
+        let btc = workspace
+            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
+            .chart_id;
+        let rsi = bundled::find("rsi").unwrap();
+        // The picker adds another copy of a bundled indicator each time it is asked.
+        assert!(
+            workspace
+                .apply_indicator_action(btc, &ui::chart::indicator_strip::Action::AddBundled(rsi))
+        );
+        assert!(
+            workspace
+                .apply_indicator_action(btc, &ui::chart::indicator_strip::Action::AddBundled(rsi))
+        );
+        let ids: Vec<u64> = workspace.charts[0]
+            .chart
+            .pine_instances()
+            .iter()
+            .map(|instance| instance.id)
+            .collect();
+        assert_eq!(ids.len(), 2);
+        let visible = |workspace: &ChartWorkspace| -> Vec<bool> {
+            workspace.charts[0]
+                .chart
+                .pine_instances()
+                .iter()
+                .map(|instance| instance.visible)
+                .collect()
+        };
+
+        workspace.charts[0].chart.set_pine_visible(ids[0], false);
+        assert_eq!(
+            workspace.apply_bundled_indicator(btc, rsi),
+            Ok(IndicatorOutcome::AlreadyApplied),
+            "one is drawn: nothing to do"
+        );
+        assert_eq!(
+            visible(&workspace),
+            [false, true],
+            "the hidden one stays hidden"
+        );
+
+        workspace.charts[0].chart.set_pine_visible(ids[1], false);
+        assert_eq!(
+            workspace.apply_bundled_indicator(btc, rsi),
+            Ok(IndicatorOutcome::Updated)
+        );
+        assert_eq!(
+            visible(&workspace),
+            [true, false],
+            "exactly one is shown again"
+        );
+        assert_eq!(workspace.charts[0].chart.pine_instances().len(), 2);
+    }
+
+    #[test]
+    fn rsi_is_added_beside_the_panes_a_chart_already_has() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(5);
+        let btc = workspace
+            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
+            .chart_id;
+        for id in ["stochastic", "rsi", "macd"] {
+            workspace
+                .apply_bundled_indicator(btc, bundled::find(id).unwrap())
+                .unwrap();
+        }
+        let ids: Vec<_> = workspace.charts[0]
+            .chart
+            .pine_instances()
+            .iter()
+            .filter_map(|instance| instance.script_id.clone())
+            .collect();
+        assert_eq!(ids, ["builtin:stochastic", "builtin:rsi", "builtin:macd"]);
+    }
+
+    /// A workspace restored from what `saved` holds, as a restart does.
+    fn reopened(
+        workspace: &ChartWorkspace,
+        saved: crate::workspace::PersistedWorkspace,
+        ctx: &egui::Context,
+    ) -> ChartWorkspace {
+        ChartWorkspace::restored(
+            saved,
+            workspace.watchlist.clone(),
+            workspace.quote_book.clone(),
+            workspace.quote_coordinator.clone(),
+            workspace.store.clone(),
+            ctx,
+        )
+    }
+
+    #[test]
+    fn a_layout_saved_with_the_old_rsi_flag_opens_with_the_rsi_pane() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(5);
+        let btc = workspace
+            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
+            .chart_id;
+        workspace.insert_script(
+            btc,
+            NewScript::new(
+                Some("script".into()),
+                "Mine",
+                "//@version=6\nindicator(\"Mine\")\nplot(close)",
+            ),
+        );
+        let mut saved = workspace.persisted();
+        saved.charts[0].indicators.show_rsi = true;
+        saved.charts[0].indicators.show_ema = true;
+
+        let restored = reopened(&workspace, saved, &ctx);
+        let chart = &restored.charts[0];
+        let scripts: Vec<_> = chart
+            .chart
+            .pine_instances()
+            .iter()
+            .map(|instance| (instance.script_id.clone().unwrap(), instance.visible))
+            .collect();
+        assert_eq!(
+            scripts,
+            [
+                ("script".to_owned(), true),
+                ("builtin:rsi".to_owned(), true)
+            ],
+            "the user's script is kept and the RSI is a pane beside it"
+        );
+        assert!(!chart.indicators.show_rsi, "the flag is spent");
+        assert!(chart.indicators.show_ema, "the other built-ins stay");
+
+        // Saved again it holds the pane and no flag, so the next open adds nothing.
+        let saved_again = restored.persisted();
+        assert!(!saved_again.charts[0].indicators.show_rsi);
+        let reopened_again = reopened(&restored, saved_again, &ctx);
+        assert_eq!(reopened_again.charts[0].chart.pine_instances().len(), 2);
+
+        // A flag another build wrote back beside the pane does not add a second one.
+        let mut mixed = restored.persisted();
+        mixed.charts[0].indicators.show_rsi = true;
+        let reopened_mixed = reopened(&restored, mixed, &ctx);
+        assert_eq!(reopened_mixed.charts[0].chart.pine_instances().len(), 2);
+    }
+
+    #[test]
+    fn an_rsi_hidden_with_its_eye_opens_as_a_hidden_pane() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(5);
+        workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx);
+        let mut saved = workspace.persisted();
+        saved.charts[0].indicators.show_rsi = true;
+        saved.charts[0].indicators.hide_rsi = true;
+
+        let restored = reopened(&workspace, saved, &ctx);
+        let instances = restored.charts[0].chart.pine_instances();
+        assert_eq!(instances.len(), 1);
+        assert!(!instances[0].visible);
+        assert!(!restored.charts[0].indicators.hide_rsi);
     }
 
     #[test]
@@ -1237,13 +1218,13 @@ mod tests {
                 );
             }
             assert_eq!(
-                workspace.add_pine_instance_to(
+                workspace.insert_script(
                     market,
-                    "s".into(),
-                    "S",
-                    "//@version=6\nindicator(\"S\")\nplot(close)",
-                    &HashMap::new(),
-                    true,
+                    NewScript::new(
+                        Some("s".into()),
+                        "S",
+                        "//@version=6\nindicator(\"S\")\nplot(close)",
+                    ),
                 ),
                 None
             );
@@ -1307,14 +1288,14 @@ mod tests {
         assert!(scripts(&workspace, a).is_empty());
 
         // A native one flips its flag, and takes it off again.
-        assert!(workspace.apply_indicator_action(a, &Action::Add(BuiltIn::Rsi)));
-        assert!(workspace.charts[0].indicators.show_rsi);
-        assert!(workspace.apply_indicator_action(a, &Action::Remove(BuiltIn::Rsi)));
-        assert!(!workspace.charts[0].indicators.show_rsi);
+        assert!(workspace.apply_indicator_action(a, &Action::Add(BuiltIn::Bollinger)));
+        assert!(workspace.charts[0].indicators.show_bollinger);
+        assert!(workspace.apply_indicator_action(a, &Action::Remove(BuiltIn::Bollinger)));
+        assert!(!workspace.charts[0].indicators.show_bollinger);
 
-        // Actions that are not add/remove are left to the caller; a missing chart changes nothing.
+        // Opening a window changes nothing on the chart; neither does a missing chart.
         assert!(!workspace.apply_indicator_action(a, &Action::OpenIndicatorSettings));
-        assert!(!workspace.apply_indicator_action(999, &Action::Add(BuiltIn::Rsi)));
+        assert!(!workspace.apply_indicator_action(999, &Action::Add(BuiltIn::Bollinger)));
         assert!(!workspace.apply_indicator_action(999, &Action::AddBundled(macd)));
 
         // A line chart takes nothing.
@@ -1325,12 +1306,163 @@ mod tests {
             )
             .chart_id;
         assert!(!workspace.apply_indicator_action(line, &Action::AddBundled(macd)));
-        assert!(!workspace.apply_indicator_action(line, &Action::Add(BuiltIn::Rsi)));
+        assert!(!workspace.apply_indicator_action(line, &Action::Add(BuiltIn::Bollinger)));
         assert!(
             !workspace
                 .charts
                 .iter()
-                .any(|c| c.id == line && c.indicators.show_rsi)
+                .any(|c| c.id == line && c.indicators.show_bollinger)
         );
+    }
+
+    #[test]
+    fn hiding_reordering_and_pane_buttons_are_undo_steps() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(7);
+        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        let chart_id = workspace.add_chart_for(&btc, &ctx).chart_id;
+        let first = workspace
+            .insert_script(chart_id, NewScript::new(None, "A", "plot(close)"))
+            .unwrap();
+        let second = workspace
+            .insert_script(chart_id, NewScript::new(None, "B", "plot(close)"))
+            .unwrap();
+        let order = |workspace: &ChartWorkspace| {
+            workspace.charts[0]
+                .chart
+                .pine_instances()
+                .iter()
+                .map(|instance| instance.id)
+                .collect::<Vec<_>>()
+        };
+        let base = workspace.history.steps();
+
+        workspace.toggle_script(chart_id, first);
+        assert!(!workspace.charts[0].chart.pine_instances()[0].visible);
+        assert_eq!(workspace.history.steps(), base + 1);
+
+        let moved = ScriptCommand::MoveTo(second, 0);
+        assert_eq!(workspace.edit_script(chart_id, &moved), Some(true));
+        assert_eq!(order(&workspace), [second, first]);
+        assert_eq!(workspace.edit_script(chart_id, &moved), Some(false));
+        assert_eq!(workspace.history.steps(), base + 2);
+
+        workspace.undo(&ctx);
+        assert_eq!(order(&workspace), [first, second]);
+        workspace.undo(&ctx);
+        assert!(workspace.charts[0].chart.pine_instances()[0].visible);
+    }
+
+    const SETTINGS_SOURCE: &str =
+        "//@version=5\nindicator(\"X\")\nlen = input.int(14, \"Length\")\nplot(close)";
+
+    fn settings_rig() -> (ChartWorkspace, egui::Context, u64, u64) {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(7);
+        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        let chart_id = workspace.add_chart_for(&btc, &ctx).chart_id;
+        let id = workspace
+            .insert_script(
+                chart_id,
+                NewScript::new(Some("s1".into()), "X", SETTINGS_SOURCE),
+            )
+            .expect("market chart");
+        workspace.toggle_script_popover(chart_id, id, egui::Rect::NOTHING);
+        assert!(workspace.script_popover.is_some());
+        (workspace, ctx, chart_id, id)
+    }
+
+    fn send(
+        workspace: &mut ChartWorkspace,
+        ctx: &egui::Context,
+        outcome: settings_popover::Outcome,
+    ) {
+        let popover = workspace.script_popover.take().expect("popover open");
+        workspace.script_popover_outcome(popover, outcome, ctx);
+    }
+
+    fn len_of(workspace: &ChartWorkspace, chart_id: u64) -> Option<crate::pine::compiler::program::InputValue> {
+        let views = workspace
+            .pine_instance_views(chart_id, None, false)
+            .unwrap();
+        views[0].instance.input_values().get("len").cloned()
+    }
+
+    #[test]
+    fn saved_default_is_written_applied_to_new_scripts_and_removed() {
+        use crate::model::pine::defaults::ScriptDefault;
+        use crate::model::pine::instance::StoredInput;
+        use crate::pine::compiler::program::InputValue;
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let saved = ScriptDefault {
+            inputs: HashMap::from([("len".to_owned(), StoredInput::Int(33))]),
+            style: HashMap::new(),
+        };
+        send(
+            &mut workspace,
+            &ctx,
+            settings_popover::Outcome::Defaults(settings_popover::DefaultsRequest::Save(
+                saved.clone(),
+            )),
+        );
+        assert!(workspace.script_popover.is_some());
+        let stored = workspace.store.lock().unwrap().pine_defaults();
+        assert_eq!(stored.get("s1"), Some(&saved));
+        // An agent's add keeps exactly the inputs it passed; a person's add takes the default.
+        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        let other = workspace.add_chart_for(&btc, &ctx).chart_id;
+        workspace
+            .insert_script(other, NewScript::new(Some("s1".into()), "X", SETTINGS_SOURCE))
+            .unwrap();
+        assert_eq!(len_of(&workspace, other), None);
+        let third = workspace.add_chart_for(&btc, &ctx).chart_id;
+        let AddOutcome::Added(added) = workspace.add_script(
+            third,
+            NewScript::new(Some("s1".into()), "X", SETTINGS_SOURCE),
+        ) else {
+            panic!("added at once");
+        };
+        let views = workspace.pine_instance_views(third, Some(added), false).unwrap();
+        assert_eq!(
+            views[0].instance.input_values().get("len"),
+            Some(&InputValue::Int(33))
+        );
+        send(
+            &mut workspace,
+            &ctx,
+            settings_popover::Outcome::Defaults(settings_popover::DefaultsRequest::Remove),
+        );
+        assert!(workspace.store.lock().unwrap().pine_defaults().get("s1").is_none());
+        assert_eq!(len_of(&workspace, chart_id), None);
+    }
+
+    #[test]
+    fn unticking_days_hides_the_script_after_apply() {
+        use crate::model::drawings::style::{Visibility, VisibilityRow};
+        let hidden = Visibility::ALL.with_row(VisibilityRow::Days, false);
+        let shown_on_days = |workspace: &ChartWorkspace, chart_id: u64| {
+            let views = workspace
+                .pine_instance_views(chart_id, None, false)
+                .unwrap();
+            views[0].instance.shows_on(Some(Timeframe::DAY_1))
+        };
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let base = workspace.history.steps();
+        send(&mut workspace, &ctx, settings_popover::Outcome::Cancel);
+        assert!(shown_on_days(&workspace, chart_id));
+        assert_eq!(workspace.history.steps(), base);
+
+        workspace.toggle_script_popover(chart_id, 1, egui::Rect::NOTHING);
+        send(
+            &mut workspace,
+            &ctx,
+            settings_popover::Outcome::Apply {
+                inputs: None,
+                style: None,
+                visibility: Some(hidden),
+            },
+        );
+        assert!(!shown_on_days(&workspace, chart_id));
+        assert_eq!(workspace.history.steps(), base + 1);
     }
 }

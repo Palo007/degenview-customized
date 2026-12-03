@@ -2,6 +2,7 @@
 //! the indicator legend and the header's buttons.
 
 use super::*;
+use crate::i18n::tr;
 
 impl ChartCard {
     /// Header row. Reordering has its own handle so clicking the market title
@@ -22,6 +23,9 @@ impl ChartCard {
     ) {
         let header_rect = ui.max_rect();
         let header_width = ui.available_width();
+        let currency = source.price_currency(symbol);
+        let price_change = self.visible_move(candles);
+        // The change sits beside the price now, so the right end holds the star and little else.
         let paper_price = if self.paper.trading_enabled && self.paper.prefs.buy_sell_buttons {
             candles
                 .last()
@@ -55,6 +59,10 @@ impl ChartCard {
         let title_content_width = title_block_width - 18.0;
         let show_replay_badge = replaying && header_width >= 430.0;
         let readout = crosshair::readout_for_header(ui.ctx(), drag_id);
+        let session_badge = self
+            .shown_extended_quote()
+            .map(|extended| extended.session)
+            .filter(|_| header_width >= 360.0);
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), HEADER_HEIGHT),
             egui::Layout::left_to_right(egui::Align::Center),
@@ -70,27 +78,31 @@ impl ChartCard {
                     }
                 })
                 .response
-                .on_hover_text("Drag to reorder charts");
-                ui.horizontal(|ui| {
+                .on_hover_text(tr!("Drag to reorder charts"));
+                ui.vertical(|ui| {
                     ui.set_width(title_content_width);
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let (icon_rect, icon_response) =
-                        ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
-                    crate::ui::kit::chart_icon_with_label(
-                        ui,
-                        icon_rect,
-                        symbol,
-                        self.title.as_deref().unwrap_or(symbol),
-                        source,
-                        true,
-                    );
-                    if icon_response.settings_tip(source).clicked() {
-                        action.settings_requested = source != DataSource::CoinMarketCap;
-                    }
-                    // The title takes what it needs, up to half the row while the bar's values
-                    // follow it; they get the rest.
-                    let title_max_width =
-                        ((title_content_width - 26.0 - if show_replay_badge { 72.0 } else { 0.0 })
+                    ui.spacing_mut().item_spacing.y = -3.0;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let (icon_rect, icon_response) =
+                            ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
+                        crate::ui::kit::chart_icon_with_label(
+                            ui,
+                            icon_rect,
+                            symbol,
+                            self.title.as_deref().unwrap_or(symbol),
+                            source,
+                            true,
+                        );
+                        if icon_response.settings_tip(source).clicked() {
+                            action.settings_requested = source != DataSource::CoinMarketCap;
+                        }
+                        // The title takes what it needs, up to half the row while the bar's values
+                        // follow it; they get the rest.
+                        let title_max_width = ((title_content_width
+                            - 26.0
+                            - if show_replay_badge { 72.0 } else { 0.0 }
+                            - if session_badge.is_some() { 104.0 } else { 0.0 })
                             * if readout.is_some() { 0.5 } else { 1.0 })
                         .max(20.0);
                     if ui
@@ -101,62 +113,141 @@ impl ChartCard {
                                     egui::RichText::new(self.header_title(symbol, source))
                                         .size(13.0)
                                         .strong(),
+                                    )
+                                    .truncate()
+                                    .sense(Sense::click()),
                                 )
-                                .truncate()
-                                .sense(Sense::click()),
-                            )
-                        })
-                        .inner
-                        .settings_tip(source)
-                        .clicked()
-                    {
-                        action.settings_requested = source != DataSource::CoinMarketCap;
-                    }
-                    if show_replay_badge {
-                        // The size and fill of an indicator pill (chart_indicator_strip).
-                        let label = crate::ui::kit::galley(
-                            ui,
-                            "Replay",
-                            10.0,
-                            crate::ui::kit::MEDIUM,
-                            crate::ui::kit::primary(0.7),
-                            f32::INFINITY,
-                        );
-                        let (rect, response) = ui.allocate_exact_size(
-                            Vec2::new(8.0 + 9.0 + 4.0 + label.size().x + 8.0, 20.0),
-                            Sense::hover(),
-                        );
-                        ui.painter()
-                            .rect_filled(rect, 10.0, crate::ui::kit::primary(0.06));
-                        crate::ui::icons::paint(
-                            ui.painter(),
-                            Rect::from_center_size(
-                                Pos2::new(rect.left() + 8.0 + 4.5, rect.center().y),
-                                Vec2::splat(9.0),
-                            ),
-                            crate::ui::icons::Icon::ClockArrow,
-                            theme::REPLAY,
-                        );
-                        ui.painter().galley(
-                            Pos2::new(rect.left() + 21.0, rect.center().y - label.size().y / 2.0),
-                            label,
-                            crate::ui::kit::primary(0.7),
-                        );
-                        response.on_hover_text("Historical replay");
-                    }
-                    // A market of several outcomes names the one in the lead.
-                    if let Some((label, chance)) = self.leading_choice() {
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{label} · {}",
-                                format::headline(chance, true)
-                            ))
-                            .size(11.0)
-                            .color(theme::text_secondary()),
-                        );
-                    }
-                    if let Some(readout) = &readout {
-                        readout_row(ui, readout, ui.available_width());
+                            })
+                            .inner
+                            .settings_tip(source)
+                            .clicked()
+                        {
+                            action.settings_requested = source != DataSource::CoinMarketCap;
+                        }
+                        if show_replay_badge {
+                            // The size and fill of an indicator pill (chart_indicator_strip).
+                            let label = crate::ui::kit::galley(
+                                ui,
+                                tr!("Replay"),
+                                10.0,
+                                crate::ui::kit::MEDIUM,
+                                crate::ui::kit::primary(0.7),
+                                f32::INFINITY,
+                            );
+                            let (rect, response) = ui.allocate_exact_size(
+                                Vec2::new(8.0 + 9.0 + 4.0 + label.size().x + 8.0, 20.0),
+                                Sense::hover(),
+                            );
+                            ui.painter()
+                                .rect_filled(rect, 10.0, crate::ui::kit::primary(0.06));
+                            crate::ui::icons::paint(
+                                ui.painter(),
+                                Rect::from_center_size(
+                                    Pos2::new(rect.left() + 8.0 + 4.5, rect.center().y),
+                                    Vec2::splat(9.0),
+                                ),
+                                crate::ui::icons::Icon::ClockArrow,
+                                theme::REPLAY,
+                            );
+                            ui.painter().galley(
+                                Pos2::new(
+                                    rect.left() + 21.0,
+                                    rect.center().y - label.size().y / 2.0,
+                                ),
+                                label,
+                                crate::ui::kit::primary(0.7),
+                            );
+                            response.on_hover_text(tr!("Historical replay"));
+                        }
+                        if let Some(session) = session_badge {
+                            session_pill(ui, session);
+                        }
+                        if let Some(readout) = &readout {
+                            readout_row(ui, readout, ui.available_width());
+                        }
+                        // CoinMarketCap's indices aren't price series: nothing to overlay.
+                        if source != DataSource::CoinMarketCap {
+                            // Salted per chart: the strip keys its hover state by ui id, and
+                            // identical ids across charts made one chart's chips light up another's.
+                            action.indicator_action = ui
+                                .push_id(("indicator-strip", drag_id), |ui| {
+                                    indicator_strip::show(ui, self, indicators, drag_id)
+                                })
+                                .inner;
+                        }
+                    });
+                    if let Some(last) = candles.last() {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            let price = ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new(
+                                            if source == DataSource::CoinMarketCap {
+                                                // An index on a 0–100 scale, not a price.
+                                                format!("{:.0} / 100", last.close)
+                                            } else if let Some((label, price)) =
+                                                self.leading_choice()
+                                            {
+                                                tr!(
+                                                    "{label} · {price}",
+                                                    label = label,
+                                                    price = format::chance(price)
+                                                )
+                                            } else if source.is_prediction_market() {
+                                                format::chance(last.close)
+                                            } else {
+                                                format::headline(last.close, &currency)
+                                            },
+                                        )
+                                        .size(11.0)
+                                        .color(theme::text_secondary()),
+                                    )
+                                    .frame(false),
+                                )
+                                .settings_tip(source);
+                            if price.clicked() {
+                                action.settings_requested = source != DataSource::CoinMarketCap;
+                            }
+                            // The change over the bars on screen, beside the price it moved:
+                            // in price and percent where a price difference means something,
+                            // and the percent alone where it does not or the row is too tight.
+                            if let Some((amount, percent)) = price_change {
+                                let color = if percent >= 0.0 {
+                                    theme::UP
+                                } else {
+                                    theme::DOWN
+                                };
+                                let room = title_content_width - price.rect.width() - 6.0;
+                                let wide = !source.is_prediction_market()
+                                    && source != DataSource::CoinMarketCap;
+                                let measure = |text: &str| {
+                                    ui.painter()
+                                        .layout_no_wrap(
+                                            text.to_owned(),
+                                            egui::FontId::proportional(11.0),
+                                            color,
+                                        )
+                                        .size()
+                                        .x
+                                };
+                                let full = change_text(
+                                    wide.then_some((amount, currency.as_str())),
+                                    percent,
+                                );
+                                let short = change_text(None, percent);
+                                let text = if measure(&full) <= room {
+                                    Some(full)
+                                } else if measure(&short) <= room {
+                                    Some(short)
+                                } else {
+                                    None
+                                };
+                                if let Some(text) = text {
+                                    ui.label(egui::RichText::new(text).color(color).size(11.0));
+                                }
+                            }
+                        });
                     }
                 });
 
@@ -167,7 +258,7 @@ impl ChartCard {
                             Icon::Xmark,
                             27.0,
                             theme::text_secondary(),
-                            "Remove Chart",
+                            tr!("Remove Chart"),
                         )
                         .clicked()
                     {
@@ -184,9 +275,9 @@ impl ChartCard {
                         theme::text_secondary()
                     };
                     let favorite_tip = if is_favorite {
-                        "Remove from watchlist"
+                        tr!("Remove from watchlist")
                     } else {
-                        "Add to watchlist"
+                        tr!("Add to watchlist")
                     };
                     ui.spacing_mut().item_spacing.x = 4.0;
                     // At the header's top, not centred in it: the star then sits the same distance
@@ -204,7 +295,7 @@ impl ChartCard {
                         )
                         .inner;
                     favorite.context_menu(|ui| {
-                        ui.label(egui::RichText::new("Add to Watchlist").small().weak());
+                        ui.label(egui::RichText::new(tr!("Add to Watchlist")).small().weak());
                         for list in watchlists {
                             let mut included = list.contains_market;
                             if ui.checkbox(&mut included, &list.name).changed() {
@@ -294,7 +385,7 @@ impl ChartCard {
             );
             legend.set_clip_rect(rect.expand(1.0));
             action.indicator_action =
-                indicator_strip::show(&mut legend, self, indicators, drag_id, self.legend_room());
+                indicator_strip::show(&mut legend, self, indicators, drag_id);
         }
     }
 
@@ -401,6 +492,57 @@ fn readout_row(ui: &mut egui::Ui, readout: &crosshair::HeaderReadout, room: f32)
     }
 }
 
+/// "Pre-market" or "Post-market" beside a stock's name while its session is shut, with the icon in
+/// the session's colour; the size and fill of the replay badge.
+fn session_pill(ui: &mut egui::Ui, session: ExtendedSession) {
+    let (words, icon) = match session {
+        ExtendedSession::Pre => (tr!("Pre-market"), crate::ui::icons::Icon::SunMaxFill),
+        ExtendedSession::Post => (tr!("Post-market"), crate::ui::icons::Icon::MoonFill),
+    };
+    let label = crate::ui::kit::galley(
+        ui,
+        words,
+        10.0,
+        crate::ui::kit::MEDIUM,
+        crate::ui::kit::primary(0.7),
+        f32::INFINITY,
+    );
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(8.0 + 9.0 + 4.0 + label.size().x + 8.0, 20.0),
+        Sense::hover(),
+    );
+    ui.painter()
+        .rect_filled(rect, 10.0, crate::ui::kit::primary(0.06));
+    crate::ui::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            Pos2::new(rect.left() + 8.0 + 4.5, rect.center().y),
+            Vec2::splat(9.0),
+        ),
+        icon,
+        theme::extended_session(session),
+    );
+    ui.painter().galley(
+        Pos2::new(rect.left() + 21.0, rect.center().y - label.size().y / 2.0),
+        label,
+        crate::ui::kit::primary(0.7),
+    );
+}
+
+/// `+$67.13 (+0.10%)`, the amount in the market's currency, or `+0.10%` when the amount is left
+/// out (prediction markets quote probabilities, so a price difference means nothing there).
+pub(super) fn change_text(amount: Option<(f64, &str)>, percent: f64) -> String {
+    let sign = if percent >= 0.0 { "+" } else { "-" };
+    match amount {
+        Some((amount, currency)) => format!(
+            "{sign}{} ({sign}{:.2}%)",
+            format::headline(amount.abs(), currency),
+            percent.abs()
+        ),
+        None => format!("{sign}{:.2}%", percent.abs()),
+    }
+}
+
 /// The "Chart settings" hover hint, except where a chart has no settings to open.
 trait SettingsTip {
     fn settings_tip(self, source: DataSource) -> Self;
@@ -413,7 +555,7 @@ impl SettingsTip for egui::Response {
         } else {
             // The plot's crosshair cursor is set before the header is drawn over it.
             self.on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Chart settings")
+                .on_hover_text(tr!("Chart settings"))
         }
     }
 }

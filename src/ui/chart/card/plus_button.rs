@@ -28,7 +28,10 @@ impl PlusButton {
     pub(super) fn at(plot: Rect, y: f32, crosshair: &CrosshairInfo) -> Self {
         Self {
             rect: Rect::from_center_size(Pos2::new(plot.right() - INSET, y), Vec2::splat(SIDE)),
-            price: crosshair.price,
+            price: match crosshair.level {
+                Some(HoverLevel::Price(price)) => price,
+                _ => f64::NAN,
+            },
             time_ms: crosshair
                 .time
                 .filter(|time| time.is_finite())
@@ -108,7 +111,7 @@ mod tests {
             owner_id: 1,
             x_fraction: 0.5,
             time: Some(1_700_000_000_000.0),
-            price: 118_151.0,
+            level: Some(HoverLevel::Price(118_151.0)),
         };
         let button = PlusButton::at(plot, 120.0, &crosshair);
         assert_eq!(button.rect.center(), Pos2::new(388.0, 120.0));

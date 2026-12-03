@@ -6,11 +6,11 @@ use crate::host::pine::optimize::Request;
 use crate::model::pine::script::ScriptType;
 use crate::pine::compiler;
 use crate::pine::compiler::program::VisualOutput;
+use crate::pine::inputs::values::{self, InputEdit, InputValues};
 use crate::pine::syntax::token::{DiagnosticSeverity, Limits};
-use crate::pine_studio::inputs::{self, InputEdit, InputValues};
-use crate::pine_studio::library::registry::LibraryRegistry;
 use crate::pine_studio::optimizer;
 use crate::pine_studio::workspace::PreviewInput;
+use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::PREVIEW_INSTANCE;
 use crate::ui::theme;
 use eframe::egui;
@@ -65,7 +65,7 @@ impl PreviewState {
         if self.applied_source.as_deref() != Some(input.source.as_str()) {
             // The script's declared inputs, with the user's overrides kept where they still fit.
             let program = compiler::compile(&input.source, Limits::default(), &LibraryRegistry);
-            self.input_values = inputs::prune_values(&self.input_values, &program.input_schema);
+            self.input_values = values::prune_values(&self.input_values, &program.input_schema);
             self.input_schema = program.input_schema;
             self.optimizer.prune(&self.input_schema);
             self.optimizer.source_changed(&input.source);
@@ -78,7 +78,7 @@ impl PreviewState {
 
     /// Applies a card's change: a value equal to the default is no override at all.
     pub(in crate::pine_studio) fn apply_input_edit(&mut self, edit: InputEdit) {
-        inputs::apply_edit(&mut self.input_values, &self.input_schema, edit);
+        values::apply_edit(&mut self.input_values, &self.input_schema, edit);
         self.card.set_pine_inputs(self.input_values.clone());
         self.inputs_dirty_at = Some(Instant::now());
     }
@@ -86,7 +86,7 @@ impl PreviewState {
     /// Replaces the script's input values (the Optimizer's "Apply these inputs"): the chart
     /// reruns and they are saved like an edit of the Inputs form.
     pub(in crate::pine_studio) fn set_input_values(&mut self, values: InputValues) {
-        let values = inputs::prune_values(&values, &self.input_schema);
+        let values = values::prune_values(&values, &self.input_schema);
         if values == self.input_values {
             return;
         }
@@ -113,8 +113,7 @@ impl PreviewState {
         let Some(source) = self.applied_source.clone() else {
             return;
         };
-        let Some(feed) = self.debug_feed(crate::model::pine::script::now_ms(), theme::is_light())
-        else {
+        let Some(feed) = self.debug_feed(crate::clock::now_ms(), theme::is_light()) else {
             return;
         };
         let parts = optimizer::request_parts(&self.input_schema, &self.optimizer.values);
@@ -159,7 +158,7 @@ impl PreviewState {
     pub(in crate::pine_studio) fn apply_optimizer_row(&mut self, pos: usize) {
         let mut values = self.input_values.clone();
         for (id, value) in self.optimizer.row_inputs(pos) {
-            inputs::apply_edit(&mut values, &self.input_schema, InputEdit::Set(id, value));
+            values::apply_edit(&mut values, &self.input_schema, InputEdit::Set(id, value));
         }
         self.set_input_values(values);
     }

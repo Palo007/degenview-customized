@@ -1,17 +1,17 @@
 //! The chart grid: drawing the columns of chart cards, dragging cards between them, and applying what the pass collected.
 
-use super::ChartWorkspace;
 use super::chart::displayed_candles;
+use super::{ChartWorkspace, events};
 use crate::host::paper::PaperHost;
-use crate::lock::lock;
 use crate::model::alert::LineTarget;
+use crate::model::cursor::CursorMode;
 use crate::model::watchlist::WatchlistError;
-use crate::model::{
-    ChartColumn, ChartLayout, Drawing, DrawingCommand, DrawingStyle, InstrumentId, Tool,
-};
+use crate::model::{ChartColumn, ChartLayout, Drawing, DrawingCommand, DrawingStyle, Tool};
 use crate::ui::ViewMove;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::{self, ChartCardAction, CrosshairInfo, DrawingFrame, PickKind, ReplayChartFrame};
+use degenview_market_core::InstrumentId;
+use degenview_market_core::lock::lock;
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -23,7 +23,6 @@ enum ChartCommand {
     Remove(u64),
     Indicator(u64, crate::ui::chart::indicator_strip::Action),
     /// A chart's pick of a script's points ended.
-    InputPick(u64, crate::ui::InputPickEnd),
     Move {
         chart_id: u64,
         to_column: u64,
@@ -150,7 +149,8 @@ impl ChartWorkspace {
         let Some(dragged) = dragged else {
             return;
         };
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        // The press is spent on the drag: nothing else answers it.
+        if ui::kit::focus::take_escape(ctx) {
             egui::DragAndDrop::clear_payload(ctx);
             self.grid_drag.reset();
             return;
@@ -234,7 +234,9 @@ impl ChartWorkspace {
         window: egui::Rect,
     ) {
         if self.charts.is_empty() {
-            self.show_empty_state(ui);
+            egui::Frame::new()
+                .inner_margin(egui::Margin::same(10))
+                .show(ui, |ui| self.show_empty_state(ui));
             return;
         }
         // The next visit to the empty page starts from fresh data.
@@ -252,8 +254,7 @@ impl ChartWorkspace {
             .map(|column| column.chart_ids.len())
             .max()
             .unwrap_or(0);
-        let card_height =
-            ChartLayout::grid_card_height(available.y, max_rows, ui.spacing().item_spacing.y);
+        let card_height = ChartLayout::grid_card_height(available.y, max_rows);
 
         let index_map: HashMap<u64, usize> = self
             .charts
@@ -286,6 +287,8 @@ impl ChartWorkspace {
             self.tools.hides_all(),
         );
         let replay_ms = self.replay.cut_ms();
+        // One reading of the clock for every chart of the frame, so the countdowns agree.
+        let now_ms = crate::clock::now_ms();
         let replay_selecting = self.replay.is_selecting_start();
         // The logs pane's drag over bars: only its own chart takes it, and a replay's start wins
         // if both were somehow asked for.
@@ -322,7 +325,7 @@ impl ChartWorkspace {
 
         let mut drawing_commands: Vec<(u64, Vec<DrawingCommand>)> = Vec::new();
         let mut drawing_select: Option<(u64, Vec<u64>)> = None;
-        let mut drawing_disarm = false;
+        let mut drawing_put_down = false;
         let picture_work = self.content.work_snapshot(self.focused);
         let mut picture_used = false;
         let mut picture_replace: Option<(u64, u64)> = None;
@@ -336,11 +339,18 @@ impl ChartWorkspace {
         let mut drawing_reveal = false;
         let mut drawing_copy = false;
         let mut drawing_alert: Option<(u64, f64)> = None;
+        self.reconcile_setups();
+        self.reconcile_selection();
+        // The point prompt floats above whatever it is drawn with: it steps aside for a sheet.
+        let sheet_up = self.sheet_over_charts();
+        // The chart a script's point is being picked on answers with a crosshair.
+        let asking_chart = self.script_setups.asking_chart();
         let mut drawing_alert_line: Option<(u64, LineTarget)> = None;
         let drawing_defaults = self.drawing_templates().defaults().clone();
         let drawing_preview: Option<(u64, Drawing)> = self.tools.previewed_draft();
         let mut drawing_escape = false;
-        self.reserve_escape_for_favorites_menu(ui.ctx());
+        // A click on an empty part of a plot lets go of the selected indicator.
+        let mut deselect_indicator = false;
         let mut paper_actions = Vec::new();
         let mut quick_trade = None;
         let mut quick_size: Option<u64> = None;
@@ -385,7 +395,16 @@ impl ChartWorkspace {
         let mut zones = ui::workspace::grid_drop::Zones::default();
         let grid_rect = ui.available_rect_before_wrap();
 
+        let column_lengths: Vec<usize> = plan
+            .iter()
+            .map(|column| column.chart_ids.len())
+            .chain(previewed.map(|_| 0))
+            .collect();
+
         ui.horizontal_top(|ui| {
+            // Cards abut, in a column and across them; inside a card the usual spacing returns.
+            let spacing = ui.spacing().item_spacing;
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             ui.allocate_ui_with_layout(
                 egui::vec2(available.x, available.y),
                 egui::Layout::left_to_right(egui::Align::Min),
@@ -414,26 +433,24 @@ impl ChartWorkspace {
                                     egui::vec2(column_rect.width(), available.y),
                                 ),
                             ));
-                            for &chart_id in &column.chart_ids {
+                            for (row, &chart_id) in column.chart_ids.iter().enumerate() {
                                 let Some(&index) = index_map.get(&chart_id) else {
                                     continue;
                                 };
                                 let is_focused = multi && focused == Some(chart_id);
-                                let card = egui::Frame::new()
-                                    .fill(ui::theme::surface())
-                                    .corner_radius(10.0)
-                                    .inner_margin(egui::Margin::same(6))
-                                    .stroke(egui::Stroke::new(
-                                        1.0,
-                                        if replay_ms.is_some() {
-                                            ui::theme::REPLAY.gamma_multiply(0.45)
-                                        } else if is_focused {
-                                            ui::theme::ACCENT
-                                        } else {
-                                            ui::theme::border()
-                                        },
-                                    ));
+                                let slot = ui::workspace::grid_card::Slot {
+                                    column_lengths: &column_lengths,
+                                    column: column_index,
+                                    row,
+                                };
+                                let outline = if replay_ms.is_some() {
+                                    Some(ui::theme::REPLAY)
+                                } else {
+                                    is_focused.then_some(ui::theme::ACCENT)
+                                };
 
+                                let selected_here = self.selected_on(chart_id);
+                                let marked_here = self.marked_script(chart_id);
                                 let drawn = column_ui.allocate_ui_with_layout(
                                     egui::vec2(column_ui.available_width(), card_height),
                                     egui::Layout::top_down(egui::Align::Min),
@@ -456,41 +473,71 @@ impl ChartWorkspace {
                                                         }
                                                     })
                                                     .collect();
-                                            return card.show(ui, |ui| {
-                                                let mut action = ChartCardAction::default();
-                                                let data = card_env.as_ref().map(|env| {
-                                                    let runtime = chart
-                                                        .card_runtime
-                                                        .get_or_insert_with(|| env.runtime());
-                                                    env.view(runtime, &shown, ui.ctx())
-                                                });
-                                                let scope = data.as_ref().map_or_else(
-                                                    || shown.scope_name(&[]),
-                                                    |data| data.scope_name.clone(),
-                                                );
-                                                ui::portfolio::cards::header(
-                                                    ui,
-                                                    &shown,
-                                                    &scope,
-                                                    chart_id,
-                                                    favorites.contains(&instrument.key()),
-                                                    &memberships,
-                                                    &mut action,
-                                                );
-                                                if ui::portfolio::cards::body(
-                                                    ui,
-                                                    &mut shown,
-                                                    data.as_ref(),
-                                                    chart_id,
-                                                ) {
-                                                    action.focus_requested = true;
-                                                }
-                                                chart.card = Some(shown);
-                                                action
-                                            });
+                                            return ui::workspace::grid_card::show(
+                                                ui,
+                                                slot,
+                                                outline,
+                                                |ui| {
+                                                    ui.spacing_mut().item_spacing = spacing;
+                                                    ui::workspace::grid_card::padded(ui, |ui| {
+                                                        let mut action = ChartCardAction::default();
+                                                        let data = card_env.as_ref().map(|env| {
+                                                            let runtime = chart
+                                                                .card_runtime
+                                                                .get_or_insert_with(|| {
+                                                                    env.runtime()
+                                                                });
+                                                            env.view(runtime, &shown, ui.ctx())
+                                                        });
+                                                        let scope = data.as_ref().map_or_else(
+                                                            || shown.scope_name(&[]),
+                                                            |data| data.scope_name.clone(),
+                                                        );
+                                                        ui::portfolio::cards::header(
+                                                            ui,
+                                                            &shown,
+                                                            &scope,
+                                                            chart_id,
+                                                            favorites.contains(&instrument.key()),
+                                                            &memberships,
+                                                            &mut action,
+                                                        );
+                                                        if ui::portfolio::cards::body(
+                                                            ui,
+                                                            &mut shown,
+                                                            data.as_ref(),
+                                                            chart_id,
+                                                        ) {
+                                                            action.focus_requested = true;
+                                                        }
+                                                        chart.card = Some(shown);
+                                                        action
+                                                    })
+                                                },
+                                            );
                                         }
                                         chart.chart.set_series_cutoff(replay_ms);
                                         chart.chart.set_timeframe(timeframe);
+                                        let mut setup = self.script_setups.view(chart_id);
+                                        setup.press_spent = self.over_charts.press_spent;
+                                        if sheet_up && let Some(pick) = &mut setup.pick {
+                                            pick.prompt = None;
+                                        }
+                                        chart.chart.set_setup_view(setup);
+                                        chart.chart.set_selected_indicator(selected_here);
+                                        chart.chart.set_marked_script(marked_here);
+                                        let countdown = chart.bar_countdown(
+                                            timeframe,
+                                            replay_ms.is_some(),
+                                            now_ms,
+                                        );
+                                        chart.chart.set_countdown(countdown);
+                                        // The next frame is wanted when the text changes, not
+                                        // sooner: a tab that is not drawn asks for nothing.
+                                        if let Some(countdown) = countdown {
+                                            ui.ctx()
+                                                .request_repaint_after(countdown.next_repaint());
+                                        }
                                         let session_mode = chart.effective_session(timeframe);
                                         chart
                                             .chart
@@ -523,6 +570,13 @@ impl ChartWorkspace {
                                         }
                                         let instrument =
                                             InstrumentId::new(chart.source, &chart.symbol);
+                                        events::feed(
+                                            self.fundamentals.as_ref(),
+                                            ui.ctx(),
+                                            &mut chart.chart,
+                                            &instrument,
+                                            self.focused == Some(chart_id),
+                                        );
                                         let memberships: Vec<crate::ui::WatchlistMembership> =
                                             watchlist_memberships
                                                 .iter()
@@ -535,19 +589,25 @@ impl ChartWorkspace {
                                                     }
                                                 })
                                                 .collect();
-                                        card.show(ui, |ui| {
+                                        ui::workspace::grid_card::show(ui, slot, outline, |ui| {
+                                            ui.spacing_mut().item_spacing = spacing;
                                             let mut action = ChartCardAction::default();
-                                            // The chart reaches the card's top edge and the header is drawn
-                                            // over it afterwards, so its widgets sit above the plot's own
-                                            // pointer area and its empty space still pans the chart.
+                                            // The chart reaches the card's edges and the header is drawn over
+                                            // it afterwards, so its widgets sit above the plot's own pointer
+                                            // area and its empty space still pans the chart.
+                                            let padding =
+                                                f32::from(ui::workspace::grid_card::PADDING);
                                             let header_rect = egui::Rect::from_min_size(
-                                                ui.available_rect_before_wrap().min,
+                                                ui.available_rect_before_wrap().min
+                                                    + egui::Vec2::splat(padding),
                                                 egui::vec2(
-                                                    ui.available_width(),
+                                                    ui.available_width() - 2.0 * padding,
                                                     ui::CHART_HEADER_HEIGHT,
                                                 ),
                                             );
-                                            chart.chart.set_top_inset(ui::CHART_HEADER_HEIGHT);
+                                            chart
+                                                .chart
+                                                .set_top_inset(padding + ui::CHART_HEADER_HEIGHT);
                                             let selected = selected_drawing
                                                 .as_ref()
                                                 .filter(|(chart, _)| *chart == chart_id)
@@ -585,6 +645,11 @@ impl ChartWorkspace {
                                                     .map(|(_, draft)| draft),
                                             );
                                             chart.chart.set_zoom_armed(zoom_armed);
+                                            let cursor = if asking_chart == Some(chart_id) {
+                                                CursorMode::Cross
+                                            } else {
+                                                cursor
+                                            };
                                             chart.chart.set_ai_band(
                                                 ai_band
                                                     .as_ref()
@@ -705,7 +770,7 @@ impl ChartWorkspace {
                                                 drawing_select = Some((chart_id, select));
                                             }
                                             drawing_escape |= frame.escape_consumed;
-                                            drawing_disarm |= frame.disarm;
+                                            drawing_put_down |= frame.put_down;
                                             picture_used |= frame.content_used;
                                             if let Some(drawing_id) = frame.replace_request {
                                                 picture_replace = Some((chart_id, drawing_id));
@@ -740,6 +805,11 @@ impl ChartWorkspace {
                                             }
                                             if pointer.clicked {
                                                 action.focus_requested = true;
+                                                // A click that only shut a menu or popover
+                                                // lets go of nothing more.
+                                                deselect_indicator |= asking_chart
+                                                    != Some(chart_id)
+                                                    && !self.over_charts.press_spent;
                                             }
                                             if pointer.on_overlay_card && crosshair_update.is_none()
                                             {
@@ -752,13 +822,6 @@ impl ChartWorkspace {
                                                     chart_id,
                                                     overlay_action,
                                                 ));
-                                            }
-                                            if let Some(moved) = pointer.input_move.take() {
-                                                commands
-                                                    .push(ChartCommand::Indicator(chart_id, moved));
-                                            }
-                                            if let Some(end) = pointer.input_pick.take() {
-                                                commands.push(ChartCommand::InputPick(chart_id, end));
                                             }
                                             if let Some(anchor) = pointer.hover_anchor {
                                                 hover_update = Some((chart_id, anchor, None));
@@ -774,15 +837,13 @@ impl ChartWorkspace {
                                             {
                                                 context_request = Some((chart_id, request));
                                             }
-                                            if let (Some(x_fraction), Some(price)) =
-                                                (pointer.hover_x_fraction, pointer.hover_price)
-                                            {
+                                            if let Some(x_fraction) = pointer.hover_x_fraction {
                                                 crosshair_update = Some(CrosshairInfo {
                                                     frozen: false,
                                                     owner_id: chart_id,
                                                     x_fraction,
                                                     time: pointer.hover_time,
-                                                    price,
+                                                    level: pointer.hover_level,
                                                 });
                                             }
                                             action
@@ -790,28 +851,28 @@ impl ChartWorkspace {
                                     },
                                 );
 
-                                if drawn.inner.inner.focus_requested {
+                                if drawn.inner.focus_requested {
                                     commands.push(ChartCommand::Focus(chart_id));
                                 }
-                                if drawn.inner.inner.remove_requested {
+                                if drawn.inner.remove_requested {
                                     commands.push(ChartCommand::Remove(chart_id));
                                 }
-                                if drawn.inner.inner.settings_requested {
+                                if drawn.inner.settings_requested {
                                     commands.push(ChartCommand::Settings(chart_id));
                                 }
-                                if let Some(action) = drawn.inner.inner.indicator_action {
+                                if let Some(action) = drawn.inner.indicator_action {
                                     commands.push(ChartCommand::Indicator(chart_id, action));
                                 }
-                                if drawn.inner.inner.toggle_favorite {
+                                if drawn.inner.toggle_favorite {
                                     favorite_toggles.push(chart_id);
                                 }
-                                if let Some(change) = drawn.inner.inner.watchlist_change {
+                                if let Some(change) = drawn.inner.watchlist_change {
                                     watchlist_changes.push((chart_id, change));
                                 }
-                                if drawn.inner.inner.quick_size {
+                                if drawn.inner.quick_size {
                                     quick_size = Some(chart_id);
                                 }
-                                if let Some(side) = drawn.inner.inner.quick_trade {
+                                if let Some(side) = drawn.inner.quick_trade {
                                     let reference_price =
                                         displayed_candles(&self.charts[index].candles, replay_ms)
                                             .last()
@@ -820,7 +881,7 @@ impl ChartWorkspace {
                                 }
                                 paper_actions.append(&mut self.charts[index].chart.paper.actions);
                                 live_actions.append(&mut self.charts[index].chart.live.actions);
-                                if let Some(side) = drawn.inner.inner.live_trade {
+                                if let Some(side) = drawn.inner.live_trade {
                                     live_trade = Some((chart_id, side));
                                 }
                                 zones.cards.push((column.id, chart_id, drawn.response.rect));
@@ -881,57 +942,17 @@ impl ChartWorkspace {
         for command in commands {
             match command {
                 ChartCommand::Focus(chart_id) => self.focus_chart(chart_id),
-                ChartCommand::InputPick(chart_id, end) => self.finish_input_pick(chart_id, end),
                 ChartCommand::Remove(chart_id) => self.removing_chart = Some(chart_id),
                 ChartCommand::Settings(chart_id) => {
                     self.settings_state = ChartSettingsState::default();
                     self.settings_chart = Some(chart_id);
                 }
                 ChartCommand::Indicator(chart_id, action) => {
-                    use crate::ui::chart::indicator_strip::{Action, Kind};
+                    use crate::ui::chart::indicator_strip::Action;
                     match action {
-                        Action::OpenIndicatorSettings => {
-                            self.settings_state = ChartSettingsState::default();
-                            self.settings_chart = Some(chart_id);
-                        }
-                        Action::ConfigureScript(id, anchor) => {
-                            self.toggle_script_popover(chart_id, id, anchor);
-                        }
                         Action::ConfigureVolume => self.toggle_volume_dialog(chart_id),
-                        Action::OpenPineLogs(id) => self.open_pine_logs(chart_id, Some(id)),
-                        Action::ConfigureOverlay(id, anchor) => {
-                            self.toggle_overlay_popover(chart_id, id, anchor);
-                        }
-                        Action::Overlay(command) => {
-                            self.apply_overlay_command(chart_id, command);
-                        }
-                        Action::Add(_)
-                        | Action::Remove(_)
-                        | Action::AddScript(_)
-                        | Action::AddBundled(_)
-                        | Action::RemoveScript(_)
-                        | Action::SetScriptInputs(..) => {
-                            self.apply_indicator_action(chart_id, &action);
-                        }
                         _ => {
-                            if let Some(chart) = self.charts.iter_mut().find(|c| c.id == chart_id) {
-                                match action {
-                                    Action::EmaPeriod(period) => {
-                                        chart.indicators.ema_period = period
-                                    }
-                                    Action::ToggleVisible(Kind::BuiltIn(kind)) => {
-                                        kind.toggle_visible(&mut chart.indicators);
-                                    }
-                                    Action::ToggleVisible(Kind::Script(id)) => {
-                                        if let Some(instance) =
-                                            chart.chart.pine_instances().iter().find(|i| i.id == id)
-                                        {
-                                            chart.chart.set_pine_visible(id, !instance.visible);
-                                        }
-                                    }
-                                    _ => {}
-                                }
-                            }
+                            self.apply_indicator_action(chart_id, &action);
                         }
                     }
                 }
@@ -976,6 +997,14 @@ impl ChartWorkspace {
         for (chart_id, drawing) in drawing_commands {
             self.apply_drawing_commands(chart_id, drawing);
         }
+        if deselect_indicator {
+            self.selected_indicator = None;
+        }
+        let setup_charts: Vec<u64> = self.charts.iter().map(|chart| chart.id).collect();
+        for chart_id in setup_charts {
+            self.apply_setup_events(chart_id);
+            self.apply_point_moves(chart_id);
+        }
         self.apply_broker_overlay_actions(live_actions);
         if let Some((chart_id, side)) = live_trade
             && let Some(index) = self.chart_index(chart_id)
@@ -998,14 +1027,10 @@ impl ChartWorkspace {
             self.open_market_ticket(paper_host, chart_id);
         }
         if let Some((chart_id, select)) = drawing_select {
-            if select.is_empty() {
-                self.tools.clear_selection();
-            } else {
-                self.tools.select(chart_id, select);
-            }
+            self.select_drawings(chart_id, select);
         }
-        if drawing_disarm {
-            self.tools.disarm();
+        if drawing_put_down {
+            self.put_down_tool();
         }
         // A zoom puts the tool down, is an undo step, and the chart it was made on becomes the
         // focused one, which is the one Zoom out goes back on. Every chart is asked, so none keeps
@@ -1019,7 +1044,7 @@ impl ChartWorkspace {
             self.remember_view(chart_id, before, ViewMove::Back);
         }
         if let Some(&(chart_id, _)) = zoomed.last() {
-            self.tools.disarm_zoom();
+            self.tools.put_down();
             self.focus_chart(chart_id);
         }
         let explained: Vec<(u64, i64, i64)> = self
@@ -1077,29 +1102,93 @@ impl ChartWorkspace {
         if let Some((chart_id, drawing_id)) = drawing_properties_request {
             self.open_drawing_properties(chart_id, drawing_id);
         }
-        let esc_pressed = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        let esc_pressed = ui::kit::focus::escape_below_popups(ui.ctx());
         if esc_pressed
             && !drawing_escape
             && !self.replay.is_choosing_date()
             && !self.context_menu_open()
             && !self.sheet_over_charts()
         {
-            if self.replay.is_selecting_start() {
-                self.replay.cancel_selection();
-            } else if self.context.logs.picking {
-                self.context.logs.picking = false;
-            } else {
+            self.escape_over_charts(ui.ctx());
+        }
+    }
+
+    /// Whether a menu or popover is up, which the next press outside it only shuts.
+    fn menu_over_charts(&self, ctx: &egui::Context) -> bool {
+        egui::Popup::is_any_open(ctx) || ui::kit::popover::is_open(ctx) || self.context_menu_open()
+    }
+
+    /// Whether something lies over the charts that a press of Esc is for: any sheet or dialog,
+    /// menu or popover, a text field, or the drawing properties window.
+    fn covered_for_escape(&self, ctx: &egui::Context) -> bool {
+        self.menu_over_charts(ctx)
+            || ctx.memory(|memory| memory.top_modal_layer().is_some())
+            || self.tools.properties_open()
+            || ui::kit::focus::was_typing(ctx, self.typing_id())
+    }
+
+    /// Ends a frame: records what lies over the charts now that everything is drawn.
+    pub(in crate::workspace) fn note_over_charts(&mut self, ctx: &egui::Context) {
+        self.over_charts.menu = self.menu_over_charts(ctx);
+        self.over_charts.anything = self.covered_for_escape(ctx);
+    }
+
+    /// Starts a frame: a press made while a menu was up is spent on shutting it.
+    pub(in crate::workspace) fn note_press(&mut self, ctx: &egui::Context) {
+        let (pressed, down, released) = ctx.input(|input| {
+            (
+                input.pointer.primary_pressed(),
+                input.pointer.primary_down(),
+                input.pointer.primary_released(),
+            )
+        });
+        if pressed {
+            self.over_charts.press_spent = self.over_charts.menu;
+        } else if !down && !released {
+            self.over_charts.press_spent = false;
+        }
+    }
+
+    /// Where the workspace notes whether a field is being typed into.
+    pub(in crate::workspace) fn typing_id(&self) -> egui::Id {
+        egui::Id::new(("typing-over-charts", self.id))
+    }
+
+    /// One press of Esc that no drawing or menu took lets go of one thing, the one taken up last:
+    /// a pick of bars, a tool in hand, a script's setup, then the cursor mode or the selection.
+    pub(in crate::workspace) fn escape_over_charts(&mut self, ctx: &egui::Context) {
+        if self.replay.is_selecting_start() {
+            self.replay.cancel_selection();
+        } else if self.context.logs.picking {
+            self.context.logs.picking = false;
+        } else if !self.tools.put_down() {
+            // A setup is given up for good, so an Esc meant for something on top of the chart
+            // must not reach it.
+            // egui shuts a menu as it draws it, so what was up a frame ago counts too.
+            let covered = self.over_charts.anything || self.covered_for_escape(ctx);
+            if (covered || !self.cancel_setup())
+                && (covered || self.selected_indicator.take().is_none())
+            {
                 self.tools.escape();
             }
         }
     }
 }
 
+/// What lies over the charts, as of the last frame drawn.
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::workspace) struct OverCharts {
+    menu: bool,
+    anything: bool,
+    /// The button is down on a press that was made to shut a menu.
+    press_spent: bool,
+}
+
 #[cfg(test)]
 mod favorite_tests {
     use super::*;
-    use crate::model::DataSource;
     use crate::model::watchlist::{Watchlist, WatchlistInstrument};
+    use degenview_market_core::DataSource;
 
     #[test]
     fn the_star_is_on_for_a_favorite_spelled_differently_from_the_chart() {
@@ -1130,6 +1219,7 @@ mod favorite_tests {
 #[cfg(test)]
 mod freeze_tests {
     use super::*;
+    use crate::ui::HoverLevel;
 
     fn crosshair(owner_id: u64) -> CrosshairInfo {
         CrosshairInfo {
@@ -1137,7 +1227,7 @@ mod freeze_tests {
             owner_id,
             x_fraction: 0.25,
             time: Some(1_700_000_000_000.0),
-            price: 12.5,
+            level: Some(HoverLevel::Price(12.5)),
         }
     }
 
@@ -1146,8 +1236,12 @@ mod freeze_tests {
         let frozen = freeze(Some(crosshair(3)), 3).expect("kept");
         assert!(frozen.frozen);
         assert_eq!(
-            (frozen.x_fraction, frozen.time, frozen.price),
-            (0.25, Some(1_700_000_000_000.0), 12.5)
+            (frozen.x_fraction, frozen.time, frozen.level),
+            (
+                0.25,
+                Some(1_700_000_000_000.0),
+                Some(HoverLevel::Price(12.5))
+            )
         );
         assert!(
             freeze(Some(crosshair(3)), 4).is_none(),

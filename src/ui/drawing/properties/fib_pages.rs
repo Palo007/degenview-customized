@@ -7,6 +7,7 @@
 
 use super::rows::{Page, color_check_row, color_well, pick_row, stroke_well, toggle_row};
 use super::{DrawingProperties, Icon, Id, Ui, number_field};
+use crate::i18n::tr;
 use crate::model::Tool;
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::{
@@ -94,12 +95,12 @@ impl DrawingProperties {
         };
         let mut fib = self.fib_style_of(style);
         if features.trend_line {
-            page.section(ui, "Trend line", None);
+            page.section(ui, tr!("Trend line"), None);
             ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let start = ui.cursor().left();
-                kit::check_row(ui, "Trend line", &mut fib.trend_line, None);
+                kit::check_row(ui, tr!("Trend line"), &mut fib.trend_line, None);
                 let used = ui.cursor().left() - start;
                 ui.add_space((kit::LABEL_WIDTH - used).max(8.0));
                 stroke_well(
@@ -141,11 +142,11 @@ impl DrawingProperties {
             let mut choice = u8::from(style.extend_left) | (u8::from(style.extend_right) << 1);
             let options = [
                 (0u8, "Don't extend"),
-                (1, "Extend left"),
-                (2, "Extend right"),
+                (1, tr!("Extend left")),
+                (2, tr!("Extend right")),
                 (3, "Extend both"),
             ];
-            pick_row(ui, "Extend", None, &options, &mut choice);
+            pick_row(ui, tr!("Extend"), None, &options, &mut choice);
             style.extend_left = choice & 1 != 0;
             style.extend_right = choice & 2 != 0;
         }
@@ -153,15 +154,15 @@ impl DrawingProperties {
         let captions = features.captions;
         let several = lists.iter().filter(|title| !title.is_empty()).count() > 1;
         if !lists[0].is_empty() {
-            let list = (lists[0], captions[0]);
+            let list = (lists[0].text(), captions[0]);
             level_grid(ui, page, (0, several), list, &mut fib.levels, false);
         }
         if !lists[1].is_empty() {
-            let list = (lists[1], captions[1]);
+            let list = (lists[1].text(), captions[1]);
             level_grid(ui, page, (1, several), list, &mut fib.second, false);
         }
         if !lists[2].is_empty() {
-            let list = (lists[2], captions[2]);
+            let list = (lists[2].text(), captions[2]);
             level_grid(
                 ui,
                 page,
@@ -174,7 +175,7 @@ impl DrawingProperties {
         if !lists[0].is_empty() {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if kit::push_button(ui, Some(Icon::Undo), "Restore defaults", true).clicked() {
+                if kit::push_button(ui, Some(Icon::Undo), tr!("Restore defaults"), true).clicked() {
                     fib.restore_levels(self.tool);
                 }
             });
@@ -182,8 +183,8 @@ impl DrawingProperties {
         ui.add_space(6.0);
         toggle_row(
             ui,
-            "Use one color",
-            "Draw every level in the line color.",
+            tr!("Use one color"),
+            tr!("Draw every level in the line color."),
             &mut style.use_one_color,
         );
         style.fib = Some(fib);
@@ -200,51 +201,52 @@ impl DrawingProperties {
             return;
         };
         let mut fib = self.fib_style_of(style);
+
         if features.reverse {
             toggle_row(
                 ui,
-                "Reverse",
-                "Flip the drawing round its anchors.",
+                tr!("Reverse"),
+                tr!("Flip the drawing round its anchors."),
                 &mut fib.reverse,
             );
         }
         if features.log_levels {
             toggle_row(
                 ui,
-                "Levels based on log scale",
-                "On a logarithmic chart, space levels by the ratio of the prices.",
+                tr!("Levels based on log scale"),
+                tr!("On a logarithmic chart, space levels by the ratio of the prices."),
                 &mut fib.log_levels,
             );
         }
         if features.full_circles {
             toggle_row(
                 ui,
-                "Full circles",
-                "Draw each arc as a whole circle.",
+                tr!("Full circles"),
+                tr!("Draw each arc as a whole circle."),
                 &mut fib.full_circles,
             );
         }
         if features.counterclockwise {
             toggle_row(
                 ui,
-                "Counterclockwise",
-                "Turn the other way round.",
+                tr!("Counterclockwise"),
+                tr!("Turn the other way round."),
                 &mut fib.counterclockwise,
             );
         }
         if !features.second_fill.is_empty() {
             toggle_row(
                 ui,
-                features.second_fill,
-                "A second background, behind the other set of levels.",
+                features.second_fill.text(),
+                tr!("A second background, behind the other set of levels."),
                 &mut fib.second_fill,
             );
         }
         if !features.grid.is_empty() {
             color_check_row(
                 ui,
-                features.grid,
-                "Grid color",
+                features.grid.text(),
+                tr!("Grid color"),
                 &mut fib.grid.color,
                 &mut fib.grid.enabled,
             );
@@ -253,8 +255,8 @@ impl DrawingProperties {
             let max = f64::from(crate::model::fib::style::MAX_SCALE);
             if let Some(scale) = kit::prop_row(
                 ui,
-                "Price per bar",
-                Some("Zero takes it from the two anchors."),
+                tr!("Price per bar"),
+                Some(tr!("Zero takes it from the two anchors.")),
                 |ui| {
                     number_field(
                         ui,
@@ -272,33 +274,33 @@ impl DrawingProperties {
         if features.readout {
             toggle_row(
                 ui,
-                "Ranges and ratio",
-                "Show the time range, the price range and their ratio.",
+                tr!("Ranges and ratio"),
+                tr!("Show the time range, the price range and their ratio."),
                 &mut fib.readout,
             );
         }
 
         if features.labels {
-            page.section(ui, "Labels", None);
+            page.section(ui, tr!("Labels"), None);
             toggle_row(
                 ui,
-                "Levels",
-                "Print each level's value.",
+                tr!("Levels"),
+                tr!("Print each level's value."),
                 &mut fib.show_labels,
             );
             if features.percent && fib.show_labels {
                 toggle_row(
                     ui,
-                    "Percents",
-                    "Print values as percentages.",
+                    tr!("Percents"),
+                    tr!("Print values as percentages."),
                     &mut fib.as_percent,
                 );
             }
             if features.prices {
                 toggle_row(
                     ui,
-                    "Prices",
-                    "Print each level's price.",
+                    tr!("Prices"),
+                    tr!("Print each level's price."),
                     &mut fib.show_prices,
                 );
             }
@@ -307,30 +309,30 @@ impl DrawingProperties {
                     .iter()
                     .map(|align| (*align, align.label()))
                     .collect();
-                pick_row(ui, "Label position", None, &horizontal, &mut fib.label_h);
+                pick_row(ui, tr!("Label position"), None, &horizontal, &mut fib.label_h);
                 let vertical: Vec<(VerticalAlign, &str)> = VerticalAlign::ALL
                     .iter()
                     .map(|align| (*align, align.label()))
                     .collect();
                 pick_row(
                     ui,
-                    "Label placement",
-                    Some("Bottom puts the text on the line, top under it."),
+                    tr!("Label placement"),
+                    Some(tr!("Bottom puts the text on the line, top under it.")),
                     &vertical,
                     &mut fib.label_v,
                 );
             }
             if features.sides {
                 for (title, value) in [
-                    ("Left labels", &mut fib.sides.left),
-                    ("Right labels", &mut fib.sides.right),
-                    ("Top labels", &mut fib.sides.top),
-                    ("Bottom labels", &mut fib.sides.bottom),
+                    (tr!("Left labels"), &mut fib.sides.left),
+                    (tr!("Right labels"), &mut fib.sides.right),
+                    (tr!("Top labels"), &mut fib.sides.top),
+                    (tr!("Bottom labels"), &mut fib.sides.bottom),
                 ] {
                     toggle_row(ui, title, "", value);
                 }
             }
-            if let Some(size) = kit::prop_row(ui, "Font size", None, |ui| {
+            if let Some(size) = kit::prop_row(ui, tr!("Font size"), None, |ui| {
                 number_field(
                     ui,
                     Id::new("fib-font-size"),
@@ -392,7 +394,7 @@ fn level_grid<const N: usize>(
     if !levels.is_full() {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if kit::push_button(ui, Some(Icon::Plus), "Add level", true).clicked() {
+            if kit::push_button(ui, Some(Icon::Plus), tr!("Add level"), true).clicked() {
                 levels.push(levels.next_level());
             }
         });
@@ -432,11 +434,11 @@ fn level_cell(
         if let Some(ratio) = number_field_row(ui, id, level.ratio, max, ratio_width) {
             level.ratio = ratio;
         }
-        color_well(ui, "Level color", &mut level.color);
+        color_well(ui, tr!("Level color"), &mut level.color);
         if corners {
-            let label = if level.alt { "Far" } else { "Near" };
+            let label = if level.alt { tr!("Far") } else { tr!("Near") };
             if kit::value_chip(ui, label, level.alt)
-                .on_hover_text("The corner the arc is centred on")
+                .on_hover_text(tr!("The corner the arc is centred on"))
                 .clicked()
             {
                 level.alt = !level.alt;

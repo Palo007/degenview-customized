@@ -1,6 +1,9 @@
-//! Read deadlines, heartbeat checks, and reconnect pacing for live market feeds.
+//! The WebSocket transport of the live feeds: the connection through the proxy in force, read
+//! deadlines, heartbeat checks and reconnect pacing. What a venue's socket is (where it connects,
+//! what it subscribes to, how it is probed) is the venue's [`Session`]; this runs it.
 
 use super::proxy;
+use degenview_market::venue::socket::{Frame, Keepalive, Session};
 use std::io;
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,21 +77,6 @@ pub fn configure(socket: &mut WebSocket<MaybeTlsStream<TcpStream>>) -> io::Resul
     };
     stream.set_read_timeout(Some(READ_TIMEOUT))?;
     stream.set_write_timeout(Some(READ_TIMEOUT))
-}
-
-/// How a quiet socket is probed.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Keepalive {
-    /// A WebSocket ping frame, answered by a pong frame.
-    Frame,
-    /// A text message answered by a text message, for servers that define their own heartbeat
-    /// (OKX: `"ping"` and `"pong"`; Bybit: `{"op":"ping"}` and a JSON answer that starts
-    /// `{"success":true,"ret_msg":"pong"`). An answer is a message that begins with `pong`, and is
-    /// not data.
-    Text {
-        ping: &'static str,
-        pong: &'static str,
-    },
 }
 
 pub struct Health {
@@ -230,109 +218,103 @@ impl Backoff {
     }
 }
 
-/// One feed's connection: where it connects, what it subscribes to and how it is kept alive.
-pub struct Session {
-    pub url: String,
-    pub host: String,
-    pub port: u16,
-    /// Sent in order, one message each, after every (re)connect; empty for a feed that subscribes
-    /// through its URL.
-    pub subscribe: Vec<String>,
-    pub max_data_silence: Duration,
-    pub keepalive: Keepalive,
-    /// Extra headers on the upgrade request (`Origin`, `User-Agent`); empty for most feeds.
-    pub headers: Vec<(&'static str, &'static str)>,
-    /// Answers a server text message that wants a reply (TradingView's `~h~N` heartbeat): the
-    /// reply is sent back and the message is not data. `None` for a feed with no such message.
+/// Connects, subscribes and reads until `shutdown`, reconnecting with backoff whenever the
+/// socket fails. Every text message goes to `on_text`; it answers whether to keep reading
+/// (`false` when nobody is listening any more).
+pub fn run(session: &Session, shutdown: &AtomicBool, mut on_text: impl FnMut(&str) -> bool) {
+    run_frames(session, shutdown, |frame| match frame {
+        Frame::Text(text) => on_text(text),
+        Frame::Binary(_) => true,
+    });
+}
+
+/// Like [`run`], for a feed that also sends binary messages.
+pub fn run_frames(
+    session: &Session,
+    shutdown: &AtomicBool,
+    on_frame: impl FnMut(Frame<'_>) -> bool,
+) {
+    run_linked(session, shutdown, |_| {}, on_frame);
+}
+
+/// What a feed's upgrade request and server messages need beyond its [`Session`]: extra headers on
+/// the request (`Origin`, `User-Agent`), and an answer to a server text message that wants a
+/// reply (TradingView's `~h~N` heartbeat; such a message is not data). Empty for most feeds.
+#[derive(Clone, Copy, Default)]
+pub struct Handshake<'a> {
+    pub headers: &'a [(&'a str, &'a str)],
     pub reply: Option<fn(&str) -> Option<String>>,
 }
 
-/// One data message of a feed (a heartbeat answer or a close is not one).
-#[derive(Clone, Copy, Debug)]
-pub enum Frame<'a> {
-    Text(&'a str),
-    /// A binary message: Protocol Buffers for MEXC.
-    Binary(&'a [u8]),
+/// Like [`run_frames`], and `on_link` hears when the socket is up (`true`, once
+/// connected and subscribed) and when it is down again (`false`, however it ended): for a feed
+/// that has to tell a quiet market from a socket that was not there.
+pub fn run_linked(
+    session: &Session,
+    shutdown: &AtomicBool,
+    on_link: impl FnMut(bool),
+    on_frame: impl FnMut(Frame<'_>) -> bool,
+) {
+    run_linked_with(session, Handshake::default(), shutdown, on_link, on_frame);
 }
 
-impl Session {
-    fn headers_ref(&self) -> Vec<(&str, &str)> {
-        self.headers
-            .iter()
-            .map(|&(name, value)| (name, value))
-            .collect()
-    }
-
-    /// Connects, subscribes and reads until `shutdown`, reconnecting with backoff whenever the
-    /// socket fails. Every text message goes to `on_text`; it answers whether to keep reading
-    /// (`false` when nobody is listening any more).
-    pub fn run(&self, shutdown: &AtomicBool, mut on_text: impl FnMut(&str) -> bool) {
-        self.run_frames(shutdown, |frame| match frame {
-            Frame::Text(text) => on_text(text),
-            Frame::Binary(_) => true,
-        });
-    }
-
-    /// Like [`Self::run`], for a feed that also sends binary messages.
-    pub fn run_frames(&self, shutdown: &AtomicBool, on_frame: impl FnMut(Frame<'_>) -> bool) {
-        self.run_linked(shutdown, |_| {}, on_frame);
-    }
-
-    /// Like [`Self::run_frames`], and `on_link` hears when the socket is up (`true`, once
-    /// connected and subscribed) and when it is down again (`false`, however it ended): for a feed
-    /// that has to tell a quiet market from a socket that was not there.
-    pub fn run_linked(
-        &self,
-        shutdown: &AtomicBool,
-        mut on_link: impl FnMut(bool),
-        mut on_frame: impl FnMut(Frame<'_>) -> bool,
-    ) {
-        let mut backoff = Backoff::new();
-        while !shutdown.load(Ordering::Acquire) {
-            if let Ok((mut socket, route)) =
-                connect_with_headers(&self.url, &self.host, self.port, &self.headers_ref())
-            {
-                let subscribed = self
-                    .subscribe
-                    .iter()
-                    .all(|message| socket.send(Message::Text(message.as_str().into())).is_ok());
-                if subscribed {
-                    let mut health = Health::new(self.max_data_silence, self.keepalive, route);
-                    on_link(true);
-                    let mut listening = true;
-                    while listening && !shutdown.load(Ordering::Acquire) {
-                        match health.read(&mut socket) {
-                            Ok(Some(Message::Text(text))) => {
-                                backoff.reset();
-                                if let Some(answer) =
-                                    self.reply.and_then(|reply| reply(text.as_str()))
-                                {
-                                    if socket.send(Message::Text(answer.into())).is_err() {
-                                        break;
-                                    }
-                                    continue;
+/// [`run_linked`] for a feed whose connection needs a [`Handshake`].
+pub fn run_linked_with(
+    session: &Session,
+    handshake: Handshake<'_>,
+    shutdown: &AtomicBool,
+    mut on_link: impl FnMut(bool),
+    mut on_frame: impl FnMut(Frame<'_>) -> bool,
+) {
+    let mut backoff = Backoff::new();
+    while !shutdown.load(Ordering::Acquire) {
+        if let Ok((mut socket, route)) =
+            connect_with_headers(&session.url, &session.host, session.port, handshake.headers)
+        {
+            let subscribed = session
+                .subscribe
+                .iter()
+                .all(|message| socket.send(Message::Text(message.as_str().into())).is_ok());
+            if subscribed {
+                let mut health = Health::new(session.max_data_silence, session.keepalive, route);
+                on_link(true);
+                let mut listening = true;
+                while listening && !shutdown.load(Ordering::Acquire) {
+                    match health.read(&mut socket) {
+                        Ok(Some(Message::Text(text))) => {
+                            backoff.reset();
+                            if let Some(answer) =
+                                handshake.reply.and_then(|reply| reply(text.as_str()))
+                            {
+                                if socket.send(Message::Text(answer.into())).is_err() {
+                                    break;
                                 }
-                                listening = on_frame(Frame::Text(text.as_str()));
+                                continue;
                             }
-                            Ok(Some(Message::Binary(bytes))) => {
-                                backoff.reset();
-                                listening = on_frame(Frame::Binary(&bytes));
-                            }
-                            Ok(Some(Message::Close(_))) | Err(_) => break,
-                            Ok(_) => {}
+                            listening = on_frame(Frame::Text(text.as_str()));
                         }
+                        Ok(Some(Message::Binary(bytes))) => {
+                            backoff.reset();
+                            listening = on_frame(Frame::Binary(&bytes));
+                        }
+                        Ok(Some(Message::Close(_))) | Err(_) => break,
+                        Ok(_) => {}
                     }
                     on_link(false);
                     if !listening {
                         return;
                     }
                 }
+                on_link(false);
+                if !listening {
+                    return;
+                }
             }
-            if shutdown.load(Ordering::Acquire) {
-                return;
-            }
-            backoff.wait(shutdown);
         }
+        if shutdown.load(Ordering::Acquire) {
+            return;
+        }
+        backoff.wait(shutdown);
     }
 }
 
@@ -384,8 +366,6 @@ mod tests {
     fn a_session_sends_every_subscribe_message_in_order_after_each_connect() {
         let (port, server) = serve_many(3, &["tick"]);
         let session = Session {
-            headers: Vec::new(),
-            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -393,7 +373,7 @@ mod tests {
             max_data_silence: Duration::from_secs(60),
             keepalive: Keepalive::Frame,
         };
-        session.run(&AtomicBool::new(false), |_| false);
+        run(&session, &AtomicBool::new(false), |_| false);
         assert_eq!(server.join().unwrap(), ["one", "two", "three"]);
     }
 
@@ -401,8 +381,6 @@ mod tests {
     fn a_session_subscribes_and_hands_over_what_it_reads() {
         let (port, server) = serve(&["tick"]);
         let session = Session {
-            headers: Vec::new(),
-            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -411,7 +389,7 @@ mod tests {
             keepalive: Keepalive::Frame,
         };
         let mut seen = Vec::new();
-        session.run(&AtomicBool::new(false), |text| {
+        run(&session, &AtomicBool::new(false), |text| {
             seen.push(text.to_owned());
             false
         });
@@ -437,8 +415,6 @@ mod tests {
     fn a_binary_message_is_a_frame_and_text_only_callers_skip_it() {
         let (port, server) = serve_binary(&[1, 2, 3]);
         let session = Session {
-            headers: Vec::new(),
-            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -447,7 +423,7 @@ mod tests {
             keepalive: Keepalive::Frame,
         };
         let mut seen = Vec::new();
-        session.run_frames(&AtomicBool::new(false), |frame| {
+        run_frames(&session, &AtomicBool::new(false), |frame| {
             if let Frame::Binary(bytes) = frame {
                 seen.push(bytes.to_vec());
             }
@@ -459,8 +435,6 @@ mod tests {
         // `run` hands over text only: the binary message ends nothing and reaches no callback.
         let (port, server) = serve_binary(&[9]);
         let session = Session {
-            headers: Vec::new(),
-            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -475,7 +449,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(250));
                 shutdown.store(true, Ordering::Release);
             });
-            session.run(&shutdown, |_| {
+            run(&session, &shutdown, |_| {
                 texts += 1;
                 true
             });
@@ -488,8 +462,6 @@ mod tests {
     fn a_text_heartbeat_answer_is_not_data() {
         let (port, server) = serve(&["pong", "tick"]);
         let session = Session {
-            headers: Vec::new(),
-            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -501,7 +473,7 @@ mod tests {
             },
         };
         let mut seen = Vec::new();
-        session.run(&AtomicBool::new(false), |text| {
+        run(&session, &AtomicBool::new(false), |text| {
             seen.push(text.to_owned());
             false
         });
@@ -517,8 +489,6 @@ mod tests {
             r#"{"topic":"tickers.BTCUSDT","data":{}}"#,
         ]);
         let session = Session {
-            headers: Vec::new(),
-            reply: None,
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -530,7 +500,7 @@ mod tests {
             },
         };
         let mut seen = Vec::new();
-        session.run(&AtomicBool::new(false), |text| {
+        run(&session, &AtomicBool::new(false), |text| {
             seen.push(text.to_owned());
             false
         });
@@ -609,8 +579,6 @@ mod tests {
             (origin, echoed)
         });
         let session = Session {
-            headers: vec![("Origin", "https://example.test")],
-            reply: Some(echo_beats),
             url: format!("ws://127.0.0.1:{port}"),
             host: "127.0.0.1".to_owned(),
             port,
@@ -619,10 +587,22 @@ mod tests {
             keepalive: Keepalive::Frame,
         };
         let mut seen = Vec::new();
-        session.run(&AtomicBool::new(false), |text| {
-            seen.push(text.to_owned());
-            false
-        });
+        let handshake = Handshake {
+            headers: &[("Origin", "https://example.test")],
+            reply: Some(echo_beats),
+        };
+        run_linked_with(
+            &session,
+            handshake,
+            &AtomicBool::new(false),
+            |_| {},
+            |frame| {
+                if let Frame::Text(text) = frame {
+                    seen.push(text.to_owned());
+                }
+                false
+            },
+        );
         assert_eq!(seen, ["data"]);
         let (origin, echoed) = server.join().unwrap();
         assert_eq!(origin, "https://example.test");

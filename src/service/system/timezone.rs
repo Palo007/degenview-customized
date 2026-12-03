@@ -1,10 +1,10 @@
-//! The viewer's UTC offset, for showing and typing dates in local time: through `localtime_r` on
-//! macOS and 64-bit Linux, `SystemTimeToTzSpecificLocalTime` on Windows. On another system, and
-//! under test, it is UTC so results are deterministic.
+//! The viewer's UTC offset, for showing and typing dates in local time. Unix platforms use
+//! `localtime_r`, Windows uses `SystemTimeToTzSpecificLocalTime`; elsewhere, and under test, it
+//! is UTC so results are deterministic.
 //!
-//! Tables and chart axes ask once per cell every frame, so answers are kept per minute of the instant
-//! asked about (zones change offset on whole minutes) and all dropped once a minute, so a change
-//! of the system zone shows within a minute.
+//! Tables ask once per cell every frame, so on Unix and Windows answers are kept per minute of the
+//! instant asked about (zones change offset on whole minutes) and all dropped once a minute, so a
+//! change of the system zone shows within a minute.
 
 /// Seconds east of UTC at `epoch_ms`, in the system time zone (DST included).
 pub fn local_utc_offset_secs(epoch_ms: i64) -> i64 {
@@ -12,20 +12,30 @@ pub fn local_utc_offset_secs(epoch_ms: i64) -> i64 {
         return 0;
     }
     let epoch_secs = epoch_ms.div_euclid(1_000);
-    static OFFSETS: OffsetCache = OffsetCache::new();
-    OFFSETS.offset(epoch_secs, std::time::Instant::now(), platform::offset)
+    #[cfg(any(unix, windows))]
+    {
+        static OFFSETS: OffsetCache = OffsetCache::new();
+        OFFSETS.offset(epoch_secs, std::time::Instant::now(), platform::offset)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        platform::offset(epoch_secs)
+    }
 }
 
 /// Offsets already asked for, by the minute of the instant, since `started`.
+#[cfg(any(unix, windows, test))]
 struct OffsetCache {
     state: std::sync::Mutex<Option<OffsetCacheState>>,
 }
 
+#[cfg(any(unix, windows, test))]
 struct OffsetCacheState {
     started: std::time::Instant,
     by_minute: std::collections::HashMap<i64, i64>,
 }
 
+#[cfg(any(unix, windows, test))]
 impl OffsetCache {
     /// How long answers are kept: a change of the system zone shows within this.
     const REFRESH: std::time::Duration = std::time::Duration::from_secs(60);
@@ -47,7 +57,7 @@ impl OffsetCache {
         source: impl FnOnce(i64) -> i64,
     ) -> i64 {
         let minute = epoch_secs.div_euclid(60);
-        let mut state = crate::lock::lock(&self.state);
+        let mut state = degenview_market_core::lock::lock(&self.state);
         let state = state.get_or_insert_with(|| OffsetCacheState {
             started: now,
             by_minute: std::collections::HashMap::new(),
@@ -65,15 +75,13 @@ impl OffsetCache {
     }
 }
 
+#[cfg(any(unix, windows, test))]
 /// A sane offset: real zones sit within −12h…+14h.
 pub fn clamp_offset(secs: i64) -> i64 {
     secs.clamp(-12 * 3_600, 14 * 3_600)
 }
 
-#[cfg(any(
-    target_os = "macos",
-    all(target_os = "linux", target_pointer_width = "64")
-))]
+#[cfg(unix)]
 mod platform {
     use std::ffi::{c_char, c_int, c_long};
 
@@ -128,12 +136,22 @@ mod platform {
 
 #[cfg(windows)]
 mod platform {
-    use crate::format::{civil_from_days, days_from_civil};
-    use windows_sys::Win32::Foundation::SYSTEMTIME;
-    use windows_sys::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{
+        DYNAMIC_TIME_ZONE_INFORMATION, FileTimeToSystemTime, GetDynamicTimeZoneInformation,
+        SystemTimeToFileTime, SystemTimeToTzSpecificLocalTimeEx, TIME_ZONE_ID_INVALID,
+    };
 
-    const fn blank() -> SYSTEMTIME {
-        SYSTEMTIME {
+    pub fn offset(epoch_secs: i64) -> i64 {
+        // Windows FILETIME is intervals of 100ns since 1601-01-01 UTC.
+        // Difference between 1601 and 1970 is 11,644,473,600 seconds.
+        let ft_100ns =
+            (epoch_secs.saturating_add(11_644_473_600)).saturating_mul(10_000_000) as u64;
+        let ft = FILETIME {
+            dwLowDateTime: ft_100ns as u32,
+            dwHighDateTime: (ft_100ns >> 32) as u32,
+        };
+        let mut utc_st = SYSTEMTIME {
             wYear: 0,
             wMonth: 0,
             wDayOfWeek: 0,
@@ -142,53 +160,46 @@ mod platform {
             wMinute: 0,
             wSecond: 0,
             wMilliseconds: 0,
-        }
-    }
+        };
+        let mut local_st = SYSTEMTIME {
+            wYear: 0,
+            wMonth: 0,
+            wDayOfWeek: 0,
+            wDay: 0,
+            wHour: 0,
+            wMinute: 0,
+            wSecond: 0,
+            wMilliseconds: 0,
+        };
+        let mut dynamic_tzi = DYNAMIC_TIME_ZONE_INFORMATION::default();
 
-    /// The offset at `epoch_secs`, by converting that instant to the user's zone and taking the
-    /// difference; Windows knows the zone's rules for the year of the instant.
-    pub fn offset(epoch_secs: i64) -> i64 {
-        let (year, month, day) = civil_from_days(epoch_secs.div_euclid(86_400));
-        let seconds = epoch_secs.rem_euclid(86_400);
-        // Windows dates start in 1601.
-        let (Ok(year), Ok(month), Ok(day)) = (
-            u16::try_from(year),
-            u16::try_from(month),
-            u16::try_from(day),
-        ) else {
-            return 0;
-        };
-        if year < 1601 {
-            return 0;
+        unsafe {
+            if FileTimeToSystemTime(&raw const ft, &raw mut utc_st) == 0 {
+                return 0;
+            }
+            if GetDynamicTimeZoneInformation(&raw mut dynamic_tzi) == TIME_ZONE_ID_INVALID {
+                return 0;
+            }
+            if SystemTimeToTzSpecificLocalTimeEx(
+                &raw const dynamic_tzi,
+                &raw const utc_st,
+                &raw mut local_st,
+            ) == 0
+            {
+                return 0;
+            }
+            let mut local_ft = FILETIME {
+                dwLowDateTime: 0,
+                dwHighDateTime: 0,
+            };
+            if SystemTimeToFileTime(&raw const local_st, &raw mut local_ft) == 0 {
+                return 0;
+            }
+            let local_ft_100ns =
+                ((local_ft.dwHighDateTime as u64) << 32) | (local_ft.dwLowDateTime as u64);
+            let diff_100ns = (local_ft_100ns as i64).saturating_sub(ft_100ns as i64);
+            super::clamp_offset(diff_100ns / 10_000_000)
         }
-        let utc = SYSTEMTIME {
-            wYear: year,
-            wMonth: month,
-            wDay: day,
-            wHour: (seconds / 3_600) as u16,
-            wMinute: (seconds % 3_600 / 60) as u16,
-            wSecond: (seconds % 60) as u16,
-            ..blank()
-        };
-        let mut local = blank();
-        // SAFETY: `utc` and `local` are valid for the call; a null zone means the user's own, and
-        // the function writes only into `local`.
-        let converted = unsafe {
-            SystemTimeToTzSpecificLocalTime(std::ptr::null(), &raw const utc, &raw mut local)
-        };
-        if converted == 0 {
-            return 0;
-        }
-        let days = days_from_civil(
-            i64::from(local.wYear),
-            i64::from(local.wMonth),
-            i64::from(local.wDay),
-        );
-        let local_secs = days * 86_400
-            + i64::from(local.wHour) * 3_600
-            + i64::from(local.wMinute) * 60
-            + i64::from(local.wSecond);
-        super::clamp_offset(local_secs - epoch_secs)
     }
 
     #[cfg(test)]
@@ -197,11 +208,7 @@ mod platform {
     }
 }
 
-#[cfg(not(any(
-    windows,
-    target_os = "macos",
-    all(target_os = "linux", target_pointer_width = "64")
-)))]
+#[cfg(not(any(unix, windows)))]
 mod platform {
     pub fn offset(_: i64) -> i64 {
         0
@@ -263,7 +270,7 @@ mod tests {
     }
 
     /// The real system call returns a plausible offset for any instant.
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(unix, windows))]
     #[test]
     fn the_system_zone_gives_a_plausible_offset() {
         for epoch in [0, 1_709_649_000, 1_720_000_000, 4_102_444_800] {

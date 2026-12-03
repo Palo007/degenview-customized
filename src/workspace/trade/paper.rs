@@ -4,10 +4,10 @@ use crate::host::paper::PaperHost;
 use crate::model::paper::ticket::rounded_to_tick;
 use crate::model::paper::{PaperCurrency, PaperInstrument, PaperOrderRole, PaperQuote};
 use crate::model::watchlist::quote::{Freshness, WatchlistQuote, evaluate_freshness};
-use crate::model::{DataSource, InstrumentId};
 use crate::ui::paper::chart_trading::PaperOverlayAction;
 use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::{Chart, REFRESH_INTERVAL};
+use degenview_market_core::{DataSource, InstrumentId};
 use std::time::{Duration, Instant};
 
 const PAPER_QUOTE_FLUSH_INTERVAL: Duration = Duration::from_millis(500);
@@ -19,7 +19,7 @@ impl ChartWorkspace {
     /// on are sent. Nothing runs while the app is quit, asleep or showing no such chart.
     pub(in crate::workspace) fn sync_paper_quotes(&mut self, host: &mut PaperHost) {
         let now = Instant::now();
-        let wall_clock = crate::model::watchlist::now_ms();
+        let wall_clock = crate::clock::now_ms();
         let timeframe = self.timeframe;
         let mut snapshot_demand = Vec::new();
         for chart in &mut self.charts {
@@ -292,10 +292,10 @@ fn paper_quote(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lock::lock;
-    use crate::model::Timeframe;
     use crate::workspace::chart::displayed_candles;
     use crate::workspace::test_support::{candle, empty_workspace};
+    use degenview_market_core::Timeframe;
+    use degenview_market_core::lock::lock;
     use eframe::egui;
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
@@ -432,7 +432,7 @@ mod tests {
         workspace.add_chart_for(&InstrumentId::new(DataSource::Alpaca, "AAPL"), &ctx);
         let chart = workspace.charts.last_mut().expect("chart");
         chart.candles = vec![candle(1_000, close)];
-        chart.last_data_ms = Some(crate::model::watchlist::now_ms());
+        chart.last_data_ms = Some(crate::clock::now_ms());
         workspace
     }
 
@@ -620,7 +620,12 @@ mod tests {
             ..Default::default()
         };
         lock(&workspace.paper_handle(&shared)).follow_prefs(prefs);
-        assert_eq!(lock(&workspace.paper_handle(&shared)).prefs().replay_balance(), 2_500.0);
+        assert_eq!(
+            lock(&workspace.paper_handle(&shared))
+                .prefs()
+                .replay_balance(),
+            2_500.0
+        );
     }
 
     #[test]

@@ -99,7 +99,7 @@ pub fn log_text(event: &AlertTriggerEvent) -> String {
     format!(
         "{} crossed {}",
         event.asset.symbol,
-        event.currency.format_price(event.target)
+        event.format_price(event.target)
     )
 }
 
@@ -841,9 +841,9 @@ mod tests {
     use super::*;
     use crate::model::alert::pine::PineAlertSubscription;
     use crate::model::alert::{AlertAsset, AlertCondition};
-    use crate::model::{DataSource, InstrumentId};
     use crate::ui::render_tests::{Screen, gallery_dir};
     use crate::ui::theme::AppTheme;
+    use degenview_market_core::{DataSource, InstrumentId};
 
     fn alert(id: u64, symbol: &str, state: AlertState, tf: Option<&str>) -> PriceAlert {
         let asset = AlertAsset::new(

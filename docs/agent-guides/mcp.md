@@ -13,13 +13,10 @@
   `every_routed_tool_has_a_permission_and_an_unmapped_name_is_not_run` fails the build), and
   `the_tool_list_and_its_permissions_are_pinned` holds the whole list.
 
-- Timeframes: a tool's `timeframe` is a string read by `Timeframe::parse` through
-  `chart::control::parse_timeframe`: a count and a unit (`m` minutes, `h` hours, `D` days, `W` weeks,
-  `M` months, or `1Y`; `15m`, `4h`, `1D`, `2W`, `3M`), and the old `1H` still reads. A refused one is
-  an `INVALID_ARGUMENT` with the parse message (`Seconds aren't supported`, `Minutes go from 1 to
-  1440`) and the grammar (`TIMEFRAME_GRAMMAR`, which the tool descriptions repeat). Results write the
-  app's label (`Timeframe::label`: `1h`, `22m`, `2D`). A source with no such candle builds it from
-  finer ones or the chart shows why it cannot (see [Market data](market-data.md#timeframes)).
+- Parse tool timeframes through `chart::control::parse_timeframe` / `Timeframe::parse`.
+  Keep the legacy `1H` spelling readable. Return `INVALID_ARGUMENT` with the parse message
+  and `TIMEFRAME_GRAMMAR` (also in descriptions), and write result labels with
+  `Timeframe::label`. See [Market data](market-data.md#timeframes).
 
 ## Adding a tool
 
@@ -107,6 +104,10 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   `host::mcp::<domain>::describe` with a summary from `host::mcp::confirmation`, from what the app
   knows of the target, never agent text (missing target: own error, unasked); add its tool to
   `confirm::GATED_TOOLS`; say so in the tool description.
+- A summary names its action with a `model::mcp::operation::Operation`, never a string:
+  `Operation::wire` is the English line a client is told and the log keeps, `label` and `question`
+  are the user's words in the language in use. The target and note are written with `tr!` by whoever
+  builds the summary; a new command adds a variant with all three.
 - The gate runs on the app thread before dispatch, never waits: it answers `CONFIRMATION_REQUIRED`
   and the agent repeats the call. Exception: a session credential (the co-pilot) does not repeat;
   `BridgeClient::call` waits for the answer and re-issues the call itself (see `docs/copilot.md`).
@@ -130,6 +131,17 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   matches the planned base) checked by `AlertEngine::apply`. Refusals land in `rejected_commands`
   and surface as `CONFLICT` via `AlertCommand::CommandOutcome`. Never use snapshot `revision` as
   a precondition (moves on every quote and delivery). An unqueueable save is an error, never "queued".
+- Read saved scripts through `mcp::pine` with `ScriptStore` and compiler on a worker. Read
+  chart-private state via `ChartWorkspace::pine_instance_views` on the app thread.
+  `degenview_list_pine_alerts` shows stored `state` and runtime `cannot_run` when an active
+  script failed. Absence can mean it hasn't run. Reports and alert history require real results.
+- Apply validated saved scripts and inputs via `ChartWorkspace::{insert_script,
+  edit_script}` for undo, never `add_script` (it asks a person for `confirm` inputs). Drafts stay in the editor.
+- Run revision-checked `mcp::pine::{update_draft, save_script}` on the app thread via
+  `McpTabs::find_in_pine_studios`, then `PineStudio::adopt_external_text`. Saves compare
+  `open_disk_state` with disk via `ScriptStore::save_if_unchanged` and refuse unresolved
+  external conflicts. Keep live revision checks and script file writes on the app thread.
+
 - Read-only script tools: `mcp/pine/tools.rs` and `mcp/pine/scripts.rs` with `ScriptStore` and compiler
   on a worker; chart-private Pine state via `ChartWorkspace::pine_instance_views` on the app
   thread. Never invent reports or alert history.

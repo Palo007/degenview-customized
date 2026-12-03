@@ -2,6 +2,7 @@
 //! the score of the run. Drawn straight with the painter; a click selects the combination (the same
 //! `Action::Select` as a row of the table), the pointer shows its inputs and score.
 
+use crate::i18n::tr;
 use super::optimizer_results::score_text;
 use super::tab_chrome::{self as chrome, SECTION, card};
 use crate::pine::compiler::program::InputValue;
@@ -157,7 +158,7 @@ pub(super) fn show(
 ) -> Option<Action> {
     let (nx, ny) = (heatmap.xs.len(), heatmap.ys.len());
     ui.add_space(SECTION);
-    chrome::caption(ui, "Heatmap");
+    chrome::caption(ui, tr!("Heatmap"));
     let Some(layout) = layout(ui.available_width(), nx, ny) else {
         chrome::footnote(ui, TOO_MANY);
         return None;
@@ -278,7 +279,7 @@ pub(super) fn show(
             .and_then(|(x, y)| heatmap.cells[y * nx + x].as_ref())
             .map(|cell| Action::Select(cell.row))
     });
-    chrome::footnote(ui, "Stronger colour is better. Red squares lost money.");
+    chrome::footnote(ui, tr!("Stronger colour is better. Red squares lost money."));
     action
 }
 

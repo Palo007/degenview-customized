@@ -7,12 +7,15 @@ use crate::host::tab::window::TabRequest;
 use crate::host::tradingview::Start;
 use crate::model::alert::pine::{PineAlertState, PineAlertSubscription};
 use crate::model::alert::{AlertRuntimeCommand, AlertRuntimeCommandPayload};
+use crate::model::pine::command::NewScript;
+use crate::model::tab::windows::WindowClose;
 use crate::model::watchlist::new_id;
 use crate::native_bridge::{self, NativeCommand};
 use crate::pine_studio::ExitReason;
 use crate::pine_studio::editor::EditAction;
 use crate::store::scripts::hash_source;
 use crate::ui::window::tab_bar;
+use crate::workspace::AddOutcome;
 use eframe::egui;
 
 impl DegenViewApp {
@@ -37,6 +40,7 @@ impl DegenViewApp {
     }
 
     pub(super) fn process_commands(&mut self, ctx: &egui::Context) {
+        native_bridge::follow_language();
         native_bridge::set_edit_menu(
             self.with_focused_pine_studio(|pine| pine.edit_menu())
                 .unwrap_or_default(),
@@ -129,6 +133,10 @@ impl DegenViewApp {
         for action in actions {
             match action {
                 AppAction::Quit => self.request_quit(ctx),
+                AppAction::Restart => {
+                    self.reopen_on_exit = true;
+                    self.request_quit(ctx);
+                }
                 AppAction::QuitDecided { proceed } => {
                     if proceed {
                         // The next script window with edits asks in turn; none left, and it quits.
@@ -144,6 +152,12 @@ impl DegenViewApp {
                 AppAction::OpenPineSource(target) => self.open_pine_source(ctx, &target),
                 AppAction::OpenAlpacaSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_alpaca);
+                }
+                AppAction::OpenSecSettings => {
+                    self.open_settings_page(ctx, SettingsHost::open_sec_edgar);
+                }
+                AppAction::OpenOandaSettings => {
+                    self.open_settings_page(ctx, SettingsHost::open_oanda);
                 }
                 AppAction::OpenBrokerSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_brokers);
@@ -161,14 +175,21 @@ impl DegenViewApp {
                     self.open_settings_page(ctx, SettingsHost::open_editor_themes);
                 }
                 AppAction::OpenAlerts => self.alerts.open_window(ctx),
+                AppAction::OpenFinancials(instrument, place) => {
+                    self.financials.open(ctx, instrument, place);
+                }
                 AppAction::OpenAlert(id) => self.open_alert_chart(ctx, id),
                 AppAction::SetAlertPanePrefs(prefs) => {
                     if let Ok(store) = self.store.lock() {
                         let _ = store.set_alert_pane_prefs(&prefs);
                     }
                 }
-                AppAction::PauseScript(id) => self.change_script_alert(id, Some(PineAlertState::Paused)),
-                AppAction::RearmScript(id) => self.change_script_alert(id, Some(PineAlertState::Active)),
+                AppAction::PauseScript(id) => {
+                    self.change_script_alert(id, Some(PineAlertState::Paused))
+                }
+                AppAction::RearmScript(id) => {
+                    self.change_script_alert(id, Some(PineAlertState::Active))
+                }
                 AppAction::DeleteScript(id) => self.change_script_alert(id, None),
                 AppAction::OpenNotificationSettings => {
                     if let Ok(mut host) = self.settings_host.lock() {
@@ -225,29 +246,28 @@ impl DegenViewApp {
                     // is), the first chart tab does.
                     let focused = self.tabs.focused_tab();
                     let slots = self.tabs.slots();
-                    let chart_id_of = |tab: &crate::app::tabs::TabSlot| match tab
-                        .content
-                        .lock()
-                        .as_deref()
-                    {
-                        Ok(TabContent::Chart(workspace)) => Some(workspace.id()),
-                        _ => None,
-                    };
+                    let chart_id_of =
+                        |tab: &crate::app::tabs::TabSlot| match tab.content.lock().as_deref() {
+                            Ok(TabContent::Chart(workspace)) => Some(workspace.id()),
+                            _ => None,
+                        };
                     let target = slots
                         .iter()
                         .find(|tab| chart_id_of(tab) == Some(focused))
                         .or_else(|| slots.iter().find(|tab| chart_id_of(tab).is_some()));
-                    let mut picking_tab = None;
+                    let mut waiting = None;
                     if let Some(tab) = target
                         && let Ok(mut content) = tab.content.lock()
                         && let TabContent::Chart(workspace) = &mut *content
-                        && workspace.add_pine_on_focused(script_id.clone(), &name, &source)
                     {
-                        picking_tab = Some(workspace.id());
+                        let script = NewScript::new(script_id.clone(), &name, &source);
+                        let outcome = workspace.add_script_on_focused(script);
+                        waiting =
+                            matches!(outcome, AddOutcome::AwaitingInputs(_)).then(|| tab.id());
                     }
-                    // The clicks are made on the chart, so bring its window forward.
-                    if let Some(tab_id) = picking_tab {
-                        self.tabs.show(ctx, tab_id);
+                    // A script that asks for clicks has to be seen to be answered.
+                    if let Some(tab) = waiting {
+                        self.tabs.show(ctx, tab);
                     }
                 }
                 AppAction::CreatePineAlert {
@@ -300,19 +320,14 @@ impl DegenViewApp {
                 }
                 TabRequest::Close(tab) => self.tabs.request_close(ctx, tab),
                 TabRequest::OpenSettings => self.open_settings(ctx),
-                TabRequest::CloseWindow(window) => {
-                    // The last window's close button quits (Windows, Linux): the tabs stay as
-                    // they are, so the session saved on the way out is the one on screen. Closing
-                    // them first left nothing to save, and the next launch started blank.
-                    if !cfg!(target_os = "macos") && self.tabs.windows().is_last_window(window) {
-                        self.save_session();
-                        self.request_quit(ctx);
-                        continue;
+                TabRequest::CloseWindow(window) => match self.tabs.windows().close_window(window) {
+                    WindowClose::Quit => self.request_quit(ctx),
+                    WindowClose::CloseTabs => {
+                        for tab in self.tabs.windows().tabs_of(window) {
+                            self.tabs.request_close(ctx, tab);
+                        }
                     }
-                    for tab in self.tabs.windows().tabs_of(window) {
-                        self.tabs.request_close(ctx, tab);
-                    }
-                }
+                },
             }
         }
         self.tabs.drop_closed(ctx);
@@ -335,9 +350,10 @@ impl DegenViewApp {
 
     /// Cancel or a failed save: the quit stays off and no window keeps asking.
     fn call_off_quit(&mut self) {
-        // A restart for an update was waiting on this quit; the app keeps running, so it must not
-        // start the new version when it exits some other time.
+        // A restart was waiting on this quit; the app keeps running, so it must not start again
+        // when it exits some other time.
         self.updates.disarm_relaunch();
+        self.reopen_on_exit = false;
         for tab in self.tabs.slots() {
             if let Ok(mut content) = tab.content.lock()
                 && let TabContent::Pine(pine) = &mut *content

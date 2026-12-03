@@ -5,6 +5,8 @@ use super::*;
 use crate::model::chart::snapshot::framing::Base;
 use crate::model::chart::viewport::zoom::{self, Selection, Slots};
 use crate::model::chart::viewport::{HorizontalViewport, VerticalViewport};
+use crate::ui::pine::geometry::{label_room, marker_room};
+use degenview_market_core::market::bucket::Calendar;
 
 /// The geometry of the last frame, as a test needs it to aim a pointer.
 #[cfg(test)]
@@ -27,15 +29,23 @@ pub(super) struct View {
     pub(super) lead: f32,
     /// The free slots kept past the newest bar.
     pub(super) reserved: usize,
+    /// The script bars on screen: what every script value range is fitted to.
+    pub(super) visible: VisibleBars,
 }
 
-/// What frames a view besides the data: the bars and prices the viewer chose, and how far the
-/// overlay scripts reach past them. The live chart frames itself ([`ChartCard::framing`]); a
+/// What frames a view besides the data: the bars and prices the viewer chose, the free slots
+/// past the newest bar and how far the overlay scripts reach. The live chart frames itself ([`ChartCard::framing`]); a
 /// snapshot may be framed otherwise without touching the card.
 #[derive(Clone, Copy)]
 pub(super) struct Framing<'a> {
     pub(super) viewport: &'a ChartViewport,
     pub(super) extent: &'a OverlayExtent,
+    /// The free slots past the newest bar. The viewport's offset counts from them, so a
+    /// snapshot framed against a view's slots keeps them whatever it leaves out.
+    pub(super) reserved: usize,
+    /// A pre or post market price, which has to fit while the newest bar is on screen: an
+    /// earnings move is the one most worth seeing, and the furthest from the candles.
+    pub(super) extended: Option<f64>,
 }
 
 /// Where a view's bars and prices lie on its plot, in points: what a rectangle drawn over the
@@ -109,7 +119,8 @@ impl ViewGeometry {
 
     /// The view as the Studio reframes it: where it starts, how many slots it spans across the
     /// plot, the prices it shows and the plot's size. Drawing the chart with
-    /// `Framing::default().viewport(&base, plot)` shows what this shows.
+    /// `Framing::default().viewport(&base, plot)`, drawn with
+    /// [`SnapshotFrame::exactly`](super::SnapshotFrame::exactly), shows what this shows.
     pub fn framing_base(&self) -> Base {
         let slots = f64::from(self.plot.width() / self.slot_width);
         let first = self.start as f64 - f64::from(self.lead);
@@ -126,9 +137,10 @@ impl ViewGeometry {
 
     /// The viewport that shows exactly what `selection` (a rectangle on the plot) covers: the bars
     /// across it, however few, and the prices between its edges as a manual range (autoscale when
-    /// it is too flat to choose any). Reads, never changes, the chart it was measured on.
+    /// it is too flat to choose any). Reads, never changes, the chart it was measured on. It
+    /// reserves no slots: draw it with [`SnapshotFrame::exactly`](super::SnapshotFrame::exactly).
     pub fn viewport_for(&self, selection: &Selection) -> Option<ChartViewport> {
-        let horizontal = zoom::portion(selection, self.slots(), self.total, self.reserved)?;
+        let horizontal = zoom::portion(selection, self.slots(), self.total)?;
         Some(ChartViewport {
             horizontal,
             vertical: VerticalViewport {
@@ -163,6 +175,7 @@ impl View {
         plot: Rect,
         candles: &'a [Kline],
         format: PriceFormat,
+        calendar: Option<Calendar>,
         ctx: &egui::Context,
     ) -> Projection<'a> {
         Projection {
@@ -170,9 +183,9 @@ impl View {
             pixels_per_point: ctx.pixels_per_point(),
             measure: TextMeasure::new(ctx),
             format,
-            scale: self.scale,
+            scale: self.scale.clone(),
             values: None,
-            times: TimeIndex::new(candles),
+            times: TimeIndex::new(candles, calendar),
             start: self.start,
             slot_width: self.slot_width,
             lead: self.lead,
@@ -181,6 +194,20 @@ impl View {
 }
 
 impl ChartCard {
+    /// The clock the bars a frame draws follow; `None` for a price-based chart, a series whose
+    /// times no grid tells (`DataSource::bar_clock`) and before a timeframe is set.
+    pub(super) fn bar_calendar(
+        &self,
+        chart_type: ChartType,
+        source: DataSource,
+    ) -> Option<Calendar> {
+        let timeframe = self.timeframe?;
+        let grid = source.bar_clock()?;
+        chart_type
+            .is_time_based()
+            .then_some(Calendar { grid, timeframe })
+    }
+
     /// Tells the card how much of the plot's top the header covers (zero when there is none). The
     /// plot reaches the card's top edge; the price scale starts below the header.
     pub fn set_top_inset(&mut self, inset: f32) {
@@ -208,12 +235,9 @@ impl ChartCard {
         if source == DataSource::CoinMarketCap {
             return 0.0;
         }
-        crate::ui::chart::indicator_strip::height(ctx, self, config, chart_id, self.legend_room())
-    }
-
-    /// The most the legend may take: the card under the header, less the time axis and a margin.
-    pub(in crate::ui) fn legend_room(&self) -> f32 {
-        (self.body_rect.height() - self.top_inset - LEGEND_FOOT).max(0.0)
+        // LEFT (O11): the fork hung the legend under the title row; origin draws the strip inline.
+        let _ = (ctx, config, chart_id);
+        0.0
     }
 
     /// The live chart's own framing: its viewport and the extent its scripts last reached.
@@ -221,6 +245,8 @@ impl ChartCard {
         Framing {
             viewport: &self.viewport,
             extent: &self.script_extent,
+            reserved: self.reserved_slots(),
+            extended: self.shown_extended_quote().map(|extended| extended.price),
         }
     }
 
@@ -254,6 +280,12 @@ impl ChartCard {
                 high = high.max(candle.high);
             }
         }
+        if end == candles.len()
+            && let Some(price) = framing.extended
+        {
+            low = low.min(price);
+            high = high.max(price);
+        }
         // So does every comparison line drawn on the chart's own scale, rebased as it will be drawn.
         let reference = chart::price_scale::reference_from(shown[0].close);
         if let Some((from, to)) = self
@@ -271,8 +303,22 @@ impl ChartCard {
         // A logarithm takes no price at or below zero. Such a view is drawn linear, the mode
         // staying chosen so the log scale comes back with the data.
         let logarithmic = mode.is_logarithmic() && chart::price_scale::can_draw_logarithmic(low);
-        let (minimum, maximum) =
-            chart::canvas::price_range(low, high, self.appearance.canvas.margins, logarithmic);
+        let height = (plot.height() - top_inset).max(1.0);
+        let slot_width = self.slot_width(framing, plot);
+        let room = marker_room(framing.extent.markers.iter().copied(), slot_width).max(label_room(
+            framing.extent.labels.iter().copied(),
+            slot_width,
+        ));
+        let (minimum, maximum) = chart::canvas::price_range(
+            low,
+            high,
+            self.appearance.canvas.margins,
+            (
+                f64::from(room.above / height),
+                f64::from(room.below / height),
+            ),
+            logarithmic,
+        );
         let PriceRange { minimum, maximum } = framing
             .viewport
             .vertical
@@ -285,7 +331,7 @@ impl ChartCard {
                 maximum,
                 // Below what covers the plot's top, so the bars clear the header by default.
                 top: plot.top() + top_inset,
-                height: (plot.height() - top_inset).max(1.0),
+                height,
                 logarithmic,
                 mode,
                 inverted: self.price_inverted,
@@ -293,9 +339,10 @@ impl ChartCard {
                 // reference and the axis follows; the map itself does not change.
                 reference,
             },
-            slot_width: self.slot_width(framing, plot),
+            slot_width,
             lead: window.lead,
-            reserved: self.reserved_slots_with(framing.extent),
+            reserved: framing.reserved,
+            visible: VisibleBars::from_window(window, candles.len()),
         })
     }
 
@@ -314,7 +361,7 @@ impl ChartCard {
             len,
             framing.viewport.horizontal.visible,
             framing.viewport.horizontal.right_offset,
-            self.reserved_slots_with(framing.extent),
+            framing.reserved,
         )
     }
 
@@ -363,9 +410,7 @@ impl ChartCard {
     /// The width of one candle slot: the plot shared by the visible candles and the free slots an
     /// overlay script reserves past the last one.
     pub(super) fn slot_width(&self, framing: Framing, plot: Rect) -> f32 {
-        plot.width()
-            / (framing.viewport.horizontal.visible + self.reserved_slots_with(framing.extent))
-                as f32
+        plot.width() / (framing.viewport.horizontal.visible + framing.reserved) as f32
     }
 
     /// Back to the newest bars at the natural scale, autoscale on.
@@ -393,6 +438,8 @@ impl ChartCard {
     pub fn abort_drawing(&mut self) {
         self.layer.abandon();
         self.demo.clear();
+        self.event_pin = None;
+        self.event_hits.clear();
     }
 
     /// Whether the price axis follows the bars on screen (no range placed by dragging).
@@ -414,6 +461,3 @@ impl ChartCard {
         self.viewport.vertical.reset();
     }
 }
-
-/// What the legend leaves free at the card's bottom: the time axis and a margin over it.
-const LEGEND_FOOT: f32 = 48.0;

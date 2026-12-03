@@ -2,13 +2,13 @@
 //! symbol picker and the portfolio asset picker and is never searched; charts already open on it
 //! keep drawing. The Alpaca and CoinMarketCap pages, where their keys are entered, are separate.
 
-use crate::model::DataSource;
 use crate::ui::settings::window::{SettingsAction, card, section};
 use crate::ui::{kit, theme};
+use degenview_market_core::DataSource;
 use eframe::egui::{self, Vec2};
 
 /// The sources as the page groups them, in the order it lists them. Every source is in one group.
-pub const GROUPS: [(&str, &[DataSource]); 4] = [
+pub const GROUPS: [(&str, &[DataSource]); 5] = [
     (
         "Crypto exchanges",
         &[
@@ -20,8 +20,10 @@ pub const GROUPS: [(&str, &[DataSource]); 4] = [
             DataSource::Bybit,
             DataSource::Gate,
             DataSource::Mexc,
+            DataSource::Bitvavo,
         ],
     ),
+    ("Forex", &[DataSource::Oanda]),
     (
         "Stocks",
         &[

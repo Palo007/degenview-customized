@@ -201,8 +201,8 @@ impl ChartCard {
             self.selected_indicator = None;
         }
         if escape && self.selected_indicator.is_some() && !drawing.escape_consumed {
+            // The workspace owns the selection and lets go of it on this same Esc.
             self.selected_indicator = None;
-            drawing.escape_consumed = true;
         }
         if delete
             && !typing

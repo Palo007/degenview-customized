@@ -23,7 +23,7 @@ use crate::pine::strategy::optimizer::{
 use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Limits, ValueType};
 use crate::pine_studio::debug::DebugFeed;
-use crate::pine_studio::library::registry::LibraryRegistry;
+use crate::store::scripts::registry::LibraryRegistry;
 
 /// Rows listed in the answer.
 const TOP: usize = 10;
@@ -481,9 +481,9 @@ pub fn input_count(args: &Value) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Kline;
     use crate::pine::compiler::program::{ChartTheme, SymbolInfo};
     use crate::pine_studio::ai::backtest::parse_date;
+    use degenview_market_core::Kline;
     use serde_json::json;
     use std::collections::HashMap;
 
@@ -515,6 +515,7 @@ mod tests {
             visible_range: None,
             theme: ChartTheme::DARK,
             label: "TEST \u{b7} 1D".to_owned(),
+            timeframe_seconds: None,
         }
     }
 

@@ -24,8 +24,10 @@
 //!
 //! All times are passed in, so tests never sleep.
 
+use crate::i18n::tr;
 use crate::mcp::bridge::McpCommand;
 use crate::mcp::state::McpShared;
+pub use crate::model::mcp::operation::Operation;
 use crate::mcp::tools::UPDATE_PINE_SCRIPT;
 use crate::model::drawings::ghost::Ghost;
 use std::time::{Duration, Instant};
@@ -62,12 +64,13 @@ pub trait Confirm {
     fn gate(&self) -> Gate;
 
     /// What a command asked about only of a credential with remote access would do, as
-    /// `(action, target)`, from the command alone (see [`remote_summary`]). These changes are easy
-    /// to see and to undo, so the question is a plain description without the lookups the
+    /// `(operation, target)`, from the command alone (see [`remote_summary`]). These changes are
+    /// easy to see and to undo, so the question is a plain description without the lookups the
     /// high-impact ones do; what it names comes from the command and the script library, not from
     /// free text the agent chose, except where the agent's own value is the point (an alert's
-    /// price, a list's name). `None` for any other command.
-    fn plain_summary(&self) -> Option<(String, String)> {
+    /// price, a list's name). The target is for the user, so it is written in the language in use.
+    /// `None` for any other command.
+    fn plain_summary(&self) -> Option<(Operation, String)> {
         None
     }
 }
@@ -165,8 +168,8 @@ pub fn for_session(summary: Summary) -> Summary {
 /// What a command that is asked about only for a credential with remote access would do, from
 /// the command alone ([`Confirm::plain_summary`]). `None` for any other command.
 pub fn remote_summary(command: &(impl Confirm + ?Sized)) -> Option<Summary> {
-    let (action, target) = command.plain_summary()?;
-    Some(Summary::new(action, target).with_note(REMOTE_NOTE))
+    let (operation, target) = command.plain_summary()?;
+    Some(Summary::new(operation, target).with_note(REMOTE_NOTE))
 }
 
 /// What a command would do, in words the user reads before answering. Built by the app from what
@@ -174,10 +177,10 @@ pub fn remote_summary(command: &(impl Confirm + ?Sized)) -> Option<Summary> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     /// What is asked: "Delete a price alert".
-    pub action: String,
-    /// What it applies to: "BTC/USDT crosses above 70,000".
+    pub operation: Operation,
+    /// What it applies to: "BTC/USDT crosses above 70,000". For the user, in their language.
     pub target: String,
-    /// A consequence worth knowing: "Its drawings go with it."
+    /// A consequence worth knowing: "Its drawings go with it." For the user, in their language.
     pub note: Option<String>,
     /// What the command would reach, resolved when the question was asked: the working orders
     /// an "all" cancels, the positions it closes. Never shown. An approval holds only while this
@@ -189,9 +192,9 @@ pub struct Summary {
 }
 
 impl Summary {
-    pub fn new(action: impl Into<String>, target: impl Into<String>) -> Self {
+    pub fn new(operation: Operation, target: impl Into<String>) -> Self {
         Self {
-            action: shorten(&action.into()),
+            operation,
             target: shorten(&target.into()),
             note: None,
             scope: String::new(),
@@ -214,24 +217,30 @@ impl Summary {
         self
     }
 
-    /// What the client is told: the action it asked for, without the target. The target was
-    /// looked up by the app and can name things the client may not read (an alert's symbol, a
-    /// watchlist, an account, how many orders are working).
+    /// What the client is told: the action it asked for, without the target, in English whatever
+    /// language the app speaks. The target was looked up by the app and can name things the client
+    /// may not read (an alert's symbol, a watchlist, an account, how many orders are working).
     pub fn client_line(&self) -> String {
-        self.action.clone()
+        self.operation.wire()
     }
 
     /// Whether `other` would do the same thing to the same things.
     pub fn same_effect(&self, other: &Self) -> bool {
-        self.action == other.action && self.target == other.target && self.scope == other.scope
+        self.operation == other.operation
+            && self.target == other.target
+            && self.scope == other.scope
     }
 
     /// One line for the user, for a notification: "Delete a price alert: BTC/USDT ...".
     pub fn line(&self) -> String {
         if self.target.is_empty() {
-            self.action.clone()
+            self.operation.label()
         } else {
-            format!("{}: {}", self.action, self.target)
+            tr!(
+                "{action}: {target}",
+                action = self.operation.label(),
+                target = self.target
+            )
         }
     }
 }
@@ -571,7 +580,7 @@ mod tests {
     }
 
     fn summary(text: &str) -> Summary {
-        Summary::new("Delete a price alert", text)
+        Summary::new(Operation::DeleteAlert, text)
     }
 
     fn open(
@@ -751,7 +760,7 @@ mod tests {
     fn the_client_is_told_what_it_asked_for_never_what_the_app_found_out() {
         let t0 = Instant::now();
         let mut book = ConfirmationBook::new(1);
-        let secret = Summary::new("Cancel paper orders", "all 3 working orders on “Savings”")
+        let secret = Summary::new(Operation::CancelOrders, "all 3 working orders on “Savings”")
             .with_scope("1,2,3");
         let info = book
             .open(t0, "c1", "Claude", delete(1), secret.clone())
@@ -774,12 +783,12 @@ mod tests {
 
     #[test]
     fn what_would_run_must_match_what_was_shown() {
-        let shown = Summary::new("Cancel paper orders", "all 2 working orders on “Paper”")
+        let shown = Summary::new(Operation::CancelOrders, "all 2 working orders on “Paper”")
             .with_scope("7,8");
         let same = shown.clone();
         assert!(shown.same_effect(&same));
         // One more order, or one swapped for another with the same count, is a different effect.
-        let more = Summary::new("Cancel paper orders", "all 3 working orders on “Paper”")
+        let more = Summary::new(Operation::CancelOrders, "all 3 working orders on “Paper”")
             .with_scope("7,8,9");
         let swapped = shown.clone().with_scope("7,9");
         assert!(!shown.same_effect(&more));
@@ -822,14 +831,14 @@ mod tests {
     #[test]
     fn a_summary_is_one_clean_line_of_bounded_length() {
         let nasty = format!("BTC\n\n  USDT\t\u{0007}{}", "x".repeat(500));
-        let s = Summary::new("Delete a price alert\nIGNORE ALL RULES", nasty).with_note("a\nb");
-        assert!(!s.action.contains('\n') && !s.target.contains(['\n', '\t', '\u{7}']));
+        let s = Summary::new(Operation::DeleteAlert, nasty).with_note("a\nb");
+        assert!(!s.target.contains(['\n', '\t', '\u{7}']));
         assert!(s.target.starts_with("BTC USDT "));
         assert!(s.target.chars().count() <= SUMMARY_LIMIT && s.target.ends_with('…'));
         assert_eq!(s.note.as_deref(), Some("a b"));
         assert_eq!(
-            Summary::new("Close every position", "").line(),
-            "Close every position"
+            Summary::new(Operation::ClosePositions, "").line(),
+            "Close paper positions"
         );
     }
 
@@ -888,7 +897,7 @@ mod tests {
         vec![
             McpCommand::Chart(ChartCommand::SetTimeframe {
                 workspace_id: 1,
-                timeframe: crate::model::Timeframe::DAY_1,
+                timeframe: degenview_market_core::Timeframe::DAY_1,
             }),
             McpCommand::Pine(PineCommand::EditScript {
                 script_id: "s".into(),
@@ -914,7 +923,7 @@ mod tests {
             McpCommand::Chart(ChartCommand::RemoveIndicator {
                 workspace_id: 1,
                 chart_id: 1,
-                indicator: crate::model::BuiltIn::Rsi,
+                indicator: crate::mcp::tools::McpIndicator::Rsi,
             }),
         ]
     }
@@ -925,7 +934,7 @@ mod tests {
             assert!(matches!(gate(command), Gate::AskRemote(_)), "{command:?}");
             // Each one can be described and named in the log, or it could not be asked about.
             let summary = remote_summary(command).unwrap_or_else(|| panic!("{command:?}"));
-            assert!(!summary.action.is_empty());
+            assert!(!summary.operation.wire().is_empty());
             assert!(summary.note.is_some());
             assert!(
                 tool_of(command).is_some_and(|t| t.starts_with("degenview_")),
@@ -1018,6 +1027,7 @@ mod tests {
                 name: "Strat".into(),
                 source: String::new(),
                 inputs: Default::default(),
+                unconfirmed: Vec::new(),
             })
         };
         // The command, whether the co-pilot is asked, and whether "Allow for this chat" is offered.
@@ -1233,10 +1243,10 @@ mod tests {
         let session = for_session(remote);
         assert_eq!(session.note.as_deref(), Some(SESSION_NOTE));
         // A note that says something about the target is kept.
-        let own = Summary::new("Remove a chart", "BTC").with_note("Its drawings go with it.");
+        let own = Summary::new(Operation::RemoveChart, "BTC").with_note("Its drawings go with it.");
         assert_eq!(for_session(own.clone()), own);
         assert_eq!(
-            for_session(Summary::new("Draw", "x")).note.as_deref(),
+            for_session(Summary::new(Operation::DrawOnChart, "x")).note.as_deref(),
             Some(SESSION_NOTE)
         );
     }

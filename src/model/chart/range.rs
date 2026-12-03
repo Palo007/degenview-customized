@@ -1,8 +1,8 @@
 //! The time-range buttons under a chart (1D, 5D, 1M, 3M, 6M, YTD, 1Y, 5Y, All): which candle length
 //! each asks for, and where the span it shows starts. Pure; the workspace puts the chart there.
 
-use crate::format::days_from_civil;
-use crate::model::{TimeUnit, Timeframe};
+use degenview_market_core::calendar::days_from_civil;
+use degenview_market_core::{TimeUnit, Timeframe};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -113,7 +113,8 @@ impl TimeRange {
             Self::ThreeMonths => days_back(91),
             Self::SixMonths => days_back(182),
             Self::YearToDate => {
-                let (year, _, _) = crate::format::civil_from_days(now_ms.div_euclid(DAY_MS));
+                let (year, _, _) =
+                    degenview_market_core::calendar::civil_from_days(now_ms.div_euclid(DAY_MS));
                 Some(days_from_civil(year, 1, 1) * DAY_MS)
             }
             Self::Year => days_back(365),

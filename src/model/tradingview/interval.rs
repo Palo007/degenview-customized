@@ -1,6 +1,6 @@
 //! TradingView's resolution strings: a bare number is minutes, then `S`, `D`, `W` or `M`.
 
-use crate::model::{TimeUnit, Timeframe};
+use degenview_market_core::{TimeUnit, Timeframe};
 
 /// The timeframe `text` names; `None` for tick and range resolutions and counts out of range.
 pub fn timeframe(text: &str) -> Option<Timeframe> {
@@ -16,6 +16,7 @@ pub fn timeframe(text: &str) -> Option<Timeframe> {
     };
     let unit = match unit {
         "" if !text.is_empty() => TimeUnit::Minute,
+        "S" => TimeUnit::Second,
         "H" => TimeUnit::Hour,
         "D" => TimeUnit::Day,
         "W" => TimeUnit::Week,
@@ -30,6 +31,7 @@ pub fn timeframe(text: &str) -> Option<Timeframe> {
 pub fn bar_ms(text: &str) -> Option<i64> {
     let timeframe = timeframe(text)?;
     let unit: i64 = match timeframe.unit() {
+        TimeUnit::Second => 1_000,
         TimeUnit::Minute => 60_000,
         TimeUnit::Hour => 3_600_000,
         TimeUnit::Day => 86_400_000,
@@ -55,6 +57,7 @@ mod tests {
             ("1W", Timeframe::WEEK_1),
             ("1M", Timeframe::MONTH_1),
             ("12M", Timeframe::YEAR_1),
+            ("30S", Timeframe::SECOND_30),
         ] {
             assert_eq!(timeframe(text), Some(expected), "{text}");
         }

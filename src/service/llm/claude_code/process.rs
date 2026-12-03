@@ -4,8 +4,8 @@
 use super::env;
 use super::protocol::Inbound;
 use super::runlog::RunLog;
-use crate::lock::lock;
 use crate::service::llm::LlmError;
+use degenview_market_core::lock::lock;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};

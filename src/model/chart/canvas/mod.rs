@@ -16,6 +16,8 @@
 //! visible window, the margin transform, the pane split) lives here so it is tested without a
 //! window.
 
+use crate::i18n::{tr, tr_c};
+use crate::model::chart::events::EventMarkers;
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::chart::pane::{PaneKey, PaneLayout};
 use serde::{Deserialize, Serialize};
@@ -37,10 +39,10 @@ pub enum BackgroundMode {
 impl BackgroundMode {
     pub const ALL: [Self; 2] = [Self::Solid, Self::Gradient];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Solid => "Solid",
-            Self::Gradient => "Gradient",
+            Self::Solid => tr_c!("background", "Solid"),
+            Self::Gradient => tr!("Gradient"),
         }
     }
 }
@@ -116,11 +118,11 @@ pub enum WatermarkMode {
 impl WatermarkMode {
     pub const ALL: [Self; 3] = [Self::Hidden, Self::Symbol, Self::Replay];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Hidden => "Hidden",
-            Self::Symbol => "Symbol",
-            Self::Replay => "Replay mode",
+            Self::Hidden => tr!("Hidden"),
+            Self::Symbol => tr!("Symbol"),
+            Self::Replay => tr!("Replay mode"),
         }
     }
 
@@ -218,11 +220,11 @@ pub enum ButtonVisibility {
 impl ButtonVisibility {
     pub const ALL: [Self; 3] = [Self::Always, Self::OnHover, Self::Never];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Always => "Always visible",
-            Self::OnHover => "Visible on mouse over",
-            Self::Never => "Never visible",
+            Self::Always => tr!("Always visible"),
+            Self::OnHover => tr!("Visible on mouse over"),
+            Self::Never => tr!("Never visible"),
         }
     }
 
@@ -323,14 +325,29 @@ pub struct ChartCanvas {
     /// Whether the plot behind pre-market and after-hours bars is tinted (a chart that shows the
     /// extended hours).
     pub extended_tint: bool,
-    /// Whether the last-price label carries the time left in the forming bar.
-    pub bar_countdown: bool,
     /// Whether each indicator plot's last value is a coloured tag on the value axis
     /// (TradingView's "Indicators and financials value labels"). On unless switched off.
     pub indicator_value_labels: bool,
     /// Whether each tagged plot also carries a tag with its indicator's name, beside the axis
     /// (TradingView's "Indicators and financials name labels").
     pub indicator_name_labels: bool,
+    /// Whether the last price's tag on the axis also tells how long the forming bar has left.
+    /// A row with the setting on is written without the key, so a build that predates it
+    /// reads and writes the same row back.
+    #[serde(skip_serializing_if = "is_default_countdown")]
+    pub bar_countdown: bool,
+    /// Which corporate events are marked on a stock's chart. Written only when changed, for the
+    /// same reason.
+    #[serde(skip_serializing_if = "is_default_events")]
+    pub events: EventMarkers,
+}
+
+fn is_default_events(events: &EventMarkers) -> bool {
+    *events == EventMarkers::default()
+}
+
+fn is_default_countdown(on: &bool) -> bool {
+    *on == ChartCanvas::default().bar_countdown
 }
 
 impl Default for ChartCanvas {
@@ -348,9 +365,10 @@ impl Default for ChartCanvas {
             margins: ChartMargins::default(),
             ohlc_readout: true,
             extended_tint: true,
-            bar_countdown: false,
+            bar_countdown: true,
             indicator_value_labels: true,
             indicator_name_labels: false,
+            events: EventMarkers::default(),
         }
     }
 }
@@ -525,11 +543,25 @@ pub fn time_tick_step(slot_width: f32, label_width: f32) -> usize {
 
 // MARK: Price range
 
+/// The most of the height left between the margins that room for markers takes: measured on
+/// TradingView, which keeps the values about a quarter of a short pane.
+pub const MARKER_ROOM_SHARE: f64 = 0.705;
+
 /// The prices the scale spans for data from `low` to `high`, leaving `margins.top` and
 /// `margins.bottom` percent of the plot's height above and below it. Margins change where the
 /// data sits in the plot, never the prices themselves. A logarithmic scale leaves them in log
 /// space, so they are the same share of the height at every price.
-pub fn price_range(low: f64, high: f64, margins: ChartMargins, logarithmic: bool) -> (f64, f64) {
+///
+/// `room` is kept free beyond the margins: shares of the plot's height over the data and under
+/// it, which a script's markers ask for. Room that does not fit gives way, keeping its two sides
+/// in proportion, to [`MARKER_ROOM_SHARE`] of what the margins leave.
+pub fn price_range(
+    low: f64,
+    high: f64,
+    margins: ChartMargins,
+    room: (f64, f64),
+    logarithmic: bool,
+) -> (f64, f64) {
     if !(low.is_finite() && high.is_finite()) {
         return (0.0, 1.0);
     }
@@ -541,6 +573,14 @@ pub fn price_range(low: f64, high: f64, margins: ChartMargins, logarithmic: bool
     let margins = margins.sanitized();
     let top = f64::from(margins.top) / 100.0;
     let bottom = f64::from(margins.bottom) / 100.0;
+    let (above, below) = (room.0.max(0.0), room.1.max(0.0));
+    let spare = MARKER_ROOM_SHARE * (1.0 - top - bottom).max(0.0);
+    let fit = if above + below > spare {
+        spare / (above + below)
+    } else {
+        1.0
+    };
+    let (top, bottom) = (top + above * fit, bottom + below * fit);
     let usable = 1.0 - top - bottom;
     if logarithmic && low > 0.0 {
         let (low, high) = (low.ln(), high.ln());
@@ -564,7 +604,8 @@ fn spread(low: f64, high: f64, top: f64, bottom: f64, usable: f64) -> (f64, f64)
     // A flat series still needs a span, or it would have no scale at all.
     let floor = (middle.abs() * 1e-4).max(1e-9);
     let span = (high - low).max(floor);
-    let total = span / usable.max(0.2);
+    // Positive: sanitized margins leave a fifth, and marker room takes only a share of that.
+    let total = span / usable;
     let centred = if high - low < floor {
         // Centre the flat series on its margins' weight rather than on one edge.
         middle - span / 2.0
@@ -671,20 +712,21 @@ pub struct PaneHeights {
     pub main: f32,
     /// One height per pane, in order.
     pub panes: Vec<f32>,
-    /// The main area is only its time axis: a pane is maximized.
+    /// A pane is maximized: the main area keeps only what it must (see [`split_panes`]).
     pub main_collapsed: bool,
 }
 
 /// Splits `total` points of height. An expanded pane has the height it was dragged to, or its part
 /// of [`PANE_SHARE`]; a collapsed pane is its title strip, and a maximized pane takes everything
-/// but the strips and the time axis. The main chart takes what the panes leave, down to its
+/// but the strips and `kept`, what the main area holds on to meanwhile: its time axis and, over
+/// that, whatever is drawn across the chart's top. The main chart takes what the panes leave, down to its
 /// minimum, below which the panes give way (see `pane_limits`). Every height is a difference of
 /// rounded edges, so a pane's height only changes when one of its own edges moves.
 pub fn split_panes(
     total: f32,
     panes: &[PaneSpec],
     maximized: Option<PaneKey>,
-    time_axis: f32,
+    kept: f32,
 ) -> PaneHeights {
     let total = if total.is_finite() {
         total.max(0.0)
@@ -702,10 +744,10 @@ pub fn split_panes(
         && panes.iter().any(|pane| pane.id == id)
     {
         let strips = (panes.len() - 1) as f32 * COLLAPSED_PANE_HEIGHT;
-        let room = total - time_axis - strips;
+        let room = total - kept - strips;
         if room >= MIN_MAXIMIZED_HEIGHT {
             return PaneHeights {
-                main: time_axis,
+                main: kept,
                 panes: panes
                     .iter()
                     .map(|pane| {

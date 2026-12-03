@@ -207,7 +207,10 @@ fn a_question_to_draw_carries_what_it_would_draw_as_plain_data() {
     let (mut workspace, chart_id) = workspace_with_chart();
     let kinds = new_kinds();
     let summary = confirmation::add_drawings(&workspace, chart_id, &kinds, None).unwrap();
-    assert_eq!(summary.action, "Draw on a chart");
+    assert_eq!(
+        summary.operation,
+        crate::model::mcp::operation::Operation::DrawOnChart
+    );
     assert!(
         summary
             .target

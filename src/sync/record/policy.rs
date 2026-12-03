@@ -263,6 +263,7 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "editor.prefs"
         | "indicatorPicker.favorites"
         | "timeframePicker.pinned"
+        | "timeframePicker.favorites"
         | "chart.defaultTemplate"
         | "pine.defaults"
         | "volume.defaults" => SettingPolicy::Portable(Merge::LastWriterWins),
@@ -380,6 +381,9 @@ mod tests {
             // Which parts of a chart a Tab Linking colour keeps in step; the tabs' colours are in
             // the `tab` table, which is local too.
             "tab.link_toggles",
+            // The language is chosen per Mac, like the system's own: a Mac set to another
+            // language is not moved by this one.
+            "language",
             // Where the favorite drawing tools' bar sits suits this screen, not another Mac's.
             "drawing.favoritesBar",
             // Which data sources the pickers offer suits the accounts and region of this Mac.
@@ -429,7 +433,11 @@ mod tests {
             SettingPolicy::Portable(Merge::LastWriterWins)
         );
         assert_eq!(
-            setting_policy(crate::store::pinned_timeframes::KEY),
+            setting_policy(crate::store::timeframe_picker::PINNED_KEY),
+            SettingPolicy::Portable(Merge::LastWriterWins)
+        );
+        assert_eq!(
+            setting_policy(crate::store::timeframe_picker::FAVORITES_KEY),
             SettingPolicy::Portable(Merge::LastWriterWins)
         );
     }

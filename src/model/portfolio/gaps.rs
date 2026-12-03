@@ -9,7 +9,7 @@
 
 use super::history::{DAY_MS, RebuiltHistory, ZoneOffset, start_of_day, within_the_calendar};
 use super::{PortfolioAsset, PortfolioHolding, PortfolioLedgerSnapshot};
-use crate::model::DataSource;
+use degenview_market_core::DataSource;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -632,13 +632,13 @@ pub fn held_assets(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DataSource;
     use crate::model::portfolio::{
         PortfolioCurrency, PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
     };
     use HistoryGap::{
         Blocked, CutShort, Denied, NoKey, NotListed, Refused, StartsLate, Unreachable,
     };
+    use degenview_market_core::DataSource;
 
     fn gaps(list: &[(&str, HistoryGap)]) -> BTreeMap<String, HistoryGap> {
         list.iter()
@@ -650,7 +650,7 @@ mod tests {
     fn source_of(key: &str) -> DataSource {
         match key {
             "aapl" | "msft" => DataSource::Alpaca,
-            "eur" => DataSource::CoinMarketCap,
+            "eur" => DataSource::Oanda,
             _ => DataSource::Binance,
         }
     }
@@ -911,7 +911,7 @@ mod tests {
     fn the_app_starting_or_the_key_of_another_provider_does_not_wake_a_mark() {
         let denied = waiting_for_alpaca(true, 0);
         assert!(!denied.wakes_for_keys(9, &keys_now(true, 0)), "a launch");
-        let other = |source| (source == DataSource::CoinMarketCap).then(|| key_state(true, 5));
+        let other = |source| (source == DataSource::Oanda).then(|| key_state(true, 5));
         assert!(!denied.wakes_for_keys(9, &other), "another provider's key");
         assert!(!denied.wakes_for_keys(9, &|_| None), "a source with no key");
         assert!(
@@ -946,7 +946,7 @@ mod tests {
         let first = settle(None, &rebuilt, &["aapl"], 0).unwrap();
         // A later stretch with a gap of its own for another provider keeps both.
         let mut later = stretch(200, 250, &[("eur", Denied)]);
-        later.keys = HashMap::from([(DataSource::CoinMarketCap, key_state(true, 0))]);
+        later.keys = HashMap::from([(DataSource::Oanda, key_state(true, 0))]);
         let both = settle(Some(&first), &later, &["aapl", "eur"], 0).unwrap();
         assert_eq!(both.keys.len(), 2);
         // Priced, nothing waits for a key any more.
@@ -965,7 +965,7 @@ mod tests {
         let mut rebuilt = stretch(100, 150, &[("aapl", NoKey), ("eur", Denied)]);
         rebuilt.keys = HashMap::from([
             (DataSource::Alpaca, key_state(false, 0)),
-            (DataSource::CoinMarketCap, key_state(true, 0)),
+            (DataSource::Oanda, key_state(true, 0)),
         ]);
         let both = settle(None, &rebuilt, &["aapl", "eur"], 0).unwrap();
         assert_eq!(both.keys.len(), 2);
@@ -983,11 +983,11 @@ mod tests {
         let oanda = settle(Some(&both), &down, &["aapl", "eur"], 0).unwrap();
         assert_eq!(
             oanda.keys,
-            HashMap::from([(DataSource::CoinMarketCap, key_state(true, 0))])
+            HashMap::from([(DataSource::Oanda, key_state(true, 0))])
         );
         assert_eq!(
             oanda.keys_waited_for().collect::<Vec<_>>(),
-            [DataSource::CoinMarketCap]
+            [DataSource::Oanda]
         );
     }
 

@@ -10,11 +10,11 @@
 //! the credentials users create for outside agents). Its calls are audited and rate limited like
 //! any client's, and a change it asks for always waits for the user (`confirm::needs_approval`).
 
-use crate::lock::lock;
 use crate::mcp::state::{ClientIdentity, McpShared};
 use crate::mcp::tools::DegenViewMcp;
 use crate::mcp::transport::auth::{generate_token, verifier_hex, verifiers_match};
 use crate::model::mcp::{Peer, Permission, PermissionSet};
+use degenview_market_core::lock::lock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 

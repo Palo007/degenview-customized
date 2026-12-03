@@ -84,7 +84,7 @@ fn a_pane_surface_maps_a_value_where_the_pane_draws_it() {
     for value in [low, (low + high) / 2.0, high, low + 0.3 * (high - low)] {
         assert!((pane.scale.y(value) - y_for(value)).abs() < 1e-3, "{value}");
     }
-    assert!(pane.axis.contains(pane.plot.center()));
+    assert!(pane.axis.contains(pane.plot.center()), "{:?} {:?}", pane.axis, pane.plot);
     assert_eq!(pane.bars.len(), harness.candles.len());
 }
 
@@ -198,7 +198,7 @@ pub(super) fn draw_a_line(
                 .card
                 .with_snapshot_frame(ui.painter(), rect, &snapshot, |_, layout, _| {
                     area = Some(match pane {
-                        Some(index) => pane_plot(layout.pane_rects[index], layout.plot),
+                        Some(index) => pane_plot(layout.plot, layout.pane_rects[index]),
                         None => layout.plot,
                     });
                 })
@@ -269,6 +269,7 @@ fn a_line_drawn_in_a_maximized_pane_belongs_to_it_and_one_on_the_chart_to_none()
                         layout.plot,
                         data.bars,
                         harness.card.appearance.price_format(),
+                        None,
                         ui.ctx(),
                     );
                     let surfaces = surfaces(main, layout.main_visible, layout.rect, &panes);

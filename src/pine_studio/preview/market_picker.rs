@@ -2,9 +2,9 @@
 //! markets, and the rows they are listed in.
 
 use super::{PreviewMarket, PreviewState};
-use crate::model::DataSource;
+use crate::i18n::tr;
 use crate::service::work_queue::{self, PendingAll};
-use crate::service::{self, SearchResult};
+use crate::service::{self};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::{
@@ -12,6 +12,8 @@ use crate::ui::{
     kit::{self, source_logo},
     theme,
 };
+use degenview_market::venue::search::SearchResult;
+use degenview_market_core::DataSource;
 use eframe::egui::{
     self, Align, Color32, CursorIcon, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke,
     Ui, Vec2, pos2, vec2,
@@ -23,13 +25,13 @@ const SEARCH_DELAY: Duration = Duration::from_millis(300);
 /// The crypto sources the picker searches, in order.
 const CRYPTO_SOURCES: [DataSource; 10] = [
     DataSource::Binance,
-    DataSource::BinanceUsdm,
     DataSource::Coinbase,
     DataSource::Okx,
     DataSource::Kraken,
     DataSource::Bybit,
     DataSource::Gate,
     DataSource::Mexc,
+    DataSource::Bitvavo,
     DataSource::CoinGecko,
     DataSource::DexScreener,
 ];
@@ -156,13 +158,13 @@ fn picker_ui(ui: &mut Ui, preview: &mut PreviewState) -> Option<PreviewMarket> {
     let tabs = [
         kit::TabItem {
             value: AssetType::Crypto,
-            title: "Crypto",
+            title: tr!("Crypto"),
             icon: Icon::BitcoinCircle,
             count: 0,
         },
         kit::TabItem {
             value: AssetType::Stock,
-            title: "Stocks",
+            title: tr!("Stocks"),
             icon: Icon::BuildingColumns,
             count: 0,
         },
@@ -214,8 +216,8 @@ fn picker_ui(ui: &mut Ui, preview: &mut PreviewState) -> Option<PreviewMarket> {
     picker.cursor = picker.cursor.min(rows.saturating_sub(1));
 
     let placeholder = match picker.asset {
-        AssetType::Crypto => "Search coins and tokens, e.g. BTC, ETH, PEPE",
-        AssetType::Stock => "Search US stocks and ETFs, e.g. AAPL, Tesla",
+        AssetType::Crypto => tr!("Search coins and tokens, e.g. BTC, ETH, PEPE"),
+        AssetType::Stock => tr!("Search US stocks and ETFs, e.g. AAPL, Tesla"),
     };
     let field_id = Id::new("script-preview-search");
     let searching = picker.search.is_some();
@@ -255,7 +257,7 @@ fn picker_ui(ui: &mut Ui, preview: &mut PreviewState) -> Option<PreviewMarket> {
                         Icon::XmarkCircleFill,
                         18.0,
                         theme::text_secondary(),
-                        "Clear search",
+                        tr!("Clear search"),
                     )
                     .clicked()
                 {
@@ -284,11 +286,11 @@ fn picker_ui(ui: &mut Ui, preview: &mut PreviewState) -> Option<PreviewMarket> {
                 body_message(
                     ui,
                     Icon::Magnifier,
-                    "Search markets",
-                    "Find a symbol to run this script on.",
+                    tr!("Search markets"),
+                    tr!("Find a symbol to run this script on."),
                 );
             } else if query_empty {
-                section_header(ui, "Recent", None);
+                section_header(ui, tr!("Recent"), None);
                 for (index, market) in recents.iter().enumerate() {
                     let response = recent_row(ui, market, &preview.market, index == picker.cursor);
                     if index == picker.cursor && moved {
@@ -350,8 +352,8 @@ fn picker_ui(ui: &mut Ui, preview: &mut PreviewState) -> Option<PreviewMarket> {
                 body_message(
                     ui,
                     Icon::Magnifier,
-                    "No markets found",
-                    "Try another symbol or name.",
+                    tr!("No markets found"),
+                    tr!("Try another symbol or name."),
                 );
             }
         },
@@ -359,7 +361,7 @@ fn picker_ui(ui: &mut Ui, preview: &mut PreviewState) -> Option<PreviewMarket> {
 
     if rows > 0 {
         ui.label(
-            RichText::new("↑↓ Navigate    ↩ Select    esc Close")
+            RichText::new(tr!("↑↓ Navigate    ↩ Select    esc Close"))
                 .size(10.0)
                 .color(theme::text_tertiary()),
         );
@@ -510,10 +512,8 @@ fn drive_search(picker: &mut Picker, ctx: &egui::Context) {
         .filter(|source| source.is_enabled())
         .map(|source| {
             let query = query.clone();
-            work_queue::start_search(source, Some(ctx), move || {
-                service::for_source(source)
-                    .search_tickers(&query)
-                    .unwrap_or_default()
+            work_queue::start_search(source, Some(ctx.into()), move || {
+                service::search(source, &query).unwrap_or_default()
             })
         });
     picker.search = Some(PendingAll::new(searches));

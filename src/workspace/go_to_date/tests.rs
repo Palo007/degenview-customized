@@ -1,7 +1,7 @@
 use super::*;
-use crate::model::{DataSource, InstrumentId, Kline, Timeframe};
 use crate::store::watchlist::WatchlistStore;
 use crate::workspace::*;
+use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use eframe::egui::Context;
 
 fn rig() -> (ChartWorkspace, u64) {

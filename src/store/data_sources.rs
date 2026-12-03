@@ -2,7 +2,7 @@
 //! their names. A source is on unless it is listed, so a source a later version adds starts on.
 
 use super::Store;
-use crate::model::DataSource;
+use degenview_market_core::DataSource;
 
 /// Where the list is kept (`sync::record::policy` keeps it local to this Mac).
 pub const KEY: &str = "disabled_sources";

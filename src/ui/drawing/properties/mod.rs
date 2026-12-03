@@ -4,6 +4,7 @@
 //! session is at most one undo step and a cancelled one is none.
 
 use crate::format;
+use crate::i18n::tr;
 use crate::model::chart::template::TemplateId;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::{Caps, Drawing, Geometry, Tool};
@@ -52,14 +53,14 @@ enum Tab {
 impl Tab {
     fn title(self) -> &'static str {
         match self {
-            Self::Style => "Style",
-            Self::Inputs => "Inputs",
-            Self::Levels => "Levels",
-            Self::Text => "Text",
-            Self::Content => "Image",
-            Self::Link => "Link",
-            Self::Coordinates => "Coordinates",
-            Self::Visibility => "Visibility",
+            Self::Style => tr!("Style"),
+            Self::Inputs => tr!("Inputs"),
+            Self::Levels => tr!("Levels"),
+            Self::Text => tr!("Text"),
+            Self::Content => tr!("Image"),
+            Self::Link => tr!("Link"),
+            Self::Coordinates => tr!("Coordinates"),
+            Self::Visibility => tr!("Visibility"),
         }
     }
 }
@@ -358,6 +359,7 @@ impl DrawingProperties {
             Tab::Coordinates => self.coordinates_page(ui),
             Tab::Visibility => self.visibility_page(ui),
         }
+
     }
 
     fn style(&self) -> DrawingStyle {

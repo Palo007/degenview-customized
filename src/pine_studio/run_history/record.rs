@@ -6,13 +6,13 @@ use super::{
     StoredCell, StoredFigures, StoredHeatmap, StoredRow, StoredSearch,
 };
 use crate::host::pine::optimize::{Request, Summary};
-use crate::model::DataSource;
 use crate::model::pine::instance::StoredInput;
 use crate::pine::compiler::program::InputSchema;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::optimizer::{Figures, Search, heatmap, is_eligible, rank};
-use crate::pine_studio::inputs::InputValues;
+use crate::pine::inputs::values::InputValues;
 use crate::store::scripts::hash_source;
+use degenview_market_core::DataSource;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 
@@ -216,7 +216,7 @@ mod tests {
     use crate::pine::strategy::optimizer::{Metric, Range, Row};
     use crate::pine::strategy::{StrategySettings, Trade};
     use crate::pine::syntax::token::Limits;
-    use crate::pine_studio::library::registry::LibraryRegistry;
+    use crate::store::scripts::registry::LibraryRegistry;
     use crate::pine_studio::run_history::StoredResult;
     use std::sync::Arc;
 

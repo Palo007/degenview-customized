@@ -235,12 +235,12 @@ fn instrument_issues(instrument: &PaperInstrument, owner: &str, note: &mut impl 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DataSource;
     use crate::model::paper::engine::PaperTradingEngine;
     use crate::model::paper::{
         PaperAccountSettings, PaperCurrency, PaperOrderRequest, PaperOrderSide, PaperOrderType,
         PaperQuote, PaperTimeInForce,
     };
+    use degenview_market_core::DataSource;
 
     /// A snapshot the engine built: one account, a filled order, a position and a working order.
     fn sound() -> PaperTradingSnapshot {
@@ -259,7 +259,7 @@ mod tests {
                 bid: Some(99.5),
                 ask: Some(100.5),
                 last: Some(100.0),
-                timestamp: crate::model::watchlist::now_ms(),
+                timestamp: crate::clock::now_ms(),
                 is_market_open: true,
             })
             .unwrap();

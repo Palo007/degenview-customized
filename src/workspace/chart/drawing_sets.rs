@@ -5,10 +5,11 @@
 //! before wait in `parked_drawings` and come back when it shows them again.
 
 use super::Chart;
+use crate::model::Drawing;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::drawings::pane::{PaneRef, raw_pane_instance, raw_pane_ref};
-use crate::model::{Drawing, InstrumentId};
 use crate::workspace::drawing::is_ruler;
+use degenview_market_core::InstrumentId;
 
 impl Chart {
     /// What this chart's drawings are filed under: the market it shows now.
@@ -194,14 +195,15 @@ fn highest_pane_instance<'a>(drawings: impl Iterator<Item = &'a Drawing>) -> u64
 
 #[cfg(test)]
 mod tests {
+    use crate::model::Drawing;
     use crate::model::drawings::market::MarketDrawings;
     use crate::model::drawings::pane::PaneRef;
     use crate::model::watchlist::WatchlistInstrument;
-    use crate::model::{DataSource, Drawing};
     use crate::workspace::test_support::{
         chart_with_drawings, drawing_ids, empty_workspace, rectangle,
     };
     use crate::workspace::{Chart, ChartWorkspace};
+    use degenview_market_core::DataSource;
     use eframe::egui;
 
     fn show(workspace: &mut ChartWorkspace, chart: u64, source: DataSource, symbol: &str) {

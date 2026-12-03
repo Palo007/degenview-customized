@@ -4,6 +4,8 @@ pub mod claude_code;
 pub mod copilot;
 pub mod depth;
 pub mod editor_theme;
+pub mod fundamentals;
+pub mod language;
 pub mod lease_map;
 pub mod liquidation;
 pub mod mcp;
@@ -21,27 +23,23 @@ pub mod tradingview;
 pub mod update;
 
 use crate::service::notify::Notify;
-use crate::service::stream::Repaint;
 use eframe::egui;
-use std::sync::Arc;
-
-/// What a feed calls when its record changed: asks `ctx` for another frame.
-pub fn repaint_of(ctx: &egui::Context) -> Repaint {
-    let ctx = ctx.clone();
-    Arc::new(move || ctx.request_repaint())
-}
 
 /// What a feed or a job calls when it has something to show: asks `ctx` for another frame.
 impl From<&egui::Context> for Notify {
     fn from(ctx: &egui::Context) -> Self {
         let ctx = ctx.clone();
-        Notify::new(move || ctx.request_repaint())
+        let after = ctx.clone();
+        Notify::paced(move || ctx.request_repaint(), move |delay| {
+            after.request_repaint_after(delay);
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]

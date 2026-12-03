@@ -6,11 +6,12 @@ use super::{
     TIMEFRAME_KEY,
 };
 use crate::format;
-use crate::model::market::history;
-use crate::model::{DataSource, Kline, Timeframe};
 use crate::pine_studio::properties::History;
 use crate::service::work_queue;
-use crate::service::{self, ProviderError};
+use crate::service::{self};
+use degenview_market::error::ProviderError;
+use degenview_market_core::market::history;
+use degenview_market_core::{DataSource, Kline, Timeframe};
 use eframe::egui;
 use std::time::Instant;
 
@@ -24,7 +25,7 @@ fn load_history(
     bars: usize,
 ) -> Result<Vec<Kline>, ProviderError> {
     let mut candles = service::fetch_klines(source, symbol, timeframe, bars as u32)?;
-    if !source.supports_older_history(timeframe) {
+    if !crate::service::pages_back(source, timeframe) {
         return Ok(candles);
     }
     // 20 pages of 1,000 reach the maximum; the guard stops a source that keeps answering.
@@ -36,7 +37,15 @@ fn load_history(
             break;
         };
         let wanted = (bars - candles.len()).min(history::PAGE);
-        let page = service::fetch_klines_range(source, symbol, timeframe, 0, end, wanted)?;
+        let page = service::fetch_candles(
+            &degenview_market::venue::candles::CandleRequest::between(
+                &degenview_market_core::VenueSymbol::new(source, symbol),
+                timeframe,
+                0,
+                end,
+                wanted,
+            ),
+        )?;
         if history::prepend(&mut candles, page) == 0 {
             break;
         }
@@ -59,7 +68,7 @@ impl PreviewState {
     /// The bars to load now: more than one refresh page when the Properties ask for more.
     fn wanted_bars(&self) -> usize {
         self.history()
-            .wanted(service::now_ms(), self.timeframe.nominal_ms())
+            .wanted(crate::clock::now_ms(), self.timeframe.nominal_ms())
     }
 
     pub(super) fn fetch(&mut self, ctx: &egui::Context) {
@@ -78,13 +87,17 @@ impl PreviewState {
             && !self.candles.is_empty();
         self.inbox_tail = tail;
         self.fetched_history = Some(self.history());
-        self.inbox = Some(work_queue::start_for(market.source, Some(ctx), move || {
-            if tail || bars <= CANDLE_LIMIT as usize {
-                service::fetch_klines(market.source, &market.ticker, timeframe, CANDLE_LIMIT)
-            } else {
-                load_history(market.source, &market.ticker, timeframe, bars)
-            }
-        }));
+        self.inbox = Some(work_queue::start_for(
+            market.source,
+            Some(ctx.into()),
+            move || {
+                if tail || bars <= CANDLE_LIMIT as usize {
+                    service::fetch_klines(market.source, &market.ticker, timeframe, CANDLE_LIMIT)
+                } else {
+                    load_history(market.source, &market.ticker, timeframe, bars)
+                }
+            },
+        ));
         self.loading = true;
         self.last_fetch = Some(Instant::now());
         self.fetched_for = Some((self.market.clone(), self.timeframe));
@@ -94,9 +107,8 @@ impl PreviewState {
         let Some(fetch) = &mut self.inbox else {
             return;
         };
-        let Some(result) =
-            fetch.poll_or(|| Err(ProviderError::other("The candles could not be loaded.")))
-        else {
+        let source = self.market.source;
+        let Some(result) = fetch.poll_or(|| Err(ProviderError::interrupted(source))) else {
             return;
         };
         self.inbox = None;
@@ -104,8 +116,7 @@ impl PreviewState {
         match result {
             Ok(candles) => {
                 let candles = if self.inbox_tail {
-                    crate::model::market::history::refreshed(self.market.source, &self.candles, candles)
-                        .candles
+                    history::refreshed(self.market.source, &self.candles, candles).candles
                 } else {
                     candles
                 };
@@ -121,11 +132,8 @@ impl PreviewState {
 
     pub(super) fn select_market(&mut self, market: PreviewMarket) {
         if market != self.market {
-            self.set_candles(Vec::new());
-            self.show_newest_bars();
+            self.forget_candles();
             self.market = market.clone();
-            self.fetched_for = None;
-            self.error = None;
         }
         self.recents.retain(|m| m != &market);
         self.recents.insert(0, market);
@@ -136,12 +144,21 @@ impl PreviewState {
 
     pub(in crate::pine_studio) fn select_timeframe(&mut self, timeframe: Timeframe) {
         if timeframe != self.timeframe {
+            self.forget_candles();
             self.timeframe = timeframe;
-            self.set_candles(Vec::new());
-            self.show_newest_bars();
-            self.fetched_for = None;
             self.save(TIMEFRAME_KEY, &timeframe);
         }
+    }
+
+    /// Drops the candles of the market or timeframe being left, with the fetch still on its way
+    /// for it: its answer would be taken for the new one's.
+    fn forget_candles(&mut self) {
+        self.set_candles(Vec::new());
+        self.show_newest_bars();
+        self.inbox = None;
+        self.loading = false;
+        self.fetched_for = None;
+        self.error = None;
     }
 
     /// Back to the newest bars with the price axis on autoscale, as the workspace does when a

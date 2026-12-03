@@ -12,7 +12,8 @@ use crate::pine::Diagnostic;
 use crate::pine::builtins::alert::call::AlertCallSite;
 use crate::pine::builtins::alert::frequency::AlertFrequency;
 use crate::pine::compiler::program::InputValue;
-use serde::{Deserialize, Serialize};
+use degenview_market_core::InstrumentId;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 
 /// Where a subscription stands.
@@ -91,6 +92,12 @@ pub struct ChartKey {
     pub chart_id: u64,
 }
 
+/// A stored `symbol_key`, spelled as the market's key is now (`InstrumentId::current_key`).
+fn symbol_key_now<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let key = String::deserialize(deserializer)?;
+    Ok(InstrumentId::current_key(&key).unwrap_or(key))
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct PineAlertSubscription {
     pub id: u64,
@@ -114,6 +121,7 @@ pub struct PineAlertSubscription {
     #[serde(default)]
     pub inputs: HashMap<String, StoredInput>,
     /// `"<source>:<ticker>"`, matching the dataset's symbol key.
+    #[serde(deserialize_with = "symbol_key_now")]
     pub symbol_key: String,
     pub timeframe: String,
     pub source_hash: String,
@@ -190,9 +198,9 @@ impl PineAlertSubscription {
 /// How a call's frequency reads in the UI, rather than its Pine constant.
 pub fn frequency_name(frequency: AlertFrequency) -> &'static str {
     match frequency {
-        AlertFrequency::All => "Every update",
-        AlertFrequency::OncePerBar => "Once per bar",
-        AlertFrequency::OncePerBarClose => "Once per bar close",
+        AlertFrequency::All => tr!("Every update"),
+        AlertFrequency::OncePerBar => tr!("Once per bar"),
+        AlertFrequency::OncePerBarClose => tr!("Once per bar close"),
     }
 }
 
@@ -216,9 +224,9 @@ pub fn call_row(site: &AlertCallSite) -> CallRow {
             .title
             .clone()
             .or_else(|| site.message.clone())
-            .unwrap_or_else(|| "Message set by the script".to_owned()),
+            .unwrap_or_else(|| tr!("Message set by the script").to_owned()),
         detail: site.title.as_ref().and(site.message.clone()),
-        frequency: site.frequency.map_or("Set by script", frequency_name),
+        frequency: site.frequency.map_or(tr!("Set by script"), frequency_name),
         line: site.range.start.line,
         help: if site.is_condition {
             "alertcondition()"
@@ -256,26 +264,26 @@ pub fn blocker(facts: ArmingFacts) -> Option<Blocker> {
     }
     if !facts.instance_exists {
         return Some(Blocker {
-            title: "Indicator removed",
-            detail: "This indicator is no longer applied to the chart.",
+            title: tr!("Indicator removed"),
+            detail: tr!("This indicator is no longer applied to the chart."),
         });
     }
     if !facts.source_loaded {
         return Some(Blocker {
-            title: "Script not loaded",
-            detail: "The indicator's script hasn't loaded yet. Try again in a moment.",
+            title: tr!("Script not loaded"),
+            detail: tr!("The indicator's script hasn't loaded yet. Try again in a moment."),
         });
     }
     if facts.call_sites == 0 {
         return Some(Blocker {
-            title: "No alerts in this script",
-            detail: "The script has no alert() or alertcondition() calls.",
+            title: tr!("No alerts in this script"),
+            detail: tr!("The script has no alert() or alertcondition() calls."),
         });
     }
     if facts.duplicate_exists {
         return Some(Blocker {
-            title: "Already armed",
-            detail: "This indicator already has an active alert on this chart.",
+            title: tr!("Already armed"),
+            detail: tr!("This indicator already has an active alert on this chart."),
         });
     }
     None
@@ -294,6 +302,18 @@ mod tests {
             title: title.map(str::to_owned),
             message: message.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn a_subscription_a_release_saved_under_a_requoted_pair_watches_the_pairs_chart() {
+        let mut stored = subscription();
+        stored.symbol_key = "BINANCE:SUSDTUSDT".into();
+
+        let back: PineAlertSubscription =
+            serde_json::from_value(serde_json::to_value(&stored).unwrap()).unwrap();
+
+        assert_eq!(back.symbol_key, "BINANCE:SUSDT");
+        assert!(back.watches("BINANCE:SUSDT", &back.timeframe));
     }
 
     fn subscription() -> PineAlertSubscription {

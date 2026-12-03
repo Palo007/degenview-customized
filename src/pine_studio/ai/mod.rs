@@ -10,13 +10,12 @@ pub(in crate::pine_studio) mod agent;
 pub(in crate::pine_studio) mod backtest;
 pub(in crate::pine_studio) mod cli;
 pub(in crate::pine_studio) mod compaction;
-pub(in crate::pine_studio) mod optimize;
-pub(in crate::pine_studio) mod run_history;
 #[cfg(test)]
 pub(in crate::pine_studio) mod gallery;
 pub mod history;
 pub(in crate::pine_studio) mod host;
 pub(in crate::pine_studio) mod models;
+pub(in crate::pine_studio) mod optimize;
 pub(in crate::pine_studio) mod outline;
 pub(in crate::pine_studio) mod panel;
 pub(in crate::pine_studio) mod plan;
@@ -25,22 +24,27 @@ pub(in crate::pine_studio) mod prompt;
 pub(in crate::pine_studio) mod resume;
 pub(in crate::pine_studio) mod review;
 pub(in crate::pine_studio) mod review_view;
+pub(in crate::pine_studio) mod run_history;
 #[cfg(test)]
 pub(in crate::pine_studio) mod studio_tests;
 pub(in crate::pine_studio) mod tools;
 
 use super::editor::diff::DiffSnapshot;
 use crate::host::copilot::compact::Compaction;
+use crate::i18n::{tr, tr_n};
 use crate::mcp::state::McpShared;
 use crate::model::copilot::{LimitNotice, Pick, Question, Reply, UsageTotals, model_title};
-use crate::model::pine::script::{ScriptId, now_ms};
+use crate::clock::now_ms;
+use crate::model::pine::script::ScriptId;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use crate::service::llm::backend::Replies;
 use crate::service::llm::prefs::AiPrefs;
 use crate::service::llm::report::ErrorReport;
 use crate::service::llm::{ChatRequest, LlmError, LlmProvider, ProviderKind};
+use crate::service::work_queue::Pending;
 use agent::{AgentSetup, Ended, Progress};
 use cli::CliJob;
+use eframe::egui;
 use models::ModelList;
 use plan::Plan;
 use prompt::{Mode, Turn};
@@ -195,7 +199,7 @@ enum Event {
 }
 
 /// The answer to a model-list request: the ids, or why they could not be had.
-type ModelsReceiver = Receiver<Result<Vec<String>, ErrorReport>>;
+type ModelsPending = Pending<Result<Vec<String>, ErrorReport>>;
 
 /// A request in flight. Dropping it asks the thread to stop.
 struct Run {
@@ -277,7 +281,7 @@ pub struct Assistant {
     pub models: HashMap<ProviderKind, ModelList>,
     /// What is typed in the model menu's filter.
     pub model_filter: String,
-    models_rx: Option<(ProviderKind, ModelsReceiver)>,
+    models_rx: Option<(ProviderKind, ModelsPending)>,
     run: Option<Run>,
     /// The Claude Code conversation the open chat last ran in. Memory only: forgotten whenever the
     /// chat or the model stops being what it holds.
@@ -460,25 +464,27 @@ impl Assistant {
         &mut self,
         kind: ProviderKind,
         provider: Box<dyn LlmProvider>,
-        wake: Arc<dyn Fn() + Send + Sync>,
+        repaint: Option<&egui::Context>,
     ) {
         self.models.insert(kind, ModelList::Loading);
-        self.models_rx = Some((kind, models::fetch(provider, wake)));
+        self.models_rx = Some((kind, models::fetch(provider, repaint)));
     }
 
     /// Takes in a model list that has arrived.
     pub fn poll_models(&mut self) {
-        let Some((kind, receiver)) = &self.models_rx else {
+        let Some((kind, pending)) = &mut self.models_rx else {
             return;
         };
         let kind = *kind;
-        let list = match receiver.try_recv() {
-            Ok(Ok(ids)) => ModelList::Ready(models::usable_chat_models(kind, &ids)),
-            Ok(Err(report)) => ModelList::Failed(report),
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => {
-                ModelList::Failed(ErrorReport::message("The model list stopped unexpectedly."))
-            }
+        let answer = pending.poll_or(|| {
+            Err(ErrorReport::message(tr!(
+                "The model list stopped unexpectedly."
+            )))
+        });
+        let list = match answer {
+            Some(Ok(ids)) => ModelList::Ready(models::usable_chat_models(kind, &ids)),
+            Some(Err(report)) => ModelList::Failed(report),
+            None => return,
         };
         self.models.insert(kind, list);
         self.models_rx = None;
@@ -599,7 +605,7 @@ impl Assistant {
                 wake();
             });
         if spawned.is_err() {
-            self.notice = Some(Notice::error("Could not start the request."));
+            self.notice = Some(Notice::error(tr!("Could not start the request.")));
             return;
         }
         self.proposal = None;
@@ -650,12 +656,12 @@ impl Assistant {
                 work.ended_ms = Some(now_ms());
                 work.ok = false;
             }
-            self.notice = Some(Notice::info("Stopped."));
+            self.notice = Some(Notice::info(tr!("Stopped.")));
             if let Some(script) = changed_draft(run.draft.as_ref(), &run.base) {
                 self.propose(
                     run.base.clone(),
                     script,
-                    Some("Stopped before it finished.".to_owned()),
+                    Some(tr!("Stopped before it finished.").to_owned()),
                     compile,
                 );
             }
@@ -735,7 +741,7 @@ impl Assistant {
                 Err(TryRecvError::Empty) => return None,
                 Err(TryRecvError::Disconnected) => {
                     return Some(self.end(Err(LlmError::Protocol(
-                        "The assistant stopped unexpectedly.".to_owned(),
+                        tr!("The assistant stopped unexpectedly.").to_owned(),
                     ))));
                 }
             }
@@ -818,9 +824,9 @@ impl Assistant {
         match result {
             Err(LlmError::Cancelled) => {
                 self.put_back(typed, mode);
-                self.notice = Some(Notice::info("Stopped."));
+                self.notice = Some(Notice::info(tr!("Stopped.")));
                 if let Some(script) = drafted {
-                    let note = "Stopped before it finished.".to_owned();
+                    let note = tr!("Stopped before it finished.").to_owned();
                     self.propose(base, script, Some(note), compile);
                 }
             }
@@ -829,7 +835,7 @@ impl Assistant {
                 self.put_back(typed, mode);
                 self.notice = Some(Notice::from_error(&error));
                 if let Some(script) = drafted {
-                    let note = "Incomplete: the request failed before it finished.".to_owned();
+                    let note = tr!("Incomplete: the request failed before it finished.").to_owned();
                     self.propose(base, script, Some(note), compile);
                 }
             }
@@ -838,7 +844,7 @@ impl Assistant {
                 if text.trim().is_empty() {
                     text = match &ended.limit {
                         Some(limit) => limit.message(),
-                        None => "(No reply.)".to_owned(),
+                        None => tr!("(No reply.)").to_owned(),
                     };
                 }
                 self.turns.push(Turn::User(typed));
@@ -864,9 +870,9 @@ impl Assistant {
                     self.limit = None;
                 }
                 if ended.tools_refused {
-                    self.notice = Some(Notice::info(
-                        "This server does not accept tools, so the assistant answered without them.",
-                    ));
+                    self.notice = Some(Notice::info(tr!(
+                        "This server does not accept tools, so the assistant answered without them."
+                    )));
                 }
                 if mode == Mode::Plan {
                     self.plan = ended.plan.clone();
@@ -879,7 +885,7 @@ impl Assistant {
                     let note = ended
                         .limit
                         .as_ref()
-                        .map(|limit| format!("Incomplete. {}", limit.message()));
+                        .map(|limit| tr!("Incomplete. {reason}", reason = limit.message()));
                     self.propose(base, script, note, compile);
                     return;
                 }
@@ -892,16 +898,16 @@ impl Assistant {
                     return;
                 };
                 if ended.truncated || !reply.complete {
-                    self.notice = Some(Notice::error(
-                        "The reply hit the model's length limit, so the script is cut off. Ask for a smaller change.",
-                    ));
+                    self.notice = Some(Notice::error(tr!(
+                        "The reply hit the model's length limit, so the script is cut off. Ask for a smaller change."
+                    )));
                     return;
                 }
                 let script = match_line_endings(&script, &base);
                 if same_text(&script, &base) {
-                    self.notice = Some(Notice::info(
-                        "The script already does this. Nothing to change.",
-                    ));
+                    self.notice = Some(Notice::info(tr!(
+                        "The script already does this. Nothing to change."
+                    )));
                     return;
                 }
                 self.propose(base, script, None, compile);
@@ -940,17 +946,17 @@ impl Assistant {
 /// sentence "Not applied automatically: …".
 pub fn auto_apply_check(proposal: &Proposal, editor_source: &str) -> Result<(), String> {
     if proposal.note.is_some() {
-        return Err("it did not finish.".to_owned());
+        return Err(tr!("it did not finish.").to_owned());
     }
     if proposal.errors > 0 {
-        let n = proposal.errors;
-        return Err(format!(
-            "it has {n} compile error{}.",
-            if n == 1 { "" } else { "s" }
+        return Err(tr_n!(
+            proposal.errors,
+            "it has {count} compile error.",
+            "it has {count} compile errors."
         ));
     }
     if editor_source != proposal.base {
-        return Err("the script changed while the assistant worked.".to_owned());
+        return Err(tr!("the script changed while the assistant worked.").to_owned());
     }
     Ok(())
 }

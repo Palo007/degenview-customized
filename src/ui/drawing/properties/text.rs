@@ -2,6 +2,7 @@
 
 use super::DrawingProperties;
 use super::rows::{color_well, pick_row, toggle_row};
+use crate::i18n::tr;
 use crate::model::drawings::style::{HorizontalAlign, TextOrientation, VerticalAlign};
 use crate::model::{Caps, Tool};
 use crate::ui::chart::settings::style::number_field;
@@ -68,7 +69,7 @@ impl DrawingProperties {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            color_well(ui, "Text color", &mut style.text.color);
+            color_well(ui, tr!("Text color"), &mut style.text.color);
             let (low, high) = crate::model::drawings::style::TEXT_SIZE_RANGE;
             let mut sizes: Vec<f32> = SIZES
                 .iter()
@@ -87,8 +88,8 @@ impl DrawingProperties {
             if let Some(index) = kit::menu_picker(ui, 72.0, &labels, selected, true) {
                 style.text.size = sizes[index];
             }
-            glyph_toggle(ui, Icon::TextBold, "Bold", &mut style.text.bold);
-            glyph_toggle(ui, Icon::TextItalic, "Italic", &mut style.text.italic);
+            glyph_toggle(ui, Icon::TextBold, tr!("Bold"), &mut style.text.bold);
+            glyph_toggle(ui, Icon::TextItalic, tr!("Italic"), &mut style.text.italic);
         });
         ui.add_space(8.0);
         // A price label's text is its price: there is nothing to type.
@@ -97,7 +98,7 @@ impl DrawingProperties {
             let focused_id = Id::new("drawing-text");
             let focused = ui.memory(|memory| memory.has_focus(focused_id));
             kit::field_frame(focused).show(ui, |ui| {
-                ui.add(
+                let response = ui.add(
                     egui::TextEdit::multiline(&mut text)
                         .id(focused_id)
                         .frame(egui::Frame::NONE)
@@ -106,6 +107,8 @@ impl DrawingProperties {
                         .desired_rows(4)
                         .desired_width(f32::INFINITY),
                 );
+                // What is typed is taken as typed: Esc only leaves the field, not the window.
+                kit::focus::left_by_escape(&response);
             });
             if text != self.draft.text() {
                 self.draft.set_text(&text);
@@ -117,11 +120,12 @@ impl DrawingProperties {
             }
             return;
         }
+
         let horizontal: Vec<(HorizontalAlign, &str)> = HorizontalAlign::ALL
             .iter()
             .map(|align| (*align, align.label()))
             .collect();
-        kit::prop_row(ui, "Text alignment", None, |ui| {
+        kit::prop_row(ui, tr!("Text alignment"), None, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if text_has_position(self.tool) {
                 let vertical: Vec<(VerticalAlign, &str)> = VerticalAlign::ALL
@@ -135,27 +139,27 @@ impl DrawingProperties {
         if self.tool.caps().has(Caps::ORIENTATION) {
             // A vertical line's text reads up the line or across it.
             let options = [
-                (TextOrientation::Vertical, "Vertical"),
-                (TextOrientation::Horizontal, "Horizontal"),
+                (TextOrientation::Vertical, tr!("Vertical")),
+                (TextOrientation::Horizontal, tr!("Horizontal")),
             ];
             let mut shown = if style.text.orientation == TextOrientation::Horizontal {
                 TextOrientation::Horizontal
             } else {
                 TextOrientation::Vertical
             };
-            pick_row(ui, "Orientation", None, &options, &mut shown);
+            pick_row(ui, tr!("Orientation"), None, &options, &mut shown);
             style.text.orientation = shown;
         }
         if self.tool.caps().has(Caps::BOX) && !self.tool.caps().has(Caps::AUTO_TEXT) {
             toggle_row(
                 ui,
-                "Wrap text",
-                "Break long lines to fit a box of the width below.",
+                tr!("Wrap text"),
+                tr!("Break long lines to fit a box of the width below."),
                 &mut style.wrap,
             );
             if style.wrap {
                 use crate::model::drawings::style::{MAX_BOX_WIDTH, MIN_BOX_WIDTH};
-                if let Some(width) = kit::prop_row(ui, "Width", None, |ui| {
+                if let Some(width) = kit::prop_row(ui, tr!("Width"), None, |ui| {
                     number_field(
                         ui,
                         Id::new("drawing-box-width"),
@@ -172,8 +176,8 @@ impl DrawingProperties {
         let mut visible = !style.hide_text;
         toggle_row(
             ui,
-            "Show text",
-            "Off keeps the text but does not draw it.",
+            tr!("Show text"),
+            tr!("Off keeps the text but does not draw it."),
             &mut visible,
         );
         style.hide_text = !visible;
@@ -193,7 +197,7 @@ fn inline_pick<T: Copy + PartialEq>(ui: &mut Ui, options: &[(T, &str)], value: &
         .iter()
         .position(|(option, _)| option == value)
         .unwrap_or(0);
-    if let Some(index) = kit::menu_picker(ui, 100.0, &labels, selected, true) {
+    if let Some(index) = kit::menu_picker_fitted(ui, 100.0, &labels, selected, true) {
         *value = options[index].0;
     }
 }

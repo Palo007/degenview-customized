@@ -119,6 +119,10 @@ report one nor draw another chart's column, but still draw their own crosshair u
 setting was added at first; the crosshair is shared as before, just aligned. It is now the Crosshair switch of the toolbar's arrangement menu: off, a chart draws only the crosshair its own pointer makes (`render_grid` hands every chart the shared one only when the switch is on). The readout's bar pick is made
 from the resulting x, as it was.
 
+A script pane shares the time axis, so a pointer in one reports a column like the plot does
+(`body::report_hover`). It has no place on the price scale: `CrosshairInfo.price` is `None` there,
+and no horizontal line, price tag or hover anchor comes of it.
+
 ## Vertical independence
 
 `HorizontalChange` carries no price information and `follow` reads and writes only

@@ -2,6 +2,7 @@
 //! ones side by side, then the figures that belong to the whole run (buy and hold, run-up,
 //! drawdown, Sharpe and Sortino).
 
+use crate::i18n::tr;
 use super::figures::{self, BLOCK_GAP, Emphasis, Figure};
 use super::tab_chrome::{self as chrome, SECTION, card, hairline, panel};
 use crate::pine::strategy::StrategyReport;
@@ -31,7 +32,7 @@ struct Row {
 /// The performance cards for a strategy run.
 pub(super) fn performance(ui: &mut Ui, report: &StrategyReport) {
     if report.trades.is_empty() && report.equity.len() < 2 {
-        chrome::caption(ui, "Performance");
+        chrome::caption(ui, tr!("Performance"));
         panel(ui, |ui| {
             ui.label(kit::text(
                 "Nothing to measure yet",
@@ -51,19 +52,19 @@ pub(super) fn performance(ui: &mut Ui, report: &StrategyReport) {
     }
     super::properties::range_caption(ui, report);
     ui.add_space(6.0);
-    chrome::caption(ui, "Trades by side");
+    chrome::caption(ui, tr!("Trades by side"));
     let rows = rows(report);
     table(ui, &rows);
     ui.add_space(SECTION);
-    chrome::caption(ui, "Whole run");
+    chrome::caption(ui, tr!("Whole run"));
     panel(ui, |ui| {
         let key = run_figures(report);
-        figures::grid(ui, &key, key.len(), Emphasis::Key);
+        figures::grid(ui, "performance-key", &key, key.len(), Emphasis::Key);
         ui.add_space(BLOCK_GAP);
         chrome::rule(ui);
         ui.add_space(BLOCK_GAP);
         let quiet = risk_figures(report);
-        figures::grid(ui, &quiet, key.len(), Emphasis::Quiet);
+        figures::grid(ui, "performance-quiet", &quiet, key.len(), Emphasis::Quiet);
     });
 }
 
@@ -139,23 +140,23 @@ fn rows(report: &StrategyReport) -> Vec<Row> {
         cells: [cell(&sides[0]), cell(&sides[1]), cell(&sides[2])],
     };
     vec![
-        row("Net profit", &|s| money(Some(s.net_profit))),
-        row("Gross profit", &|s| plain_money(s.gross_profit)),
-        row("Gross loss", &|s| plain_money(s.gross_loss)),
-        row("Commission paid", &|s| plain_money(s.commission_paid)),
-        row("Closed trades", &|s| count(s.trades)),
-        row("Winning trades", &|s| count(s.wins)),
-        row("Losing trades", &|s| count(s.losses)),
-        row("Win rate", &|s| percent(s.win_rate)),
-        row("Profit factor", &|s| ratio(s.profit_factor)),
-        row("Avg trade", &|s| money(s.average_trade)),
-        row("Avg winning trade", &|s| money(s.average_win)),
-        row("Avg losing trade", &|s| money(s.average_loss)),
-        row("Largest winning trade", &|s| money(s.largest_win)),
-        row("Largest losing trade", &|s| money(s.largest_loss)),
-        row("Avg bars in trade", &|s| bars(s.average_bars_in_trade)),
-        row("Max consecutive wins", &|s| count(s.max_consecutive_wins)),
-        row("Max consecutive losses", &|s| {
+        row(tr!("Net profit"), &|s| money(Some(s.net_profit))),
+        row(tr!("Gross profit"), &|s| plain_money(s.gross_profit)),
+        row(tr!("Gross loss"), &|s| plain_money(s.gross_loss)),
+        row(tr!("Commission paid"), &|s| plain_money(s.commission_paid)),
+        row(tr!("Closed trades"), &|s| count(s.trades)),
+        row(tr!("Winning trades"), &|s| count(s.wins)),
+        row(tr!("Losing trades"), &|s| count(s.losses)),
+        row(tr!("Win rate"), &|s| percent(s.win_rate)),
+        row(tr!("Profit factor"), &|s| ratio(s.profit_factor)),
+        row(tr!("Avg trade"), &|s| money(s.average_trade)),
+        row(tr!("Avg winning trade"), &|s| money(s.average_win)),
+        row(tr!("Avg losing trade"), &|s| money(s.average_loss)),
+        row(tr!("Largest winning trade"), &|s| money(s.largest_win)),
+        row(tr!("Largest losing trade"), &|s| money(s.largest_loss)),
+        row(tr!("Avg bars in trade"), &|s| bars(s.average_bars_in_trade)),
+        row(tr!("Max consecutive wins"), &|s| count(s.max_consecutive_wins)),
+        row(tr!("Max consecutive losses"), &|s| {
             count(s.max_consecutive_losses)
         }),
     ]
@@ -168,29 +169,29 @@ fn run_figures(report: &StrategyReport) -> [Figure; 4] {
     let (run_up, run_up_fraction) = metrics::max_run_up(report);
     let hold = match metrics::buy_and_hold(report) {
         Some((amount, fraction)) => Figure::new(
-            "Buy and hold",
+            tr!("Buy and hold"),
             PineReportFormat::percent(fraction, true),
             report::tint(fraction, primary),
         )
         .note(PineReportFormat::signed_money(amount)),
-        None => Figure::new("Buy and hold", DASH.to_owned(), primary),
+        None => Figure::new(tr!("Buy and hold"), DASH.to_owned(), primary),
     };
     [
         hold,
         Figure::new(
-            "Max run-up",
+            tr!("Max run-up"),
             PineReportFormat::percent(run_up_fraction, false),
             primary,
         )
         .note(PineReportFormat::money(run_up)),
         Figure::new(
-            "Max drawdown",
+            tr!("Max drawdown"),
             PineReportFormat::percent(drawdown_fraction, false),
             primary,
         )
         .note(PineReportFormat::money(drawdown)),
         Figure::new(
-            "Final equity",
+            tr!("Final equity"),
             PineReportFormat::money(report.final_equity()),
             primary,
         ),
@@ -208,8 +209,8 @@ fn risk_figures(report: &StrategyReport) -> [Figure; 2] {
         )
     };
     [
-        figure("Sharpe ratio", metrics::sharpe(report)),
-        figure("Sortino ratio", metrics::sortino(report)),
+        figure(tr!("Sharpe ratio"), metrics::sharpe(report)),
+        figure(tr!("Sortino ratio"), metrics::sortino(report)),
     ]
 }
 
@@ -221,7 +222,7 @@ fn table(ui: &mut Ui, rows: &[Row]) {
             .x
     };
     let mut column =
-        ["All", "Long", "Short"].map(|head| measure(ui, head, kit::size::CAPTION, kit::SEMIBOLD));
+        [tr!("All"), tr!("Long"), tr!("Short")].map(|head| measure(ui, head, kit::size::CAPTION, kit::SEMIBOLD));
     for row in rows {
         for (width, cell) in column.iter_mut().zip(&row.cells) {
             *width = width.max(measure(ui, &cell.text, kit::size::SUBHEADLINE, kit::MEDIUM));
@@ -245,7 +246,7 @@ fn right_edge(rect_right: f32, column: &[f32; 3], index: usize) -> f32 {
 fn header_row(ui: &mut Ui, column: &[f32; 3]) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
     let painter = ui.painter().with_clip_rect(rect);
-    for (index, head) in ["All", "Long", "Short"].into_iter().enumerate() {
+    for (index, head) in [tr!("All"), tr!("Long"), tr!("Short")].into_iter().enumerate() {
         let galley = kit::digits(
             ui,
             head,

@@ -10,7 +10,6 @@ use super::plan::Plan;
 use super::prompt::{self, Mode};
 use super::tools::{Draft, Outcome, ToolBox};
 use crate::host::copilot::tools::{Rights, connect_as};
-use crate::lock::lock;
 use crate::mcp::session::{
     PINE_ASSISTANT_CLIENT_NAME, RunToolAnswer, RunTools, SessionOptions, pine_assistant_permissions,
 };
@@ -20,6 +19,7 @@ use crate::model::mcp::PermissionSet;
 use crate::service::llm::backend::{AgentBackend, AgentTurn};
 use crate::service::llm::prefs::PINE_AUTO_MODEL;
 use crate::service::llm::{LlmError, ToolCall, ToolSpec};
+use degenview_market_core::lock::lock;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

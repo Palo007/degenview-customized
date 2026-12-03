@@ -4,7 +4,7 @@
 //! never logged.
 
 use super::process::kill_tree;
-use crate::lock::lock;
+use degenview_market_core::lock::lock;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{ChildStdin, Command, Stdio};

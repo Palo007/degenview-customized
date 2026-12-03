@@ -7,6 +7,7 @@
 //! script can be compiled and diffed against the buffer before anything changes.
 
 use super::outline;
+use crate::i18n::tr;
 use crate::model::copilot::SUMMARY_PREFIX;
 use crate::pine::compiler::symbol_catalog;
 use crate::pine::syntax::token::Diagnostic;
@@ -43,7 +44,17 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// The name the panel shows.
     pub fn title(self) -> &'static str {
+        match self {
+            Self::Ask => tr!("Ask"),
+            Self::Plan => tr!("Plan"),
+            Self::Edit => tr!("Edit"),
+        }
+    }
+
+    /// The name the model is told, which stays English whatever the interface language is.
+    pub fn name(self) -> &'static str {
         match self {
             Self::Ask => "Ask",
             Self::Plan => "Plan",

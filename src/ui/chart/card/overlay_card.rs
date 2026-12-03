@@ -11,6 +11,7 @@
 use super::overlay_menu;
 use super::overlays::{LineState, OverlayFrame, OverlayLine};
 use super::{ChartCard, READOUT_MARGIN, READOUT_PAD, READOUT_ROW_GAP, View, truncated};
+use crate::i18n::tr;
 use crate::model::overlay::feed::OverlayStatus;
 use crate::model::overlay::{OverlayCommand, OverlayId};
 use crate::ui::chart::indicator_strip::Action;
@@ -289,7 +290,7 @@ impl ChartCard {
             painter.text(
                 Pos2::new(origin.x + pad.x, y),
                 Align2::LEFT_CENTER,
-                format!("+{more} more"),
+                tr!("+{count} more", count = more),
                 font,
                 theme::text_secondary(),
             );
@@ -359,13 +360,17 @@ impl ChartCard {
         let controls = [
             (
                 if visible { Icon::Eye } else { Icon::EyeSlash },
-                if visible { "Hide" } else { "Show" },
+                if visible { tr!("Hide") } else { tr!("Show") },
                 Action::Overlay(OverlayCommand::SetVisible(id, !visible)),
             ),
-            (Icon::Sliders, "Settings", Action::ConfigureOverlay(id, row)),
+            (
+                Icon::Sliders,
+                tr!("Settings"),
+                Action::ConfigureOverlay(id, row),
+            ),
             (
                 Icon::Xmark,
-                "Remove",
+                tr!("Remove"),
                 Action::Overlay(OverlayCommand::Remove(id)),
             ),
         ];
@@ -410,27 +415,32 @@ impl ChartCard {
     /// What a row's tooltip says: the market, where it comes from and how its data is doing.
     fn row_note(&self, row: &Row) -> String {
         let overlay = row.line.overlay;
-        let mut note = format!(
-            "{} · {}",
-            overlay.name(),
-            overlay.instrument.source.display_name()
+        let mut note = tr!(
+            "{name} · {source}",
+            name = overlay.name(),
+            source = overlay.instrument.source.display_name()
         );
         let status = match &row.line.state {
-            LineState::Waiting => Some("waiting to load".to_owned()),
-            LineState::NoOverlap => Some("no data in view".to_owned()),
-            LineState::NoBaseline => Some("nothing to start from yet".to_owned()),
+            LineState::Waiting => Some(tr!("waiting to load").to_owned()),
+            LineState::NoOverlap => Some(tr!("no data in view").to_owned()),
+            LineState::NoBaseline => Some(tr!("nothing to start from yet").to_owned()),
             LineState::Blocked(reason) => Some(reason.to_string()),
-            LineState::Unsupported => Some("not available on price-based chart types".to_owned()),
+            LineState::Unsupported => {
+                Some(tr!("not available on price-based chart types").to_owned())
+            }
             LineState::Hidden | LineState::Drawn => None,
         };
         if let Some(status) = status {
-            note.push_str(" — ");
-            note.push_str(&status);
+            note = tr!("{note} — {status}", note = note, status = status);
         }
         if let Some(OverlayStatus::Error(message)) =
             self.overlay_feed(overlay.id).map(|feed| &feed.status)
         {
-            note.push_str(&format!(" — could not load: {message}"));
+            note = tr!(
+                "{note} — could not load: {message}",
+                note = note,
+                message = message
+            );
         }
         note
     }

@@ -12,9 +12,9 @@
 //! * Layouts and scripts never lose a version: the loser is kept as a conflict copy.
 //! * Everything else is last-writer-wins by `(revision, modified time, device id)`.
 
+use crate::model::encoding::sha256_hex;
 use crate::sync::record::policy::EntityKind;
 use crate::sync::record::project::canonical_json;
-use crate::sync::record::sha256_hex;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -211,7 +211,8 @@ fn entry_key(entry: &Value) -> Option<String> {
             let instrument = body.get("instrument")?;
             // A source this build does not know keeps its raw spelling rather than going
             // unmerged (and being dropped).
-            match serde_json::from_value::<crate::model::InstrumentId>(instrument.clone()) {
+            match serde_json::from_value::<degenview_market_core::InstrumentId>(instrument.clone())
+            {
                 Ok(parsed) => Some(format!("i:{}", parsed.key())),
                 Err(_) => Some(format!(
                     "i:{}:{}",

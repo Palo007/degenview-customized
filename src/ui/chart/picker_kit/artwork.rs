@@ -1,8 +1,8 @@
 //! Market artwork: a coin, company or prediction-market picture in a circle.
 
-use crate::model::DataSource;
-use crate::service::SearchResult;
 use crate::ui::kit::{self, BOLD};
+use degenview_market::venue::search::SearchResult;
+use degenview_market_core::DataSource;
 use eframe::egui::{self, Color32, CornerRadius, Rect, Ui};
 
 /// A coin, company or market logo in a circle; a hue-seeded monogram until (or unless) the
@@ -32,6 +32,7 @@ fn supports_ticker_icon_lookup(source: DataSource) -> bool {
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::BinanceUsdm
+            | DataSource::Bitvavo
             | DataSource::CoinGecko
             | DataSource::DexScreener
             | DataSource::Alpaca
@@ -82,6 +83,7 @@ pub(crate) fn result_icon(ui: &Ui, rect: Rect, result: &SearchResult) {
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::BinanceUsdm
+        | DataSource::Bitvavo
         | DataSource::CoinGecko => {
             ticker_icon(ui, rect, &base, DataSource::Binance, &format!("{base}USDT"));
         }

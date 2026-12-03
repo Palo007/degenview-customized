@@ -1,6 +1,6 @@
 //! Page furniture: the empty state, the footer bar and the tinted notice card.
 
-use super::{BOLD, REGULAR, SEMIBOLD, galley, push_button, size, text, window};
+use super::{BOLD, REGULAR, SEMIBOLD, centered_paragraph, galley, push_button, size, text, window};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme;
 use eframe::egui::{
@@ -11,7 +11,8 @@ use eframe::egui::{
 pub fn empty_state(ui: &Ui, rect: Rect, icon: Icon, title: &str, detail: &str) {
     let painter = ui.painter();
     let width = (rect.width() - 60.0).max(80.0);
-    let title = galley(ui, title, size::TITLE2, BOLD, theme::text_primary(), width);
+    // Wraps and centres: a long title (a translation) is not cut.
+    let title = centered_paragraph(ui, title, size::TITLE2, BOLD, theme::text_primary(), width);
     let mut job = LayoutJob::default();
     job.append(
         detail,
@@ -34,11 +35,7 @@ pub fn empty_state(ui: &Ui, rect: Rect, icon: Icon, title: &str, detail: &str) {
         theme::text_secondary(),
     );
     y += 52.0;
-    painter.galley(
-        pos2(rect.center().x - title.size().x / 2.0, y),
-        title.clone(),
-        theme::text_primary(),
-    );
+    painter.galley(pos2(rect.center().x, y), title.clone(), theme::text_primary());
     y += title.size().y + 6.0;
     painter.galley(pos2(rect.center().x, y), detail, theme::text_secondary());
 }

@@ -6,9 +6,9 @@
 //! signal that wakes a call that waits for an answer. The app publishes the board and takes the
 //! answers once a frame (`ConfirmationHost::tick`); nothing here blocks.
 
-use crate::lock::lock;
 use crate::mcp::confirm::PendingView;
 use crate::mcp::state::McpShared;
+use degenview_market_core::lock::lock;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tokio::sync::watch;

@@ -129,7 +129,8 @@ pub fn prop_row_in<R>(
             ui.set_min_height(outline::HEIGHT);
             let (rect, _) =
                 ui.allocate_exact_size(vec2(label_width, outline::HEIGHT), Sense::hover());
-            let text = kit::galley(
+            // Shrinks rather than cuts: a translation may be long.
+            let text = kit::galley_fitted(
                 ui,
                 label,
                 13.0,

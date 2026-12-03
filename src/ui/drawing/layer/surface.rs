@@ -65,7 +65,7 @@ impl<'a> Surfaces<'a> {
 mod tests {
     use super::super::line_tests::{projection, scale};
     use super::*;
-    use crate::model::Kline;
+    use degenview_market_core::Kline;
     use eframe::egui::pos2;
 
     fn pane() -> PaneRef {

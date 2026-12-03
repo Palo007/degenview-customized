@@ -2,12 +2,12 @@
 //! the setting again first, under the store's lock, so what Settings cleared meanwhile is not
 //! brought back by a copy a pane kept in memory.
 
-use crate::lock::lock;
 use crate::model::copilot::{
     CliSession, HISTORY_KEY, Library, Message, Pick, RangeBinding, Session, SessionSummary,
     UsageTotals,
 };
 use crate::store::{SharedStore, Store};
+use degenview_market_core::lock::lock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// The most conversations the session menu lists.

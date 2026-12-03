@@ -3,8 +3,8 @@
 //! of tools behind it. The backend is `claude_code::ClaudeCodeBackend`.
 
 use super::{ChatMessage, LlmError};
-use crate::lock::lock;
 use crate::model::copilot::{AgentEvent, Reply};
+use degenview_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};

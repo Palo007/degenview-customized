@@ -13,6 +13,7 @@ use super::shape::{HandleSpot, Screen};
 use crate::model::annotation::news_note::{NewsNote, Tone, badge_letter};
 use crate::model::drawings::style::TextStyle;
 use crate::service::annotation::favicon::{self, Icon};
+use crate::service::notify::Notify;
 use crate::ui::theme;
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Galley, Id, Painter, Pos2, Rect, Shape, Stroke,
@@ -324,7 +325,8 @@ fn icons_id() -> Id {
 
 /// The texture of `host`'s icon, when it is on disk or fetched; asks for it the first time.
 fn icon_texture(ctx: &egui::Context, host: &str) -> Option<egui::TextureId> {
-    match favicon::lookup(host, ctx) {
+    let wake = ctx.clone();
+    match favicon::lookup(host, &Notify::new(move || wake.request_repaint())) {
         Icon::Ready(png) => {
             let cached = ctx
                 .data(|data| data.get_temp::<HashMap<String, TextureHandle>>(icons_id()))

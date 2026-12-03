@@ -9,13 +9,14 @@ use super::frame::FrameLayout;
 use super::scripts::pane_plot;
 use super::view::View;
 use super::{ChartCard, PREVIEW_INSTANCE};
+use crate::model::PriceFormat;
 use crate::model::drawings::pane::PaneRef;
-use crate::model::{Kline, PriceFormat};
 use crate::pine::compiler::program::VisualOutput;
 use crate::ui::chart::card::price_scale::PriceScale;
 use crate::ui::drawing::layer::{Projection, Surface, Surfaces};
 use crate::ui::drawing::render::TimeIndex;
 use crate::ui::pine::geometry::pane_primary_ohlc;
+use degenview_market_core::Kline;
 use eframe::egui::Rect;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -93,7 +94,7 @@ impl ChartCard {
             let Some(instance) = self.instances.iter().find(|instance| instance.id == *id) else {
                 continue;
             };
-            let plot = pane_plot(*rect, layout.plot);
+            let plot = pane_plot(layout.plot, *rect);
             if spec.collapsed || *id == PREVIEW_INSTANCE || plot.height() <= 1.0 {
                 continue;
             }
@@ -153,9 +154,9 @@ pub(in crate::ui) fn surfaces<'a>(
                 plot: pane.plot,
                 pixels_per_point: main.pixels_per_point,
                 format: PriceFormat::AUTO,
-                scale: pane.scale,
+                scale: pane.scale.clone(),
                 values: Some(&*pane.output),
-                times: TimeIndex::new(&pane.bars),
+                times: TimeIndex::new(&pane.bars, None),
                 start: main.start,
                 slot_width: main.slot_width,
                 lead: main.lead,

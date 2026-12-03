@@ -7,10 +7,10 @@
 //! cache, one file per host) and in memory; a site with no usable icon is remembered for the
 //! session and its badge shows the site's first letter instead.
 
-use crate::lock::lock;
 use crate::service::cache::disk::{self, Kind};
 use crate::service::work_queue;
-use eframe::egui;
+use degenview_market_core::lock::lock;
+use crate::service::notify::Notify;
 use image::{ImageFormat, ImageReader, imageops};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
@@ -240,7 +240,7 @@ fn slots() -> &'static Mutex<HashMap<String, Icon>> {
 
 /// What is known of `host`'s icon; the first ask starts the lookup (the disk cache, then the
 /// site) and `repaint` is asked for a frame when it ends.
-pub fn lookup(host: &str, repaint: &egui::Context) -> Icon {
+pub fn lookup(host: &str, repaint: &Notify) -> Icon {
     let host = host.to_ascii_lowercase();
     {
         let mut slots = lock(slots());
@@ -258,7 +258,7 @@ pub fn lookup(host: &str, repaint: &egui::Context) -> Icon {
     work_queue::IMAGES.submit(move || {
         let icon = resolve(&host);
         lock(slots()).insert(host, icon);
-        repaint.request_repaint();
+        repaint.notify();
     });
     Icon::Loading
 }

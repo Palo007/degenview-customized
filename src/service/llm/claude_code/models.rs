@@ -36,13 +36,13 @@ static LOADED: std::sync::Mutex<Vec<ModelChoice>> = std::sync::Mutex::new(Vec::n
 /// Remembers the models a check found. An empty list is ignored.
 pub fn remember(models: &[ModelChoice]) {
     if !models.is_empty() {
-        *crate::lock::lock(&LOADED) = models.to_vec();
+        *degenview_market_core::lock::lock(&LOADED) = models.to_vec();
     }
 }
 
 /// The models the last check found; empty until one has run.
 pub fn loaded() -> Vec<ModelChoice> {
-    crate::lock::lock(&LOADED).clone()
+    degenview_market_core::lock::lock(&LOADED).clone()
 }
 
 /// The list used when the CLI could not be asked.

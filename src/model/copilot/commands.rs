@@ -303,7 +303,7 @@ fn common(workflow: &Workflow) -> String {
 
 /// "15m: 4h, 1h, 15m; ..." from the picker the app itself uses, so the sentence cannot drift.
 fn timeframe_examples() -> String {
-    use crate::model::Timeframe as T;
+    use degenview_market_core::Timeframe as T;
     let chosen = |chart: T| {
         let rungs: Vec<String> = crate::model::analysis::timeframes::analysis_timeframes(chart)
             .iter()

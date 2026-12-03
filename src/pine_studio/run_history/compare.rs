@@ -1,6 +1,7 @@
 //! Comparing two run-history entries: figure rows with a better or worse tone, and the lists of
 //! what changed between them (inputs, properties, market, script). Pure; the view only draws it.
 
+use crate::i18n::tr;
 use super::{Entry, StoredFigures};
 use crate::model::pine::instance::StoredInput;
 use std::collections::BTreeMap;
@@ -93,50 +94,50 @@ pub fn figure_rows(before: &StoredFigures, after: &StoredFigures) -> Vec<FigureR
     use Better::{Higher, Lower, Neither};
     vec![
         row(
-            "Net profit",
+            tr!("Net profit"),
             Some(before.net_profit),
             Some(after.net_profit),
             Higher,
             Format::Money,
         ),
         row(
-            "Net %",
+            tr!("Net %"),
             Some(before.net_percent),
             Some(after.net_percent),
             Higher,
             Format::Percent,
         ),
         row(
-            "Profit factor",
+            tr!("Profit factor"),
             before.profit_factor,
             after.profit_factor,
             Higher,
             Format::Ratio,
         ),
         row(
-            "Max drawdown",
+            tr!("Max drawdown"),
             Some(before.max_drawdown),
             Some(after.max_drawdown),
             Lower,
             Format::Money,
         ),
         row(
-            "Trades",
+            tr!("Trades"),
             Some(before.trades as f64),
             Some(after.trades as f64),
             Neither,
             Format::Count,
         ),
         row(
-            "Win %",
+            tr!("Win %"),
             before.win_rate,
             after.win_rate,
             Higher,
             Format::Percent,
         ),
-        row("Sharpe", before.sharpe, after.sharpe, Higher, Format::Ratio),
+        row(tr!("Sharpe"), before.sharpe, after.sharpe, Higher, Format::Ratio),
         row(
-            "Sortino",
+            tr!("Sortino"),
             before.sortino,
             after.sortino,
             Higher,
@@ -228,7 +229,7 @@ pub fn context_diffs(before: &Entry, after: &Entry) -> Vec<Diff> {
         before.timeframe.clone(),
         after.timeframe.clone(),
     );
-    push("Bars", before.bars.to_string(), after.bars.to_string());
+    push(tr!("Bars"), before.bars.to_string(), after.bars.to_string());
     push(
         "Script",
         before.source_hash.clone(),
@@ -249,8 +250,8 @@ pub fn ordered<'a>(a: &'a Entry, b: &'a Entry) -> (&'a Entry, &'a Entry) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DataSource;
     use crate::pine_studio::run_history::{InputRow, Origin};
+    use degenview_market_core::DataSource;
 
     fn figs(net: f64, dd: f64, trades: usize, pf: Option<f64>) -> StoredFigures {
         StoredFigures {

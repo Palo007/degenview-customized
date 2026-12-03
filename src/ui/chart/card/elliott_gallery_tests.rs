@@ -141,6 +141,8 @@ fn gallery_of_an_elliott_analysis() {
                         viewport: Some(viewport()),
                         ..SnapshotFrame::default()
                     },
+                    countdown: None,
+                    extended: None,
                 };
                 card.paint_snapshot(&ui.painter_at(rect), rect, &input)
                     .expect("a chart to paint");

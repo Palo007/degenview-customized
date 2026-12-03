@@ -16,20 +16,17 @@ use crate::model::tradingview::library::{Layout, LayoutChart, Library, Study};
 use crate::model::tradingview::placement::Spot;
 use crate::model::tradingview::{TvSymbol, interval};
 use crate::model::{
-    BuiltIn, ChartAppearance, ChartColumn, DataSource, Drawing, IndicatorConfig, InstrumentId,
-    PersistedChart, Timeframe,
+    BuiltIn, ChartAppearance, ChartColumn, Drawing, IndicatorConfig, PersistedChart,
 };
+use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use std::collections::BTreeMap;
 
 /// TradingView's built-in indicators DegenView draws natively.
-const NATIVE: [(&str, BuiltIn); 3] = [
-    ("Volume", BuiltIn::Volume),
-    ("RSI", BuiltIn::Rsi),
-    ("BB", BuiltIn::Bollinger),
-];
+const NATIVE: [(&str, BuiltIn); 2] = [("Volume", BuiltIn::Volume), ("BB", BuiltIn::Bollinger)];
 
 /// TradingView's built-in indicators DegenView ships as Pine.
-const BUNDLED: [(&str, &str); 18] = [
+const BUNDLED: [(&str, &str); 19] = [
+    ("RSI", "rsi"),
     ("MACD", "macd"),
     ("ATR", "atr"),
     ("Stochastic", "stochastic"),
@@ -141,6 +138,8 @@ pub(super) fn plan(
             symbol: market.symbol.clone(),
             source: market.source,
             log_scale: false,
+            price_inverted: false,
+            session: Default::default(),
             scale_mode: Some(PriceScaleMode::Regular),
             y_zoom: 1.0,
             indicators: IndicatorConfig::default(),
@@ -155,8 +154,6 @@ pub(super) fn plan(
             image_url: market.image_url.clone(),
             card: None,
             overlays: Default::default(),
-            price_inverted: false,
-            session: Default::default(),
         };
         for overlay in &source.overlays {
             match mappings.market(overlay) {
@@ -302,7 +299,7 @@ fn indicators(
             chart.pine_instances.push(PineInstance::new(
                 instance_id,
                 Some(bundled::script_id(indicator)),
-                indicator.name,
+                indicator.name.text(),
                 indicator.source,
             ));
             left_out.push(LeftOut::IndicatorSettings(study.name.clone()));

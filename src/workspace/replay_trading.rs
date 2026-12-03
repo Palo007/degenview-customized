@@ -11,12 +11,12 @@
 
 use super::ChartWorkspace;
 use crate::host::paper::PaperHost;
-use crate::lock::lock;
-use crate::model::Kline;
 use crate::model::broker::venue::TradingVenue;
 use crate::trading::backend::TradingBackend;
 use crate::trading::paper::backend::PaperBackend;
 use crate::workspace::chart::displayed_candles;
+use degenview_market_core::Kline;
+use degenview_market_core::lock::lock;
 use eframe::egui;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};

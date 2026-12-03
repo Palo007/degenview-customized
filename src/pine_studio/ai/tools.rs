@@ -16,21 +16,22 @@ use super::plan::Plan;
 use super::profile::ProfileTool;
 use super::prompt::{INLINE_SOURCE_CHARS, Mode};
 use super::run_history;
+use crate::clock::now_ms;
 use crate::host::pine::optimize::{Request, Summary};
-use crate::model::pine::script::now_ms;
+use crate::i18n::{tr, tr_n};
 use crate::pine::compiler::program::InputValue;
 use crate::pine::compiler::{self};
 use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 use crate::pine_studio::debug::DebugFeed;
 use crate::pine_studio::drawer;
-use crate::pine_studio::library::registry::LibraryRegistry;
 use crate::pine_studio::properties::to_values;
 use crate::pine_studio::run_history::HistoryLink;
 use crate::pine_studio::run_history::Origin;
 use crate::pine_studio::run_history::panel;
 use crate::pine_studio::run_history::record::{self, RunParts};
 use crate::service::llm::{ToolCall, ToolSpec};
+use crate::store::scripts::registry::LibraryRegistry;
 use serde_json::{Value, json};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -254,17 +255,19 @@ impl ToolBox {
     pub fn label(call: &ToolCall) -> String {
         match call.name.as_str() {
             "read_script" => match (line_arg(&call.input, "start"), line_arg(&call.input, "end")) {
-                (Some(start), Some(end)) => format!("Reading lines {start}\u{2013}{end}"),
-                (Some(start), None) => format!("Reading from line {start}"),
-                _ => "Reading the script".to_owned(),
+                (Some(start), Some(end)) => {
+                    tr!("Reading lines {start}–{end}", start = start, end = end)
+                }
+                (Some(start), None) => tr!("Reading from line {start}", start = start),
+                _ => tr!("Reading the script").to_owned(),
             },
             "outline_script" => "Outlining the script".to_owned(),
             "find_in_script" => match string_arg(&call.input, "query") {
                 Some(query) => format!("Searching for {}", shortened(query)),
                 None => "Searching the script".to_owned(),
             },
-            "compile" => "Compiling the draft".to_owned(),
-            "profile" => "Profiling the draft".to_owned(),
+            "compile" => tr!("Compiling the draft").to_owned(),
+            "profile" => tr!("Profiling the draft").to_owned(),
             "backtest" => "Backtesting the draft".to_owned(),
             "optimize" => match optimize::input_count(&call.input) {
                 0 => "Optimizing the draft".to_owned(),
@@ -275,10 +278,10 @@ impl ToolBox {
                 Some("compare") => "Comparing two runs".to_owned(),
                 _ => "Reading the run history".to_owned(),
             },
-            "submit_plan" => "Writing up the plan".to_owned(),
-            "edit_script" => "Editing the script".to_owned(),
-            "write_script" => "Rewriting the script".to_owned(),
-            other => format!("Calling {other}"),
+            "submit_plan" => tr!("Writing up the plan").to_owned(),
+            "edit_script" => tr!("Editing the script").to_owned(),
+            "write_script" => tr!("Rewriting the script").to_owned(),
+            other => tr!("Calling {tool}", tool = other),
         }
     }
 
@@ -307,7 +310,7 @@ impl ToolBox {
             return Outcome::error(format!(
                 "`{}` is not available here: you are in {} mode and cannot change the script.",
                 call.name,
-                self.mode.title()
+                self.mode.name()
             ));
         }
         match tool.name {
@@ -332,7 +335,7 @@ impl ToolBox {
         if total == 0 {
             return Outcome::ok(
                 "The script is empty.".to_owned(),
-                "Read the script".to_owned(),
+                tr!("Read the script").to_owned(),
             );
         }
         let start = line_arg(input, "start").unwrap_or(1);
@@ -360,9 +363,13 @@ impl ToolBox {
             ));
         }
         let summary = if start == 1 && end == total {
-            format!("Read the script \u{b7} {total} lines")
+            tr_n!(
+                total,
+                "Read the script · {count} line",
+                "Read the script · {count} lines"
+            )
         } else {
-            format!("Read lines {start}\u{2013}{end}")
+            tr!("Read lines {start}–{end}", start = start, end = end)
         };
         Outcome::ok(out, summary)
     }
@@ -424,13 +431,14 @@ impl ToolBox {
 
     fn compile_draft(&self) -> Outcome {
         let diagnostics = (self.compile)(&self.draft.text());
-        let summary = drawer::problems_summary(&diagnostics);
+        let shown = drawer::problems_summary(&diagnostics);
         if diagnostics.is_empty() {
             return Outcome::ok(
                 "No problems: the draft compiles with no errors or warnings.".to_owned(),
-                format!("Compiled \u{b7} {summary}"),
+                tr!("Compiled · {summary}", summary = shown),
             );
         }
+        let summary = model_summary(&diagnostics);
         let all = drawer::copy_text(&diagnostics);
         let mut lines: Vec<&str> = all.lines().collect();
         let more = lines.len().saturating_sub(MAX_DIAGNOSTIC_LINES);
@@ -442,7 +450,7 @@ impl ToolBox {
         if more > 0 {
             out.push_str(&format!("\n\u{2026} and {more} more."));
         }
-        Outcome::ok(out, format!("Compiled \u{b7} {summary}"))
+        Outcome::ok(out, tr!("Compiled · {summary}", summary = shown))
     }
 
     /// Takes the plan. It ends the request: the user reads it and decides.
@@ -451,10 +459,10 @@ impl ToolBox {
             Ok(plan) => Outcome {
                 content: "Plan submitted. The user will review it. Say nothing more.".to_owned(),
                 is_error: false,
-                summary: format!(
-                    "Submitted the plan \u{b7} {} step{}",
+                summary: tr_n!(
                     plan.steps.len(),
-                    if plan.steps.len() == 1 { "" } else { "s" }
+                    "Submitted the plan · {count} step",
+                    "Submitted the plan · {count} steps"
                 ),
                 plan: Some(plan),
             },
@@ -612,7 +620,7 @@ impl ToolBox {
                 let edited = format!("{}{new}{}", &text[..*at], &text[at + old.len()..]);
                 self.draft.set(edited);
                 let end_line = start_line + new.matches('\n').count();
-                self.after_change("Edited", start_line, end_line)
+                self.after_change(false, start_line, end_line)
             }
             many => {
                 let lines: Vec<String> = many
@@ -649,23 +657,25 @@ impl ToolBox {
         let text = normalize(text);
         let lines = text.lines().count().max(1);
         self.draft.set(text);
-        self.after_change("Rewrote", 1, lines)
+        self.after_change(true, 1, lines)
     }
 
     /// What a change did, without a second call: the model sees at once whether it still compiles.
-    fn after_change(&self, verb: &str, first: usize, last: usize) -> Outcome {
+    fn after_change(&self, rewrite: bool, first: usize, last: usize) -> Outcome {
         let text = self.draft.text();
         let diagnostics = (self.compile)(&text);
         let summary = drawer::problems_summary(&diagnostics);
+        let for_model = model_summary(&diagnostics);
         let total = text.lines().count();
-        let place = if verb == "Rewrote" {
+        let verb = if rewrite { "Rewrote" } else { "Edited" };
+        let place = if rewrite {
             format!("the whole script ({total} lines)")
         } else if first == last {
             format!("line {first}")
         } else {
             format!("lines {first}\u{2013}{last}")
         };
-        let mut out = format!("{verb} {place}. The draft has {total} lines. Now: {summary}.");
+        let mut out = format!("{verb} {place}. The draft has {total} lines. Now: {for_model}.");
         if diagnostics
             .iter()
             .any(|d| d.severity == DiagnosticSeverity::Error)
@@ -674,7 +684,27 @@ impl ToolBox {
             let shown: Vec<&str> = all.lines().take(MAX_PROBLEMS_AFTER_EDIT).collect();
             out.push_str(&format!("\n{}", shown.join("\n")));
         }
-        Outcome::ok(out, format!("{verb} {place} \u{b7} {summary}"))
+        // What the panel shows is in the user's language; `out` above is for the model.
+        let shown = match (rewrite, first == last) {
+            (true, _) => tr_n!(
+                total,
+                "Rewrote the whole script ({count} line) · {summary}",
+                "Rewrote the whole script ({count} lines) · {summary}",
+                summary = summary
+            ),
+            (false, true) => tr!(
+                "Edited line {line} · {summary}",
+                line = first,
+                summary = summary
+            ),
+            (false, false) => tr!(
+                "Edited lines {first}–{last} · {summary}",
+                first = first,
+                last = last,
+                summary = summary
+            ),
+        };
+        Outcome::ok(out, shown)
     }
 }
 
@@ -858,6 +888,28 @@ edits to rewriting. The answer says whether the draft still compiles.",
         name: name.to_owned(),
         description: description.to_owned(),
         schema,
+    }
+}
+
+/// "3 errors", "1 warning", "2 errors · 1 warning" or "No problems", always in English: the model
+/// reads it, so it does not follow the language of the interface.
+fn model_summary(diagnostics: &[Diagnostic]) -> String {
+    let errors = diagnostics
+        .iter()
+        .filter(|d| d.severity == DiagnosticSeverity::Error)
+        .count();
+    let warnings = diagnostics.len() - errors;
+    let counted =
+        |count: usize, noun: &str| format!("{count} {noun}{}", if count == 1 { "" } else { "s" });
+    match (errors, warnings) {
+        (0, 0) => "No problems".to_owned(),
+        (errors, 0) => counted(errors, "error"),
+        (0, warnings) => counted(warnings, "warning"),
+        (errors, warnings) => format!(
+            "{} \u{b7} {}",
+            counted(errors, "error"),
+            counted(warnings, "warning")
+        ),
     }
 }
 
@@ -1229,8 +1281,8 @@ mod tests {
     }
 
     fn stored(key: &str, at_ms: i64, net: f64) -> crate::pine_studio::run_history::Entry {
-        use crate::model::DataSource;
         use crate::pine_studio::run_history::{Entry, InputRow, Origin, StoredFigures};
+        use degenview_market_core::DataSource;
         Entry {
             id: 0,
             at_ms,
@@ -1276,7 +1328,7 @@ mod tests {
             store: Arc::new(Mutex::new(store)),
             current_hash: Some("h2".to_owned()),
             symbol: "BTCUSDT".to_owned(),
-            data_source: crate::model::DataSource::Binance,
+            data_source: degenview_market_core::DataSource::Binance,
             timeframe: "1h".to_owned(),
             base_properties: Default::default(),
         };
@@ -1497,8 +1549,8 @@ mod tests {
     const FLAT: &str = "//@version=6\nstrategy(\"T\", overlay = true)\nlen = input.int(5, \"Len\")\nplot(ta.sma(close, len))\n";
 
     fn bars_feed() -> DebugFeed {
-        use crate::model::Kline;
         use crate::pine::compiler::program::{ChartTheme, SymbolInfo};
+        use degenview_market_core::Kline;
         const DAY: i64 = 86_400_000;
         let start = 1_704_067_200_000_i64;
         let bars: Vec<Kline> = (0..200)
@@ -1523,6 +1575,7 @@ mod tests {
             visible_range: None,
             theme: ChartTheme::DARK,
             label: "TEST \u{b7} 1D".to_owned(),
+            timeframe_seconds: None,
         }
     }
 
@@ -1539,7 +1592,7 @@ mod tests {
             store: store.clone(),
             current_hash: None,
             symbol: "LINKSYM".to_owned(),
-            data_source: crate::model::DataSource::Binance,
+            data_source: degenview_market_core::DataSource::Binance,
             timeframe: "1D".to_owned(),
             base_properties: Default::default(),
         };

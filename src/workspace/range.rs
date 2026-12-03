@@ -138,8 +138,8 @@ mod tests {
     use super::moved_away;
 
     use crate::model::chart::range::TimeRange;
-    use crate::model::{DataSource, InstrumentId, Timeframe};
     use crate::workspace::test_support::empty_workspace;
+    use degenview_market_core::{DataSource, InstrumentId, Timeframe};
     use eframe::egui;
 
     #[test]

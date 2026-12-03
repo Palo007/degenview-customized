@@ -2,12 +2,12 @@
 //! applying a stored run's inputs. See `run_history` and the plan's recording rule.
 
 use super::PreviewState;
+use crate::clock::now_ms;
 use crate::host::pine::chart::FinishedRun;
 use crate::model::pine::instance::StoredInput;
-use crate::model::pine::script::now_ms;
 use crate::pine::compiler::program::InputValue;
 use crate::pine::strategy::properties::StrategyProperties;
-use crate::pine_studio::inputs::InputEdit;
+use crate::pine::inputs::values::InputEdit;
 use crate::pine_studio::properties::{to_properties, to_values};
 use crate::pine_studio::run_history::panel::{Apply, HistoryLink};
 use crate::pine_studio::run_history::record::{self, RunParts, effective_inputs, properties_map};
@@ -179,7 +179,7 @@ impl PreviewState {
                     && std::mem::discriminant(&def.default_value) == std::mem::discriminant(&value)
             });
             if fits {
-                crate::pine_studio::inputs::apply_edit(
+                crate::pine::inputs::values::apply_edit(
                     &mut values,
                     &self.input_schema,
                     InputEdit::Set(id, value),

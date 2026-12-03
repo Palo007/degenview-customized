@@ -3,7 +3,7 @@
 //! override: the script's own `strategy()` declaration applies.
 
 use super::ai::backtest::parse_date;
-use super::inputs::InputValues;
+use crate::pine::inputs::values::InputValues;
 use crate::pine::compiler::program::InputValue;
 use crate::pine::strategy::properties::{DateRange, StrategyProperties};
 use crate::pine::strategy::{CommissionType, QuantityType};
@@ -25,7 +25,7 @@ pub const BARS: &str = "bars";
 pub const DEFAULT_BARS: usize = 500;
 /// Bars before a `From` date that the indicators warm up on.
 pub const WARM_UP_BARS: usize = 300;
-pub use crate::model::market::history::STRATEGY_BARS_MAX as MAX_BARS;
+pub use degenview_market_core::market::history::STRATEGY_BARS_MAX as MAX_BARS;
 /// `YYYY-MM-DD`, UTC; an empty text is no limit.
 pub const FROM: &str = "from";
 /// `YYYY-MM-DD`, UTC, exclusive.

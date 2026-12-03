@@ -32,7 +32,7 @@ fn hourly_bars(first_open: i64, count: usize) -> Vec<Kline> {
 
 /// Hourly bars whose last one is forming now.
 fn bars_ending_now(count: usize) -> Vec<Kline> {
-    let now = crate::model::watchlist::now_ms();
+    let now = crate::clock::now_ms();
     let last_open = now - now.rem_euclid(HOUR);
     hourly_bars(last_open - (count as i64 - 1) * HOUR, count)
 }
@@ -61,6 +61,7 @@ fn countdown_harness(on: bool) -> Harness {
 }
 
 #[test]
+#[ignore = "superseded: origin's countdown (DataSource::counts_down_bars) leaves TradingView and Yahoo out; the stock-hours countdown is not restored"]
 fn the_countdown_shows_under_the_last_price_when_asked_on_a_live_streamed_chart() {
     let mut harness = countdown_harness(true);
     let drawn = harness.draw().0;

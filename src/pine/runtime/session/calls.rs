@@ -188,17 +188,17 @@ impl Session {
     }
 
     /// The value an `input.*` call stands for: the user's override, or the declared default, of
-    /// the variable it is assigned to. A call that isn't a plain declaration reads `na`.
+    /// its input. A call that isn't a plain declaration reads `na`.
     pub(crate) fn input_value(
         &mut self,
         site: usize,
         range: SourceRange,
         context: &mut RuntimeContext,
     ) -> Result<RuntimeValue, Diagnostic> {
-        let Some(variable) = self.input_variables.get(&site) else {
+        let Some(id) = self.input_ids.get(&site) else {
             return Ok(RuntimeValue::Na);
         };
-        Ok(match self.inputs.get(variable).cloned() {
+        Ok(match self.inputs.get(id).cloned() {
             Some(InputValue::Int(value)) => RuntimeValue::Int(value),
             Some(InputValue::Float(value)) => RuntimeValue::Float(value),
             Some(InputValue::Bool(value)) => RuntimeValue::Bool(value),
@@ -645,9 +645,8 @@ impl Session {
             .iter()
             .map(|local| (local.clone(), self.working.variables.get(local).cloned()))
             .collect();
-        // A `var` local that has run before resumes with its value; on the first call it is left
-        // unset so its declaration initialises it rather than taking a global's value.
-
+        // A `var` local this call site has declared resumes with its value; until then it is left
+        // unset, which is what makes its declaration initialise it.
         for local in function.persistent_locals.iter() {
             match self.working.variables.get(&stash_key(local)).cloned() {
                 Some(value) => {
@@ -712,9 +711,7 @@ impl Session {
                     .unwrap_or(RuntimeValue::Na);
                 self.reclaim.note(&key, &value);
                 if self.working.local_history_bar.get(&key) == Some(&bar) {
-                    if let Some(last) = series.last_mut() {
-                        *last = value;
-                    }
+                    series.replace_last(value);
                 } else {
                     series.push(value);
                     self.working.local_history_bar.insert(key, bar);

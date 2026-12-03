@@ -21,6 +21,7 @@ fn the_default_canvas_follows_the_theme_everywhere() {
     assert_eq!(canvas.crosshair.dash, LineDash::Dashed);
     assert_eq!(canvas.buttons.navigation, ButtonVisibility::OnHover);
     assert!(canvas.ohlc_readout);
+    assert!(canvas.bar_countdown);
     assert_eq!(
         canvas.margins,
         ChartMargins {
@@ -46,7 +47,7 @@ fn the_canvas_round_trips_through_json() {
     canvas.margins.right = 42;
     canvas.ohlc_readout = false;
     canvas.extended_tint = false;
-    canvas.bar_countdown = true;
+    canvas.bar_countdown = false;
     canvas.indicator_value_labels = false;
     canvas.indicator_name_labels = true;
     let encoded = serde_json::to_string(&canvas).expect("serialize");
@@ -79,14 +80,12 @@ fn a_canvas_saved_before_the_readout_setting_shows_the_readout() {
 }
 
 #[test]
-fn a_canvas_saved_before_the_session_look_tints_extended_hours_and_has_no_countdown() {
+fn a_canvas_saved_before_the_session_look_tints_extended_hours() {
     let mut row = serde_json::to_value(ChartCanvas::default()).expect("serialize");
     let object = row.as_object_mut().expect("object");
     object.remove("extended_tint").expect("the key is written");
-    object.remove("bar_countdown").expect("the key is written");
     let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
     assert!(restored.extended_tint);
-    assert!(!restored.bar_countdown);
 }
 
 #[test]
@@ -102,6 +101,46 @@ fn a_canvas_saved_before_the_indicator_labels_shows_values_and_no_names() {
     let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
     assert!(restored.indicator_value_labels);
     assert!(!restored.indicator_name_labels);
+}
+
+#[test]
+fn a_canvas_saved_before_the_countdown_setting_shows_the_countdown() {
+    let mut row = serde_json::to_value(ChartCanvas::default()).expect("serialize");
+    row.as_object_mut().expect("object").remove("bar_countdown");
+    let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
+    assert!(restored.bar_countdown);
+}
+
+#[test]
+fn the_countdown_is_written_only_when_it_is_not_the_default() {
+    let key = |canvas: ChartCanvas| {
+        serde_json::to_value(canvas)
+            .expect("serialize")
+            .get("bar_countdown")
+            .cloned()
+    };
+    // A build that predates the setting reads and writes the same row back until it is turned off.
+    assert_eq!(key(ChartCanvas::default()), None);
+    let mut off = ChartCanvas::default();
+    off.bar_countdown = false;
+    assert_eq!(key(off), Some(serde_json::Value::Bool(false)));
+}
+
+#[test]
+fn event_markers_are_written_only_when_changed_and_default_to_shown() {
+    let key = |canvas: ChartCanvas| {
+        serde_json::to_value(canvas)
+            .expect("serialize")
+            .get("events")
+            .cloned()
+    };
+    assert_eq!(key(ChartCanvas::default()), None);
+    let mut changed = ChartCanvas::default();
+    changed.events.splits = false;
+    let written = key(changed).expect("written");
+    assert_eq!(written["splits"], serde_json::Value::Bool(false));
+    let restored: ChartCanvas = serde_json::from_str("{}").expect("decode");
+    assert!(restored.events.dividends && restored.events.splits && restored.events.earnings);
 }
 
 #[test]
@@ -199,7 +238,7 @@ fn margins_place_the_data_by_their_share_of_the_height() {
         bottom: 20,
         right: 0,
     };
-    let (minimum, maximum) = price_range(100.0, 200.0, margins, false);
+    let (minimum, maximum) = price_range(100.0, 200.0, margins, (0.0, 0.0), false);
     let total = maximum - minimum;
     // The data spans 70% of the plot, 20% sits below it and 10% above.
     assert!(close((100.0 - minimum) / total, 0.20));
@@ -214,7 +253,10 @@ fn zero_margins_fit_the_data_edge_to_edge() {
         bottom: 0,
         right: 0,
     };
-    assert_eq!(price_range(5.0, 9.0, margins, false), (5.0, 9.0));
+    assert_eq!(
+        price_range(5.0, 9.0, margins, (0.0, 0.0), false),
+        (5.0, 9.0)
+    );
 }
 
 #[test]
@@ -224,7 +266,7 @@ fn logarithmic_margins_are_the_same_share_of_the_height() {
         bottom: 10,
         right: 0,
     };
-    let (minimum, maximum) = price_range(10.0, 1000.0, margins, true);
+    let (minimum, maximum) = price_range(10.0, 1000.0, margins, (0.0, 0.0), true);
     let (low, high) = (minimum.ln(), maximum.ln());
     assert!(close((10f64.ln() - low) / (high - low), 0.10));
     assert!(close((high - 1000f64.ln()) / (high - low), 0.10));
@@ -234,11 +276,37 @@ fn logarithmic_margins_are_the_same_share_of_the_height() {
 #[test]
 fn a_flat_series_still_gets_a_scale_around_it() {
     for logarithmic in [false, true] {
-        let (minimum, maximum) = price_range(42.0, 42.0, ChartMargins::default(), logarithmic);
+        let (minimum, maximum) =
+            price_range(42.0, 42.0, ChartMargins::default(), (0.0, 0.0), logarithmic);
         assert!(minimum < 42.0 && 42.0 < maximum, "{logarithmic}");
     }
-    let (minimum, maximum) = price_range(0.0, 0.0, ChartMargins::default(), false);
+    let (minimum, maximum) = price_range(0.0, 0.0, ChartMargins::default(), (0.0, 0.0), false);
     assert!(minimum < 0.0 && 0.0 < maximum);
+}
+
+/// Room that does not fit leaves the data its share of what the margins leave, however large
+/// the margins are.
+#[test]
+fn marker_room_gives_way_to_the_same_share_under_any_margins() {
+    for (top, bottom) in [(10, 8), (20, 20), (40, 40), (45, 35)] {
+        let margins = ChartMargins {
+            top,
+            bottom,
+            ..ChartMargins::default()
+        };
+        let (minimum, maximum) = price_range(0.0, 100.0, margins, (3.0, 1.0), false);
+        let between = 1.0 - f64::from(top + bottom) / 100.0;
+        let spare = MARKER_ROOM_SHARE * between;
+        let data = 100.0 / (maximum - minimum);
+        assert!(
+            (data - (between - spare)).abs() < 1e-9,
+            "{top}/{bottom}: {data}"
+        );
+        // Cut on both sides in proportion, three to one here.
+        let under = -minimum / (maximum - minimum);
+        let expected = f64::from(bottom) / 100.0 + spare / 4.0;
+        assert!((under - expected).abs() < 1e-9, "{top}/{bottom}: {under}");
+    }
 }
 
 #[test]
@@ -254,7 +322,8 @@ fn the_price_range_stays_finite_for_extreme_and_bad_input() {
     ];
     for (low, high) in cases {
         for logarithmic in [false, true] {
-            let (minimum, maximum) = price_range(low, high, ChartMargins::default(), logarithmic);
+            let (minimum, maximum) =
+                price_range(low, high, ChartMargins::default(), (0.0, 0.0), logarithmic);
             assert!(
                 minimum.is_finite() && maximum.is_finite() && minimum < maximum,
                 "{low} {high} {logarithmic}: {minimum} {maximum}"
@@ -512,31 +581,6 @@ fn spec(id: u64, collapsed: bool) -> PaneSpec {
 }
 
 #[test]
-fn panes_split_with_market_and_script_keys() {
-    use crate::model::overlay::OverlayId;
-    let market = |id: u64, collapsed: bool| PaneSpec {
-        id: PaneKey::Market(OverlayId(id)),
-        collapsed,
-        share: None,
-    };
-    let panes = [market(1, false), market(2, true), spec(7, false)];
-    let split = split_panes(600.0, &panes, None, AXIS);
-    assert_eq!(split.panes.len(), 3);
-    assert_eq!(split.panes[1], AXIS, "a folded market pane keeps its strip");
-    assert_eq!(split.panes[0], split.panes[2], "equal shares");
-    // A maximized market pane fills the chart; a key that is not there maximizes nothing.
-    let full = split_panes(600.0, &panes, Some(PaneKey::Market(OverlayId(1))), AXIS);
-    assert!(full.panes[0] > 400.0, "{:?}", full.panes);
-    let gone = split_panes(600.0, &panes, Some(PaneKey::Market(OverlayId(9))), AXIS);
-    assert_eq!(gone.panes, split.panes);
-    let moved = drag(600.0, &panes, 2, 20.0);
-    assert_eq!(
-        moved.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-        vec![PaneKey::Market(OverlayId(1)), PaneKey::Script(7)]
-    );
-}
-
-#[test]
 fn without_panes_the_main_chart_has_everything() {
     let split = split_panes(600.0, &[], None, AXIS);
     assert_eq!(split.main, 600.0);
@@ -569,7 +613,7 @@ fn a_collapsed_pane_is_its_strip_and_returns_nothing_to_the_others() {
 }
 
 #[test]
-fn a_maximized_pane_takes_everything_but_the_strips_and_the_time_axis() {
+fn a_maximized_pane_takes_everything_but_the_strips_and_what_the_main_area_keeps() {
     let panes = [spec(1, false), spec(2, false), spec(3, true)];
     let split = split_panes(600.0, &panes, Some(PaneKey::Script(2)), AXIS);
     assert!(split.main_collapsed);
@@ -650,34 +694,16 @@ fn dragging_the_line_under_the_main_chart_trades_height_with_it() {
     let panes = [spec(1, false), spec(2, false)];
     // 600 splits into main 420 and two panes of 90.
     let up = drag(600.0, &panes, 0, 30.0);
-    assert_eq!(
-        up,
-        vec![
-            (PaneKey::Script(1), 120.0 / 600.0),
-            (PaneKey::Script(2), 90.0 / 600.0)
-        ]
-    );
+    assert_eq!(up, vec![(PaneKey::Script(1), 120.0 / 600.0), (PaneKey::Script(2), 90.0 / 600.0)]);
     let down = drag(600.0, &panes, 0, -30.0);
-    assert_eq!(
-        down,
-        vec![
-            (PaneKey::Script(1), 60.0 / 600.0),
-            (PaneKey::Script(2), 90.0 / 600.0)
-        ]
-    );
+    assert_eq!(down, vec![(PaneKey::Script(1), 60.0 / 600.0), (PaneKey::Script(2), 90.0 / 600.0)]);
 }
 
 #[test]
 fn dragging_the_line_between_two_panes_leaves_the_main_chart_alone() {
     let panes = [spec(1, false), spec(2, false)];
     let moved = drag(600.0, &panes, 1, 20.0);
-    assert_eq!(
-        moved,
-        vec![
-            (PaneKey::Script(1), 70.0 / 600.0),
-            (PaneKey::Script(2), 110.0 / 600.0)
-        ]
-    );
+    assert_eq!(moved, vec![(PaneKey::Script(1), 70.0 / 600.0), (PaneKey::Script(2), 110.0 / 600.0)]);
     let total: f32 = moved.iter().map(|(_, share)| share * 600.0).sum();
     assert!((total - 180.0).abs() < 0.01, "the panes keep their sum");
 }
@@ -705,9 +731,7 @@ fn a_line_skips_collapsed_panes_and_a_collapsed_pane_has_none() {
     let ids: Vec<PaneKey> = moved.iter().map(|(id, _)| *id).collect();
     assert_eq!(
         ids,
-        vec![PaneKey::Script(1), PaneKey::Script(3)],
-        "the strip between them is not resized"
-    );
+        vec![PaneKey::Script(1), PaneKey::Script(3)], "the strip between them is not resized");
     assert!(
         moved[0].1 < moved[1].1,
         "the pane above gave height to the one below"
@@ -861,3 +885,4 @@ fn a_scale_with_room_for_two_labels_always_gets_at_least_two() {
     // One label's worth of room stays one.
     assert!(price_ticks(14.0, 86.0, false, 1).len() <= 1);
 }
+

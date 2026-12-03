@@ -1,5 +1,4 @@
 use super::*;
-use crate::model::DataSource;
 use crate::model::portfolio::gaps::KeyState;
 use crate::model::portfolio::gaps::{HistoryGap, RETRY_FIRST_MS, unpriced_assets};
 use crate::model::portfolio::history::rebuild_start_fresh;
@@ -7,6 +6,7 @@ use crate::model::portfolio::{PortfolioAsset, PortfolioSource, PortfolioTransact
 use crate::service::keychain::api_keys::AlpacaCredentials;
 use crate::service::keychain::key_standing::KeyStamp;
 use crate::store::Store;
+use degenview_market_core::DataSource;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -684,7 +684,7 @@ const FIRST_RUN: u64 = 1;
 thread_local! {
     /// How the keys stand for the test on this thread, by provider, and the run counting them.
     static ALPACA_KEY: Cell<KeyStamp> = const { Cell::new(KeyStamp { configured: Some(false), run: FIRST_RUN, revision: 0 }) };
-    static CMC_KEY: Cell<KeyStamp> = const { Cell::new(KeyStamp { configured: Some(false), run: FIRST_RUN, revision: 0 }) };
+    static OANDA_KEY: Cell<KeyStamp> = const { Cell::new(KeyStamp { configured: Some(false), run: FIRST_RUN, revision: 0 }) };
     static RUN: Cell<u64> = const { Cell::new(FIRST_RUN) };
 }
 
@@ -696,7 +696,7 @@ fn set_keys(source: DataSource, configured: bool, revision: u64) {
     };
     match source {
         DataSource::Alpaca => ALPACA_KEY.set(stamp),
-        _ => CMC_KEY.set(stamp),
+        _ => OANDA_KEY.set(stamp),
     }
 }
 
@@ -705,7 +705,7 @@ fn restart_counting_keys() {
     RUN.set(RUN.get() + 1);
     for (source, stamp) in [
         (DataSource::Alpaca, ALPACA_KEY.get()),
-        (DataSource::CoinMarketCap, CMC_KEY.get()),
+        (DataSource::Oanda, OANDA_KEY.get()),
     ] {
         set_keys(source, stamp.configured.unwrap_or_default(), 0);
     }
@@ -714,7 +714,7 @@ fn restart_counting_keys() {
 fn known(source: DataSource) -> Option<KeyStamp> {
     match source {
         DataSource::Alpaca => Some(ALPACA_KEY.get()),
-        DataSource::CoinMarketCap => Some(CMC_KEY.get()),
+        DataSource::Oanda => Some(OANDA_KEY.get()),
         _ => None,
     }
 }
@@ -804,7 +804,7 @@ fn a_saved_key_ends_the_wait_of_what_needs_one_and_only_then() {
     );
 
     // Another provider's key, saved or removed, is not this one's.
-    set_keys(DataSource::CoinMarketCap, true, 1);
+    set_keys(DataSource::Oanda, true, 1);
     follow(&mut host, far + 2_000, KEYS);
     assert_eq!(host.snapshot().unpriced_history[&portfolio].retry_at, None);
 
@@ -1073,7 +1073,7 @@ fn known_once_looked_up(source: DataSource) -> Option<KeyStamp> {
 }
 
 fn look_up(_: DataSource) -> Option<KeyState> {
-    *crate::lock::lock(&LOOKED_UP_BY) = Some(std::thread::current().id());
+    *degenview_market_core::lock::lock(&LOOKED_UP_BY) = Some(std::thread::current().id());
     LOOKED_UP.store(true, Ordering::SeqCst);
     Some(KeyState {
         configured: true,
@@ -1101,7 +1101,7 @@ fn a_key_nobody_has_looked_at_is_looked_up_off_the_frame_and_wakes_nothing_befor
     let lookup = host.sampling.take().expect("a worker was asked");
     assert!(lookup.wait().is_some());
     assert_ne!(
-        *crate::lock::lock(&LOOKED_UP_BY),
+        *degenview_market_core::lock::lock(&LOOKED_UP_BY),
         Some(std::thread::current().id()),
         "the frame's thread never reached for the Keychain"
     );

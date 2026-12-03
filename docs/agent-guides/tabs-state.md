@@ -38,11 +38,11 @@
   `/ layout name` (from `Detail::LAYOUT_WIDTH`, 260) is cut at the tab's end with a fade into its
   fill, no ellipsis; the price block keeps its widest width (egui temp memory). At `MIN_TAB_WIDTH`
   a tab is its logo.
-- Overflow at the narrowest scrolls the row (`tab_bar::max_scroll`): wheel/trackpad over the strip;
-  the active tab eases into view when it or the count changes; dragging near either end scrolls;
-  `+` stays pinned at the end. The offset (egui temp memory) is published per frame with the
-  geometry (`TabBarOutput::scroll`, `publish_geometry`); host reorder/drop math reads slots at
-  `pointer.x - strip.left() + scroll`, the strip draws the dragged tab at `left - scroll`.
+- At minimum width, overflow scrolls the strip (`tab_bar::max_scroll`), including wheel and
+  edge drag. Ease the active tab into view when it or the count changes and keep `+` pinned.
+  Publish the temporary offset with `TabBarOutput::scroll` / `publish_geometry`. Reorder/drop
+  uses `pointer.x - strip.left() + scroll`; paint the dragged tab at `left - scroll`.
+
 - Custom title (`PersistedWorkspace::custom_title`, context menu Rename Tab…) replaces symbol and
   price; symbol/layout changes never touch it. App-wide style (symbol+price+layout, symbol only,
   layout name only): `tab.title_style` (`host::tab::title`, Settings ▸ Appearance ▸ Tabs). Both
@@ -63,9 +63,16 @@
 
 - Every tab kind's top bar is the shared `ui::kit::bar` (44 pt, `theme::chrome()`); see [Workspace toolbar](../workspace-toolbar.md). macOS's View menu (between Edit and Window) opens the Pine Studio and Portfolio tabs.
 - Tabs are app-owned on every OS; native automatic tabbing off. Each deferred viewport renders one
-  `TabWindow` with `ui::window::tab_bar` as title bar. The coordinator window stays hidden.
+  `TabWindow` with `ui::window::tab_bar` as title bar. The coordinator window stays hidden. On
+  Wayland a window cannot be hidden, so the root is built hidden and the `degenview-eframe` crate
+  (eframe plus a Wayland fix, see its README) never presents it: it never maps, so its passes (which create and remove every other window) never
+  wait on a frame callback the compositor may withhold while it is minimized or on another desktop.
 - macOS: transparent full-size content, traffic-light `leading_inset` (zero fullscreen).
-  Windows/Linux: undecorated, `trailing_inset` for controls; Linux draws resize edges.
+  Windows/Linux: undecorated, `trailing_inset` for controls; the app draws the resize borders on
+  both (`handle_resize_edges`, called last in the frame). A press on a border is taken out
+  of the raw input by an egui plugin: egui routes a press by the pointer's last place in the frame
+  and the previous frame's widgets, so no widget over the content can own it. winit leaves
+  an undecorated Windows window no native border but one row at the top.
   `TabBarOutput::strip` excludes both. Empty strip drags; double-click maximizes. Strip height
   `tab_bar::HEIGHT` (40); recenter macOS traffic lights in it each frame. Settings/Alerts keep
   native title bars.
@@ -83,8 +90,9 @@
 - Window callbacks look up content live via `TabWindowHost`/`TabRegistry`, under
   `ui.push_id(tab_id)`. Never capture content or key tab state by viewport.
 - Select/reorder/move/detach mutate `TabWindows` immediately. New and Close are `TabRequest`s for
-  `DegenViewApp::process_commands`. OS close becomes `CloseWindow`; Windows/Linux quit after the
-  last window.
+  `DegenViewApp::process_commands`. OS close becomes `CloseWindow`: it closes the window's tabs, except
+  the last window on Windows/Linux (`LAST_WINDOW_QUITS`), which quits like Quit and keeps its tabs
+  for the next launch. Closing the last *tab* still removes it, then quits.
 
 ## Dragging and restore
 
@@ -106,6 +114,14 @@
   `native_bridge::main_work_area`), min 960x620, max 2000x1300, never bigger than the area,
   centered (`Placement::for_work_area`). Windows/Linux lack screen lookup: fixed
   `Placement::DEFAULT_SIZE`. Torn-off windows keep the source's size. Share and limits are taste,
+  not measured. Frames are not saved across restarts.
+- macOS `FrameMemory` saves frames per stable `native_bridge::screen_layout`, excluding
+  OS-forced placement during a change (empty layout disables this elsewhere). On restoring a
+  layout or detecting sleep via the 250 ms root tick, `TabWindowHost::restore_frames` sends
+  `OuterPosition`/ `InnerSize` for differences over 1 pt, up to 6 s. Skip during drag and for
+  minimized, maximized and fullscreen windows. Timing is inferred and multi-display sleep
+  remains unverified.
+
   not measured. The first window's maximized flag and last normal frame (outer top-left, inner
   size) are saved in the `window.main` setting (`host::tab::saved_window`) on the ten-second session
   save and on quit, and a Windows/Linux launch opens with it (`with_maximized`, else that frame;

@@ -4,8 +4,6 @@
 //! job (`start`) and the one-run pick job (`start_pick`) wrap it for the views.
 
 use super::run_compiled;
-use crate::lock::lock;
-use crate::model::Kline;
 use crate::pine::compiler::program::{InputValue, ScriptType, SymbolInfo};
 use crate::pine::compiler::{self, program::CompiledProgram};
 use crate::pine::strategy::StrategyReport;
@@ -14,8 +12,10 @@ use crate::pine::strategy::optimizer::{
 };
 use crate::pine::strategy::properties::{DateRange, StrategyProperties};
 use crate::pine::syntax::token::{DiagnosticSeverity, Limits};
-use crate::pine_studio::library::registry::LibraryRegistry;
+use crate::store::scripts::registry::LibraryRegistry;
 use crate::service::work_queue::{self, Pending};
+use degenview_market_core::Kline;
+use degenview_market_core::lock::lock;
 use eframe::egui;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -378,7 +378,7 @@ pub fn start_pick(request: &Request, values: &[InputValue], repaint: &egui::Cont
     let values = values.to_vec();
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&cancel);
-    let pending = work_queue::start(Some(repaint), move || pick(&request, &values, flag));
+    let pending = work_queue::start(Some(repaint.into()), move || pick(&request, &values, flag));
     PickJob {
         pending,
         cancel,

@@ -1,0 +1,112 @@
+//! Every venue, built with the ports it is given: the one place that names them all.
+
+use super::alpaca::Alpaca;
+use super::app_feed::AppFeed;
+use super::binance::Binance;
+use super::bitvavo::Bitvavo;
+use super::bybit::Bybit;
+use super::cmc::CoinMarketCap;
+use super::coinbase::Coinbase;
+use super::coingecko::CoinGecko;
+use super::dexscreener::DexScreener;
+use super::gateio::Gate;
+use super::kalshi::Kalshi;
+use super::kraken::Kraken;
+use super::mexc::Mexc;
+use super::oanda::Oanda;
+use super::okx::Okx;
+use super::polymarket::Polymarket;
+use super::ports::context::MarketContext;
+use super::venue::Venue;
+use super::yahoo::Yahoo;
+use super::venue::exchange::ExchangeVenue;
+use degenview_market_core::DataSource;
+use degenview_market_core::exchange::Exchange;
+
+pub struct Venues {
+    pub alpaca: Alpaca,
+    pub binance: Binance,
+    pub bitvavo: Bitvavo,
+    pub bybit: Bybit,
+    pub cmc: CoinMarketCap,
+    pub coinbase: Coinbase,
+    pub coingecko: CoinGecko,
+    pub dexscreener: DexScreener,
+    pub gate: Gate,
+    pub kalshi: Kalshi,
+    pub kraken: Kraken,
+    pub mexc: Mexc,
+    pub oanda: Oanda,
+    pub okx: Okx,
+    pub polymarket: Polymarket,
+    pub yahoo: Yahoo,
+    /// TradingView: declared here, served by the app.
+    pub tradingview: AppFeed,
+}
+
+impl Venues {
+    /// Every venue, built with `context`. The app has one set (`service::wiring::venues`), which
+    /// is what the cache clears, so only the wiring and tests build one.
+    pub fn new(context: &MarketContext) -> Self {
+        Self {
+            alpaca: Alpaca::new(context),
+            binance: Binance::new(context),
+            bitvavo: Bitvavo::new(context),
+            bybit: Bybit::new(context),
+            cmc: CoinMarketCap::new(context),
+            coinbase: Coinbase::new(context),
+            coingecko: CoinGecko::new(context),
+            dexscreener: DexScreener::new(context),
+            gate: Gate::new(context),
+            kalshi: Kalshi::new(context),
+            kraken: Kraken::new(context),
+            mexc: Mexc::new(context),
+            oanda: Oanda::new(context),
+            okx: Okx::new(context),
+            polymarket: Polymarket::new(context),
+            yahoo: Yahoo::new(context),
+            tradingview: AppFeed::tradingview(),
+        }
+    }
+
+    /// Every venue, in the order the pickers list them.
+    pub fn all(&self) -> impl Iterator<Item = &dyn Venue> {
+        // Binance Futures is Binance's perpetual markets: Binance already lists them.
+        DataSource::ALL
+            .into_iter()
+            .filter(|id| *id != DataSource::BinanceUsdm)
+            .map(|id| self.venue(id))
+    }
+
+    /// The venue of an exchange the app follows, which has what that takes.
+    pub fn exchange(&self, exchange: Exchange) -> &dyn ExchangeVenue {
+        match exchange {
+            Exchange::Binance => &self.binance,
+            Exchange::Bybit => &self.bybit,
+            Exchange::Bitvavo => &self.bitvavo,
+        }
+    }
+
+    /// The venue behind `id`: the one place that maps an id to its venue.
+    pub fn venue(&self, id: DataSource) -> &dyn Venue {
+        match id {
+            DataSource::Alpaca => &self.alpaca,
+            DataSource::Binance | DataSource::BinanceUsdm => &self.binance,
+            DataSource::Bitvavo => &self.bitvavo,
+            DataSource::Bybit => &self.bybit,
+            DataSource::CoinGecko => &self.coingecko,
+            DataSource::CoinMarketCap => &self.cmc,
+            DataSource::Coinbase => &self.coinbase,
+            DataSource::DexScreener => &self.dexscreener,
+            DataSource::Gate => &self.gate,
+            DataSource::Kalshi => &self.kalshi,
+            DataSource::Kraken => &self.kraken,
+            DataSource::Mexc => &self.mexc,
+            DataSource::Oanda => &self.oanda,
+            DataSource::Okx => &self.okx,
+            DataSource::Polymarket => &self.polymarket,
+            DataSource::TradingView => &self.tradingview,
+            DataSource::Yahoo => &self.yahoo,
+        }
+    }
+}

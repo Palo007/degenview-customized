@@ -412,8 +412,8 @@ fn describe(report: &StrategyReport, label: &str, bars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Kline;
     use crate::pine::compiler::program::{ChartTheme, SymbolInfo};
+    use degenview_market_core::Kline;
     use serde_json::json;
 
     const CROSS: &str = "//@version=6\nstrategy(\"T\", overlay = true)\nlen = input.int(5, \"Len\")\nfast = ta.sma(close, len)\nslow = ta.sma(close, 12)\nif ta.crossover(fast, slow)\n    strategy.entry(\"L\", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close(\"L\")\n";
@@ -443,6 +443,7 @@ mod tests {
             visible_range: None,
             theme: ChartTheme::DARK,
             label: "TEST \u{b7} 1D".to_owned(),
+            timeframe_seconds: None,
         }
     }
 

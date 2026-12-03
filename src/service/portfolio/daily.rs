@@ -7,8 +7,8 @@
 use crate::model::portfolio::PortfolioAsset;
 use crate::model::portfolio::gaps::HistoryGap;
 use crate::model::portfolio::history::{DAY_MS, LOOKBACK_MS};
-use crate::model::{DataSource, Kline, Timeframe};
-use crate::service::market::error::ProviderError;
+use degenview_market::error::{ErrorKind, ProviderError};
+use degenview_market_core::{DataSource, Kline, Timeframe};
 
 /// The most daily bars one request asks for; Binance caps a page at 1000.
 pub(super) const MAX_BARS: u32 = 1_000;
@@ -70,41 +70,23 @@ impl Daily {
 }
 
 /// Why a failed request left an asset without candles: whether asking again may help, and what
-/// the person can do. A failure that may not come again (see [`transient`]) is a venue that could
+/// the person can do. The kinds are the provider's own (`ErrorKind`); a failure that may not come
+/// again, by [`ProviderError::is_transient`] or because the work stopped, is a venue that could
 /// not be reached.
 pub(super) fn gap_of(error: &ProviderError) -> HistoryGap {
-    use crate::service::net::http;
-    match error {
-        ProviderError::MissingKey => HistoryGap::NoKey,
-        ProviderError::Alpaca(http::Error::Status(401 | 403))
-        | ProviderError::CoinMarketCap(http::Error::Status(401 | 403)) => HistoryGap::Denied,
-        ProviderError::Alpaca(http::Error::Status(451))
-        | ProviderError::CoinMarketCap(http::Error::Status(451))
-        | ProviderError::Network(http::Error::Status(403 | 451)) => HistoryGap::Blocked,
-        ProviderError::UnsupportedInterval { .. } | ProviderError::Data(_) => {
-            HistoryGap::NotListed
-        }
-        _ if transient(error) => HistoryGap::Unreachable,
+    match &error.kind {
+        ErrorKind::MissingKey => HistoryGap::NoKey,
+        ErrorKind::Unauthorized | ErrorKind::NotInPlan => HistoryGap::Denied,
+        ErrorKind::Blocked => HistoryGap::Blocked,
+        ErrorKind::UnknownSymbol
+        | ErrorKind::NoData
+        | ErrorKind::NoOlderData
+        | ErrorKind::NotOnFeed { .. }
+        | ErrorKind::Unsupported { .. }
+        | ErrorKind::NoTimeRange => HistoryGap::NotListed,
+        ErrorKind::Interrupted => HistoryGap::Unreachable,
+        _ if error.is_transient() => HistoryGap::Unreachable,
         _ => HistoryGap::Refused,
-    }
-}
-
-/// Whether asking again may help: the provider was busy, or the network failed.
-fn transient(error: &ProviderError) -> bool {
-    use crate::service::net::http;
-    if error.is_rate_limited() {
-        return true;
-    }
-    match error {
-        ProviderError::Other(_) => true,
-        ProviderError::Network(inner)
-        | ProviderError::Alpaca(inner)
-        | ProviderError::CoinMarketCap(inner) => match inner {
-            http::Error::Network(_) => true,
-            http::Error::Status(code) => *code >= 500,
-            http::Error::BodyTooLarge(_) => false,
-        },
-        _ => false,
     }
 }
 
@@ -148,18 +130,23 @@ pub(crate) fn daily_candles(
 ) -> Result<Daily, HistoryGap> {
     let first = start_ms - LOOKBACK_MS;
     let wanted = days(now_ms - first);
-    let symbol = market_symbol(asset);
+    let symbol = degenview_market_core::VenueSymbol::new(asset.source, &market_symbol(asset));
     let mut daily = fetch_daily(&daily_ask(asset.source, wanted), |ask| match *ask {
-        DailyAsk::Range => crate::service::fetch_klines_range(
-            asset.source,
-            &symbol,
-            Timeframe::DAY_1,
-            first - DAY_MS,
-            now_ms + DAY_MS,
-            wanted as usize,
+        DailyAsk::Range => crate::service::fetch_candles(
+            &degenview_market::venue::candles::CandleRequest::between(
+                &symbol,
+                Timeframe::DAY_1,
+                first - DAY_MS,
+                now_ms + DAY_MS,
+                wanted as usize,
+            ),
         ),
         DailyAsk::Newest(limit) => {
-            crate::service::fetch_klines(asset.source, &symbol, Timeframe::DAY_1, limit)
+            crate::service::fetch_candles(&degenview_market::venue::candles::CandleRequest::latest(
+                &symbol,
+                Timeframe::DAY_1,
+                limit as usize,
+            ))
         }
     })?;
     daily.bars.sort_by_key(|bar| bar.open_time);
@@ -169,7 +156,7 @@ pub(crate) fn daily_candles(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::net::http;
+    use degenview_market::ports::http;
     use std::cell::RefCell;
 
     fn flat(first: i64, last: i64) -> Vec<Kline> {
@@ -186,8 +173,8 @@ mod tests {
             .collect()
     }
 
-    fn error(kind: ProviderError) -> ProviderError {
-        kind
+    fn error(kind: ErrorKind) -> ProviderError {
+        ProviderError::new(DataSource::Binance, kind)
     }
 
     /// Every ask `fetch_daily` makes of `answer`, in order, and what it came to.
@@ -232,45 +219,44 @@ mod tests {
 
     #[test]
     fn a_failure_is_the_gap_its_kind_says() {
-        let status = |code| http::Error::Status(code);
+        let transport = |status| ErrorKind::Transport(http::Error::Status(status));
         let cases = [
+            (ErrorKind::RateLimited, HistoryGap::Unreachable),
+            (transport(503), HistoryGap::Unreachable),
             (
-                ProviderError::Network(status(429)),
+                ErrorKind::Transport(http::Error::Network("reset".into())),
                 HistoryGap::Unreachable,
             ),
+            (ErrorKind::Interrupted, HistoryGap::Unreachable),
+            (ErrorKind::MissingKey, HistoryGap::NoKey),
+            (ErrorKind::Unauthorized, HistoryGap::Denied),
+            (ErrorKind::NotInPlan, HistoryGap::Denied),
+            (ErrorKind::Blocked, HistoryGap::Blocked),
+            (ErrorKind::UnknownSymbol, HistoryGap::NotListed),
+            (ErrorKind::NoData, HistoryGap::NotListed),
+            (ErrorKind::NoOlderData, HistoryGap::NotListed),
             (
-                ProviderError::Network(status(503)),
-                HistoryGap::Unreachable,
-            ),
-            (
-                ProviderError::Network(http::Error::Network("reset".into())),
-                HistoryGap::Unreachable,
-            ),
-            (ProviderError::other("busy"), HistoryGap::Unreachable),
-            (ProviderError::MissingKey, HistoryGap::NoKey),
-            (ProviderError::Alpaca(status(401)), HistoryGap::Denied),
-            (
-                ProviderError::CoinMarketCap(status(403)),
-                HistoryGap::Denied,
-            ),
-            (ProviderError::Network(status(451)), HistoryGap::Blocked),
-            (ProviderError::Alpaca(status(451)), HistoryGap::Blocked),
-            (
-                ProviderError::unsupported(DataSource::Binance, Timeframe::DAY_1),
+                ErrorKind::NotOnFeed {
+                    symbol: "AAPL".into(),
+                    feed: "iex".into(),
+                },
                 HistoryGap::NotListed,
             ),
-            (ProviderError::data("html"), HistoryGap::NotListed),
-            (ProviderError::Network(status(400)), HistoryGap::Refused),
+            (ErrorKind::NoTimeRange, HistoryGap::NotListed),
+            (transport(400), HistoryGap::Refused),
+            (ErrorKind::Malformed("html".into()), HistoryGap::Refused),
+            (ErrorKind::Refused(None), HistoryGap::Refused),
+            (ErrorKind::Unisolated, HistoryGap::Refused),
         ];
         for (kind, gap) in cases {
-            assert_eq!(gap_of(&kind), gap, "{kind:?}");
+            assert_eq!(gap_of(&error(kind.clone())), gap, "{kind:?}");
         }
     }
 
     #[test]
     fn a_failed_request_for_the_newest_leaves_the_asset_without_candles_for_its_reason() {
         let (asked, result) = daily(DailyAsk::Newest(30), |_| {
-            Err(error(ProviderError::Data("unknown symbol".into())))
+            Err(error(ErrorKind::UnknownSymbol))
         });
         assert_eq!(
             asked,
@@ -289,7 +275,7 @@ mod tests {
     #[test]
     fn a_range_that_fails_for_a_passing_reason_falls_back_to_candles_cut_short_and_asked_again() {
         let (asked, result) = daily(DailyAsk::Range, |ask| match ask {
-            DailyAsk::Range => Err(error(ProviderError::Network(http::Error::Status(429)))),
+            DailyAsk::Range => Err(error(ErrorKind::RateLimited)),
             DailyAsk::Newest(_) => Ok(flat(1, 3)),
         });
         assert_eq!(asked, [DailyAsk::Range, DailyAsk::Newest(MAX_BARS)]);
@@ -314,8 +300,8 @@ mod tests {
     #[test]
     fn a_range_and_its_fallback_that_both_fail_give_the_fallbacks_reason() {
         let (asked, result) = daily(DailyAsk::Range, |ask| match ask {
-            DailyAsk::Range => Err(error(ProviderError::Network(http::Error::Status(429)))),
-            DailyAsk::Newest(_) => Err(error(ProviderError::Data("unknown symbol".into()))),
+            DailyAsk::Range => Err(error(ErrorKind::RateLimited)),
+            DailyAsk::Newest(_) => Err(error(ErrorKind::UnknownSymbol)),
         });
         assert_eq!(asked, [DailyAsk::Range, DailyAsk::Newest(MAX_BARS)]);
         assert_eq!(result, Err(HistoryGap::NotListed));

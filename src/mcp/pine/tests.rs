@@ -1,8 +1,9 @@
 use super::inputs::{merge_input_changes, parse_input_args};
 use super::*;
+use crate::clock::now_ms;
 use crate::mcp::types::{EditAction, EditStatus, ScriptKind, Severity};
 use crate::model::pine::script::ScriptType;
-use crate::model::watchlist::{new_id, now_ms};
+use crate::model::watchlist::new_id;
 use crate::pine::compiler::program::InputValue;
 use crate::store::scripts::hash_source;
 use std::collections::HashMap;
@@ -93,6 +94,24 @@ fn a_default_or_null_is_no_override() {
         current,
         HashMap::from([("mult".to_owned(), InputValue::Float(4.5))])
     );
+}
+
+#[test]
+fn applying_says_which_confirm_inputs_got_no_value() {
+    let (mut store, _root) = temp_store("apply-confirm");
+    let source = "//@version=6\nindicator(\"C\")\n\
+        from = input.time(0, \"From\", confirm = true)\n\
+        level = input.price(0, \"Level\", confirm = true)\n\
+        len = input.int(1, \"N\")\nplot(close)";
+    let script = create(&mut store, "Confirm", ScriptType::Indicator, source);
+    let applied = script_to_apply(
+        &mut store,
+        &script.id,
+        &args(serde_json::json!({"level": 0.0})),
+    )
+    .unwrap();
+    // Given its default, an input is still given.
+    assert_eq!(applied.unconfirmed, ["from"]);
 }
 
 #[test]

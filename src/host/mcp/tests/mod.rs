@@ -1,6 +1,7 @@
 use super::alert::*;
 use super::pine::*;
 use super::*;
+use crate::clock::now_ms;
 use crate::host::alert::AlertHost;
 use crate::mcp::alert::{AlertCommandOutcome, AlertUpdate, NewAlert};
 use crate::mcp::bridge::McpError;
@@ -12,19 +13,19 @@ use crate::mcp::types::{
     ScriptAlertState, TradeDirection,
 };
 use crate::model::alert::{
-    AlertCondition, AlertCurrency, AlertFrequency, AlertId, AlertState, PriceAlert,
+    AlertCondition, AlertCurrency, AlertFrequency, AlertId, AlertState, PriceAlert, PriceUnit,
 };
 use crate::model::mcp::{
     AUDIT_LOG_LIMIT, BindMode, Cidr, MAX_CIDRS, McpAction, McpAuditEntry, McpAuditKind, McpClient,
     McpSettings, Permission, PermissionSet,
 };
-use crate::model::watchlist::{new_id, now_ms};
-use crate::model::{DataSource, InstrumentId};
+use crate::model::watchlist::new_id;
 use crate::service::keychain::mcp_seal::{KeyState, SealKeyStore};
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::store::SharedStore;
 use crate::store::Store;
 use crate::workspace::{ChartWorkspace, PineInstanceView};
+use degenview_market_core::{DataSource, InstrumentId};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};

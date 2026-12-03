@@ -5,13 +5,13 @@
 //! candles (snapping a time to its bar, reading a bar's high or low) is left as a spec and
 //! resolved on the app thread by `mcp::chart::data`.
 
-use crate::format::parse_timestamp;
 use crate::mcp::bridge::McpError;
 use crate::mcp::types::parse_color;
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::drawings::MAX_TEXT_CHARS;
 use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::MAX_STROKE_WIDTH;
+use degenview_market_core::calendar::parse_timestamp;
 use crate::model::drawings::tool::Caps;
 use crate::model::pattern::elliott::{Degree, WaveKind};
 use schemars::JsonSchema;

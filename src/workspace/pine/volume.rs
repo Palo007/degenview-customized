@@ -76,8 +76,8 @@ impl ChartWorkspace {
                 let original = dialog.original();
                 // The step goes back to the chart as it is now, but with Volume's settings as they
                 // were when the dialog opened.
-                let mut before = Snapshot::indicators_of(chart);
-                if let Snapshot::Indicators { config, .. } = &mut before {
+                let mut before = Snapshot::built_ins_of(chart);
+                if let Snapshot::BuiltIns(config) = &mut before {
                     config.volume = original;
                 }
                 chart.indicators.volume = settings;
@@ -107,8 +107,8 @@ impl ChartWorkspace {
 mod tests {
     use super::*;
     use crate::model::indicators::VolumeSettings;
-    use crate::model::{DataSource, InstrumentId};
     use crate::workspace::test_support::empty_workspace;
+    use degenview_market_core::{DataSource, InstrumentId};
 
     fn rig() -> (ChartWorkspace, egui::Context, u64) {
         let ctx = egui::Context::default();

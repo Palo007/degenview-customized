@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::alert::AlertCondition;
 use crate::model::alert::pine::PineAlertSubscription;
-use crate::model::{DataSource, InstrumentId};
+use degenview_market_core::{DataSource, InstrumentId};
 
 fn price(id: u64, symbol: &str, state: AlertState, created: i64, tf: Option<&str>) -> PriceAlert {
     let asset = AlertAsset::new(
@@ -276,7 +276,7 @@ fn target_of_a_level_a_line_and_an_event() {
         asset: level.asset.clone(),
         observed_value: 1.1,
         target: 1.0,
-        currency: Default::default(),
+        unit: Default::default(),
         timestamp_ms: 777,
         quote_fingerprint: String::new(),
         origin: Default::default(),

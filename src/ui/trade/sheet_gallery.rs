@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 
 use degenview_brokers::coinbase::fake::{CoinbaseExchange, credentials, generate_key_pem};
 use degenview_brokers::testing::conformance::Exchange as _;
-use degenview_brokers::{BrokerId, Env, MarketRef, MemorySecretStore, Side, Status};
+use degenview_brokers::{BrokerId, MarketRef, MemorySecretStore, Side, Status};
 use eframe::egui::{self, Vec2};
 
 use super::order_sheet::{self, SheetAction, SheetInput, SheetState};
-use crate::host::broker::{BrokerHost, store_journal};
+use crate::host::broker::{BrokerHost, store_journal, test_support};
 use crate::host::paper::PaperHost;
 use crate::host::trading::TradingHub;
 use crate::model::broker::venue::TradingVenue;
@@ -47,17 +47,13 @@ fn wait(what: &str, mut ready: impl FnMut() -> bool) {
 fn rig() -> Rig {
     let exchange = CoinbaseExchange::start();
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().expect("store")));
-    let env = Env::default()
-        .with_loopback_base_url(exchange.rest.url())
-        .with_loopback_ws_url(exchange.stream.url.clone())
-        .with_stream_timing(degenview_brokers::StreamTiming::fast())
-        .with_request_gap(Duration::from_millis(2));
+    let env = test_support::env(&exchange);
     let brokers = BrokerHost::new(
         Arc::new(MemorySecretStore::new()),
         Arc::new(store_journal(store.clone())),
         Some(store.clone()),
         env,
-        |config| config.fast(),
+        test_support::runtime,
     );
     let paper = Arc::new(Mutex::new(PaperHost::load(store.clone())));
     let hub = TradingHub::new(brokers.clone(), paper.clone(), Some(store));
@@ -77,6 +73,21 @@ impl Rig {
         wait("the paper account", || {
             self.paper.lock().unwrap().snapshot().accounts.len() == 1
         });
+    }
+
+    /// Paper with a euro account chosen: a dollar account does not trade a euro market.
+    fn enable_euro_paper(&self) {
+        self.enable_paper();
+        self.paper
+            .lock()
+            .unwrap()
+            .create_account(
+                "Euro",
+                crate::model::paper::PaperCurrency::Eur,
+                100_000.0,
+                Default::default(),
+            )
+            .expect("a euro account");
     }
 
     fn connect_broker(&self) {
@@ -118,7 +129,7 @@ impl Rig {
                 symbol: self.symbol.borrow().clone(),
             }),
             face: self.with_face.get().then_some(order_sheet::MarketFace {
-                source: crate::model::DataSource::Coinbase,
+                source: degenview_market_core::DataSource::Coinbase,
                 last: Some(90_000.0),
                 change: Some((1_350.0, 1.52)),
             }),
@@ -662,7 +673,7 @@ fn a_euro_market_is_counted_in_euros() {
     use crate::trading::model::MarketAccess;
     let _restore = theme::RestoreDefaultTheme;
     let rig = rig();
-    rig.enable_paper();
+    rig.enable_euro_paper();
     *rig.symbol.borrow_mut() = "ADA-EUR".to_owned();
     let venue = Some(TradingVenue::Paper);
     let backend = rig.hub.backend(TradingVenue::Paper).expect("paper backend");
@@ -690,7 +701,7 @@ fn a_euro_market_is_counted_in_euros() {
 fn a_price_clicked_on_the_chart_lands_on_the_tick() {
     let _restore = theme::RestoreDefaultTheme;
     let rig = rig();
-    rig.enable_paper();
+    rig.enable_euro_paper();
     *rig.symbol.borrow_mut() = "ADA-EUR".to_owned();
     let venue = Some(TradingVenue::Paper);
     let mut screen = Screen::new(Vec2::new(340.0, 900.0));
@@ -711,4 +722,52 @@ fn a_price_clicked_on_the_chart_lands_on_the_tick() {
     );
     rig.frames(&mut screen, &mut state, venue, 3);
     assert_eq!(state.draft.stop_text, "90123.46");
+}
+
+/// The sheet in the pseudo-locale, a limit order with take profit and stop loss in both themes:
+/// every word is put through `tr!` (none shows without brackets) and the longer text fits.
+#[test]
+fn the_sheet_draws_in_the_pseudo_locale() {
+    use crate::i18n::{Locale, with_locale};
+    let _restore = theme::RestoreDefaultTheme;
+    let rig = rig();
+    rig.enable_paper();
+    with_locale(Locale::PSEUDO, || {
+        for light in [false, true] {
+            let mut screen = Screen::new(Vec2::new(340.0, 1100.0));
+            screen.ctx.set_theme(if light {
+                egui::ThemePreference::Light
+            } else {
+                egui::ThemePreference::Dark
+            });
+            let mut state = SheetState::default();
+            state.start(Side::Buy, Some(OrderClass::StopLimit), None);
+            state.mark_prefilled_for_test();
+            state.draft.size_text = "0.5".to_owned();
+            state.draft.stop_text = "91000".to_owned();
+            state.draft.price_text = "91500".to_owned();
+            state.draft.bracket = true;
+            state.draft.take_profit_text = "95000".to_owned();
+            let output = rig.frames(&mut screen, &mut state, Some(TradingVenue::Paper), 4);
+            // Order types, time in force and the venue's name come from the trading model, which
+            // is not converted yet.
+            let loose = super::pseudo_text::untranslated(
+                &output,
+                &[
+                    "BTC",
+                    "USD",
+                    "PAPER TRADING",
+                    "Market",
+                    "Limit",
+                    "Stop",
+                    "Good til cancelled",
+                ],
+            );
+            screen.save(
+                &format!("sheet-pseudo-{}", if light { "light" } else { "dark" }),
+                output,
+            );
+            assert!(loose.is_empty(), "texts that skipped `tr!`: {loose:?}");
+        }
+    });
 }

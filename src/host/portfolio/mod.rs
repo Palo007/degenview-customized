@@ -9,7 +9,6 @@ pub mod card;
 pub mod import_flow;
 
 use crate::clock::now_ms;
-use crate::model::DataSource;
 use crate::model::portfolio::gaps::KeyState;
 use crate::model::portfolio::history::{
     Bases, RebuiltHistory, rebuild_start, transactions_fingerprint,
@@ -21,11 +20,13 @@ use crate::model::portfolio::{
 };
 use crate::service::keychain::api_keys;
 use crate::service::keychain::key_standing::{self, KeyStamp};
+use crate::service::notify::Notify;
 use crate::service::portfolio::history::{HistoryRebuilder, HistoryResult};
 use crate::service::portfolio::quotes::PortfolioFxRates;
 use crate::service::system::timezone::local_utc_offset_secs;
 use crate::service::work_queue::{self, Pending};
 use crate::store::{SharedStore, Store};
+use degenview_market_core::DataSource;
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -512,7 +513,7 @@ impl PortfolioHost {
     /// Runs every frame, so it reads only what the key stores keep in atomics. A key whose state
     /// is not known yet (the first sight after launch) is looked up by a worker, and ignored until
     /// that has answered.
-    fn follow_marks(&mut self, notify: &egui::Context, now_ms: i64, keys: Keys) {
+    fn follow_marks(&mut self, notify: impl Into<Notify>, now_ms: i64, keys: Keys) {
         self.sample_unknown_keys(notify, keys);
         let known = |source| (keys.known)(source).and_then(state_of);
         let run = (keys.run)();
@@ -539,7 +540,7 @@ impl PortfolioHost {
 
     /// Has a worker find out whether the keys some mark waits for are saved, for those a frame does
     /// not know yet, one lookup at a time.
-    fn sample_unknown_keys(&mut self, notify: &egui::Context, keys: Keys) {
+    fn sample_unknown_keys(&mut self, notify: impl Into<Notify>, keys: Keys) {
         if let Some(sampling) = &mut self.sampling {
             if sampling.poll_or(|| ()).is_none() {
                 return;
@@ -556,7 +557,7 @@ impl PortfolioHost {
         if unknown.is_empty() {
             return;
         }
-        self.sampling = Some(work_queue::start(Some(notify), move || {
+        self.sampling = Some(work_queue::start(Some(notify.into()), move || {
             for source in unknown {
                 (keys.sample)(source);
             }

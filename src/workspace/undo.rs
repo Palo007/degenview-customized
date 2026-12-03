@@ -22,11 +22,10 @@ pub(super) struct UndoEntry {
 pub(super) enum Snapshot {
     /// The chart's drawings before a batch of commands (rulers excluded).
     Drawings(Vec<Drawing>),
-    /// The applied built-in indicators and the scripts on the chart.
-    Indicators {
-        config: IndicatorConfig,
-        scripts: Vec<crate::model::pine::instance::PineInstance>,
-    },
+    /// The applied built-in indicators.
+    BuiltIns(IndicatorConfig),
+    /// The scripts on the chart.
+    Scripts(Vec<crate::model::pine::instance::PineInstance>),
     /// The market the chart showed before it was replaced. Putting it back reloads the candles.
     Market(MarketState),
     /// The markets compared on the chart, with their looks: configuration only, never candles.
@@ -53,12 +52,14 @@ pub(super) enum Snapshot {
 }
 
 impl Snapshot {
-    /// The applied built-in indicators and the scripts `chart` holds now.
-    pub(super) fn indicators_of(chart: &Chart) -> Self {
-        Self::Indicators {
-            config: chart.indicators,
-            scripts: chart.chart.pine_instances().to_vec(),
-        }
+    /// The built-in indicators `chart` has now.
+    pub(super) fn built_ins_of(chart: &Chart) -> Self {
+        Self::BuiltIns(chart.indicators)
+    }
+
+    /// The scripts `chart` holds now.
+    pub(super) fn scripts_of(chart: &Chart) -> Self {
+        Self::Scripts(chart.chart.pine_instances().to_vec())
     }
 
     /// Whether restoring this swaps the chart's market, which needs its candles loaded again.
@@ -66,6 +67,15 @@ impl Snapshot {
         match self {
             Self::Market(_) => true,
             Self::All(parts) => parts.iter().any(Self::changes_market),
+            _ => false,
+        }
+    }
+
+    /// Whether restoring this puts indicators or scripts on the chart.
+    fn holds_indicators(&self) -> bool {
+        match self {
+            Self::BuiltIns(_) | Self::Scripts(_) => true,
+            Self::All(parts) => parts.iter().any(Self::holds_indicators),
             _ => false,
         }
     }
@@ -88,11 +98,11 @@ impl Snapshot {
                 let current = std::mem::replace(&mut chart.drawings, drawings);
                 Self::Drawings(current.into_iter().filter(|d| !is_ruler(d)).collect())
             }
-            Self::Indicators {
-                config,
-                mut scripts,
-            } => {
-                let current = Self::indicators_of(chart);
+            Self::BuiltIns(config) => {
+                Self::BuiltIns(std::mem::replace(&mut chart.indicators, config))
+            }
+            Self::Scripts(mut scripts) => {
+                let current = Self::scripts_of(chart);
                 // The step says which scripts are on the chart, not how their panes are laid out:
                 // a script still there keeps its pane as the user has it now.
                 for script in &mut scripts {
@@ -105,7 +115,6 @@ impl Snapshot {
                         script.pane = now.pane;
                     }
                 }
-                chart.indicators = config;
                 chart.chart.set_pine_instances(scripts);
                 current
             }
@@ -230,6 +239,24 @@ impl UndoHistory {
     pub(super) fn forget_drawings(&mut self, chart_id: u64) {
         self.forget(|entry| {
             entry.chart_id == chart_id && matches!(entry.before, Snapshot::Drawings(_))
+        });
+    }
+
+    /// Forgets every step of a chart that is gone: pressing Undo would find nothing to put back.
+    pub(super) fn forget_chart(&mut self, chart_id: u64) {
+        self.forget(|entry| entry.chart_id == chart_id);
+    }
+
+    /// Forgets what a chart's market, changed without an undo step, makes wrong to put back: the
+    /// drawing steps taken on the market it left, and on a market that takes no indicators the
+    /// steps that would put them on it.
+    pub(super) fn forget_for_new_market(&mut self, chart_id: u64, takes_indicators: bool) {
+        self.forget(|entry| {
+            entry.chart_id == chart_id
+                && (matches!(entry.before, Snapshot::Drawings(_))
+                    || (!takes_indicators
+                        && !entry.before.changes_market()
+                        && entry.before.holds_indicators()))
         });
     }
 
@@ -404,7 +431,8 @@ impl ChartWorkspace {
         };
         let before = Snapshot::All(vec![
             Snapshot::Market(chart.market_state()),
-            Snapshot::indicators_of(chart),
+            Snapshot::built_ins_of(chart),
+            Snapshot::scripts_of(chart),
         ]);
         if !self.switch_chart(chart_id, item, ctx) {
             return false;
@@ -488,6 +516,35 @@ mod tests {
         assert!(!restyle_merges(last, 1, 8, soon), "another drawing");
         assert!(!restyle_merges(last, 2, 7, soon), "another chart");
         assert!(!restyle_merges(None, 1, 7, soon));
+    }
+
+    /// A removed chart leaves no presses behind, and a market that takes no indicators gets none
+    /// back from an older step.
+    #[test]
+    fn steps_that_can_no_longer_be_taken_are_forgotten() {
+        let script = || Snapshot::Scripts(Vec::new());
+        let mut history = UndoHistory::default();
+        history.record(1, script());
+        history.record(2, script());
+        history.forget_chart(2);
+        assert_eq!(history.steps(), 1);
+        history.record(1, Snapshot::Drawings(Vec::new()));
+        history.forget_for_new_market(1, true);
+        assert_eq!(history.steps(), 1, "its scripts still fit");
+        history.record(1, Snapshot::All(vec![script()]));
+        history.forget_for_new_market(1, false);
+        assert_eq!(history.steps(), 0);
+    }
+
+    #[test]
+    fn removing_a_chart_takes_its_steps_with_it() {
+        let mut workspace = empty_workspace(3);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        let drawings = Snapshot::Drawings(Vec::new());
+        workspace.history.record(chart, drawings);
+        assert!(workspace.history.can_undo());
+        workspace.remove_chart(chart);
+        assert!(!workspace.history.can_undo());
     }
 
     #[test]
@@ -599,6 +656,29 @@ mod tests {
                 .all()
                 .all(|d| !d.is_ruler())
         );
+    }
+
+    #[test]
+    fn putting_the_tool_down_takes_the_ruler_with_it() {
+        let mut workspace = empty_workspace(9);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        let ruler = Drawing::Ruler {
+            id: 50,
+            a: crate::model::Anchor {
+                time_ms: 0,
+                price: 1.0,
+            },
+            b: crate::model::Anchor {
+                time_ms: 9,
+                price: 2.0,
+            },
+            pane: None,
+        };
+        workspace.apply_drawing_commands(chart, vec![DrawingCommand::Add(ruler)]);
+        workspace.toggle_tool(Tool::Ruler);
+        workspace.put_down_tool();
+        assert_eq!(workspace.tools.active_tool(), Tool::Cursor);
+        assert_eq!(drawing_ids(&workspace, chart), vec![1], "the ruler is gone");
     }
 
     #[test]
@@ -841,7 +921,7 @@ mod tests {
     fn replace(
         workspace: &mut ChartWorkspace,
         chart: u64,
-        source: crate::model::DataSource,
+        source: degenview_market_core::DataSource,
         symbol: &str,
         ctx: &egui::Context,
     ) -> bool {
@@ -849,7 +929,7 @@ mod tests {
         workspace.replace_chart_market(chart, &item, ctx)
     }
 
-    fn market(workspace: &ChartWorkspace) -> (crate::model::DataSource, String) {
+    fn market(workspace: &ChartWorkspace) -> (degenview_market_core::DataSource, String) {
         (
             workspace.charts[0].source,
             workspace.charts[0].symbol.clone(),
@@ -858,11 +938,11 @@ mod tests {
 
     #[test]
     fn replacing_a_chart_is_one_undo_step_that_brings_back_its_market() {
-        use crate::model::DataSource;
+        use degenview_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(11);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
-        workspace.charts[0].indicators.show_rsi = true;
+        workspace.charts[0].indicators.show_ema = true;
 
         assert!(replace(
             &mut workspace,
@@ -873,7 +953,7 @@ mod tests {
         ));
         assert_eq!(market(&workspace), (DataSource::Coinbase, "ETH-USD".into()));
         assert!(
-            workspace.charts[0].indicators.show_rsi,
+            workspace.charts[0].indicators.show_ema,
             "a market keeps them"
         );
         assert_eq!(workspace.history.undo.len(), 1);
@@ -1006,7 +1086,7 @@ mod tests {
 
     #[test]
     fn undo_walks_back_through_drawings_and_market_changes_in_the_order_they_happened() {
-        use crate::model::DataSource;
+        use degenview_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(13);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
@@ -1045,11 +1125,11 @@ mod tests {
 
     #[test]
     fn a_market_that_takes_no_indicators_removes_them_and_undo_brings_them_back() {
-        use crate::model::DataSource;
+        use degenview_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(12);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
-        workspace.charts[0].indicators.show_rsi = true;
+        workspace.charts[0].indicators.show_ema = true;
         workspace.charts[0]
             .chart
             .add_pine_instance(None, "Mine", "plot(close)");
@@ -1065,7 +1145,7 @@ mod tests {
 
             workspace.undo(&ctx);
             assert_eq!(market(&workspace), (DataSource::Binance, "BTCUSDT".into()));
-            assert!(workspace.charts[0].indicators.show_rsi);
+            assert!(workspace.charts[0].indicators.show_ema);
             assert_eq!(workspace.charts[0].chart.pine_instances().len(), 1);
             workspace.redo(&ctx);
             assert!(workspace.charts[0].chart.pine_instances().is_empty());
@@ -1103,7 +1183,7 @@ mod tests {
             .add_pine_instance(None, "First", "plot(close)");
         workspace
             .history
-            .record(chart, Snapshot::indicators_of(&workspace.charts[0]));
+            .record(chart, Snapshot::scripts_of(&workspace.charts[0]));
         workspace.charts[0]
             .chart
             .add_pine_instance(None, "Second", "plot(close)");
@@ -1122,10 +1202,56 @@ mod tests {
     }
 
     #[test]
+    fn undoing_a_script_step_leaves_the_built_in_indicators_alone() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(16);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        let id = workspace
+            .insert_script(
+                chart,
+                crate::model::pine::command::NewScript::new(None, "Mine", "plot(close)"),
+            )
+            .expect("added");
+        workspace.toggle_script(chart, id);
+        // The built-in's eye and period record no step of their own.
+        workspace.charts[0].indicators.show_ema = true;
+        workspace.charts[0].indicators.ema_period = 200;
+        let as_set = workspace.charts[0].indicators;
+
+        workspace.undo(&ctx);
+        assert!(workspace.charts[0].chart.pine_instances()[0].visible);
+        assert_eq!(workspace.charts[0].indicators, as_set);
+        workspace.undo(&ctx);
+        assert!(workspace.charts[0].chart.pine_instances().is_empty());
+        assert_eq!(workspace.charts[0].indicators, as_set);
+    }
+
+    #[test]
+    fn undoing_a_script_step_keeps_the_runs_of_the_scripts_that_stay() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(17);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        let script =
+            |name: &str| crate::model::pine::command::NewScript::new(None, name, "plot(close)");
+        let kept = workspace
+            .insert_script(chart, script("Kept"))
+            .expect("added");
+        workspace
+            .insert_script(chart, script("Other"))
+            .expect("added");
+        // As the person leaves it after a run: a choice only a run's bookkeeping holds.
+        workspace.charts[0].chart.set_pine_logging(kept, false);
+
+        workspace.undo(&ctx);
+        assert_eq!(workspace.charts[0].chart.pine_instances().len(), 1);
+        assert!(!workspace.charts[0].chart.pine_logging(kept));
+    }
+
+    #[test]
     fn undoing_an_overlay_removal_keeps_the_other_overlays_pane_layout() {
-        use crate::model::DataSource;
         use crate::model::overlay::OverlayCommand;
-        let market = |s: &str| crate::model::InstrumentId::new(DataSource::Binance, s);
+        use degenview_market_core::DataSource;
+        let market = |s: &str| degenview_market_core::InstrumentId::new(DataSource::Binance, s);
         let mut workspace = empty_workspace(1);
         let a = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
         workspace.add_overlay(a, market("ETHUSDT"), None);
@@ -1149,9 +1275,9 @@ mod tests {
 
     #[test]
     fn undoing_an_overlay_removal_keeps_the_pane_order_the_user_has_now() {
-        use crate::model::DataSource;
         use crate::model::overlay::{OverlayCommand, OverlayPlacement};
-        let market = |s: &str| crate::model::InstrumentId::new(DataSource::Binance, s);
+        use degenview_market_core::DataSource;
+        let market = |s: &str| degenview_market_core::InstrumentId::new(DataSource::Binance, s);
         let mut workspace = empty_workspace(1);
         let a = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
         for symbol in ["ETHUSDT", "SOLUSDT", "XRPUSDT"] {
@@ -1182,7 +1308,7 @@ mod tests {
             .add_pine_instance(None, "First", "plot(close)");
         workspace
             .history
-            .record(chart, Snapshot::indicators_of(&workspace.charts[0]));
+            .record(chart, Snapshot::scripts_of(&workspace.charts[0]));
         workspace.charts[0]
             .chart
             .add_pine_instance(None, "Second", "plot(close)");
@@ -1216,7 +1342,7 @@ mod tests {
         });
         workspace
             .history
-            .record(chart, Snapshot::indicators_of(&workspace.charts[0]));
+            .record(chart, Snapshot::scripts_of(&workspace.charts[0]));
         workspace.charts[0].chart.set_pine_instances(Vec::new());
 
         workspace.undo(&ctx);
@@ -1225,7 +1351,7 @@ mod tests {
 
     #[test]
     fn showing_the_same_market_or_following_a_link_leaves_no_step() {
-        use crate::model::DataSource;
+        use degenview_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(13);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
@@ -1253,7 +1379,7 @@ mod tests {
 
     #[test]
     fn a_new_replacement_ends_the_redo_line() {
-        use crate::model::DataSource;
+        use degenview_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(14);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);

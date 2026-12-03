@@ -4,12 +4,14 @@
 //! resolver. The `strategy.*` reads live in `strategy::builtins::strategy_value`.
 
 use super::ta;
-use crate::model::{ChartKind, Kline};
+use crate::clock::now_ms;
+use crate::model::ChartKind;
 use crate::pine::compiler::program::SymbolInfo;
 use crate::pine::runtime::state::RuntimeState;
 use crate::pine::runtime::value::RuntimeValue;
 use crate::pine::time;
 use crate::pine::time::trading_session::MarketSessions;
+use degenview_market_core::Kline;
 
 const MILLIS_PER_DAY: i64 = 86_400_000;
 
@@ -37,7 +39,7 @@ pub fn read(name: &str, context: &MarketContext) -> Option<RuntimeValue> {
         "time_tradingday" => Some(RuntimeValue::Int(
             context.bar.open_time.div_euclid(MILLIS_PER_DAY) * MILLIS_PER_DAY,
         )),
-        "timenow" => Some(RuntimeValue::Int(now_millis())),
+        "timenow" => Some(RuntimeValue::Int(now_ms())),
         "ta.tr" => Some(
             ta::true_range_checked(context.bar, previous_close(context.state), false)
                 .map_or(RuntimeValue::Na, RuntimeValue::Float),
@@ -175,13 +177,6 @@ fn exchange_prefix(symbol: &SymbolInfo) -> Option<String> {
     }
 }
 
-fn now_millis() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_millis() as i64)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,7 +253,7 @@ mod tests {
         fixture
             .state
             .histories
-            .insert("close".to_owned(), vec![RuntimeValue::Float(9.0)]);
+            .insert("close".to_owned(), vec![RuntimeValue::Float(9.0)].into());
         // max(high, prev_close) - min(low, prev_close) = 15 - 8 = 7.
         assert_eq!(fixture.read("ta.tr"), Some(RuntimeValue::Float(7.0)));
     }

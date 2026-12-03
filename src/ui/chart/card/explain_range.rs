@@ -12,9 +12,9 @@ use eframe::egui::{self, CursorIcon, Painter, Pos2, Rect, Response};
 
 use super::navigation::{Region, Regions};
 use super::{ChartCard, View};
-use crate::model::Kline;
 use crate::ui::chart::ai_band::{self, AiRunBand};
 use crate::ui::theme;
+use degenview_market_core::Kline;
 
 /// The fewest bars a drag must cover to explain.
 const MIN_BARS: usize = 2;
@@ -96,6 +96,7 @@ impl ChartCard {
     /// One frame of the mode's pointer: starts, cancels and ends the span, and notices a click on
     /// the failed band's link. Returns whether an Escape was spent putting the mode down, so the
     /// workspace's own Escape does not also act.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn handle_explain(
         &mut self,
         ui: &egui::Ui,
@@ -103,6 +104,7 @@ impl ChartCard {
         view: Option<&View>,
         regions: &Regions,
         bars: &[Kline],
+        calendar: Option<degenview_market_core::market::bucket::Calendar>,
         live: bool,
     ) -> bool {
         let primary = egui::PointerButton::Primary;
@@ -127,7 +129,13 @@ impl ChartCard {
             return false;
         };
         let projection =
-            view.projection(regions.plot, bars, self.appearance.price_format(), ui.ctx());
+            view.projection(
+            regions.plot,
+            bars,
+            self.appearance.price_format(),
+            calendar,
+            ui.ctx(),
+        );
         self.handle_band_click(ui, response, &projection, regions.plot);
         if !live {
             return false;
@@ -207,6 +215,7 @@ impl ChartCard {
         plot: Rect,
         view: &View,
         bars: &[Kline],
+        calendar: Option<degenview_market_core::market::bucket::Calendar>,
     ) {
         let pointer = ui.input(|input| input.pointer.latest_pos());
         if let Some(drag) = self.explain.drag.filter(|drag| !drag.cancelled) {
@@ -223,7 +232,7 @@ impl ChartCard {
                 let painter = painter.with_clip_rect(plot);
                 ai_band::paint_stretch(&painter, stretch);
                 let projection =
-                    view.projection(plot, bars, self.appearance.price_format(), ui.ctx());
+                    view.projection(plot, bars, self.appearance.price_format(), calendar, ui.ctx());
                 if let Some((first, last)) = bars_between(
                     projection.index_at(drag.origin_x),
                     projection.index_at(end),
@@ -240,7 +249,8 @@ impl ChartCard {
             }
         }
         if let Some(band) = &self.explain.band {
-            let projection = view.projection(plot, bars, self.appearance.price_format(), ui.ctx());
+            let projection =
+                view.projection(plot, bars, self.appearance.price_format(), calendar, ui.ctx());
             let columns = (projection.x(band.from_ms), projection.x(band.to_ms));
             ai_band::paint(painter, plot, self.top_inset, columns, band, pointer);
         }

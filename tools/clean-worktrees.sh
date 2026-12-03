@@ -4,6 +4,7 @@
 #   tools/clean-worktrees.sh                        list every worktree, its size, and why it stays or can go
 #   tools/clean-worktrees.sh --remove-merged        remove the worktrees marked REMOVABLE (asks first)
 #   tools/clean-worktrees.sh --clean-idle 14        delete target/debug of worktrees not built for 14 days
+#   tools/clean-worktrees.sh --trim-incremental     delete the incremental caches (the bulk of every target/)
 #   tools/clean-worktrees.sh --remove-merged --yes  no prompt
 #
 # Every worktree has its own target/, and cargo never deletes old build output, so finished
@@ -12,17 +13,23 @@
 # running from it. A branch with no pull request is never removable: a worktree you made five
 # minutes ago looks exactly like a finished one. Branches are never deleted and `git worktree
 # remove` is never forced. Needs `gh` signed in to see pull requests; without it nothing is
-# marked REMOVABLE.
+# marked REMOVABLE. The checkout `git cow add` clones from is never removable either: it is detached
+# and clean, like a finished worktree, but its build output is what gives new worktrees a warm start.
 #
 # --clean-idle keeps the worktrees and deletes only target/debug (a rebuild is a few minutes), in
 # every worktree, the main one included, whose build output has not changed for that many days.
 # Use --clean-idle 0 to clear them all.
+#
+# --trim-incremental keeps everything else and deletes only `incremental/` under debug/ and release/
+# of every target*/ directory in every worktree nothing is running from. That cache is the part that
+# grows without bound (about 60% of 219 GB across 19 worktrees when this was written); the next build
+# recompiles the workspace crate once and reuses the compiled dependencies. Safe to run any time.
 set -eu
 
 cd "$(dirname "$0")/.."
 
 usage() {
-    echo "usage: tools/clean-worktrees.sh [--remove-merged | --clean-idle DAYS] [--yes]" >&2
+    echo "usage: tools/clean-worktrees.sh [--remove-merged | --clean-idle DAYS | --trim-incremental] [--yes]" >&2
     exit "${1:-2}"
 }
 
@@ -39,6 +46,7 @@ while [ $# -gt 0 ]; do
             idle_days="$1"
             case "$idle_days" in '' | *[!0-9]*) usage ;; esac
             ;;
+        --trim-incremental) mode=trim ;;
         --yes) assume_yes=1 ;;
         -h | --help) usage 0 ;;
         *) usage ;;
@@ -65,6 +73,22 @@ git worktree list --porcelain | awk '
 
 gigabytes() {
     du -sk "$1" 2>/dev/null | awk '{ printf "%.1f", $1 / 1048576 }'
+}
+
+# `git cow add` clones new worktrees from a detached checkout of its own. It is recognised the way
+# git-cow does it: any path under a .git-cow/ directory, or the one cow.base (cow.template in
+# git-cow 0.1) names, where {repo} stands for the repository's name.
+repo_name=$(git rev-parse --path-format=absolute --git-common-dir)
+repo_name=${repo_name%/.git}
+repo_name=$(basename "$repo_name" .git)
+cow_base=$(git config --get cow.base || git config --get cow.template || true)
+cow_base=$(printf '%s' "$cow_base" | sed "s|{repo}|$repo_name|g")
+case "$cow_base" in "~/"*) cow_base=$HOME/${cow_base#??} ;; esac
+cow_base=${cow_base%/}
+
+is_cow_checkout() {
+    case "$1" in */.git-cow/*) return 0 ;; esac
+    [ "$1" = "$cow_base" ]
 }
 
 # Whether anything is running from a worktree: a process with its path on the command line, or
@@ -94,6 +118,7 @@ assess() {
     verdict=KEEP
     if [ "$first" = 1 ]; then reason="main worktree"; return; fi
     if [ "$wt" = "$here" ]; then reason="you are here"; return; fi
+    if is_cow_checkout "$wt"; then reason="git-cow clones new worktrees from it"; return; fi
     case "$fl" in
         *locked*) reason="locked"; return ;;
         *bare*) reason="bare"; return ;;
@@ -213,5 +238,35 @@ idle)
         rm -rf "$wt/target/debug"
         echo "cleaned $wt/target/debug"
     done <"$tmp/idle"
+    ;;
+trim)
+    : >"$tmp/incr"
+    trim_total=0
+    while IFS="$tab" read -r wt br fl; do
+        [ -d "$wt" ] || continue
+        if in_use "$wt"; then
+            echo "skipped $wt (in use)"
+            continue
+        fi
+        for t in "$wt"/target "$wt"/target-*; do
+            [ -d "$t" ] || continue
+            for profile in debug release; do
+                [ -d "$t/$profile/incremental" ] || continue
+                echo "$t/$profile/incremental" >>"$tmp/incr"
+                trim_total=$(awk -v a="$trim_total" -v b="$(gigabytes "$t/$profile/incremental")" 'BEGIN { printf "%.1f", a + b }')
+            done
+        done
+    done <"$tmp/worktrees"
+    trim_count=$(wc -l <"$tmp/incr" | tr -d ' ')
+    if [ "$trim_count" -eq 0 ]; then
+        echo "No incremental caches to delete."
+        exit 0
+    fi
+    sed 's/^/  /' "$tmp/incr"
+    confirm "Delete $trim_count incremental cache(s), freeing about $trim_total GB?" || exit 1
+    while IFS= read -r dir; do
+        rm -rf "$dir"
+        echo "deleted $dir"
+    done <"$tmp/incr"
     ;;
 esac

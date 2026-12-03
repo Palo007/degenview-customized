@@ -29,9 +29,9 @@ impl ChartWorkspace {
 #[cfg(test)]
 mod tests {
     use crate::model::chart::arrangement::ARRANGEMENTS;
-    use crate::model::{DataSource, InstrumentId};
     use crate::workspace::ChartWorkspace;
     use crate::workspace::test_support::empty_workspace;
+    use degenview_market_core::{DataSource, InstrumentId};
     use eframe::egui;
 
     fn two_charts(ctx: &egui::Context) -> ChartWorkspace {

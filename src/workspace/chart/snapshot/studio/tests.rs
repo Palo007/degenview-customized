@@ -1,9 +1,8 @@
 //! The Studio as the workspace runs it: opened by a real selection over a real grid, driven by
 //! pointer and keyboard events and by the actions the window reports.
 
-use super::super::select_tests::{HOUR, Rig};
+use super::super::select_tests::{HOUR, Rig, wait_until};
 use super::*;
-use crate::lock::lock;
 use crate::model::Tool;
 use crate::model::chart::snapshot::framing::{Dial, Step};
 use crate::model::chart::snapshot::studio::{AspectRatio, Background, Include, StudioPrefs, Style};
@@ -12,6 +11,7 @@ use crate::service::snapshot::export::ExportError;
 use crate::store::SharedStore;
 use crate::ui::shortcut;
 use crate::workspace::test_support::rectangle;
+use degenview_market_core::lock::lock;
 use eframe::egui::{Event, Key, Modifiers, Pos2, vec2};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -117,38 +117,24 @@ fn session(rig: &Rig) -> &StudioSession {
     rig.workspace.snapshot.studio.as_ref().expect("a session")
 }
 
-/// How long a wait may take: a whole session takes about 12 s alone in a debug build, and much
-/// longer while the full suite loads every core.
-const PATIENCE: Duration = Duration::from_secs(120);
-
 /// Runs frames until the picture of what is wanted has been made, and drawn.
 fn picture(rig: &mut Rig) {
-    let deadline = std::time::Instant::now() + PATIENCE;
-    while std::time::Instant::now() < deadline {
+    wait_until("the picture was never made", || {
         rig.frame(Vec::new());
         let previews = &session(rig).previews;
-        if previews.shown().is_some() && !previews.is_busy() {
-            // The picture can land after this frame drew the preview, which then still showed
-            // "Drawing the image…": one more frame draws it, so its widget is there to find.
-            rig.frame(Vec::new());
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the picture was never made");
+        previews.shown().is_some() && !previews.is_busy()
+    });
+    // The picture can land after the frame that drew the preview, which then still showed
+    // "Drawing the image…": one more frame draws it, so its widget is there to find.
+    rig.frame(Vec::new());
 }
 
 /// Runs frames until the snapshot job ends.
 fn finished(rig: &mut Rig) {
-    let deadline = std::time::Instant::now() + PATIENCE;
-    while std::time::Instant::now() < deadline {
+    wait_until("the snapshot never finished", || {
         rig.frame(Vec::new());
-        if rig.workspace.snapshot.running.is_none() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the snapshot never finished");
+        rig.workspace.snapshot.running.is_none()
+    });
 }
 
 fn fake(rig: &mut Rig) -> Arc<Fake> {

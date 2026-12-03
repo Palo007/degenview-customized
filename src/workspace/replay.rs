@@ -1,6 +1,7 @@
 //! Replay: the bar, its timeline, and starting, stepping and stopping it.
 
 use super::ChartWorkspace;
+use crate::i18n::tr;
 use crate::model::{
     ClockCommand, ReplayCommand, ReplayEngine, ReplayError, ReplayInterval, ReplayStart,
     ReplayStatus, ReplayView,
@@ -195,17 +196,17 @@ impl ChartWorkspace {
         if timeline.is_empty() {
             self.replay.engine.stop();
             self.say(
-                format!(
-                    "Replay stopped: no {} history to replay.",
-                    self.timeframe.label()
+                tr!(
+                    "Replay stopped: no {timeframe} history to replay.",
+                    timeframe = self.timeframe.label()
                 ),
                 true,
             );
         } else if !self.replay.engine.rebase(timeline) {
             self.say(
-                format!(
-                    "{} history starts after the replay position, so the replay moved to its first bar.",
-                    self.timeframe.label()
+                tr!(
+                    "{timeframe} history starts after the replay position, so the replay moved to its first bar.",
+                    timeframe = self.timeframe.label()
                 ),
                 false,
             );
@@ -340,8 +341,9 @@ impl ChartWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{DataSource, InstrumentId, ReplaySpeed};
+    use crate::model::ReplaySpeed;
     use crate::workspace::test_support::{candle, empty_workspace};
+    use degenview_market_core::{DataSource, InstrumentId};
 
     fn rig() -> (ChartWorkspace, u64) {
         let ctx = egui::Context::default();

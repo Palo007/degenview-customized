@@ -5,15 +5,16 @@
 //! The preview never raises alerts: it only ever calls `ChartCard::set_pine_source`, which runs
 //! the script for drawing, never the alert path.
 
-use super::inputs::{InputValues, InputsStore};
+use super::inputs::InputsStore;
 use super::properties::History;
 use crate::model::pine::script::ScriptType;
-use crate::model::{DataSource, Kline, Timeframe};
 use crate::pine::compiler::program::{InputSchema, InputValue};
-use crate::service::ProviderError;
+use crate::pine::inputs::values::InputValues;
 use crate::service::work_queue::Pending;
 use crate::store::SharedStore;
 use crate::ui::ChartCard;
+use degenview_market::error::ProviderError;
+use degenview_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -69,6 +70,7 @@ impl PreviewMarket {
                 | DataSource::Bybit
                 | DataSource::Gate
                 | DataSource::Mexc
+                | DataSource::Bitvavo
                 | DataSource::BinanceUsdm
                 | DataSource::CoinGecko
                 | DataSource::DexScreener
@@ -200,21 +202,21 @@ fn inputs_path() -> Option<std::path::PathBuf> {
     if cfg!(test) {
         return None;
     }
-    crate::store::data_dir().map(|dir| dir.join("script_preview_inputs.json"))
+    crate::paths::data_dir().map(|dir| dir.join("script_preview_inputs.json"))
 }
 
 fn properties_path() -> Option<std::path::PathBuf> {
     if cfg!(test) {
         return None;
     }
-    crate::store::data_dir().map(|dir| dir.join("script_preview_properties.json"))
+    crate::paths::data_dir().map(|dir| dir.join("script_preview_properties.json"))
 }
 
 fn optimizer_path() -> Option<std::path::PathBuf> {
     if cfg!(test) {
         return None;
     }
-    crate::store::data_dir().map(|dir| dir.join("script_preview_optimizer.json"))
+    crate::paths::data_dir().map(|dir| dir.join("script_preview_optimizer.json"))
 }
 
 /// What the toolbar shows of the preview chart: its market, the last price with the change over
@@ -223,7 +225,7 @@ pub(super) struct Summary {
     pub title: String,
     pub price: Option<String>,
     pub timeframe: Timeframe,
-    pub source: DataSource,
+    pub listing: Listing,
 }
 
 impl PreviewState {
@@ -245,7 +247,7 @@ impl PreviewState {
                 format!("{price}  {}{bars}", signed_percent(change))
             }),
             timeframe: self.timeframe,
-            source: self.market.source,
+            listing: InstrumentId::new(self.market.source, self.market.ticker.as_str()).listing(),
         }
     }
 }

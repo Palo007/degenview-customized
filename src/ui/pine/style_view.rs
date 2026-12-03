@@ -4,6 +4,7 @@
 //! reads the overrides and returns the next map when something changed.
 
 use super::style_controls;
+use crate::i18n::tr;
 use crate::pine::outputs::style_overrides::{StyleAttribute, StyleKind, StyleOverrides, StyleRow};
 use crate::pine_studio::inputs::{color_from_rgba, rgba_from_color};
 use crate::ui::icons::{self, Icon};
@@ -59,7 +60,9 @@ pub fn show(
             ui.add_space(4.0);
             ui.add(
                 egui::Label::new(kit::text(
-                    "Outputs whose color the script sets bar by bar keep it; their swatch sets only the line.",
+                    tr!(
+                        "Outputs whose color the script sets bar by bar keep it; their swatch sets only the line."
+                    ),
                     size::CAPTION + 0.5,
                     REGULAR,
                     theme::text_tertiary(),
@@ -200,7 +203,7 @@ fn row_view(
                     let picked = kit::color_well(
                         ui,
                         vec2(style_controls::FULL.swatch.x - 6.0, 22.0),
-                        &format!("{} color", row.title),
+                        &tr!("{output} color", output = row.title),
                         color_from_rgba(current),
                         egui::color_picker::Alpha::OnlyBlend,
                     );
@@ -220,7 +223,7 @@ fn row_view(
     }
 
     if style.has_changes(row) {
-        let label = format!("Revert {} to the script's style", row.title);
+        let label = tr!("Revert {output} to the script's style", output = row.title);
         place(
             ui,
             revert_slot,

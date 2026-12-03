@@ -8,7 +8,7 @@
 //! written. A file stops at [MAX_BYTES] with a marker; [prune] keeps the newest [KEEP_FILES] files
 //! of the last [KEEP_DAYS] days.
 
-use crate::lock::lock;
+use degenview_market_core::lock::lock;
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io::Write;
@@ -31,7 +31,7 @@ pub const FOLDER: &str = "copilot-logs";
 
 /// The folder of all run logs.
 pub fn root() -> Option<PathBuf> {
-    crate::store::data_dir().map(|dir| dir.join(FOLDER))
+    crate::paths::data_dir().map(|dir| dir.join(FOLDER))
 }
 
 fn now_ms() -> i64 {
@@ -42,7 +42,7 @@ fn now_ms() -> i64 {
 
 /// `2026-11-23T19:46:21.606Z`.
 fn timestamp(epoch_ms: i64) -> String {
-    let whole = crate::format::iso8601(epoch_ms);
+    let whole = degenview_market_core::calendar::iso8601(epoch_ms);
     let millis = epoch_ms.rem_euclid(1000);
     format!("{}.{millis:03}Z", whole.trim_end_matches(".000Z"))
 }

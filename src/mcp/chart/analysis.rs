@@ -64,9 +64,9 @@ pub struct AnalysisData {
 /// its market: nothing of the chart's series, only where to fetch and where replay cuts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisTarget {
-    pub instrument: crate::model::InstrumentId,
+    pub instrument: degenview_market_core::InstrumentId,
     /// The workspace's timeframe, named in the notes.
-    pub chart_timeframe: crate::model::Timeframe,
+    pub chart_timeframe: degenview_market_core::Timeframe,
     /// The replay position, when replay hides the bars after it.
     pub replay_ms: Option<i64>,
 }
@@ -79,14 +79,14 @@ const FETCH_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
 /// those belong to the chart's own bars.
 pub fn fetched_data(
     target: &AnalysisTarget,
-    timeframe: crate::model::Timeframe,
-    candles: &[crate::model::Kline],
+    timeframe: degenview_market_core::Timeframe,
+    candles: &[degenview_market_core::Kline],
     window: &AnalysisWindow,
     ids: (u64, u64),
 ) -> Result<AnalysisData, McpError> {
     let label = timeframe.label();
     let symbol = target.instrument.symbol.clone();
-    let kept: Vec<&crate::model::Kline> = candles
+    let kept: Vec<&degenview_market_core::Kline> = candles
         .iter()
         .filter(|bar| {
             target
@@ -397,7 +397,7 @@ impl DegenViewMcp {
         workspace_id: u64,
         chart_id: u64,
         window: AnalysisWindow,
-        timeframe: crate::model::Timeframe,
+        timeframe: degenview_market_core::Timeframe,
     ) -> Result<AnalysisData, CallToolResult> {
         let reply = self
             .bridge
@@ -440,7 +440,7 @@ impl DegenViewMcp {
             Ok(Ok(Ok(candles))) => candles,
             Ok(Ok(Err(error))) => {
                 return Err(failure(&McpError::AppUnavailable(
-                    error.to_string().chars().take(300).collect::<String>(),
+                    crate::service::provider_message::message(&error).chars().take(300).collect::<String>(),
                 )));
             }
             Ok(Err(_)) => {

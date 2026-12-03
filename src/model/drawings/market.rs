@@ -6,6 +6,7 @@
 //! A drawing that names none is dropped on reading.
 
 use super::{Drawing, lenient};
+use degenview_market_core::InstrumentId;
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
@@ -81,6 +82,7 @@ impl<'de> Deserialize<'de> for MarketDrawings {
             let Some(market) = market_of(&value) else {
                 continue;
             };
+            let market = InstrumentId::current_key(&market).unwrap_or(market);
             drawings
                 .sets
                 .entry(market)
@@ -136,6 +138,24 @@ mod tests {
     use crate::model::drawings::label::{Folder, Label};
     use crate::model::drawings::pane::PaneRef;
     use crate::model::drawings::{Anchor, LABEL_FORMAT, MARKET_FORMAT, PANE_FORMAT, Tool};
+
+    #[test]
+    fn drawings_a_release_filed_under_a_requoted_pair_come_back_on_the_pairs_market() {
+        let mut stored = MarketDrawings::default();
+        stored.put("BINANCE:SUSDTUSDT", vec![line(1)]);
+        stored.put("BINANCE:SUSDT", vec![line(2)]);
+        stored.put("BINANCE:BTCUSDT", vec![line(3)]);
+
+        let back: MarketDrawings =
+            serde_json::from_value(serde_json::to_value(&stored).unwrap()).unwrap();
+
+        assert_eq!(back.get("BINANCE:SUSDT").len(), 2);
+        assert!(back.get("BINANCE:SUSDTUSDT").is_empty());
+        assert_eq!(back.get("BINANCE:BTCUSDT").len(), 1);
+        // Saved again, each names the market it is filed under.
+        let saved = serde_json::to_string(&back).unwrap();
+        assert!(!saved.contains("SUSDTUSDT"), "{saved}");
+    }
     use serde_json::json;
 
     fn line(id: u64) -> Drawing {
@@ -262,7 +282,10 @@ mod tests {
         let values = stored(&drawings);
         let body = |value: &Value| value.as_object().unwrap().values().next().unwrap().clone();
         assert_eq!(body(&values[0])["since"], PANE_FORMAT);
-        assert_eq!(body(&values[0])["pane"], json!({"instance": 3, "script": "RSI"}));
+        assert_eq!(
+            body(&values[0])["pane"],
+            json!({"instance": 3, "script": "RSI"})
+        );
         assert_eq!(body(&values[1])["since"], MARKET_FORMAT);
         assert!(body(&values[1]).get("pane").is_none());
         let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
@@ -284,7 +307,10 @@ mod tests {
         let newer = json!({"Shape": {"id": 9, "since": 5, "market": "BINANCE:BTCUSDT",
             "pane": {"instance": 7, "script": "rsi"}}});
         let back: MarketDrawings = serde_json::from_value(json!([newer.clone()])).unwrap();
-        assert!(matches!(back.get("BINANCE:BTCUSDT")[0], Drawing::Unreadable(_)));
+        assert!(matches!(
+            back.get("BINANCE:BTCUSDT")[0],
+            Drawing::Unreadable(_)
+        ));
         assert_eq!(stored(&back), [newer]);
     }
 

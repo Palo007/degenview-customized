@@ -368,10 +368,10 @@ fn a_default_read_of_a_long_chart_stays_small() {
     assert!(size < 20_000, "{size}");
 }
 
-fn weekly_bar(week: i64) -> crate::model::Kline {
+fn weekly_bar(week: i64) -> degenview_market_core::Kline {
     let open_time = 1_760_918_400_000 + week * 7 * 86_400_000;
     let base = 100.0 + (week % 5) as f64 * 3.0;
-    crate::model::Kline {
+    degenview_market_core::Kline {
         open_time,
         close_time: open_time + 7 * 86_400_000 - 1,
         open: base,
@@ -447,7 +447,7 @@ fn a_bad_timeframe_is_refused_naming_what_is_accepted() {
 #[test]
 fn a_fetched_window_is_cut_like_the_chart_and_reports_replay() {
     use crate::mcp::chart::analysis::{AnalysisTarget, AnalysisWindow, fetched_data};
-    use crate::model::{DataSource, InstrumentId, Timeframe};
+    use degenview_market_core::{DataSource, InstrumentId, Timeframe};
     let candles: Vec<_> = (0..10).map(weekly_bar).collect();
     let mut target = AnalysisTarget {
         instrument: InstrumentId::new(DataSource::Binance, "BTCUSDT"),

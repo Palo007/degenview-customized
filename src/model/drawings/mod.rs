@@ -19,7 +19,7 @@ pub mod style;
 pub mod template;
 pub mod tool;
 
-use crate::model::Timeframe;
+use crate::i18n::tr;
 use crate::model::alert::LineTarget;
 use crate::model::annotation::image_content::{Content, ImageData};
 use crate::model::annotation::link_card::LinkCard;
@@ -37,6 +37,7 @@ use crate::model::pattern::PatternKind;
 use crate::model::pattern::bars::BarsPattern;
 use crate::model::pattern::cycle::CycleKind;
 use crate::model::pattern::elliott::WaveKind;
+use degenview_market_core::Timeframe;
 use serde::{Deserialize, Serialize};
 
 /// The most vertices one drawing may hold: a safety limit on memory and rendering, far above
@@ -423,12 +424,12 @@ impl PitchforkVariant {
         Self::Inside,
     ];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Standard => "Original",
-            Self::Schiff => "Schiff",
-            Self::ModifiedSchiff => "Modified Schiff",
-            Self::Inside => "Inside",
+            Self::Standard => tr!("Original"),
+            Self::Schiff => tr!("Schiff"),
+            Self::ModifiedSchiff => tr!("Modified Schiff"),
+            Self::Inside => tr!("Inside"),
         }
     }
 
@@ -1729,7 +1730,11 @@ impl Drawing {
             Geometry::Image(image) => Some(image.name.clone()).filter(|name| !name.is_empty()),
             Geometry::Card { card, .. } => Some(card.summary()),
             Geometry::News { note, .. } => Some(note.summary()),
-            Geometry::Bars(pattern) => Some(format!("{} bars", pattern.bars.len())),
+            Geometry::Bars(pattern) => Some(crate::i18n::tr_n!(
+                pattern.bars.len(),
+                "{count} bar",
+                "{count} bars"
+            )),
             _ => None,
         }
     }

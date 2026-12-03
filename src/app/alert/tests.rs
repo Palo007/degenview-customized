@@ -1,6 +1,6 @@
 use super::*;
-use crate::model::DataSource;
 use crate::model::alert::AlertServiceState;
+use degenview_market_core::DataSource;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
@@ -36,7 +36,7 @@ fn an_alert_whose_save_never_reached_the_queue_is_an_error_with_no_side_effects(
     );
     let alert = Box::new(crate::model::alert::PriceAlert::new(
         crate::model::alert::AlertAsset::new(
-            crate::model::InstrumentId::new(DataSource::Binance, "BTCUSDT"),
+            degenview_market_core::InstrumentId::new(DataSource::Binance, "BTCUSDT"),
             "BTC",
             "Bitcoin",
         ),
@@ -88,8 +88,8 @@ fn a_registration_drops_the_status_query_started_before_it() {
 }
 
 fn fired_event(id: u64) -> crate::model::alert::AlertTriggerEvent {
-    use crate::model::InstrumentId;
-    use crate::model::alert::{AlertAsset, AlertCurrency, AlertDeliveryRecord, AlertEventOrigin};
+    use crate::model::alert::{AlertAsset, AlertDeliveryRecord, AlertEventOrigin};
+    use degenview_market_core::InstrumentId;
     crate::model::alert::AlertTriggerEvent {
         id,
         alert_id: 1,
@@ -100,7 +100,7 @@ fn fired_event(id: u64) -> crate::model::alert::AlertTriggerEvent {
         ),
         observed_value: 70_050.0,
         target: 70_000.0,
-        currency: AlertCurrency::Usd,
+        unit: Default::default(),
         timestamp_ms: 0,
         quote_fingerprint: "f".into(),
         origin: AlertEventOrigin::Live,

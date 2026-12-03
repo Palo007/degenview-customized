@@ -17,26 +17,27 @@ mod menu_bar;
 mod migrate_swift;
 mod open_script;
 pub(crate) mod optimizer;
-pub mod properties;
 mod preview;
 pub mod profiler;
+pub mod properties;
 mod rail;
 pub mod run_history;
 mod sheets;
 pub mod theme_preview;
 mod workspace;
 
+use crate::clock::now_ms;
 use crate::host::editor_theme::EditorThemeHost;
+use crate::i18n::tr;
 use crate::model::alert::pine::ChartKey;
 use crate::model::pine::instance::{PineInstance, StoredInput};
-use crate::model::pine::script::{
-    CompileStatus, LocalScript, ScriptDraft, ScriptId, ScriptType, now_ms,
-};
+use crate::model::pine::script::{CompileStatus, LocalScript, ScriptDraft, ScriptId, ScriptType};
 use crate::pine::compiler;
 use crate::pine::syntax::token::Limits;
 use crate::service::work_queue::Pending;
 use crate::store::SharedStore;
 use crate::store::scripts::ScriptStore;
+use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::shortcut;
 use crate::ui::theme;
 use commands::Cmd;
@@ -44,7 +45,6 @@ use editor::EditorState;
 use eframe::egui::{self, Ui};
 use library::picker::Picker;
 use library::prefs::LayoutPrefs;
-use library::registry::LibraryRegistry;
 pub use library::unsaved::{ExitDecision, ExitReason};
 use library::unsaved::{ExitPrompt, UnsavedChoice, UnsavedScript};
 use migrate_swift::swift_scripts_dir;
@@ -439,7 +439,7 @@ impl PineStudio {
     pub fn title(&self) -> String {
         match &self.open {
             Some(open) if open.editor.is_dirty() => {
-                format!("{} — Edited", open.name)
+                tr!("{name} — Edited", name = open.name)
             }
             Some(open) => open.name.clone(),
             None => "Pine Studio".to_owned(),

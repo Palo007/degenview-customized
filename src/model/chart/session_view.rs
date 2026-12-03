@@ -2,12 +2,16 @@
 //! bar outside the regular session and the countdown to the forming bar's close. Pure rules; the
 //! chart card paints them. Plan: `docs/plans/session-regular-extended.md`.
 
-use crate::model::{SessionKind, SessionMode, Timeframe};
+use crate::model::{SessionKind, SessionMode};
+
 use crate::pine::time::trading_session::MarketSessions;
 use std::ops::Range;
 
+#[cfg(test)]
 const MINUTE_MS: i64 = 60_000;
+#[cfg(test)]
 const HOUR_MS: i64 = 3_600_000;
+#[cfg(test)]
 const DAY_MS: i64 = 86_400_000;
 
 /// A run of bars of one extended session: `bars` indexes into the bars given, end exclusive.
@@ -62,60 +66,9 @@ pub fn bar_session_tag(
     sessions.classify(open_ms).and_then(session_tag)
 }
 
-/// When the forming bar that opened at `open_ms` closes: its open plus the timeframe, cut short
-/// at the end of the regular session when `regular_hours` holds the hours of a chart that shows
-/// only those (the last bar of a session ends with it).
-pub fn close_time_ms(
-    open_ms: i64,
-    timeframe: Timeframe,
-    regular_hours: Option<&MarketSessions>,
-) -> i64 {
-    let close = open_ms + timeframe.nominal_ms();
-    let Some(hours) = regular_hours.filter(|_| timeframe.is_intraday()) else {
-        return close;
-    };
-    // Sessions start and end on whole minutes.
-    let mut minute = open_ms - open_ms.rem_euclid(MINUTE_MS) + MINUTE_MS;
-    while minute < close {
-        if !hours.is_regular(minute) {
-            return minute;
-        }
-        minute += MINUTE_MS;
-    }
-    close
-}
-
-/// `mm:ss` under an hour, `hh:mm:ss` from an hour up, `Nd hh:mm` from a day up.
-pub fn remaining_text(remaining_ms: i64) -> String {
-    let remaining = remaining_ms.max(0);
-    let (days, hours) = (remaining / DAY_MS, remaining % DAY_MS / HOUR_MS);
-    let minutes = remaining % HOUR_MS / MINUTE_MS;
-    let seconds = remaining % MINUTE_MS / 1000;
-    if days > 0 {
-        format!("{days}d {hours:02}:{minutes:02}")
-    } else if hours > 0 {
-        format!("{hours:02}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes:02}:{seconds:02}")
-    }
-}
-
-/// The countdown to the forming bar's close; `None` once that time has passed (the bar is stale:
-/// the market is closed or the data is old).
-pub fn countdown_text(
-    open_ms: i64,
-    timeframe: Timeframe,
-    regular_hours: Option<&MarketSessions>,
-    now_ms: i64,
-) -> Option<String> {
-    let remaining = close_time_ms(open_ms, timeframe, regular_hours) - now_ms;
-    (remaining > 0).then(|| remaining_text(remaining))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::TimeUnit;
 
     /// Tuesday 2024-01-02 00:00 UTC; New York is five hours behind in January.
     const DAY: i64 = 1_704_153_600_000;
@@ -125,10 +78,6 @@ mod tests {
 
     fn stock() -> MarketSessions {
         MarketSessions::for_kind("stock")
-    }
-
-    fn timeframe(count: u16, unit: TimeUnit) -> Timeframe {
-        Timeframe::new(count, unit).unwrap()
     }
 
     #[test]
@@ -221,94 +170,6 @@ mod tests {
         assert_eq!(tag(SessionMode::Regular, new_york(5, 0)), None);
         assert_eq!(
             bar_session_tag(None, SessionMode::Extended, new_york(5, 0)),
-            None
-        );
-    }
-
-    #[test]
-    fn the_remaining_time_reads_by_how_much_is_left() {
-        assert_eq!(remaining_text(0), "00:00");
-        assert_eq!(remaining_text(59_999), "00:59");
-        assert_eq!(remaining_text(61_000), "01:01");
-        assert_eq!(remaining_text(HOUR_MS), "01:00:00");
-        assert_eq!(
-            remaining_text(23 * HOUR_MS + 59 * MINUTE_MS + 59_000),
-            "23:59:59"
-        );
-        assert_eq!(remaining_text(DAY_MS), "1d 00:00");
-        assert_eq!(
-            remaining_text(3 * DAY_MS + 5 * HOUR_MS + 7 * MINUTE_MS),
-            "3d 05:07"
-        );
-        assert_eq!(remaining_text(-5), "00:00");
-    }
-
-    #[test]
-    fn a_bar_closes_a_timeframe_after_it_opens() {
-        let open = new_york(11, 0);
-        assert_eq!(
-            close_time_ms(open, timeframe(15, TimeUnit::Minute), None),
-            open + 15 * MINUTE_MS
-        );
-        assert_eq!(
-            close_time_ms(open, timeframe(1, TimeUnit::Day), None),
-            open + DAY_MS
-        );
-    }
-
-    #[test]
-    fn the_last_bar_of_a_regular_session_closes_with_the_session() {
-        let hours = stock();
-        let hourly = timeframe(1, TimeUnit::Hour);
-        // 15:30 + 1h would reach 16:30; the session ends at 16:00.
-        assert_eq!(
-            close_time_ms(new_york(15, 30), hourly, Some(&hours)),
-            new_york(16, 0)
-        );
-        assert_eq!(
-            close_time_ms(new_york(10, 30), hourly, Some(&hours)),
-            new_york(11, 30)
-        );
-        // A daily bar is not cut, nor is a chart that shows the extended hours (no hours given).
-        assert_eq!(
-            close_time_ms(new_york(9, 30), timeframe(1, TimeUnit::Day), Some(&hours)),
-            new_york(9, 30) + DAY_MS
-        );
-        assert_eq!(
-            close_time_ms(new_york(15, 30), hourly, None),
-            new_york(16, 30)
-        );
-        // Round the clock markets have no end to cut at.
-        let crypto = MarketSessions::for_kind("crypto");
-        assert_eq!(
-            close_time_ms(new_york(15, 30), hourly, Some(&crypto)),
-            new_york(16, 30)
-        );
-    }
-
-    #[test]
-    fn the_countdown_is_hidden_once_the_bar_should_have_closed() {
-        let five = timeframe(5, TimeUnit::Minute);
-        let open = new_york(11, 0);
-        assert_eq!(
-            countdown_text(open, five, None, open + MINUTE_MS + 500).as_deref(),
-            Some("03:59")
-        );
-        assert_eq!(countdown_text(open, five, None, open + 5 * MINUTE_MS), None);
-        assert_eq!(countdown_text(open, five, None, open + DAY_MS), None);
-    }
-
-    #[test]
-    fn the_countdown_of_the_last_regular_bar_ends_at_the_bell() {
-        let hours = stock();
-        let hourly = timeframe(1, TimeUnit::Hour);
-        let now = new_york(15, 45);
-        assert_eq!(
-            countdown_text(new_york(15, 30), hourly, Some(&hours), now).as_deref(),
-            Some("15:00")
-        );
-        assert_eq!(
-            countdown_text(new_york(15, 30), hourly, Some(&hours), new_york(16, 5)),
             None
         );
     }

@@ -1,6 +1,7 @@
 use super::*;
+use crate::model::BuiltIn;
 use crate::model::tradingview::{fixtures, parse};
-use crate::model::{BuiltIn, DataSource, InstrumentId};
+use degenview_market_core::{DataSource, InstrumentId};
 
 fn library() -> Library {
     parse::library(fixtures::documents())
@@ -62,9 +63,7 @@ fn a_layout_becomes_charts_in_its_grid_with_their_drawings() {
     let btc = &layout.charts[0];
     assert_eq!(btc.source, DataSource::Binance);
     assert_eq!(btc.overlays.len(), 1);
-    // Local RSI is native (origin ships it as a bundled Pine script).
-    assert_eq!(btc.pine_instances.len(), 0, "RSI is the native indicator");
-    assert!(BuiltIn::Rsi.applied(&btc.indicators));
+    assert_eq!(btc.pine_instances.len(), 1, "RSI is the bundled script");
     let key = InstrumentId::new(DataSource::Binance, "BTCUSDT").key();
     assert_eq!(btc.drawings.get(&key).len(), 2);
     assert_eq!(layout.drawings, 2);

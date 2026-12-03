@@ -2,7 +2,9 @@
 //! group, then one group per input the optimizer can vary), the request parts those settings stand
 //! for, and the panel that holds a run's rows. Behaviour (polling a run, saving, switching script)
 //! is added around these types; nothing here starts a thread.
-use super::inputs::{InputValues, InputsStore};
+use super::inputs::InputsStore;
+use crate::i18n::tr;
+use crate::pine::inputs::values::InputValues;
 use crate::host::pine::optimize::{
     Event, Job, OptimizeError, PickJob, Progress, Request, Summary, start, start_pick,
 };
@@ -145,6 +147,20 @@ fn number_value(x: f64, int: bool) -> InputValue {
     }
 }
 
+/// What a figure to rank by is called in the form.
+pub(crate) fn metric_label(metric: Metric) -> &'static str {
+    match metric {
+        Metric::NetProfit => tr!("Net profit"),
+        Metric::NetPercent => tr!("Net profit %"),
+        Metric::ProfitFactor => tr!("Profit factor"),
+        Metric::Sharpe => tr!("Sharpe"),
+        Metric::Sortino => tr!("Sortino"),
+        Metric::WinRate => tr!("Win rate"),
+        Metric::MaxDrawdown => tr!("Max drawdown"),
+        Metric::ReturnOverDrawdown => tr!("Return / drawdown"),
+    }
+}
+
 /// The settings form for a script whose inputs are `script`: the search group, then one group
 /// per input the optimizer can vary, with the range it starts on.
 pub fn schema(script: &InputSchema) -> InputSchema {
@@ -152,48 +168,48 @@ pub fn schema(script: &InputSchema) -> InputSchema {
         choice(
             definition(
                 METRIC,
-                "Maximise",
-                "The figure to rank the combinations by.",
-                "Search",
+                tr!("Maximise"),
+                tr!("The figure to rank the combinations by."),
+                tr!("Search"),
                 ValueType::String,
                 InputValue::String(Metric::default().key().into()),
             ),
-            &Metric::ALL.map(|m| (m.key(), m.title())),
+            &Metric::ALL.map(|m| (m.key(), metric_label(m))),
         ),
         choice(
             definition(
                 SEARCH,
-                "Search",
-                "Grid tries every combination; random tries a sample of them.",
-                "Search",
+                tr!("Search"),
+                tr!("Grid tries every combination; random tries a sample of them."),
+                tr!("Search"),
                 ValueType::String,
                 InputValue::String(GRID.into()),
             ),
-            &[(GRID, "Grid"), (RANDOM, "Random")],
+            &[(GRID, tr!("Grid")), (RANDOM, tr!("Random"))],
         ),
         int_input(
             SAMPLES,
-            "Samples",
-            "How many random combinations to try.",
-            "Search",
+            tr!("Samples"),
+            tr!("How many random combinations to try."),
+            tr!("Search"),
             DEFAULT_SAMPLES,
             1.0,
             MAX_COMBINATIONS as f64,
         ),
         int_input(
             MIN_TRADES,
-            "Minimum trades",
-            "A combination with fewer trades is never called the best.",
-            "Search",
+            tr!("Minimum trades"),
+            tr!("A combination with fewer trades is never called the best."),
+            tr!("Search"),
             DEFAULT_MIN_TRADES,
             0.0,
             1000.0,
         ),
         int_input(
             IN_SAMPLE,
-            "In-sample %",
-            "Rank on this share of the bars and show the rest as a check. 0 turns it off.",
-            "Search",
+            tr!("In-sample %"),
+            tr!("Rank on this share of the bars and show the rest as a check. 0 turns it off."),
+            tr!("Search"),
             usize::from(DEFAULT_IN_SAMPLE),
             0.0,
             90.0,
@@ -206,8 +222,8 @@ pub fn schema(script: &InputSchema) -> InputSchema {
         let group = title_of(def);
         inputs.push(definition(
             &opt_key(&def.id),
-            &format!("Optimize {group}"),
-            "Try several values of this input.",
+            &tr!("Optimize {group}", group = group),
+            tr!("Try several values of this input."),
             &group,
             ValueType::Bool,
             InputValue::Bool(false),
@@ -225,9 +241,14 @@ pub fn schema(script: &InputSchema) -> InputSchema {
                 ValueType::Float
             };
             for (key, title, tip, value) in [
-                (from_key(&def.id), "From", "The first value.", from),
-                (to_key(&def.id), "To", "The last value.", to),
-                (step_key(&def.id), "Step", "The gap between values.", step),
+                (from_key(&def.id), tr!("From"), tr!("The first value."), from),
+                (to_key(&def.id), tr!("To"), tr!("The last value."), to),
+                (
+                    step_key(&def.id),
+                    tr!("Step"),
+                    tr!("The gap between values."),
+                    step,
+                ),
             ] {
                 inputs.push(definition(
                     &key,
@@ -486,7 +507,7 @@ impl OptimizerPanel {
 
     /// Keeps the settings that still fit the script's inputs (after an edit of the script).
     pub fn prune(&mut self, script: &InputSchema) {
-        let pruned = super::inputs::prune_values(&self.values, &schema(script));
+        let pruned = crate::pine::inputs::values::prune_values(&self.values, &schema(script));
         self.set_values(pruned);
     }
 
@@ -767,7 +788,7 @@ mod tests {
     use super::*;
     use crate::pine::compiler;
     use crate::pine::syntax::token::Limits;
-    use crate::pine_studio::library::registry::LibraryRegistry;
+    use crate::store::scripts::registry::LibraryRegistry;
 
     const CROSS: &str = "//@version=6\nstrategy(\"T\", overlay = true)\nlen = input.int(5, \"Len\")\nlen2 = input.int(12, \"Slow\")\nfast = ta.sma(close, len)\nslow = ta.sma(close, len2)\nif ta.crossover(fast, slow)\n    strategy.entry(\"L\", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close(\"L\")\n";
 
@@ -962,9 +983,9 @@ mod tests {
     const RUN_SOURCE: &str = "//@version=6\nstrategy(\"T\", overlay = true)\nlen = input.int(5, \"Len\")\nfast = ta.sma(close, len)\nslow = ta.sma(close, 12)\nif ta.crossover(fast, slow)\n    strategy.entry(\"L\", strategy.long)\nif ta.crossunder(fast, slow)\n    strategy.close(\"L\")\n";
 
     fn run_request(values: &InputValues) -> (InputSchema, Request) {
-        use crate::model::Kline;
         use crate::pine::syntax::token::Limits;
-        use crate::pine_studio::library::registry::LibraryRegistry;
+        use crate::store::scripts::registry::LibraryRegistry;
+        use degenview_market_core::Kline;
         let program =
             crate::pine::compiler::compile(RUN_SOURCE, Limits::default(), &LibraryRegistry);
         let schema = program.input_schema;

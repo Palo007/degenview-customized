@@ -6,12 +6,12 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use super::{INTERNAL_PREFIX, IntrabarObject, RunError, STRATEGY_SERIES, Session};
-use crate::model::Kline;
 use crate::pine::runtime::fast_hash::FastMap;
 use crate::pine::runtime::types::RuntimeContext;
 use crate::pine::runtime::value::{RefKind, RuntimeValue};
 use crate::pine::strategy::builtins;
 use crate::pine::{Diagnostic, DiagnosticCategory, SourceRange};
+use degenview_market_core::Kline;
 
 impl Session {
     /// Keeps what a `varip` variable points at, the `varip` fields of every object, and everything
@@ -146,12 +146,7 @@ impl Session {
 
     /// Records the bar in every history. `builtins` are values of builtin variables the script
     /// indexes (see `read_history_builtins`); a plain call from elsewhere passes none.
-    pub(crate) fn commit_histories(
-        &mut self,
-        bar: Kline,
-        releasing_committed: bool,
-        builtins: Vec<(String, RuntimeValue)>,
-    ) {
+    pub(crate) fn commit_histories(&mut self, bar: Kline, builtins: Vec<(String, RuntimeValue)>) {
         let mut series: FastMap<String, RuntimeValue> = FastMap::default();
         series.insert("open".to_owned(), RuntimeValue::Float(bar.open));
         series.insert("high".to_owned(), RuntimeValue::Float(bar.high));
@@ -173,7 +168,7 @@ impl Session {
         series.insert("time".to_owned(), RuntimeValue::Int(bar.open_time));
         series.insert(
             "time_close".to_owned(),
-            RuntimeValue::Int(bar.open_time + (self.bar_seconds * 1000.0) as i64),
+            RuntimeValue::Int(self.bar_end(&bar)),
         );
         series.insert(
             "bar_index".to_owned(),
@@ -191,9 +186,6 @@ impl Session {
         }
 
         let mut histories = std::mem::take(&mut self.working.histories);
-        if releasing_committed {
-            self.committed.histories.clear();
-        }
         let builtin: HashSet<String> = series.keys().cloned().collect();
         let own = self
             .working

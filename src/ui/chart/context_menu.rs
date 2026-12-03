@@ -180,6 +180,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::ToggleSessionStats => Icon::ChartUptrend,
         Command::TogglePositionLines => Icon::Eye,
         Command::ExplainRange => Icon::Sparkles,
+        Command::OpenFinancials => Icon::BarChart,
         Command::ApplyTemplate(_) => Icon::Palette,
         Command::SaveTemplate => Icon::Plus,
         Command::ManageTemplates => Icon::Sliders,
@@ -853,7 +854,7 @@ mod tests {
         let context = ChartContext {
             chart_id: 1,
             symbol: "BTCUSDT".to_owned(),
-            source: crate::model::DataSource::Binance,
+            source: degenview_market_core::DataSource::Binance,
             time_ms: None,
             price: None,
             target: Target::Pane { instance: 1 },
@@ -869,6 +870,7 @@ mod tests {
                     order: crate::model::pine::instance::VisualOrder::Script,
                     fit_visible,
                     scale_adjusted,
+                    has_points: true,
                 }),
                 ..Facts::default()
             };
@@ -904,7 +906,7 @@ mod tests {
         let context = ChartContext {
             chart_id: 1,
             symbol: "BTCUSDT".to_owned(),
-            source: crate::model::DataSource::Binance,
+            source: degenview_market_core::DataSource::Binance,
             time_ms: Some(1_700_000_000_000),
             price: Some(118_151.0),
             target: Target::PlusButton,
@@ -946,5 +948,21 @@ mod tests {
         // A heading is never a focus stop.
         assert_eq!(step_focus(&entries, None, 1), Some(1));
         assert_eq!(step_focus(&entries, Some(1), 1), Some(1));
+    }
+
+    #[test]
+    fn the_financials_row_has_an_icon_like_the_utilities_around_it() {
+        let row = Item {
+            command: Some(Command::OpenFinancials),
+            label: "Financials…".to_owned(),
+            hint: None,
+            disabled: None,
+            checked: false,
+            current: false,
+            glyph: None,
+            destructive: false,
+            children: Vec::new(),
+        };
+        assert!(icon_for(&row).is_some());
     }
 }

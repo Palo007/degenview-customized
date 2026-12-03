@@ -4,11 +4,11 @@
 
 use std::collections::HashSet;
 
-use crate::model::Kline;
 use crate::model::paper::engine::PaperTradingEngine;
 use crate::model::paper::{
     PaperAccount, PaperAccountSettings, PaperCurrency, PaperQuote, PaperTradingSnapshot,
 };
+use degenview_market_core::Kline;
 
 /// The id of the one account a replay has.
 pub const REPLAY_ACCOUNT_ID: u64 = 1;
@@ -99,11 +99,11 @@ impl PaperTradingEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DataSource;
     use crate::model::paper::{
         PaperInstrument, PaperOrderRequest, PaperOrderSide, PaperOrderStatus, PaperOrderType,
         PaperTimeInForce,
     };
+    use degenview_market_core::DataSource;
 
     fn bar(open: f64, high: f64, low: f64, close: f64) -> Kline {
         bar_at(3_000, open, high, low, close)

@@ -3,10 +3,10 @@
 //! cleared meanwhile is not brought back by a copy the panel kept in memory.
 
 use super::{Chat, KEY, Library, Pending};
-use crate::lock::lock;
 use crate::model::copilot::{Pick, SessionSummary, UsageTotals};
 use crate::pine_studio::ai::prompt::Turn;
 use crate::store::{SharedStore, Store};
+use degenview_market_core::lock::lock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// The most chats the menu lists.

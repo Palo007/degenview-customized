@@ -412,8 +412,8 @@ pub struct AppliedPineInfo {
     pub visible: bool,
     /// SHA-256 of the source this instance runs (its own copy, taken when it was applied).
     pub source_hash: String,
-    /// `ok`, `error` (the last run failed) or `not_run` (the chart has not computed it yet:
-    /// scripts run only while their chart is drawn).
+    /// `ok`, `error` (the last run failed) or `not_run` (the chart has not computed the script
+    /// with these inputs on its current bars yet: scripts run only while their chart is drawn).
     pub run_status: RunStatus,
     pub error: Option<PineDiagnosticInfo>,
     /// Known once it has run.
@@ -434,6 +434,10 @@ pub struct PineInstanceChangeResult {
     /// `added`, `updated`, `unchanged` or `removed`.
     pub status: InstanceStatus,
     pub instance_id: String,
+    /// For an added script: the inputs it marks `confirm` that got no value and run at their
+    /// defaults (the app would have asked a person for them).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub confirm_inputs_at_default: Vec<String>,
     /// The scripts on the chart afterwards. A script runs once its chart draws it, so a new or
     /// changed one reads `not_run` until then.
     pub chart: AppliedPineList,
@@ -665,22 +669,20 @@ pub struct PineEditResult {
     pub compile_warning: Option<String>,
 }
 
-/// The built-in indicators the app actually has, from the same list the chart menu uses.
+/// The indicators `degenview_add_indicator` takes: the built-ins and RSI, the bundled one that
+/// stands with them.
 pub fn indicator_catalog() -> Vec<IndicatorSpecInfo> {
     use crate::model::{
         BOLLINGER_MULTIPLIER, BOLLINGER_PERIOD, BuiltIn, EMA_DEFAULT_PERIOD, EMA_PERIODS,
-        RSI_OVERBOUGHT, RSI_OVERSOLD, RSI_PERIOD, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD,
+        SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD,
     };
-    BuiltIn::ALL
+    let mut specs: Vec<IndicatorSpecInfo> = BuiltIn::ALL
         .into_iter()
         .map(|kind| IndicatorSpecInfo {
             id: kind.id().to_owned(),
             title: kind.menu_title().to_owned(),
             description: match kind {
                 BuiltIn::Volume => "Traded volume bars under the price.".to_owned(),
-                BuiltIn::Rsi => format!(
-                    "Relative Strength Index over {RSI_PERIOD} periods, with {RSI_OVERSOLD}/{RSI_OVERBOUGHT} levels. Fixed settings."
-                ),
                 BuiltIn::Ema => "Exponential moving average of closes.".to_owned(),
                 BuiltIn::Bollinger => format!(
                     "Bollinger Bands: {BOLLINGER_PERIOD}-period average with bands {BOLLINGER_MULTIPLIER} standard deviations out. Fixed settings."
@@ -710,7 +712,21 @@ pub fn indicator_catalog() -> Vec<IndicatorSpecInfo> {
                 Vec::new()
             },
         })
-        .collect()
+        .collect();
+    // RSI is a bundled Pine indicator with a pane of its own, listed where it always was.
+    specs.insert(
+        1,
+        IndicatorSpecInfo {
+            id: "rsi".to_owned(),
+            title: "RSI".to_owned(),
+            description: "Relative Strength Index over 14 periods, with 30/70 levels, in a pane of its own. Fixed settings."
+                .to_owned(),
+            placement: IndicatorPlacement::Pane,
+            chart_types: vec!["candles".to_owned(), "line".to_owned()],
+            parameters: Vec::new(),
+        },
+    );
+    specs
 }
 
 #[cfg(test)]

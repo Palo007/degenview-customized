@@ -16,7 +16,7 @@ const MARGIN_X: f32 = 12.0;
 const MARGIN_Y: f32 = 8.0;
 const RADIUS: f32 = 8.0;
 /// Space between a cell's edge and its content.
-const CELL_PAD: f32 = 10.0;
+pub const CELL_PAD: f32 = 10.0;
 /// The footer bar under the table (`kit::footer_bar`'s height), which the table leaves room for.
 pub const FOOTER_HEIGHT: f32 = 45.0;
 

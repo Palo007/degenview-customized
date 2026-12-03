@@ -1,7 +1,8 @@
 use super::*;
-use crate::model::DataSource;
+use crate::clock::now_ms;
 use crate::model::paper::{PaperInstrument, PaperOrderStatus};
 use crate::store::Store;
+use degenview_market_core::DataSource;
 use std::sync::{Arc, Mutex};
 
 fn store() -> SharedStore {
@@ -47,7 +48,7 @@ fn a_tick_that_fills_nothing_changes_no_list_and_saves_nothing() {
         timestamp,
         is_market_open: true,
     };
-    let now = crate::model::watchlist::now_ms();
+    let now = crate::clock::now_ms();
     let before = host.revision();
     host.process_quote(tick(100.0, now)).unwrap();
     host.process_quote(tick(101.0, now + 1)).unwrap();
@@ -128,7 +129,7 @@ fn paper_host_cost() {
         let mut host = PaperHost::load(store.clone());
         let id = account(&mut host);
         let key = "Binance:BTCUSDT";
-        let now = crate::model::watchlist::now_ms();
+        let now = crate::clock::now_ms();
         let tick = |last: f64, n: i64| PaperQuote {
             instrument_key: key.to_owned(),
             bid: Some(last - 0.5),
@@ -200,7 +201,7 @@ fn tracks_only_instruments_with_a_working_order_or_a_position() {
         bid: None,
         ask: None,
         last: Some(100.0),
-        timestamp: crate::model::watchlist::now_ms(),
+        timestamp: crate::clock::now_ms(),
         is_market_open: true,
     })
     .unwrap();
@@ -509,13 +510,6 @@ fn restored_quotes_are_discarded_as_stale() {
     assert!(restored.snapshot().quotes.is_empty());
 }
 
-fn now_ms() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_millis() as i64)
-}
-
 mod fill_sound {
     use super::*;
     use crate::model::paper::prefs::PaperPrefs;
@@ -674,9 +668,94 @@ mod fill_sound {
     }
 }
 
+#[test]
+fn the_owner_line_follows_the_language_and_keeps_the_mac_name() {
+    use crate::i18n::{Locale, with_locale};
+    use crate::store::sync::Elsewhere;
+    let named = Elsewhere {
+        name: "Studio".to_owned(),
+        paused: false,
+    };
+    let english = owner_text(&named);
+    let pseudo = with_locale(Locale::PSEUDO, || owner_text(&named));
+    assert_ne!(english, pseudo);
+    assert!(pseudo.contains("Studio"));
+}
+
+/// A dollar account holding a euro position, as a build that priced every market in dollars saved
+/// it.
+fn save_euro_position_in_a_dollar_account(store: &SharedStore) -> u64 {
+    let mut host = PaperHost::load(store.clone());
+    let id = host
+        .create_account(
+            "Euro",
+            PaperCurrency::Eur,
+            100_000.0,
+            PaperAccountSettings::default(),
+        )
+        .unwrap();
+    host.process_quote(PaperQuote {
+        instrument_key: "Coinbase:BTC-EUR".to_owned(),
+        bid: None,
+        ask: None,
+        last: Some(55_197.0),
+        timestamp: now_ms(),
+        is_market_open: true,
+    })
+    .unwrap();
+    let mut request = market_request(id);
+    request.instrument = PaperInstrument::chart("BTC-EUR", "BTC-EUR", DataSource::Coinbase);
+    request.quantity = 0.1;
+    host.submit(request).unwrap();
+    let mut snapshot = host.snapshot().clone();
+    snapshot.accounts[0].base_currency = PaperCurrency::Usd;
+    store.lock().unwrap().save_paper_trading(&snapshot).unwrap();
+    id
+}
+
+#[test]
+fn loading_retires_a_position_in_another_currency_and_saves_it() {
+    let store = store();
+    let id = save_euro_position_in_a_dollar_account(&store);
+
+    let host = PaperHost::load(store.clone());
+
+    assert!(host.snapshot().positions.is_empty());
+    assert_eq!(host.metrics(id).position_margin, 0.0);
+    assert!(host.last_error().is_none());
+    assert!(
+        store
+            .lock()
+            .unwrap()
+            .paper_trading()
+            .unwrap()
+            .positions
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_mirror_is_left_alone_until_it_is_taken_over() {
+    let store = store();
+    let id = save_euro_position_in_a_dollar_account(&store);
+    store
+        .lock()
+        .unwrap()
+        .set_paper_owner(&id.to_string(), Some("other-mac"))
+        .unwrap();
+
+    let mut host = PaperHost::load(store.clone());
+    assert_eq!(host.snapshot().positions.len(), 1);
+
+    // Any action takes the account over, and the sweep runs first.
+    host.submit(market_request(id)).unwrap_err();
+    assert!(host.snapshot().positions.is_empty());
+    assert!(host.owned_elsewhere(id).is_none());
+}
+
 mod replay {
     use super::*;
-    use crate::model::Kline;
+    use degenview_market_core::Kline;
 
     fn key() -> String {
         market_request(1).instrument.key

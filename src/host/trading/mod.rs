@@ -19,7 +19,6 @@ use std::sync::{Arc, Mutex};
 
 use super::broker::{BrokerHost, Connection, Operation};
 use super::paper::PaperHost;
-use crate::lock::lock;
 use crate::model::broker::prefs::BrokerPrefs;
 use crate::model::broker::venue::TradingVenue;
 use crate::model::paper::prefs::PaperPrefs;
@@ -30,6 +29,7 @@ use crate::trading::model::VenueInfo;
 use crate::trading::paper::backend::PaperBackend;
 use crate::trading::prefs::{ChartTradingPrefs, KEY as CHART_PREFS_KEY, ORDER_SIZES_KEY};
 use crate::trading::task::Task;
+use degenview_market_core::lock::lock;
 
 /// The venues the user enabled, as their ids (`paper`, or a broker's id).
 pub const ENABLED_KEY: &str = "trading.enabled";

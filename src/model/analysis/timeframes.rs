@@ -2,7 +2,7 @@
 //! backdrop, a middle one, and the lower one to time it. Pure; `degenview_chart_features` reads
 //! each with its `timeframe` argument.
 
-use crate::model::Timeframe;
+use degenview_market_core::Timeframe;
 
 /// The rungs the picker climbs, shortest first. 30m is left out: it sits between two rungs that
 /// already span it, and the chart's own timeframe is always kept as it is.

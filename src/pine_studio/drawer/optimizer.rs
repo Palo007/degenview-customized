@@ -3,8 +3,10 @@
 //! modules, called from here. Everything is borrowed from `optimizer::View`; what the user asks for
 //! comes back as `Action`s for the preview to carry out.
 
+use crate::i18n::tr;
 use super::tab_chrome as chrome;
-use crate::pine_studio::inputs::{self, InputValues};
+use crate::pine_studio::inputs;
+use crate::pine::inputs::values::InputValues;
 use crate::pine_studio::optimizer::{Action, RunNote, View};
 use crate::service::fx::day_key;
 use crate::ui::kit::loading::LoadingIndicator;
@@ -29,11 +31,11 @@ pub(super) fn show(ui: &mut Ui, view: &View) -> Vec<Action> {
         ));
         return actions;
     }
-    let edits = inputs::cards(ui, &view.schema, view.values);
+    let edits = inputs::cards(ui, &view.schema, view.values, |_| true);
     if !edits.is_empty() {
         let mut next: InputValues = view.values.clone();
         for edit in edits {
-            inputs::apply_edit(&mut next, &view.schema, edit);
+            crate::pine::inputs::values::apply_edit(&mut next, &view.schema, edit);
         }
         if next != *view.values {
             actions.push(Action::Edit(next));
@@ -76,7 +78,7 @@ fn run_row(ui: &mut Ui, view: &View, actions: &mut Vec<Action>) {
                     (_, Err(message)) => Some(message.clone()),
                     _ => None,
                 };
-                let response = kit::push_button(ui, None, "Run", blocked.is_none());
+                let response = kit::push_button(ui, None, tr!("Run"), blocked.is_none());
                 if let Some(reason) = &blocked {
                     response.on_disabled_hover_text(reason);
                 } else if response.clicked() {
@@ -149,10 +151,10 @@ pub(super) fn thousands(n: usize) -> String {
 }
 
 fn estimate_text(combinations: usize, runs: usize) -> String {
-    format!(
-        "{} combinations \u{b7} {} runs",
-        thousands(combinations),
-        thousands(runs)
+    tr!(
+        "{combinations} combinations · {runs} runs",
+        combinations = thousands(combinations),
+        runs = thousands(runs)
     )
 }
 

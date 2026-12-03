@@ -7,11 +7,12 @@ use super::ChartWorkspace;
 use crate::host::depth::DepthHost;
 use crate::host::liquidation::LiquidationHost;
 use crate::host::taker_flow::TakerFlowHost;
-use crate::model::depth::{DepthMarket, market_of};
-use crate::model::taker_flow::asset_of;
 use crate::ui::market_flow::{
     self, Action, Body, BookBody, BookFeed, FlowBody, MarketFlowState, Mode,
 };
+use degenview_market_core::VenueSymbol;
+use degenview_market_core::depth::{DepthMarket, market_of};
+use degenview_market_core::taker_flow::asset_of;
 use eframe::egui;
 
 /// The feeds every window shares, one per mode.
@@ -60,13 +61,16 @@ impl ChartWorkspace {
     /// The asset the focused chart's market is of, when it is a crypto one.
     fn focused_flow_asset(&self) -> Option<String> {
         let chart = self.focused_market_chart()?;
-        asset_of(chart.source, &chart.symbol)
+        // A Binance Futures chart is the Binance perpetual's.
+        let market = crate::service::aliased(&VenueSymbol::new(chart.source, &chart.symbol));
+        asset_of(market.source(), market.as_str())
     }
 
     /// The focused chart's market, when its exchange sends an order book.
     fn focused_depth_market(&self) -> Option<DepthMarket> {
         let instrument = self.focused_instrument()?;
-        market_of(instrument.source, &instrument.symbol)
+        let market = crate::service::aliased(&VenueSymbol::new(instrument.source, &instrument.symbol));
+        market_of(market.source(), market.as_str())
     }
 
     /// The panel at the right while it is shown.
@@ -115,6 +119,7 @@ impl ChartWorkspace {
                     .map(|(market, snapshot)| BookFeed {
                         venue: market.venue,
                         symbol: &market.symbol,
+                        quote: market.quote.as_deref(),
                         snapshot,
                     });
                 dock(ui, id, &mut pane.view, &Body::Book(BookBody { feed }))

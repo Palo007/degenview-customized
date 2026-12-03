@@ -10,18 +10,20 @@ pub mod elliott_plan;
 pub mod news;
 pub mod tools;
 
+use crate::i18n::tr_n;
 use crate::mcp::chart::control::{REMOVE_CHART, SET_CHART_TYPE, SET_TIMEFRAME};
 use crate::mcp::chart::drawings::{DrawingEdit, NewDrawing};
 use crate::mcp::chart::news::NewNewsNote;
-use crate::mcp::confirm::{Confirm, Gate};
+use crate::mcp::confirm::{Confirm, Gate, Operation};
 use crate::mcp::indicator::ReadingRequest;
 use crate::mcp::indicator::tools::REMOVE_INDICATOR;
 use crate::mcp::session_stats::Query;
 use crate::mcp::tools::{
     ADD_CHART, ADD_DRAWINGS, ADD_INDICATOR, ADD_NEWS_NOTES, CLEAR_AI_DRAWINGS, DELETE_DRAWINGS,
-    UPDATE_DRAWING,
+    McpIndicator, UPDATE_DRAWING,
 };
-use crate::model::{BuiltIn, ChartType, InstrumentId, Timeframe};
+use crate::model::ChartType;
+use degenview_market_core::{InstrumentId, Timeframe};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChartCommand {
@@ -36,14 +38,14 @@ pub enum ChartCommand {
     ApplyIndicator {
         workspace_id: u64,
         chart_id: u64,
-        indicator: BuiltIn,
+        indicator: McpIndicator,
         ema_period: Option<usize>,
     },
     /// Takes a built-in indicator off a chart.
     RemoveIndicator {
         workspace_id: u64,
         chart_id: u64,
-        indicator: BuiltIn,
+        indicator: McpIndicator,
     },
     /// Built-in indicator readings over a chart's candles.
     GetIndicatorValues {
@@ -157,44 +159,31 @@ impl Confirm for ChartCommand {
         }
     }
 
-    fn plain_summary(&self) -> Option<(String, String)> {
+    fn plain_summary(&self) -> Option<(Operation, String)> {
         Some(match self {
-            Self::AddChart { instrument, .. } => {
-                ("Add a chart".to_owned(), instrument.symbol.clone())
+            Self::AddChart { instrument, .. } => (Operation::AddChart, instrument.symbol.clone()),
+            Self::ApplyIndicator { indicator, .. } => {
+                (Operation::AddIndicator, format!("{indicator:?}"))
             }
-            Self::ApplyIndicator { indicator, .. } => (
-                "Add an indicator to a chart".to_owned(),
-                format!("{indicator:?}"),
-            ),
-            Self::RemoveIndicator { indicator, .. } => (
-                "Remove an indicator from a chart".to_owned(),
-                format!("{indicator:?}"),
-            ),
+            Self::RemoveIndicator { indicator, .. } => {
+                (Operation::RemoveIndicator, format!("{indicator:?}"))
+            }
             Self::AddDrawings { drawings, .. } => (
-                "Draw on a chart".to_owned(),
-                if drawings.len() == 1 {
-                    "1 drawing".to_owned()
-                } else {
-                    format!("{} drawings", drawings.len())
-                },
+                Operation::DrawOnChart,
+                tr_n!(drawings.len(), "{count} drawing", "{count} drawings"),
             ),
             // The same question as any other drawing: the owner approves "Draw on a chart" once.
             Self::AddNewsNotes { notes, .. } => (
-                "Draw on a chart".to_owned(),
-                if notes.len() == 1 {
-                    "1 news note".to_owned()
-                } else {
-                    format!("{} news notes", notes.len())
-                },
+                Operation::DrawOnChart,
+                tr_n!(notes.len(), "{count} news note", "{count} news notes"),
             ),
-            Self::EditDrawing { .. } => ("Change a drawing".to_owned(), String::new()),
+            Self::EditDrawing { .. } => (Operation::ChangeDrawing, String::new()),
             Self::SetTimeframe { timeframe, .. } => {
-                ("Change the timeframe".to_owned(), timeframe.to_string())
+                (Operation::ChangeTimeframe, timeframe.to_string())
             }
-            Self::SetChartType { chart_type, .. } => (
-                "Change the chart type".to_owned(),
-                format!("{chart_type:?}"),
-            ),
+            Self::SetChartType { chart_type, .. } => {
+                (Operation::ChangeChartType, format!("{chart_type:?}"))
+            }
             _ => return None,
         })
     }

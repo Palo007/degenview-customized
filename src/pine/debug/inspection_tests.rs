@@ -94,25 +94,6 @@ plot(result)
 ";
 
 #[test]
-fn a_var_first_declared_on_a_later_call_shows_the_value_it_counts_from() {
-    // The block runs from bar 2. Line 8 is `r := n`, after `n += 1`.
-    let (probe, captured) = capture_all();
-    at_lines(
-        "f() =>\n    r = 0\n    if bar_index >= 2\n        var int n = 10\n        n += 1\n        r := n\n    r\nplot(f())\n",
-        4,
-        &[8],
-        probe,
-    );
-    let seen: Vec<Option<String>> = captured
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|stop| value_of(&stop.frames[0].1, "n"))
-        .collect();
-    assert_eq!(seen, [Some("11".to_owned()), Some("12".to_owned())]);
-}
-
-#[test]
 fn a_variable_the_session_adds_for_a_lazy_history_is_not_shown() {
     let (probe, captured) = capture_all();
     // Line 5 is `plot(x)`, after the statement whose call the session ran ahead of it.
@@ -133,6 +114,25 @@ fn a_variable_the_session_adds_for_a_lazy_history_is_not_shown() {
             );
         }
     }
+}
+
+#[test]
+fn a_var_first_declared_on_a_later_call_shows_the_value_it_counts_from() {
+    // The block runs from bar 2. Line 8 is `r := n`, after `n += 1`.
+    let (probe, captured) = capture_all();
+    at_lines(
+        "f() =>\n    r = 0\n    if bar_index >= 2\n        var int n = 10\n        n += 1\n        r := n\n    r\nplot(f())\n",
+        4,
+        &[8],
+        probe,
+    );
+    let seen: Vec<Option<String>> = captured
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|stop| value_of(&stop.frames[0].1, "n"))
+        .collect();
+    assert_eq!(seen, [Some("11".to_owned()), Some("12".to_owned())]);
 }
 
 #[test]
@@ -538,6 +538,33 @@ plot(length + konst + close)
         "close ages: [\"this bar\", \"1 bar ago\", \"2 bars ago\", \"3 bars ago\"]"
     );
     assert_eq!(seen[3], "close type kept: float");
+}
+
+#[test]
+fn a_series_keeps_its_history_when_a_blocks_input_shares_its_name() {
+    let expandable: Arc<Mutex<Marks>> = Arc::default();
+    let sink = Arc::clone(&expandable);
+    let probe: Probe = Box::new(move |_, view| {
+        *sink.lock().unwrap() = view
+            .variables(0)
+            .iter()
+            .flat_map(|group| group.variables.iter())
+            .map(|variable| (variable.name.clone(), variable.expand.is_some()))
+            .collect();
+    });
+    at_lines(
+        "level = close\n\
+         if close > 0\n    level = input.int(3, \"Level\")\n    plot(level)\n\
+         plot(level[1])\n",
+        8,
+        &[7],
+        probe,
+    );
+    let expandable = expandable.lock().unwrap();
+    assert!(
+        expandable.contains(&("level".to_owned(), true)),
+        "{expandable:?}"
+    );
 }
 
 #[test]
@@ -987,4 +1014,64 @@ fn evaluating_a_watch_leaves_the_interpreters_state_exactly_as_it_was() {
         );
     }
     assert_eq!(format!("{:?}", session.working), before);
+}
+
+#[test]
+fn a_call_s_result_has_a_series_to_open_and_an_input_has_none() {
+    let expandable: Arc<Mutex<Marks>> = Arc::default();
+    let sink = Arc::clone(&expandable);
+    let probe: Probe = Box::new(move |_, view| {
+        *sink.lock().unwrap() = view
+            .variables(0)
+            .iter()
+            .flat_map(|group| group.variables.iter())
+            .map(|variable| (variable.name.clone(), variable.expand.is_some()))
+            .collect();
+    });
+    at_lines(
+        "length = input.int(3, \"Length\")\n\
+         average = ta.sma(close, length)\n\
+         plot(average[1] + length[1])\n",
+        8,
+        &[5],
+        probe,
+    );
+    let expandable = expandable.lock().unwrap();
+    assert!(
+        expandable.contains(&("average".to_owned(), true)),
+        "{expandable:?}"
+    );
+    assert!(
+        expandable.contains(&("length".to_owned(), false)),
+        "{expandable:?}"
+    );
+}
+
+#[test]
+fn a_source_input_is_a_series_and_keeps_its_history() {
+    let expandable: Arc<Mutex<Marks>> = Arc::default();
+    let sink = Arc::clone(&expandable);
+    let probe: Probe = Box::new(move |_, view| {
+        *sink.lock().unwrap() = view
+            .variables(0)
+            .iter()
+            .flat_map(|group| group.variables.iter())
+            .map(|variable| (variable.name.clone(), variable.expand.is_some()))
+            .collect();
+    });
+    at_lines(
+        "outer = input.source(close, \"Outer\")\n\
+         if close > 0\n    price = input.source(close, \"Price\")\n    plot(price[1])\n\
+         plot(outer[1])\n",
+        8,
+        &[6],
+        probe,
+    );
+    let expandable = expandable.lock().unwrap();
+    for name in ["outer", "price"] {
+        assert!(
+            expandable.contains(&(name.to_owned(), true)),
+            "{name}: {expandable:?}"
+        );
+    }
 }

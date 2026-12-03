@@ -23,6 +23,16 @@ pub enum Fill {
     },
 }
 
+impl Fill {
+    /// The colour at the foot of the plot.
+    pub fn foot(self) -> Color32 {
+        match self {
+            Self::Solid(color) => color,
+            Self::Gradient { bottom, .. } => bottom,
+        }
+    }
+}
+
 /// One kind of line, resolved: its stroke and how it is broken up.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LineStyle {
@@ -102,7 +112,7 @@ pub struct CanvasStyle {
     pub ohlc_readout: bool,
     /// The washes behind pre-market and after-hours bars; `None` when the tint is switched off.
     pub extended_tint: Option<ExtendedTint>,
-    /// Whether the last-price label carries the time left in the forming bar.
+    /// Whether the last price's tag carries the time the forming bar has left.
     pub bar_countdown: bool,
     /// Whether each indicator plot's last value is a tag on the axis of its pane.
     pub indicator_value_labels: bool,
@@ -246,20 +256,6 @@ impl CanvasStyle {
         }
     }
 
-    /// `YYYY-MM-DD HH:MM` for a bar that opens at `open_time_ms`, in the chart's zone. A daily or
-    /// longer bar is dated by its provider, not by the viewer's clock, so it keeps the provider's
-    /// date: `intraday` is false for those.
-    pub fn clock(&self, open_time_ms: i64, intraday: bool) -> String {
-        let offset = if intraday {
-            self.time_zone.fixed_offset_secs().unwrap_or_else(|| {
-                crate::service::system::timezone::local_utc_offset_secs(open_time_ms)
-            })
-        } else {
-            0
-        };
-        crate::format::timestamp_at(open_time_ms, offset)
-    }
-
     /// This canvas with `restyle` applied.
     pub fn restyled(mut self, restyle: Restyle) -> Self {
         if restyle.hide_grid {
@@ -278,6 +274,12 @@ impl CanvasStyle {
 
     pub fn price_font(&self) -> FontId {
         FontId::monospace(self.price_size)
+    }
+
+    /// How far the countdown's row is from the price's: the distance between their centres, 12
+    /// points at the default size. TradingView sets both in one size, a line apart.
+    pub fn countdown_pitch(&self) -> f32 {
+        (self.price_size * 1.2).round()
     }
 
     pub fn time_font(&self) -> FontId {
@@ -337,6 +339,18 @@ pub fn dash_pattern(dash: LineDash, width: f32) -> Option<(f32, f32)> {
     }
 }
 
+/// `path` broken into dashes. Each one is a path of its own, not egui's `LineSegment`: egui
+/// snaps a level or upright segment to pixel centres after pulling its ends in, which shrinks a
+/// dash of one physical pixel (a dot on a 1× display) to nothing.
+pub fn dashed(path: &[Pos2], stroke: Stroke, dash: f32, gap: f32) -> impl Iterator<Item = Shape> {
+    Shape::dashed_line(path, stroke, dash, gap)
+        .into_iter()
+        .map(|piece| match piece {
+            Shape::LineSegment { points, stroke } => Shape::line(points.to_vec(), stroke),
+            other => other,
+        })
+}
+
 /// Draws `from → to` in `style`.
 pub fn stroke_segment(painter: &Painter, from: Pos2, to: Pos2, style: LineStyle) {
     if !(from.is_finite() && to.is_finite()) {
@@ -356,7 +370,7 @@ pub fn stroke_segment(painter: &Painter, from: Pos2, to: Pos2, style: LineStyle)
             paint_dots(painter, from, to, style.stroke, dash, gap);
         }
         Some((dash, gap)) => {
-            painter.extend(Shape::dashed_line(&[from, to], style.stroke, dash, gap));
+            painter.extend(dashed(&[from, to], style.stroke, dash, gap));
         }
     }
 }
@@ -768,16 +782,58 @@ mod tests {
         let (_, shapes) = ctx_with(|painter| {
             horizontal(painter, (0.0, 100.0), 20.0, style);
         });
-        let pieces: Vec<[Pos2; 2]> = shapes
+        let pieces: Vec<Vec<Pos2>> = shapes
             .iter()
             .filter_map(|clipped| match &clipped.shape {
-                Shape::LineSegment { points, .. } => Some(*points),
+                Shape::Path(path) => Some(path.points.clone()),
                 _ => None,
             })
             .collect();
         assert!(pieces.len() > 5, "{} pieces", pieces.len());
         for piece in pieces {
             assert!(piece.iter().all(|point| (0.0..=100.001).contains(&point.x)));
+        }
+    }
+
+    /// Whether the shape puts any area on screen once egui has tessellated it.
+    fn leaves_ink(shape: Shape, pixels_per_point: f32) -> bool {
+        let mut tessellator = egui::epaint::Tessellator::new(
+            pixels_per_point,
+            Default::default(),
+            [1, 1],
+            Vec::new(),
+        );
+        let mut mesh = Mesh::default();
+        tessellator.tessellate_shape(shape, &mut mesh);
+        mesh.indices.as_chunks::<3>().0.iter().any(|triangle| {
+            let [a, b, c] = triangle.map(|index| mesh.vertices[index as usize].pos);
+            let (ab, ac) = (b - a, c - a);
+            (ab.x * ac.y - ab.y * ac.x).abs() > 1e-3
+        })
+    }
+
+    /// The last price is a one-point dotted line: on a 1× display each dot is a single pixel,
+    /// and every one of them has to reach the screen wherever the plot happens to start.
+    #[test]
+    fn every_dot_of_a_dotted_line_shows_at_every_scale() {
+        let style = LineStyle {
+            stroke: Stroke::new(1.0, Color32::WHITE),
+            dash: LineDash::Dotted,
+        };
+        for pixels_per_point in [1.0, 1.5, 2.0] {
+            for start in [0.0, 0.25, 0.5, 0.75] {
+                let (_, shapes) = ctx_with(|painter| {
+                    horizontal(painter, (start, start + 40.0), 20.0, style);
+                    vertical(painter, 20.0, (start, start + 40.0), style);
+                });
+                // Each line is one mesh of squares on the pixel grid.
+                assert!(shapes.len() >= 2, "{} dots", shapes.len());
+                let lost = shapes
+                    .into_iter()
+                    .filter(|clipped| !leaves_ink(clipped.shape.clone(), pixels_per_point))
+                    .count();
+                assert_eq!(lost, 0, "at {pixels_per_point}×, starting at {start}");
+            }
         }
     }
 

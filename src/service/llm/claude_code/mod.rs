@@ -515,7 +515,7 @@ const PLANTED: [&str; 4] = [".claude", "CLAUDE.md", "CLAUDE.local.md", ".mcp.jso
 /// The directory the CLI runs in: the app's own, under the user's data folder, never a shared
 /// temp path that another local user could write to.
 fn scratch_dir() -> Result<PathBuf, LlmError> {
-    let base = crate::store::data_dir()
+    let base = crate::paths::data_dir()
         .ok_or_else(|| LlmError::Protocol("Could not find the app's data folder.".to_owned()))?;
     prepare_scratch(&base.join("copilot-run"))
 }

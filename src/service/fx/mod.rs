@@ -14,6 +14,7 @@ mod bitcoin;
 mod cache;
 mod current;
 mod day;
+pub use day::day_key;
 mod error;
 mod frankfurter;
 mod historical;
@@ -23,11 +24,9 @@ mod request;
 mod tests;
 mod transport;
 
-pub use day::day_key;
 pub use error::FxError;
 pub use rate::Conversion;
 
-use crate::lock::lock;
 use crate::model::portfolio::PortfolioCurrency;
 use bitcoin::close_on;
 use cache::{
@@ -35,6 +34,7 @@ use cache::{
 };
 use current::binance_btc_spot;
 use day::{DAY_MS, start_of_day};
+use degenview_market_core::lock::lock;
 use rate::{cross_rate, is_btc_or_usd};
 use std::collections::HashMap;
 use std::path::PathBuf;

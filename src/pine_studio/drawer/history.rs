@@ -2,13 +2,14 @@
 //! on top), and under it the selected run with its figures, inputs and the actions on it. Everything
 //! is borrowed from `run_history::View`; clicks come back as `Action`s.
 
+use crate::i18n::tr;
 use super::figures::{self, Emphasis, Figure};
 use super::history_compare;
 use super::optimizer::thousands;
 use super::tab_chrome::{self as chrome, SECTION, hairline};
 use super::{optimizer_heatmap, optimizer_results};
 use crate::pine::compiler::program::InputSchema;
-use crate::pine_studio::inputs::InputValues;
+use crate::pine::inputs::values::InputValues;
 use crate::pine_studio::inputs::format_time;
 use crate::pine_studio::optimizer::{self as optimizer_panel, PickView};
 use crate::pine_studio::run_history::compare::value_text;
@@ -105,14 +106,14 @@ fn lefts(left: f32, columns: &[Column]) -> Vec<f32> {
 
 fn header_text(kind: Kind) -> &'static str {
     match kind {
-        Kind::When => "When",
-        Kind::Run => "Run",
-        Kind::Market => "Market",
-        Kind::Net => "Net profit",
-        Kind::ProfitFactor => "PF",
-        Kind::MaxDrawdown => "Max DD",
-        Kind::Trades => "Trades",
-        Kind::WinRate => "Win",
+        Kind::When => tr!("When"),
+        Kind::Run => tr!("Run"),
+        Kind::Market => tr!("Market"),
+        Kind::Net => tr!("Net profit"),
+        Kind::ProfitFactor => tr!("PF"),
+        Kind::MaxDrawdown => tr!("Max DD"),
+        Kind::Trades => tr!("Trades"),
+        Kind::WinRate => tr!("Win"),
     }
 }
 
@@ -120,7 +121,7 @@ fn header_text(kind: Kind) -> &'static str {
 pub(super) fn run_name(entry: &Entry) -> String {
     match (&entry.label, &entry.optimizer) {
         (Some(label), _) if !label.is_empty() => label.clone(),
-        (_, Some(record)) => format!("Optimizer \u{b7} {} runs", record.runs),
+        (_, Some(record)) => tr!("Optimizer · {runs} runs", runs = record.runs),
         _ => entry.origin.title().to_owned(),
     }
 }
@@ -161,14 +162,14 @@ pub(super) fn show(ui: &mut Ui, view: &View) -> Vec<Action> {
     if view.entries.is_empty() {
         chrome::footnote(
             ui,
-            "Each strategy result you stop at is kept here, to compare before and after a change.",
+            tr!("Each strategy result you stop at is kept here, to compare before and after a change."),
         );
         return actions;
     }
     let mut order: Vec<&Entry> = view.entries.iter().collect();
     order.sort_by_key(|e| !e.pinned);
     let columns = columns_for(ui.available_width());
-    chrome::caption(ui, "Runs");
+    chrome::caption(ui, tr!("Runs"));
     chrome::card(ui, |ui| {
         header(ui, &columns);
         for entry in &order {
@@ -190,7 +191,7 @@ pub(super) fn show(ui: &mut Ui, view: &View) -> Vec<Action> {
     } else {
         "Ctrl"
     };
-    chrome::footnote(ui, &format!("{key}-click a second run to compare"));
+    chrome::footnote(ui, &tr!("{key}-click a second run to compare", key = key));
     if let Some(note) = view.note {
         chrome::footnote(ui, note);
     }
@@ -328,7 +329,7 @@ fn tags_of(view: &View, entry: &Entry) -> Vec<&'static str> {
         tags.push("Now");
     }
     if view.current_hash.is_some_and(|h| h != entry.source_hash) {
-        tags.push("edited");
+        tags.push(tr!("edited"));
     }
     tags
 }
@@ -359,7 +360,7 @@ pub(super) fn date_of(ms: i64) -> String {
 }
 
 fn detail(ui: &mut Ui, view: &View, entry: &Entry, actions: &mut Vec<Action>) {
-    chrome::caption(ui, "Selected run");
+    chrome::caption(ui, tr!("Selected run"));
     chrome::panel(ui, |ui| {
         title_row(ui, view, entry, actions);
         ui.add_space(2.0);
@@ -378,14 +379,14 @@ fn detail(ui: &mut Ui, view: &View, entry: &Entry, actions: &mut Vec<Action>) {
         if view.current_hash.is_some_and(|h| h != entry.source_hash) {
             small(
                 ui,
-                "The script has changed since this run",
+                tr!("The script has changed since this run"),
                 theme::text_tertiary(),
             );
         }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            if kit::push_button(ui, None, "Apply these inputs", true).clicked() {
+            if kit::push_button(ui, None, tr!("Apply these inputs"), true).clicked() {
                 actions.push(Action::Apply(entry.id));
             }
             ui.add_space(4.0);
@@ -421,7 +422,7 @@ fn detail(ui: &mut Ui, view: &View, entry: &Entry, actions: &mut Vec<Action>) {
         } else {
             small(
                 ui,
-                "No figures were kept for this run",
+                tr!("No figures were kept for this run"),
                 theme::text_tertiary(),
             );
         }
@@ -436,11 +437,11 @@ fn detail(ui: &mut Ui, view: &View, entry: &Entry, actions: &mut Vec<Action>) {
             );
         }
         if entry.inputs.is_empty() {
-            small(ui, "No inputs", theme::text_tertiary());
+            small(ui, tr!("No inputs"), theme::text_tertiary());
         }
         ui.add_space(8.0);
         if entry.properties.is_empty() {
-            small(ui, "Script defaults", theme::text_tertiary());
+            small(ui, tr!("Script defaults"), theme::text_tertiary());
         } else {
             for (name, value) in &entry.properties {
                 small(
@@ -504,7 +505,7 @@ fn optimizer_detail(
     let axes = record.axes();
     let metric = record.metric();
     ui.add_space(SECTION);
-    chrome::caption(ui, "Optimizer");
+    chrome::caption(ui, tr!("Optimizer"));
     chrome::footnote(ui, &settings_line(record));
     let values = InputValues::new();
     let results = optimizer_panel::View {
@@ -534,10 +535,10 @@ fn optimizer_detail(
     if record.runs > MAX_ROWS_KEPT {
         chrome::footnote(
             ui,
-            &format!(
-                "Top {} of {} kept",
-                thousands(rows.len()),
-                thousands(record.runs)
+            &tr!(
+                "Top {shown} of {runs} kept",
+                shown = thousands(rows.len()),
+                runs = thousands(record.runs)
             ),
         );
     }
@@ -553,26 +554,26 @@ fn optimizer_detail(
 /// "Net profit · Grid · 2,500 combinations · 2,480 runs, 3 failed · 42 s", plus "cancelled".
 fn settings_line(record: &OptimizerRecord) -> String {
     let search = match record.search {
-        StoredSearch::Grid => "Grid".to_owned(),
-        StoredSearch::Random { samples } => format!("Random, {} samples", thousands(samples)),
+        StoredSearch::Grid => tr!("Grid").to_owned(),
+        StoredSearch::Random { samples } => tr!("Random, {samples} samples", samples = thousands(samples)),
     };
-    let mut runs = format!("{} runs", thousands(record.runs));
+    let mut runs = tr!("{runs} runs", runs = thousands(record.runs));
     if record.failed > 0 {
-        runs.push_str(&format!(", {} failed", thousands(record.failed)));
+        runs.push_str(&tr!(", {failed} failed", failed = thousands(record.failed)));
     }
     let seconds = record.elapsed_ms / 1000;
     let elapsed = match seconds {
-        0 => "under 1 s".to_owned(),
+        0 => tr!("under 1 s").to_owned(),
         1..=59 => format!("{seconds} s"),
         _ => format!("{} min {} s", seconds / 60, seconds % 60),
     };
     let mut line = format!(
         "{} \u{b7} {search} \u{b7} {} combinations \u{b7} {runs} \u{b7} {elapsed}",
-        record.metric().title(),
+        crate::pine_studio::optimizer::metric_label(record.metric()),
         thousands(record.total),
     );
     if record.cancelled {
-        line.push_str(" \u{b7} cancelled");
+        line.push_str(&format!(" · {}", tr!("cancelled")));
     }
     line
 }
@@ -583,42 +584,42 @@ fn figure_grid(ui: &mut Ui, f: &StoredFigures) {
     let dash = || DASH.to_owned();
     let list = [
         Figure::new(
-            "Net profit",
+            tr!("Net profit"),
             PineReportFormat::signed_money(f.net_profit),
             report::tint(f.net_profit, neutral),
         ),
         Figure::new(
-            "Net %",
+            tr!("Net %"),
             PineReportFormat::percent(f.net_percent / 100.0, true),
             report::tint(f.net_percent, neutral),
         ),
         Figure::new(
-            "Profit factor",
+            tr!("Profit factor"),
             f.profit_factor.map_or_else(dash, PineReportFormat::ratio),
             primary,
         ),
         Figure::new(
-            "Max drawdown",
+            tr!("Max drawdown"),
             PineReportFormat::percent(f.max_drawdown_fraction, false),
             primary,
         ),
-        Figure::new("Trades", f.trades.to_string(), primary),
+        Figure::new(tr!("Trades"), f.trades.to_string(), primary),
         Figure::new(
-            "Win rate",
+            tr!("Win rate"),
             f.win_rate
                 .map_or_else(dash, |v| PineReportFormat::percent(v, false)),
             primary,
         ),
         Figure::new(
-            "Sharpe",
+            tr!("Sharpe"),
             f.sharpe.map_or_else(dash, PineReportFormat::ratio),
             neutral,
         ),
         Figure::new(
-            "Sortino",
+            tr!("Sortino"),
             f.sortino.map_or_else(dash, PineReportFormat::ratio),
             neutral,
         ),
     ];
-    figures::grid(ui, &list, list.len(), Emphasis::Key);
+    figures::grid(ui, "history-detail", &list, list.len(), Emphasis::Key);
 }

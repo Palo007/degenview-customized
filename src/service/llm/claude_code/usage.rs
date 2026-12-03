@@ -48,7 +48,7 @@ fn meter(limit: Option<&Value>) -> Option<Meter> {
         resets_at_ms: limit
             .get("resets_at")
             .and_then(Value::as_str)
-            .and_then(crate::format::parse_iso8601),
+            .and_then(degenview_market_core::calendar::parse_iso8601),
     })
 }
 

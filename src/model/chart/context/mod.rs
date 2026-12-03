@@ -7,13 +7,15 @@
 //! mutation, [`check`]s the snapshot against what is live before it acts. The price and time of
 //! the click are captured once, so moving the pointer to an entry never changes them.
 
+use crate::i18n::{tr, tr_n};
+use crate::model::PriceFormat;
 use crate::model::alert::{AlertId, AlertState};
 use crate::model::broker::chart::Unavailable as LiveUnavailable;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::pine::instance::VisualOrder;
-use crate::model::{DataSource, PriceFormat};
 use degenview_brokers::model::ticket::TicketKind;
+use degenview_market_core::DataSource;
 
 /// What the right-click landed on. Drawings keep their own menu (`drawing_layer`), which opens
 /// first when a drawing is under the pointer.
@@ -119,6 +121,8 @@ pub struct TemplateRow {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaneFacts {
     pub name: String,
+    /// The script names chart points that "Reset points" can ask for again.
+    pub has_points: bool,
     pub visible: bool,
     pub order: VisualOrder,
     /// The pane's axis is fitted to the plotted values in view.
@@ -162,6 +166,10 @@ pub struct Facts {
     pub paper: PaperAccess,
     /// Live trading at a broker, when one is the active venue (then paper entries are not offered).
     pub live: Option<LiveFacts>,
+    /// The ticket's default quantity text, empty when it has none (never assumed to be 1).
+    pub quantity: String,
+    /// The chart's market is a stock with financials to show.
+    pub financials: bool,
     /// Drawings a Remove would delete (the user's, not the ruler).
     pub drawings: usize,
     /// Applied built-in indicators plus script instances.
@@ -176,6 +184,11 @@ pub struct Facts {
     pub explain_range: bool,
     /// The chart's price-scale mode, which the price-axis menu marks.
     pub scale_mode: PriceScaleMode,
+    /// Whether the chart's last-price tag carries the countdown to the bar's close.
+    pub bar_countdown: bool,
+    /// Whether the chart has bars that close on a clock (see `countdown::eligible`); the menu
+    /// entry is offered greyed out where it has none.
+    pub bar_countdown_eligible: bool,
     pub templates: Vec<TemplateRow>,
     pub pane: Option<PaneFacts>,
     pub alert: Option<AlertState>,
@@ -197,6 +210,8 @@ impl Default for Facts {
             alerts_supported: true,
             paper: PaperAccess::Available,
             live: None,
+            quantity: String::new(),
+            financials: false,
             drawings: 0,
             indicators: 0,
             clipboard: false,
@@ -206,6 +221,8 @@ impl Default for Facts {
             stats_open: false,
             explain_range: false,
             scale_mode: PriceScaleMode::Regular,
+            bar_countdown: true,
+            bar_countdown_eligible: true,
             templates: Vec::new(),
             pane: None,
             alert: None,
@@ -258,10 +275,15 @@ pub enum Command {
     OpenSettings,
     ResetPriceScale,
     SetScaleMode(PriceScaleMode),
+    ToggleBarCountdown,
+    /// Show the stock's financials window.
+    OpenFinancials,
     ResetChartView,
     /// Ask for a date to scroll the chart to.
     GoToDate,
     PaneSettings(u64),
+    /// Ask for every point of a pane's script again.
+    PaneResetPoints(u64),
     PaneToggle(u64),
     PaneRemove(u64),
     PaneOrder(u64, VisualOrder),
@@ -394,44 +416,110 @@ impl Entry {
     }
 }
 
-pub const IN_REPLAY: &str = "Not available during replay";
-const NO_PRICE: &str = "No price at this point";
-const NO_MARKET: &str = "Price is at the market";
-const NOTHING_TO_PASTE: &str = "No copied drawings to paste";
-const NOTHING_TO_REMOVE: &str = "Nothing to remove";
-const FILLED: &str = "The order is no longer working";
+// The reasons a row is greyed out. Functions, not constants, because they are put in the language
+// in use when the menu is built.
+pub fn in_replay() -> &'static str {
+    tr!("Not available during replay")
+}
+
+fn no_bar_countdown() -> &'static str {
+    tr!("This chart has no bars that close on a clock")
+}
+
+fn no_price() -> &'static str {
+    tr!("No price at this point")
+}
+
+fn no_market() -> &'static str {
+    tr!("Price is at the market")
+}
+
+fn nothing_to_paste() -> &'static str {
+    tr!("No copied drawings to paste")
+}
+
+fn nothing_to_remove() -> &'static str {
+    tr!("Nothing to remove")
+}
+
+fn order_not_working() -> &'static str {
+    tr!("The order is no longer working")
+}
 
 // MARK: Labels
 
-/// "1 drawing", "17 drawings".
-fn counted(count: usize, noun: &str) -> String {
-    if count == 1 {
-        format!("{count} {noun}")
-    } else {
-        format!("{count} {noun}s")
-    }
-}
-
 pub fn remove_drawings_label(count: usize) -> String {
     if count == 0 {
-        "Remove drawings".to_owned()
+        tr!("Remove drawings").to_owned()
     } else {
-        format!("Remove {}", counted(count, "drawing"))
+        tr_n!(count, "Remove {count} drawing", "Remove {count} drawings")
     }
 }
 
 pub fn remove_indicators_label(count: usize) -> String {
     if count == 0 {
-        "Remove indicators".to_owned()
+        tr!("Remove indicators").to_owned()
     } else {
-        format!("Remove {}", counted(count, "indicator"))
+        tr_n!(
+            count,
+            "Remove {count} indicator",
+            "Remove {count} indicators"
+        )
     }
 }
 
-fn side_word(side: PaperOrderSide) -> &'static str {
-    match side {
-        PaperOrderSide::Buy => "Buy",
-        PaperOrderSide::Sell => "Sell",
+/// A quick order's menu row: "Sell 0.5 BTC @ 70,000.00 limit". The quantity, when there is one,
+/// carries its own trailing space.
+fn quick_order_label(order: QuickOrder, quantity: &str, symbol: &str, price: &str) -> String {
+    match (order.side, order.kind) {
+        (PaperOrderSide::Sell, PaperOrderType::Limit) => tr!(
+            "Sell {quantity}{symbol} @ {price} limit",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
+        (PaperOrderSide::Buy, PaperOrderType::Stop) => tr!(
+            "Buy {quantity}{symbol} @ {price} stop",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
+        (PaperOrderSide::Buy, PaperOrderType::Limit) => tr!(
+            "Buy {quantity}{symbol} @ {price} limit",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
+        (PaperOrderSide::Sell, PaperOrderType::Stop) => tr!(
+            "Sell {quantity}{symbol} @ {price} stop",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
+        (PaperOrderSide::Buy, PaperOrderType::StopLimit) => tr!(
+            "Buy {quantity}{symbol} @ {price} stop limit",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
+        (PaperOrderSide::Sell, PaperOrderType::StopLimit) => tr!(
+            "Sell {quantity}{symbol} @ {price} stop limit",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
+        (PaperOrderSide::Buy, PaperOrderType::Market) => tr!(
+            "Buy {quantity}{symbol} @ {price} market",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
+        (PaperOrderSide::Sell, PaperOrderType::Market) => tr!(
+            "Sell {quantity}{symbol} @ {price} market",
+            quantity = quantity,
+            symbol = symbol,
+            price = price
+        ),
     }
 }
 
@@ -441,6 +529,14 @@ pub fn kind_word(kind: PaperOrderType) -> &'static str {
         PaperOrderType::Stop => "stop",
         PaperOrderType::StopLimit => "stop limit",
         PaperOrderType::Market => "market",
+    }
+}
+
+/// The greyed row shown while no order is suggested: "Sell BTC limit".
+fn idle_order_label(order: QuickOrder, symbol: &str) -> String {
+    match order.side {
+        PaperOrderSide::Sell => tr!("Sell {symbol} limit", symbol = symbol),
+        PaperOrderSide::Buy => tr!("Buy {symbol} stop", symbol = symbol),
     }
 }
 
@@ -525,8 +621,60 @@ fn grouped(groups: Vec<Vec<Item>>) -> Vec<Entry> {
     entries
 }
 
-const CONSTRUCTED_PRICES: &str =
-    "This chart's prices are constructed, not market prices. Use a candle or line chart.";
+fn constructed_prices() -> &'static str {
+    tr!("This chart's prices are constructed, not market prices. Use a candle or line chart.")
+}
+
+/// A live order's menu row: "Live · Buy BTC limit @ 70,000.00…". `price` is `None` for a row
+/// without one (a market order, or a priced order while the clicked price is unknown).
+fn live_label(
+    side: degenview_brokers::Side,
+    kind: TicketKind,
+    symbol: &str,
+    price: Option<&str>,
+) -> String {
+    use degenview_brokers::Side;
+    match (side, kind, price) {
+        (Side::Buy, TicketKind::Market, _) => {
+            tr!("Live · Buy {symbol} at market…", symbol = symbol)
+        }
+        (Side::Sell, TicketKind::Market, _) => {
+            tr!("Live · Sell {symbol} at market…", symbol = symbol)
+        }
+        (Side::Buy, TicketKind::Limit, Some(price)) => tr!(
+            "Live · Buy {symbol} limit @ {price}…",
+            symbol = symbol,
+            price = price
+        ),
+        (Side::Buy, TicketKind::Limit, None) => {
+            tr!("Live · Buy {symbol} limit…", symbol = symbol)
+        }
+        (Side::Sell, TicketKind::Limit, Some(price)) => tr!(
+            "Live · Sell {symbol} limit @ {price}…",
+            symbol = symbol,
+            price = price
+        ),
+        (Side::Sell, TicketKind::Limit, None) => {
+            tr!("Live · Sell {symbol} limit…", symbol = symbol)
+        }
+        (Side::Buy, TicketKind::StopLimit, Some(price)) => tr!(
+            "Live · Buy {symbol} stop-limit @ {price}…",
+            symbol = symbol,
+            price = price
+        ),
+        (Side::Buy, TicketKind::StopLimit, None) => {
+            tr!("Live · Buy {symbol} stop-limit…", symbol = symbol)
+        }
+        (Side::Sell, TicketKind::StopLimit, Some(price)) => tr!(
+            "Live · Sell {symbol} stop-limit @ {price}…",
+            symbol = symbol,
+            price = price
+        ),
+        (Side::Sell, TicketKind::StopLimit, None) => {
+            tr!("Live · Sell {symbol} stop-limit…", symbol = symbol)
+        }
+    }
+}
 
 /// The live entries: a market order and a limit and stop-limit order each way. They open the
 /// ticket; none places anything. Greyed, with the reason, whenever an order could not be placed
@@ -540,19 +688,14 @@ fn live_items(context: &ChartContext, facts: &Facts, live: &LiveFacts) -> Vec<It
         .zip(live.price_increment)
         .and_then(|(price, increment)| snap_to_increment(price, increment));
     let mut items = Vec::new();
-    for (side, word) in [(Side::Buy, "Buy"), (Side::Sell, "Sell")] {
-        for (kind, supported, kind_word, needs_price) in [
-            (TicketKind::Market, live.market, "at market", false),
-            (TicketKind::Limit, live.limit, "limit", true),
-            (TicketKind::StopLimit, live.stop_limit, "stop-limit", true),
+    for side in [Side::Buy, Side::Sell] {
+        for (kind, supported, needs_price) in [
+            (TicketKind::Market, live.market, false),
+            (TicketKind::Limit, live.limit, true),
+            (TicketKind::StopLimit, live.stop_limit, true),
         ] {
-            let label = match (needs_price, clicked) {
-                (true, Some(price)) => {
-                    format!("Live · {word} {symbol} {kind_word} @ {}…", shown(price))
-                }
-                (true, None) => format!("Live · {word} {symbol} {kind_word}…"),
-                (false, _) => format!("Live · {word} {symbol} {kind_word}…"),
-            };
+            let price = clicked.filter(|_| needs_price).map(shown);
+            let label = live_label(side, kind, symbol, price.as_deref());
             let item = Item::new(
                 Command::LiveOrder(LiveOrderRequest {
                     side,
@@ -564,13 +707,13 @@ fn live_items(context: &ChartContext, facts: &Facts, live: &LiveFacts) -> Vec<It
             let item = if let Some(reason) = live.unavailable {
                 item.disabled_unless(false, reason.text())
             } else if facts.replay {
-                item.disabled_unless(false, IN_REPLAY)
+                item.disabled_unless(false, in_replay())
             } else if !supported {
-                item.disabled_unless(false, "Not available in this market.")
+                item.disabled_unless(false, tr!("Not available in this market."))
             } else if needs_price && live.constructed {
-                item.disabled_unless(false, CONSTRUCTED_PRICES)
+                item.disabled_unless(false, constructed_prices())
             } else if needs_price && snapped.is_none() {
-                item.disabled_unless(false, NO_PRICE)
+                item.disabled_unless(false, no_price())
             } else {
                 item
             };
@@ -594,8 +737,8 @@ fn alert_item(context: &ChartContext, facts: &Facts) -> Option<Item> {
     Some(
         Item::new(Command::AddAlert, label)
             .hint(Hint::CreateAlert)
-            .disabled_unless(price.is_some(), NO_PRICE)
-            .disabled_unless(!facts.replay, IN_REPLAY),
+            .disabled_unless(price.is_some(), no_price())
+            .disabled_unless(!facts.replay, in_replay()),
     )
 }
 
@@ -609,7 +752,12 @@ fn order_items(context: &ChartContext, facts: &Facts) -> Vec<Item> {
     if let Some(live) = &facts.live {
         items.extend(live_items(context, facts, live));
     } else if facts.paper != PaperAccess::Unsupported {
-        let reason = (facts.replay && !facts.replay_account).then_some(IN_REPLAY);
+        let reason = (facts.replay && !facts.replay_account).then_some(in_replay());
+        let quantity = if facts.quantity.is_empty() {
+            String::new()
+        } else {
+            format!("{} ", facts.quantity)
+        };
         let suggestions = price
             .zip(facts.last_price)
             .and_then(|(clicked, last)| suggest_orders(clicked, last, facts.tick));
@@ -619,38 +767,33 @@ fn order_items(context: &ChartContext, facts: &Facts) -> Vec<Item> {
                     let order = orders[index];
                     Item::new(
                         Command::QuickOrder(order),
-                        format!(
-                            "{} {symbol} @ {} {}",
-                            side_word(order.side),
-                            shown(clicked),
-                            kind_word(order.kind)
-                        ),
+                        quick_order_label(order, &quantity, symbol, &shown(clicked)),
                     )
                 }
                 // At the market, or no market known: the entries stay so the menu does not
                 // reshuffle, greyed out with the reason.
                 _ => {
-                    let (side, kind) = if index == 0 {
-                        ("Sell", "limit")
-                    } else {
-                        ("Buy", "stop")
+                    let order = QuickOrder {
+                        side: if index == 0 {
+                            PaperOrderSide::Sell
+                        } else {
+                            PaperOrderSide::Buy
+                        },
+                        kind: if index == 0 {
+                            PaperOrderType::Limit
+                        } else {
+                            PaperOrderType::Stop
+                        },
                     };
-                    Item::new(
-                        Command::QuickOrder(QuickOrder {
-                            side: if index == 0 {
-                                PaperOrderSide::Sell
+                    Item::new(Command::QuickOrder(order), idle_order_label(order, symbol))
+                        .disabled_unless(
+                            false,
+                            if price.is_some() {
+                                no_market()
                             } else {
-                                PaperOrderSide::Buy
+                                no_price()
                             },
-                            kind: if index == 0 {
-                                PaperOrderType::Limit
-                            } else {
-                                PaperOrderType::Stop
-                            },
-                        }),
-                        format!("{side} {symbol} {kind}"),
-                    )
-                    .disabled_unless(false, if price.is_some() { NO_MARKET } else { NO_PRICE })
+                        )
                 }
             };
             let hint = match &item.command {
@@ -667,10 +810,16 @@ fn order_items(context: &ChartContext, facts: &Facts) -> Vec<Item> {
             });
         }
         let label = price.map_or_else(
-            || format!("Add order on {symbol}…"),
-            |p| format!("Add order on {symbol} at {}…", shown(p)),
+            || tr!("Add order on {symbol}…", symbol = symbol),
+            |p| {
+                tr!(
+                    "Add order on {symbol} at {price}…",
+                    symbol = symbol,
+                    price = shown(p)
+                )
+            },
         );
-        let add = Item::new(Command::AddOrder, label).disabled_unless(price.is_some(), NO_PRICE);
+        let add = Item::new(Command::AddOrder, label).disabled_unless(price.is_some(), no_price());
         items.push(match reason {
             Some(reason) => add.disabled_unless(false, reason),
             None => add,
@@ -696,8 +845,8 @@ fn trading_items(context: &ChartContext, facts: &Facts) -> Vec<Item> {
             ),
         )
         .hint(Hint::HorizontalLine)
-        .disabled_unless(price.is_some(), NO_PRICE)
-        .disabled_unless(!facts.replay, IN_REPLAY),
+        .disabled_unless(price.is_some(), no_price())
+        .disabled_unless(!facts.replay, in_replay()),
     );
     trading
 }
@@ -719,10 +868,10 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
             |p| format!("Copy price {}", shown(p)),
         ),
     )
-    .disabled_unless(price.is_some(), NO_PRICE);
+    .disabled_unless(price.is_some(), no_price());
     let paste = Item::new(Command::Paste, "Paste")
         .hint(Hint::Paste)
-        .disabled_unless(facts.clipboard, NOTHING_TO_PASTE);
+        .disabled_unless(facts.clipboard, nothing_to_paste());
 
     let trading = trading_items(context, facts);
 
@@ -730,23 +879,26 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         Item::new(
             Command::ToggleTimeLock,
             if facts.time_locked {
-                "Unlock vertical cursor line"
+                tr!("Unlock vertical cursor line")
             } else {
-                "Lock vertical cursor line by time"
+                tr!("Lock vertical cursor line by time")
             },
         )
-        .disabled_unless(facts.time_locked || context.time_ms.is_some(), NO_PRICE),
+        .disabled_unless(facts.time_locked || context.time_ms.is_some(), no_price()),
     ];
 
+    let financials = facts
+        .financials
+        .then(|| Item::new(Command::OpenFinancials, tr!("Financials…")));
     let mut utilities = vec![
-        Item::new(Command::ToggleTable, "Table view").checked(facts.table_open),
-        Item::new(Command::ToggleObjectTree, "Object tree").checked(facts.tree_open),
-        Item::new(Command::ToggleSessionStats, "Session statistics").checked(facts.stats_open),
+        Item::new(Command::ToggleTable, tr!("Table view")).checked(facts.table_open),
+        Item::new(Command::ToggleObjectTree, tr!("Object tree")).checked(facts.tree_open),
+        Item::new(Command::ToggleSessionStats, tr!("Session statistics")).checked(facts.stats_open),
     ];
     if facts.explain_range {
         utilities.push(
             Item::new(Command::ExplainRange, "Explain a range with co-pilot…")
-                .disabled_unless(!facts.replay, IN_REPLAY),
+                .disabled_unless(!facts.replay, in_replay()),
         );
     }
     if let Some(hidden) = facts.positions_hidden {
@@ -760,23 +912,24 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         ));
     }
     utilities.push(template_submenu(facts));
+    utilities.extend(financials);
 
     let cleanup = vec![
         Item::new(
             Command::RemoveDrawings,
             remove_drawings_label(facts.drawings),
         )
-        .disabled_unless(facts.drawings > 0, NOTHING_TO_REMOVE)
+        .disabled_unless(facts.drawings > 0, nothing_to_remove())
         .destructive(),
         Item::new(
             Command::RemoveIndicators,
             remove_indicators_label(facts.indicators),
         )
-        .disabled_unless(facts.indicators > 0, NOTHING_TO_REMOVE)
+        .disabled_unless(facts.indicators > 0, nothing_to_remove())
         .destructive(),
     ];
 
-    let settings = vec![Item::new(Command::OpenSettings, "Settings…")];
+    let settings = vec![Item::new(Command::OpenSettings, tr!("Settings…"))];
     grouped(vec![
         vec![copy, paste],
         trading,
@@ -793,15 +946,15 @@ fn template_submenu(facts: &Facts) -> Item {
             Item::new(Command::ApplyTemplate(row.id), row.name.clone()).current(row.current),
         )
     };
-    let mut children = vec![Entry::Heading("My templates".to_owned())];
+    let mut children = vec![Entry::Heading(tr!("My templates").to_owned())];
     let mut saved = facts
         .templates
         .iter()
         .filter(|row| !row.built_in)
         .peekable();
     if saved.peek().is_none() {
-        let mut none = Item::new(Command::SaveTemplate, "None saved yet")
-            .disabled_unless(false, "Save the current look to add one");
+        let mut none = Item::new(Command::SaveTemplate, tr!("None saved yet"))
+            .disabled_unless(false, tr!("Save the current look to add one"));
         none.command = None;
         children.push(Entry::Item(none));
     }
@@ -809,29 +962,32 @@ fn template_submenu(facts: &Facts) -> Item {
     let mut presets = facts.templates.iter().filter(|row| row.built_in).peekable();
     if presets.peek().is_some() {
         children.push(Entry::Separator);
-        children.push(Entry::Heading("Presets".to_owned()));
+        children.push(Entry::Heading(tr!("Presets").to_owned()));
         children.extend(presets.map(row));
     }
     children.push(Entry::Separator);
     children.push(Entry::Item(Item::new(
         Command::SaveTemplate,
-        "Save current as template…",
+        tr!("Save current as template…"),
     )));
     children.push(Entry::Item(Item::new(
         Command::ManageTemplates,
-        "Manage templates…",
+        tr!("Manage templates…"),
     )));
     children.push(Entry::Separator);
     children.push(Entry::Item(Item::new(
         Command::ResetTemplate,
-        "Reset to default",
+        tr!("Reset to default"),
     )));
-    Item::submenu("Chart template", children).glyph(Glyph::Template)
+    Item::submenu(tr!("Chart template"), children).glyph(Glyph::Template)
 }
 
 fn price_axis(facts: &Facts) -> Vec<Entry> {
     grouped(vec![
-        vec![Item::new(Command::ResetPriceScale, "Reset price scale")],
+        vec![Item::new(
+            Command::ResetPriceScale,
+            tr!("Reset price scale"),
+        )],
         PriceScaleMode::ALL
             .into_iter()
             .map(|mode| {
@@ -839,11 +995,17 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
                     .checked(facts.scale_mode == mode)
             })
             .collect(),
+        vec![
+            Item::new(Command::ToggleBarCountdown, tr!("Countdown to bar close"))
+                .checked(facts.bar_countdown)
+                .disabled_unless(facts.bar_countdown_eligible, no_bar_countdown()),
+        ],
     ])
 }
 
 fn time_axis() -> Vec<Entry> {
-    let reset = Item::new(Command::ResetChartView, "Reset chart view").hint(Hint::ResetChartView);
+    let reset =
+        Item::new(Command::ResetChartView, tr!("Reset chart view")).hint(Hint::ResetChartView);
     let go_to = Item::new(Command::GoToDate, "Go to date…").hint(Hint::GoToDate);
     grouped(vec![vec![go_to, reset]])
 }
@@ -857,33 +1019,44 @@ fn pane(instance: u64, facts: &Facts) -> Vec<Entry> {
             Item::new(Command::PaneOrder(instance, order), label).checked(pane.order == order),
         )
     };
+    let reset = pane
+        .has_points
+        .then(|| Item::new(Command::PaneResetPoints(instance), tr!("Reset points…")));
+    let mut script = vec![
+        Item::new(
+            Command::PaneSettings(instance),
+            tr!("{name} settings…", name = pane.name),
+        ),
+        Item::new(
+            Command::PaneToggle(instance),
+            if pane.visible {
+                tr!("Hide")
+            } else {
+                tr!("Show")
+            },
+        ),
+        Item::new(Command::PaneFitVisible(instance), "Fit to visible data")
+            .checked(pane.fit_visible),
+        Item::new(Command::PaneResetScale(instance), "Reset scale")
+            .disabled_unless(pane.scale_adjusted, "The scale is not zoomed or moved"),
+        Item::submenu(
+            tr!("Visual order"),
+            vec![
+                order(tr!("As the script declares"), VisualOrder::Script),
+                order(tr!("Bring to front"), VisualOrder::Front),
+                order(tr!("Send behind chart"), VisualOrder::Behind),
+            ],
+        )
+        .glyph(Glyph::Layers),
+        Item::new(Command::PineLogs(instance), tr!("Pine logs")),
+        Item::new(Command::OpenPineStudio, tr!("Open Pine Studio")),
+    ];
+    if let Some(reset) = reset {
+        script.insert(1, reset);
+    }
     grouped(vec![
-        vec![
-            Item::new(
-                Command::PaneSettings(instance),
-                format!("{} settings…", pane.name),
-            ),
-            Item::new(
-                Command::PaneToggle(instance),
-                if pane.visible { "Hide" } else { "Show" },
-            ),
-            Item::new(Command::PaneFitVisible(instance), "Fit to visible data")
-                .checked(pane.fit_visible),
-            Item::new(Command::PaneResetScale(instance), "Reset scale")
-                .disabled_unless(pane.scale_adjusted, "The scale is not zoomed or moved"),
-            Item::submenu(
-                "Visual order",
-                vec![
-                    order("As the script declares", VisualOrder::Script),
-                    order("Bring to front", VisualOrder::Front),
-                    order("Send behind chart", VisualOrder::Behind),
-                ],
-            )
-            .glyph(Glyph::Layers),
-            Item::new(Command::PineLogs(instance), "Pine logs"),
-            Item::new(Command::OpenPineStudio, "Open Pine Studio"),
-        ],
-        vec![Item::new(Command::PaneRemove(instance), "Remove from chart").destructive()],
+        script,
+        vec![Item::new(Command::PaneRemove(instance), tr!("Remove from chart")).destructive()],
     ])
 }
 
@@ -892,17 +1065,17 @@ fn alert(id: AlertId, facts: &Facts) -> Vec<Entry> {
         return Vec::new();
     };
     let toggle = match state {
-        AlertState::Paused => Some(("Resume alert", Glyph::Play)),
-        AlertState::Active => Some(("Pause alert", Glyph::Pause)),
+        AlertState::Paused => Some((tr!("Resume alert"), Glyph::Play)),
+        AlertState::Active => Some((tr!("Pause alert"), Glyph::Pause)),
         AlertState::Triggered | AlertState::Unsupported => None,
     };
-    let mut first = vec![Item::new(Command::EditAlert(id), "Edit alert…")];
+    let mut first = vec![Item::new(Command::EditAlert(id), tr!("Edit alert…"))];
     if let Some((label, glyph)) = toggle {
         first.push(Item::new(Command::ToggleAlert(id), label).glyph(glyph));
     }
     grouped(vec![
         first,
-        vec![Item::new(Command::DeleteAlert(id), "Delete alert").destructive()],
+        vec![Item::new(Command::DeleteAlert(id), tr!("Delete alert")).destructive()],
     ])
 }
 
@@ -912,11 +1085,14 @@ fn order(id: u64, facts: &Facts) -> Vec<Entry> {
     };
     grouped(vec![
         vec![
-            Item::new(Command::CancelOrder(id), "Cancel order")
-                .disabled_unless(order.cancelable, FILLED)
+            Item::new(Command::CancelOrder(id), tr!("Cancel order"))
+                .disabled_unless(order.cancelable, order_not_working())
                 .destructive(),
         ],
-        vec![Item::new(Command::ShowPaperPanel, "Show in Paper panel")],
+        vec![Item::new(
+            Command::ShowPaperPanel,
+            tr!("Show in Paper panel"),
+        )],
         vec![Item::new(Command::OpenTradingSettings, "Trading settings…")],
     ])
 }
@@ -931,15 +1107,20 @@ fn position(key: &str, facts: &Facts) -> Vec<Entry> {
             position.entry
         )));
     }
-    let protected = facts.position.as_ref().is_some_and(|position| position.protected);
+    let protected = facts
+        .position
+        .as_ref()
+        .is_some_and(|position| position.protected);
     entries.extend(grouped(vec![
         vec![
             Item::new(Command::ProtectPosition(key.to_owned()), "Protect position")
                 .disabled_unless(!protected, "Already protected"),
             Item::new(Command::ClosePosition(key.to_owned()), "Close position"),
             Item::new(Command::ReversePosition(key.to_owned()), "Reverse position"),
-            Item::new(Command::NoOverlap, "No overlapping orders and positions")
-                .disabled_unless(false, "Orders and positions at the same price are not stacked"),
+            Item::new(Command::NoOverlap, "No overlapping orders and positions").disabled_unless(
+                false,
+                "Orders and positions at the same price are not stacked",
+            ),
         ],
         vec![Item::new(Command::ShowPaperPanel, "Show in Paper panel")],
         vec![Item::new(Command::OpenTradingSettings, "Trading settings…")],
@@ -970,9 +1151,11 @@ pub enum Stale {
 impl Stale {
     pub fn message(self) -> &'static str {
         match self {
-            Self::ChartClosed => "That chart was closed, so nothing was changed.",
-            Self::ChartChanged => "The chart changed while the menu was open, so nothing was done.",
-            Self::TargetGone => "That item is gone, so nothing was changed.",
+            Self::ChartClosed => tr!("That chart was closed, so nothing was changed."),
+            Self::ChartChanged => {
+                tr!("The chart changed while the menu was open, so nothing was done.")
+            }
+            Self::TargetGone => tr!("That item is gone, so nothing was changed."),
         }
     }
 }

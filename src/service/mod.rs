@@ -1,311 +1,291 @@
 pub mod alert;
 pub mod annotation;
-pub mod fx;
 pub mod cache;
 pub mod depth;
+pub mod discovery;
 pub mod editor_theme;
+pub mod fundamentals;
+pub mod fx;
 pub mod image;
 pub mod keychain;
 pub mod liquidation;
+pub mod live;
 pub mod llm;
-pub mod market;
 pub mod net;
 pub mod notify;
 pub mod portfolio;
+pub mod provider_message;
 pub mod snapshot;
 pub mod sound;
 pub mod stream;
 pub mod system;
 pub mod taker_flow;
 pub mod tradingview;
+pub mod tradingview_feed;
 pub mod update;
 pub mod watchlist_quotes;
 pub mod webhook;
+pub(in crate::service) mod wiring;
 pub mod work_queue;
 
-pub use market::alpaca::test_connection as alpaca_test_connection;
-pub use market::binance::is_location_block as is_futures_location_block;
-pub use market::binance::is_usdm_blocked;
-pub use market::error::ProviderError;
+use degenview_market::candles::normalize;
+use degenview_market::error::ProviderError;
+use degenview_market::venue::Venue;
+use degenview_market::venue::candles::{CandleRequest, Span};
+use degenview_market::venue::exchange::ExchangeVenue;
+use degenview_market::venue::search::SearchResult;
+use degenview_market_core::exchange::Exchange;
+use degenview_market_core::market::cmc::LatestReading;
+use degenview_market_core::market::oanda::OandaCredentials;
+use degenview_market_core::market::session_mode::SessionMode;
+use degenview_market_core::{DataSource, Kline, Listing, PmSeries, Timeframe, VenueSymbol};
 
-use crate::model::{DataSource, Kline, PmSeries, SessionMode, Timeframe};
-use crate::pine::time::trading_session::MarketSessions;
-pub(crate) use market::candles::normalize;
-pub(crate) use market::search_rank::rank_results;
-
-/// A search hit on one provider: a display label, the provider's own id, and the
-/// source it came from.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SearchResult {
-    /// The market as its exchange names it (`BTCUSDT`, `BTC-USD`, `PEPE/WETH`), or an equity's
-    /// ticker and company (`AAPL — Apple Inc.`), or a prediction market's question.
-    pub symbol: String,
-    pub full_symbol: String,
-    pub source: DataSource,
-    pub price: Option<f64>,
-    /// Prediction markets only: the event this choice belongs to and its artwork.
-    pub event: Option<EventInfo>,
-    /// The asset a pair trades, as the provider lists it, when the provider says. Binance's
-    /// `BTCUSDT` and Coinbase's `BTC-USD` carry no separator, so a pair is never split by guessing.
-    pub base: Option<String>,
-    /// What the pair is priced in (`USDT`, `USD`).
-    pub quote: Option<String>,
+/// The venue behind `source`.
+pub fn for_source(source: DataSource) -> &'static dyn Venue {
+    wiring::venues().venue(source)
 }
 
-/// What separates an equity's ticker from its company name in [`SearchResult::symbol`].
-pub const NAME_SEPARATOR: &str = " — ";
-
-impl SearchResult {
-    /// A hit with only its names; chain [`Self::pair`] for a market with a base and a quote.
-    pub fn new(
-        source: DataSource,
-        symbol: impl Into<String>,
-        full_symbol: impl Into<String>,
-    ) -> Self {
-        Self {
-            symbol: symbol.into(),
-            full_symbol: full_symbol.into(),
-            source,
-            price: None,
-            event: None,
-            base: None,
-            quote: None,
-        }
-    }
-
-    pub fn pair(mut self, base: impl Into<String>, quote: impl Into<String>) -> Self {
-        self.base = Some(base.into());
-        self.quote = Some(quote.into());
-        self
-    }
-
-    /// The market's own name, without a company: `AAPL` for `AAPL — Apple Inc.`.
-    pub fn ticker(&self) -> &str {
-        self.symbol
-            .split(NAME_SEPARATOR)
-            .next()
-            .unwrap_or(&self.symbol)
-            .trim()
-    }
-
-    /// The company an equity belongs to, when the label carries one.
-    pub fn company(&self) -> Option<&str> {
-        let name = self.symbol.split_once(NAME_SEPARATOR)?.1.trim();
-        (!name.is_empty()).then_some(name)
-    }
-
-    /// The asset the market trades: the provider's own base, else read out of the symbol.
-    pub fn base_asset(&self) -> String {
-        self.base.as_ref().map_or_else(
-            || self.source.base_asset(&self.symbol),
-            |base| base.to_uppercase(),
-        )
-    }
-
-    /// `BASE/QUOTE` for a pair, else the symbol: the label portfolios keep for a market.
-    pub fn pair_label(&self) -> String {
-        match (&self.base, &self.quote) {
-            (Some(base), Some(quote)) => format!("{base}/{quote}"),
-            _ => self.symbol.clone(),
-        }
-    }
+/// The venue of `exchange`, with its order book, liquidations and trades.
+pub fn for_exchange(exchange: Exchange) -> &'static dyn ExchangeVenue {
+    wiring::venues().exchange(exchange)
 }
 
-/// The parent event of a prediction-market choice.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct EventInfo {
-    pub title: String,
-    pub image_url: Option<String>,
-    /// The choices ticked to chart together, set on the pick the symbol picker builds from
-    /// them; empty on a search hit.
-    pub series: Vec<PmSeries>,
-    /// Boxed: most hits are not events, and a hit is passed around by value.
-    pub stats: Box<EventStats>,
+/// Every venue, in the order the pickers list them.
+pub fn venues() -> impl Iterator<Item = &'static dyn Venue> {
+    wiring::venues().all()
 }
 
-/// What a provider says about an event beyond its choices, as far as it says it. Money is in whole
-/// dollars (Kalshi's contracts settle at $1, so its counts stand for dollars).
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct EventStats {
-    /// Traded since the event opened.
-    pub volume: Option<u64>,
-    pub volume_24h: Option<u64>,
-    pub liquidity: Option<u64>,
-    pub open_interest: Option<u64>,
-    /// When the event closes, in epoch milliseconds.
-    pub ends_at_ms: Option<i64>,
-    pub category: Option<String>,
-    /// The provider's own description, usually how the event resolves.
-    pub about: Option<String>,
+/// The listings whose forming candle a chart takes from a socket.
+pub fn candle_stream_listings() -> impl Iterator<Item = Listing> {
+    venues()
+        .filter_map(Venue::candle_stream)
+        .flat_map(|stream| stream.listings().iter().copied())
 }
 
-impl EventStats {
-    /// Whether the provider said anything at all.
-    pub fn is_empty(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-/// A provider's number (a JSON number or a numeric string) as whole dollars; `None` for anything
-/// that is not a finite, non-negative figure.
-pub(crate) fn whole_dollars(raw: &serde_json::Value) -> Option<u64> {
-    let value = raw
-        .as_f64()
-        .or_else(|| raw.as_str().and_then(|text| text.parse().ok()))?;
-    (value.is_finite() && value >= 0.0).then(|| value.round() as u64)
-}
-
-/// A provider that can serve OHLC candles and, optionally, ticker search.
-pub trait MarketSource {
-    fn fetch_klines(
-        &self,
-        symbol: &str,
-        timeframe: Timeframe,
-        limit: u32,
-    ) -> Result<Vec<Kline>, ProviderError>;
-
-    /// Candles that open in `[start_ms, end_ms)`, oldest first, at most `max` of them (the newest if
-    /// there are more). Only sources with a time-range endpoint implement it.
-    fn fetch_klines_range(
-        &self,
-        symbol: &str,
-        timeframe: Timeframe,
-        start_ms: i64,
-        end_ms: i64,
-        max: usize,
-    ) -> Result<Vec<Kline>, ProviderError> {
-        let _ = (symbol, timeframe, start_ms, end_ms, max);
-        Err(ProviderError::other(
-            "This source cannot serve a time range of candles.",
-        ))
-    }
-
-    /// `fetch_klines` in the hours of `mode`, with the session windows the source reported for the
-    /// symbol. The default ignores the mode and reports no windows. A source that overrides it
-    /// answers Regular for `Extended` when it has no extended hours for the symbol, and reports
-    /// `None` windows then.
-    fn fetch_klines_session(
-        &self,
-        symbol: &str,
-        timeframe: Timeframe,
-        limit: u32,
-        mode: SessionMode,
-    ) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
-        let _ = mode;
-        self.fetch_klines(symbol, timeframe, limit)
-            .map(|klines| (klines, None))
-    }
-
-    /// `fetch_klines_range` in the hours of `mode`; see `fetch_klines_session`.
-    fn fetch_klines_range_session(
-        &self,
-        symbol: &str,
-        timeframe: Timeframe,
-        start_ms: i64,
-        end_ms: i64,
-        max: usize,
-        mode: SessionMode,
-    ) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
-        let _ = mode;
-        self.fetch_klines_range(symbol, timeframe, start_ms, end_ms, max)
-            .map(|klines| (klines, None))
-    }
-
-    fn search_tickers(&self, query: &str) -> Result<Vec<SearchResult>, ProviderError> {
-        let _ = query;
-        Ok(Vec::new())
-    }
-
-    /// Whether `fetch_klines_range` is implemented, that is, whether the venue serves older pages.
-    fn serves_ranges(&self) -> bool {
-        false
-    }
-}
-
-/// The mode a source is asked for: candles of a day or longer are always the regular session.
-pub(crate) fn effective_mode(timeframe: Timeframe, mode: SessionMode) -> SessionMode {
-    if timeframe.nominal_ms() >= Timeframe::DAY_1.nominal_ms() {
-        SessionMode::Regular
-    } else {
-        mode
-    }
-}
-
-/// The windows to hand on: none when Extended was asked and the source reports no hours outside
-/// the regular session (it ignored the key), so the caller treats the chart as Regular.
-pub(crate) fn reported_sessions(
-    mode: SessionMode,
-    sessions: Option<MarketSessions>,
-) -> Option<MarketSessions> {
-    sessions.filter(|sessions| mode == SessionMode::Regular || sessions.has_extended_hours())
-}
-
-/// Whether candles older than the ones held can be had for `source` at `timeframe`: its venue
-/// serves a time range, and its history goes on past one page of the candles it makes
-/// `timeframe` from.
+/// Whether candles older than the ones held can be had for `source` at `timeframe`, which
+/// scrolling back past what a refresh brings needs: its venue serves older pages, and its history
+/// goes on past one page of the candles it makes `timeframe` from.
 pub fn pages_back(source: DataSource, timeframe: Timeframe) -> bool {
-    for_source(source).serves_ranges() && source.supports_older_history(timeframe)
+    (source == DataSource::TradingView || for_source(source).candles().serves_ranges())
+        && source.history_outlasts_a_page(timeframe)
 }
 
-pub fn for_source(source: DataSource) -> &'static dyn MarketSource {
-    match source {
-        DataSource::Binance => &market::binance::BINANCE,
-        DataSource::BinanceUsdm => &market::binance::BINANCE_USDM,
-        DataSource::Coinbase => &market::coinbase::COINBASE,
-        DataSource::Okx => &market::okx::OKX,
-        DataSource::Kraken => &market::kraken::KRAKEN,
-        DataSource::Bybit => &market::bybit::BYBIT,
-        DataSource::Gate => &market::gateio::GATE,
-        DataSource::Mexc => &market::mexc::MEXC,
-        DataSource::CoinGecko => &market::coingecko::COINGECKO,
-        DataSource::DexScreener => &market::dexscreener::DEXSCREENER,
-        DataSource::Alpaca => &market::alpaca::ALPACA,
-        DataSource::Polymarket => &market::polymarket::POLYMARKET,
-        DataSource::Kalshi => &market::kalshi::KALSHI,
-        DataSource::CoinMarketCap => &market::cmc::COIN_MARKET_CAP,
-        DataSource::TradingView => &market::tradingview::TRADINGVIEW,
-        DataSource::Yahoo => &market::yahoo::YAHOO,
+/// Whether a chart of `listing` takes its forming candle from a socket: its venue streams candles
+/// and follows that market.
+pub fn streams_candles(listing: Listing) -> bool {
+    for_source(listing.source)
+        .candle_stream()
+        .is_some_and(|stream| stream.listings().contains(&listing))
+}
+
+/// Whether the host of `source`'s provider keeps a schedule of its own for requests (one every few
+/// seconds), so its charts are asked for less often.
+pub fn is_paced(source: DataSource) -> bool {
+    for_source(source).info().pace.is_some()
+}
+
+/// Settings ▸ Alpaca ▸ Test Connection, with the keys typed on the page.
+pub fn alpaca_test_connection(key_id: &str, secret_key: &str) -> Result<(), ProviderError> {
+    wiring::venues().alpaca.test_connection(key_id, secret_key)
+}
+
+/// Settings ▸ Oanda ▸ Test Connection, with the login typed on the page.
+pub fn oanda_test_connection(login: &OandaCredentials) -> Result<(), ProviderError> {
+    wiring::venues().oanda.test_connection(login)
+}
+
+/// Settings ▸ CoinMarketCap ▸ Test Connection, with the key saved (or in the environment).
+pub fn cmc_test_connection() -> Result<(), ProviderError> {
+    wiring::venues().cmc.test_connection()
+}
+
+/// The last reading fetched for a CoinMarketCap "Latest" chart, if any. Cheap enough to ask at
+/// every frame: it reads what a fetch kept.
+pub fn cmc_latest_reading(symbol: &str) -> Option<LatestReading> {
+    wiring::venues().cmc.latest_reading(symbol)
+}
+
+/// The names the venues that publish them call the assets they list, from their day-long market
+/// lists. Blocks.
+pub fn listed_asset_names() -> std::sync::Arc<discovery::names::Listed> {
+    discovery::names::listed(
+        venues()
+            .filter_map(Venue::asset_names)
+            .flat_map(|names| names.fetch_asset_names()),
+    )
+}
+
+/// The month every watchlist sidebar draws. One for the app, so tabs and windows showing the same
+/// markets share their reads.
+pub fn month_trends() -> &'static discovery::trend::TrendLoader {
+    static MONTH: std::sync::LazyLock<discovery::trend::TrendLoader> =
+        std::sync::LazyLock::new(|| {
+            discovery::trend::TrendLoader::new(discovery::trend::MONTH_DAYS, fetch_klines)
+        });
+    &MONTH
+}
+
+/// The candles `request` names from the provider behind its symbol's source, oldest first. A
+/// source folds finer candles for a length it lacks and answers `ErrorKind::Unsupported` when it
+/// cannot reach it, never a nearby one. A source whose API takes no time range
+/// (`Candles::Newest`) answers `ErrorKind::NoTimeRange` to any span but the newest.
+pub fn fetch_candles(request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
+    if request.symbol.source() == DataSource::BinanceUsdm {
+        return with_perpetual_fallback(request.symbol, |symbol| {
+            fetch_candles(&CandleRequest {
+                symbol,
+                timeframe: request.timeframe,
+                span: request.span,
+            })
+        });
+    }
+    let source = request.symbol.source();
+    if source == DataSource::TradingView {
+        // TradingView's socket lives in the app (the crate only declares the source).
+        return tradingview_feed::fetch(request, SessionMode::Regular)
+            .map(|(klines, _)| normalize(klines));
+    }
+    let venue = for_source(source);
+    let fetch = |request: &CandleRequest<'_>| venue.candles().fetch(request).map(normalize);
+    let Span::Latest(limit) = request.span else {
+        return fetch(request);
+    };
+    let symbol = request.symbol;
+    let timeframe = request.timeframe;
+    let tail = |limit: u32| fetch(&CandleRequest::latest(symbol, timeframe, limit as usize));
+    match cache::policy(symbol.listing(), timeframe) {
+        Some(policy) => cache::fetch(
+            source,
+            symbol.as_str(),
+            timeframe,
+            limit as u32,
+            policy,
+            tail,
+        ),
+        None => tail(limit as u32),
     }
 }
 
-/// Fetch candles of `timeframe` from the provider behind `source`, oldest first. A source folds
-/// finer candles for a length it lacks and answers `ProviderError::UnsupportedInterval` when it
-/// cannot reach it, never a nearby one.
+/// The market a symbol is asked as: a Binance Futures (`BinanceUsdm`) symbol is the Binance
+/// perpetual of the same pair (`BTCUSDT` is `BTCUSDT.P`), because the grammar reads a bare Binance
+/// id as spot. Every other symbol is unchanged. Saved charts and watchlists keep `BinanceUsdm`.
+pub fn aliased(symbol: &VenueSymbol) -> VenueSymbol {
+    if symbol.source() == DataSource::BinanceUsdm {
+        VenueSymbol::new(
+            DataSource::Binance,
+            &degenview_market::binance_usdm_alias(symbol.as_str()),
+        )
+    } else {
+        symbol.clone()
+    }
+}
+
+static USDM_BLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether a Binance Futures request already came back as "not available from your location".
+pub fn is_usdm_blocked() -> bool {
+    USDM_BLOCKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether `error` says the Binance perpetual host refuses this location (a 403 or 451).
+pub fn is_futures_location_block(error: &ProviderError) -> bool {
+    use degenview_market::error::ErrorKind;
+    use degenview_market::ports::http;
+    error.venue == Listing::BINANCE_PERPETUAL
+        && matches!(
+            error.kind,
+            ErrorKind::Blocked | ErrorKind::Transport(http::Error::Status(403 | 451))
+        )
+}
+
+/// Fetches through `fetch` the Binance perpetual of a Binance Futures `symbol`; an answer of
+/// "not available from your location" is retried once through TradingView's `BINANCE:<stem>.P`,
+/// so a blocked user keeps the data.
+fn with_perpetual_fallback<T>(
+    symbol: &VenueSymbol,
+    fetch: impl Fn(&VenueSymbol) -> Result<T, ProviderError>,
+) -> Result<T, ProviderError> {
+    with_perpetual_fallback_known(symbol, is_usdm_blocked(), fetch)
+}
+
+/// [`with_perpetual_fallback`], given whether the futures host is already known to refuse this
+/// location: then TradingView is asked at once, without the futures request.
+pub(crate) fn with_perpetual_fallback_known<T>(
+    symbol: &VenueSymbol,
+    blocked: bool,
+    fetch: impl Fn(&VenueSymbol) -> Result<T, ProviderError>,
+) -> Result<T, ProviderError> {
+    let perpetual = aliased(symbol);
+    let tradingview = || {
+        let stem = perpetual.as_str().trim_end_matches(".P").to_uppercase();
+        fetch(&VenueSymbol::new(
+            DataSource::TradingView,
+            &format!("BINANCE:{stem}.P"),
+        ))
+    };
+    if blocked {
+        return tradingview();
+    }
+    match fetch(&perpetual) {
+        Err(error) if is_futures_location_block(&error) => {
+            USDM_BLOCKED.store(true, std::sync::atomic::Ordering::Relaxed);
+            tradingview()
+        }
+        other => other,
+    }
+}
+
+/// [`fetch_candles`] for a chart's session `mode`, and the trading hours the source reported.
+/// TradingView and Yahoo answer for the mode (candles of a day or longer are always Regular);
+/// every other source has no sessions and answers as [`fetch_candles`] does.
+pub fn fetch_candles_session(
+    request: &CandleRequest<'_>,
+    mode: SessionMode,
+) -> Result<
+    (
+        Vec<Kline>,
+        Option<crate::pine::time::trading_session::MarketSessions>,
+    ),
+    ProviderError,
+> {
+    use crate::pine::time::trading_session::MarketSessions;
+    let mode = effective_mode(request.timeframe, mode);
+    match request.symbol.source() {
+        DataSource::TradingView => {
+            let (klines, sessions) = tradingview_feed::fetch(request, mode)?;
+            Ok((normalize(klines), reported_sessions(mode, sessions)))
+        }
+        DataSource::Yahoo => {
+            let (klines, windows) = wiring::venues()
+                .yahoo
+                .fetch_with_sessions(request, mode == SessionMode::Extended)?;
+            let sessions = windows.and_then(|w| {
+                MarketSessions::from_windows(
+                    &w.zone,
+                    &w.regular,
+                    w.pre.as_deref(),
+                    w.post.as_deref(),
+                )
+            });
+            Ok((normalize(klines), reported_sessions(mode, sessions)))
+        }
+        _ => fetch_candles(request).map(|klines| (klines, None)),
+    }
+}
+
+/// The newest `limit` candles of the market `symbol` names on `source`: [`fetch_candles`] for a
+/// caller that holds the market as text.
 pub fn fetch_klines(
     source: DataSource,
     symbol: &str,
     timeframe: Timeframe,
     limit: u32,
 ) -> Result<Vec<Kline>, ProviderError> {
-    let provider = for_source(source);
-    let fetch = |limit: u32| {
-        provider
-            .fetch_klines(symbol, timeframe, limit)
-            .map(normalize)
-    };
-    match cache::policy(source, timeframe) {
-        Some(policy) => cache::fetch(source, symbol, timeframe, limit, policy, fetch),
-        None => fetch(limit),
-    }
-}
-
-/// `fetch_klines` in the hours of `mode`, with the session windows the source reported (None for
-/// a source without sessions, or one with no extended hours for the symbol). Sources with a cache
-/// policy ignore the mode and report no windows.
-pub fn fetch_klines_session(
-    source: DataSource,
-    symbol: &str,
-    timeframe: Timeframe,
-    limit: u32,
-    mode: SessionMode,
-) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
-    if cache::policy(source, timeframe).is_some() {
-        return fetch_klines(source, symbol, timeframe, limit).map(|klines| (klines, None));
-    }
-    let mode = effective_mode(timeframe, mode);
-    for_source(source)
-        .fetch_klines_session(symbol, timeframe, limit, mode)
-        .map(|(klines, sessions)| (normalize(klines), reported_sessions(mode, sessions)))
+    fetch_candles(&CandleRequest::latest(
+        &VenueSymbol::new(source, symbol),
+        timeframe,
+        limit as usize,
+    ))
 }
 
 /// A chart's candles and, for a streamed source that folds its candles, the base candles the
@@ -328,8 +308,8 @@ impl From<Vec<Kline>> for LiveCandles {
     }
 }
 
-/// [`fetch_klines_session`], and for a source in [`DataSource::CANDLE_STREAMS`] that folds `timeframe`
-/// from finer candles, one more small request for those candles of the newest bucket (one bucket's
+/// [`fetch_klines`], and for a source that streams its candles and folds `timeframe` from finer
+/// ones, one more small request for those candles of the newest bucket (one bucket's
 /// worth, after the folded answer). A failed second request leaves `bars` empty: the candles are
 /// still good.
 pub fn fetch_klines_live(
@@ -337,48 +317,50 @@ pub fn fetch_klines_live(
     symbol: &str,
     timeframe: Timeframe,
     limit: u32,
+) -> Result<LiveCandles, ProviderError> {
+    fetch_klines_live_session(source, symbol, timeframe, limit, SessionMode::Regular)
+        .map(|(live, _)| live)
+}
+
+/// [`fetch_klines_live`] for a chart's session `mode`, with the trading hours the source reported.
+pub fn fetch_klines_live_session(
+    source: DataSource,
+    symbol: &str,
+    timeframe: Timeframe,
+    limit: u32,
     mode: SessionMode,
-) -> Result<(LiveCandles, Option<MarketSessions>), ProviderError> {
-    let (candles, sessions) = fetch_klines_session(source, symbol, timeframe, limit, mode)?;
-    let bars = source
+) -> Result<
+    (
+        LiveCandles,
+        Option<crate::pine::time::trading_session::MarketSessions>,
+    ),
+    ProviderError,
+> {
+    let symbol = VenueSymbol::new(source, symbol);
+    let (candles, sessions) = fetch_candles_session(
+        &CandleRequest::latest(&symbol, timeframe, limit as usize),
+        mode,
+    )?;
+    let bars = symbol
+        .listing()
         .plan(timeframe)
-        .filter(|plan| !plan.is_native() && DataSource::CANDLE_STREAMS.contains(&source))
+        .filter(|plan| {
+            !plan.is_native()
+                && (streams_candles(symbol.listing())
+                    || (source == DataSource::TradingView
+                        && tradingview_feed::resolution(plan.base()).is_some()))
+        })
         .and_then(|plan| {
-            let base = fetch_klines(source, symbol, plan.base(), plan.per_target() as u32).ok()?;
+            // The bars of the forming bucket are of the hours the chart shows.
+            let (base, _) = fetch_candles_session(
+                &CandleRequest::latest(&symbol, plan.base(), plan.per_target()),
+                mode,
+            )
+            .ok()?;
             Some(plan.newest_bucket(&base))
         })
         .unwrap_or_default();
     Ok((LiveCandles { candles, bars }, sessions))
-}
-
-/// `MarketSource::fetch_klines_range` of the provider behind `source`.
-pub fn fetch_klines_range(
-    source: DataSource,
-    symbol: &str,
-    timeframe: Timeframe,
-    start_ms: i64,
-    end_ms: i64,
-    max: usize,
-) -> Result<Vec<Kline>, ProviderError> {
-    for_source(source)
-        .fetch_klines_range(symbol, timeframe, start_ms, end_ms, max)
-        .map(normalize)
-}
-
-/// `fetch_klines_range` in the hours of `mode`; see `fetch_klines_session`.
-pub fn fetch_klines_range_session(
-    source: DataSource,
-    symbol: &str,
-    timeframe: Timeframe,
-    start_ms: i64,
-    end_ms: i64,
-    max: usize,
-    mode: SessionMode,
-) -> Result<(Vec<Kline>, Option<MarketSessions>), ProviderError> {
-    let mode = effective_mode(timeframe, mode);
-    for_source(source)
-        .fetch_klines_range_session(symbol, timeframe, start_ms, end_ms, max, mode)
-        .map(|(klines, sessions)| (normalize(klines), reported_sessions(mode, sessions)))
 }
 
 /// How many choices of an event are fetched at once.
@@ -411,58 +393,48 @@ pub fn fetch_choices(
     histories
 }
 
-/// Search one provider.
+/// Search one provider: its hits best first, as many as it keeps. The venue lists its markets and
+/// says what it looked for; which comes first is the app's to say (`discovery::rank`).
 pub fn search(source: DataSource, query: &str) -> Result<Vec<SearchResult>, ProviderError> {
-    for_source(source).search_tickers(query)
+    if source == DataSource::TradingView {
+        return Ok(discovery::rank::settle(
+            degenview_market::venue::search::Found::answered(tradingview_feed::search(query)?),
+        ));
+    }
+    Ok(discovery::rank::settle(
+        for_source(source).search().search_tickers(query)?,
+    ))
 }
 
 /// Whether a provider can say which markets are busiest right now (Kalshi cannot).
 pub fn supports_trending(source: DataSource) -> bool {
-    source == DataSource::Polymarket
+    for_source(source).trending().is_some()
 }
 
 /// The provider's busiest markets, or an empty list when it cannot say.
 pub fn trending(source: DataSource, limit: usize) -> Result<Vec<SearchResult>, ProviderError> {
-    match source {
-        DataSource::Polymarket => market::polymarket::trending(limit),
-        _ => Ok(Vec::new()),
+    for_source(source)
+        .trending()
+        .map_or(Ok(Vec::new()), |venue| venue.fetch_trending(limit))
+}
+
+/// The mode a source is asked for: candles of a day or longer are always the regular session.
+pub(crate) fn effective_mode(timeframe: Timeframe, mode: SessionMode) -> SessionMode {
+    if timeframe.nominal_ms() >= Timeframe::DAY_1.nominal_ms() {
+        SessionMode::Regular
+    } else {
+        mode
     }
 }
 
-/// Milliseconds since the Unix epoch, now.
-pub(crate) fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+/// The windows to hand on: none when Extended was asked and the source reports no hours outside
+/// the regular session (it ignored the key), so the caller treats the chart as Regular.
+pub(crate) fn reported_sessions(
+    mode: SessionMode,
+    sessions: Option<crate::pine::time::trading_session::MarketSessions>,
+) -> Option<crate::pine::time::trading_session::MarketSessions> {
+    sessions.filter(|sessions| mode == SessionMode::Regular || sessions.has_extended_hours())
 }
 
-/// Thin to at most `count` points by uniform stride, always keeping the newest one.
-pub(crate) fn downsample(candles: &[Kline], count: usize) -> Vec<Kline> {
-    if count == 0 || candles.len() <= count {
-        return candles.to_vec();
-    }
-    if count == 1 {
-        return candles.last().cloned().into_iter().collect();
-    }
-    let stride = (candles.len() - 1) as f64 / (count - 1) as f64;
-    (0..count)
-        .map(|i| {
-            let index = (i as f64 * stride).round() as usize;
-            candles[index.min(candles.len() - 1)].clone()
-        })
-        .collect()
-}
-
-/// Overlay the executable YES ask on the final sample so the chart's endpoint,
-/// current-price line, and headline match the provider's market page.
-pub(crate) fn replace_last_price(mut candles: Vec<Kline>, price: f64) -> Vec<Kline> {
-    if price.is_finite()
-        && (0.0..=1.0).contains(&price)
-        && let Some(last) = candles.last_mut()
-    {
-        last.close = price;
-        last.high = price;
-        last.low = price;
-    }
-    candles
-}
+#[cfg(test)]
+mod tests;
