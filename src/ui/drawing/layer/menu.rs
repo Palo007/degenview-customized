@@ -133,6 +133,11 @@ impl DrawingLayer {
         self.pending_clone = Some(ids);
     }
 
+    /// Drops a request the chart cannot answer now, rather than copying out of the blue later.
+    pub(in crate::ui) fn forget_clone_request(&mut self) {
+        self.pending_clone = None;
+    }
+
     pub(super) fn duplicate_selection(&mut self, frame: &mut DrawingFrame, proj: &Projection) {
         let ids = frame.selected.clone();
         self.run(Action::Duplicate, &ids, None, frame, proj);
@@ -151,6 +156,23 @@ impl DrawingLayer {
         surfaces: &Surfaces,
         frame: &mut DrawingFrame,
     ) {
+        // Asked for from outside the chart (the Object tree's Duplicate): the copies are set
+        // beside their originals by this chart's scale, whatever the pointer holds.
+        if let Some(ids) = self.pending_clone.take() {
+            let target = surfaces
+                .main()
+                .or_else(|| surfaces.iter().next())
+                .map(|fallback| {
+                    ids.first()
+                        .and_then(|id| frame.drawings.iter().find(|drawing| drawing.id() == *id))
+                        .and_then(|drawing| surfaces.of(drawing))
+                        .unwrap_or(fallback)
+                });
+            if let Some(target) = target {
+                self.surface = target.pane.clone();
+                self.run(Action::Duplicate, &ids, None, frame, &target.proj);
+            }
+        }
         let Some(fallback) = surfaces.main().or_else(|| surfaces.iter().next()) else {
             return;
         };
@@ -1097,21 +1119,11 @@ impl DrawingLayer {
                     Action::ToFront => TO_EXTREME,
                     _ => -TO_EXTREME,
                 };
-                // The order a group moves in keeps its members' stacking among themselves: the
-                // top one first when going forward by a step or to the back, the bottom one first
-                // otherwise.
-                let mut ordered: Vec<u64> = frame
-                    .drawings
-                    .iter()
-                    .map(Drawing::id)
-                    .filter(|id| ids.contains(id))
-                    .collect();
-                if matches!(action, Action::Forward | Action::ToBack) {
-                    ordered.reverse();
-                }
-                for id in ordered {
-                    frame.commands.push(DrawingCommand::Reorder { id, step });
-                }
+                // One command, so that what moves together keeps its order.
+                frame.commands.push(DrawingCommand::Reorder {
+                    ids: targets.iter().map(Drawing::id).collect(),
+                    step,
+                });
             }
             Action::AddVertex => {
                 if let ([drawing], Some((_, point))) = (&targets[..], at)

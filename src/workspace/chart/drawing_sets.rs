@@ -124,6 +124,8 @@ impl Chart {
         if let Some(highest) = stored.highest_id() {
             self.next_drawing_id = self.next_drawing_id.max(highest + 1);
         }
+        // The canvas paints this order: it has to be the one the Object tree shows.
+        stored.normalize();
         self.chart
             .raise_instance_floor(highest_pane_instance(stored.all()));
         let rulers: Vec<_> = self
