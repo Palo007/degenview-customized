@@ -263,7 +263,8 @@ impl DegenViewApp {
                         let script = NewScript::new(script_id.clone(), &name, &source);
                         let outcome = workspace.add_script_on_focused(script);
                         waiting =
-                            matches!(outcome, AddOutcome::AwaitingInputs(_)).then(|| tab.id());
+                            matches!(outcome, AddOutcome::AwaitingInputs(_) | AddOutcome::Picking)
+                                .then(|| tab.id());
                     }
                     // A script that asks for clicks has to be seen to be answered.
                     if let Some(tab) = waiting {

@@ -8,6 +8,7 @@
 
 use crate::i18n::tr;
 use crate::model::chart::kind::ChartType;
+use crate::pine::time::trading_session::MarketSessions;
 use degenview_market_core::market::bucket::{bucket_start_ms, next_bucket_start_ms};
 use degenview_market_core::{DataSource, Kline, Timeframe};
 use std::time::Duration;
@@ -33,17 +34,42 @@ const CLOSE_TOLERANCE_MS: i64 = SECOND_MS;
 /// Whether a chart of `chart_type` on `source` has bars that close on a clock. A price-based type
 /// (Renko, Kagi, Line Break, Point & Figure, Range) closes a bar when the price has moved, which
 /// no countdown can promise. Heikin Ashi has one bar per source candle and counts down with it.
-/// A source whose candles are not cut on the UTC grid, or are not real-time bars, has no
-/// countdown either (see [`DataSource::counts_down_bars`]), except a market that trades round the
-/// clock (`round_the_clock`, from the sessions the chart holds): a crypto pair on TradingView
-/// has no holidays to run through.
-pub fn eligible(chart_type: ChartType, source: DataSource, round_the_clock: bool) -> bool {
+/// A source whose candles are not real-time bars has no countdown either (see
+/// [`DataSource::counts_down_bars`]). TradingView is in (Yahoo is not): a stock there counts down from
+/// its newest bar's open, cut at the regular-hours bell ([`close_time_ms`]), and a crypto pair on
+/// TradingView counts on the UTC grid.
+pub fn eligible(chart_type: ChartType, source: DataSource) -> bool {
     chart_type.is_time_based()
-        && if round_the_clock {
-            source.counts_down_bars_all_day()
-        } else {
-            source.counts_down_bars()
+        && (source.counts_down_bars() || matches!(source, DataSource::TradingView))
+}
+
+/// Whether the bars of the chart close on the UTC clock, which the count can then be read off
+/// without the newest candle.
+fn on_utc_grid(source: DataSource, round_the_clock: bool) -> bool {
+    source.counts_down_bars() || (round_the_clock && source.counts_down_bars_all_day())
+}
+
+/// When the forming bar that opened at `open_ms` closes: its open plus the timeframe, cut short
+/// at the end of the regular session when `regular_hours` holds the hours of a chart that shows
+/// only those (the last bar of a session ends with it).
+pub fn close_time_ms(
+    open_ms: i64,
+    timeframe: Timeframe,
+    regular_hours: Option<&MarketSessions>,
+) -> i64 {
+    let close = open_ms + timeframe.nominal_ms();
+    let Some(hours) = regular_hours.filter(|_| timeframe.is_intraday()) else {
+        return close;
+    };
+    // Sessions start and end on whole minutes.
+    let mut minute = open_ms - open_ms.rem_euclid(MINUTE_MS) + MINUTE_MS;
+    while minute < close {
+        if !hours.is_regular(minute) {
+            return minute;
         }
+        minute += MINUTE_MS;
+    }
+    close
 }
 
 /// What is known of one chart at one instant.
@@ -65,6 +91,9 @@ pub struct CountdownInput<'a> {
     pub replay: bool,
     /// The market trades every minute of every day (its sessions say so).
     pub round_the_clock: bool,
+    /// The hours of a chart that shows only the regular session: its last bar closes at the bell.
+    /// `None` for a chart that shows the extended hours too.
+    pub regular_hours: Option<&'a MarketSessions>,
 }
 
 /// The close of the forming bar and how far off it is.
@@ -79,7 +108,7 @@ impl Countdown {
     /// clock-cut bars, a replay, nothing loaded, data that stopped arriving, a provider whose
     /// candles are not on the grid.
     pub fn resolve(input: &CountdownInput) -> Option<Self> {
-        if !eligible(input.chart_type, input.source, input.round_the_clock) || input.replay {
+        if !eligible(input.chart_type, input.source) || input.replay {
             return None;
         }
         let newest = input.newest?;
@@ -87,6 +116,17 @@ impl Countdown {
         // now as it is out, it is not to be trusted either way.
         if input.data_age_ms?.abs() > input.refresh_ms * STALE_AFTER_REFRESHES {
             return None;
+        }
+        if !on_utc_grid(input.source, input.round_the_clock) {
+            // A stock's bars follow a session, not the UTC clock: the count runs from the open of
+            // the newest bar and is gone once that bar should have closed (the market is shut or
+            // the bar has not come yet).
+            let close_ms = close_time_ms(newest.open_time, input.timeframe, input.regular_hours);
+            let remaining_ms = close_ms - input.now_ms;
+            return (remaining_ms > 0).then(|| Self {
+                close_ms,
+                remaining_ms: remaining_ms.min(close_ms - newest.open_time - 1).max(1),
+            });
         }
         let close_ms = next_bucket_start_ms(input.timeframe, input.now_ms);
         // While the newest candle is the forming bar its own close must be where the grid puts

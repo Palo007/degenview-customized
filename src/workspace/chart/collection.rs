@@ -469,6 +469,7 @@ impl ChartWorkspace {
         self.sync_hub.forget(chart_id);
         self.overlay_hub.forget_chart(chart_id);
         self.script_setups.forget_chart(chart_id);
+        self.forget_pending_pick(chart_id);
         self.charts.retain(|chart| chart.id != chart_id);
         self.reconcile_selection();
         self.history.forget_chart(chart_id);

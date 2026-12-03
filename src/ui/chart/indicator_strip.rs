@@ -41,6 +41,11 @@ pub enum Action {
     ConfigureScript(u64, Rect),
     /// Ask for every point of a script again, by clicks on the chart.
     ResetPoints(u64),
+    /// Set a script's inputs (the whole set) after one of its handles was dragged on the chart.
+    SetScriptInputs(
+        u64,
+        std::collections::HashMap<String, crate::pine::compiler::program::InputValue>,
+    ),
     /// Select an indicator: a script then shows its points on the chart.
     Select(Kind),
     OpenIndicatorSettings,

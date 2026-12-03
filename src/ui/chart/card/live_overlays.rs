@@ -34,6 +34,14 @@ pub(super) struct LiveOverlays<'a> {
     pub on_overlay_card: bool,
     /// The indicator under the pointer this frame, when it may pick one.
     pub indicator_hit: Option<crate::ui::chart::indicator_strip::Kind>,
+    /// A click on the plot while an input pick is under way.
+    pub input_click: Option<script_inputs::PickClick>,
+    /// Cancel was clicked on the input pick's note bar.
+    pub input_cancelled: bool,
+    /// The selected script's drag handles to show.
+    pub input_handles: Option<script_inputs::HandleSet>,
+    /// A handle was dragged and released this frame.
+    pub input_move: Option<script_inputs::HandleMove>,
     pub events: events::PointerOutcome,
     /// Whether a press on an event marker is the marker's this frame.
     pub markers_enabled: bool,
@@ -66,7 +74,54 @@ impl Overlays for LiveOverlays<'_> {
         layout: &FrameLayout,
         view: &View,
     ) {
-        if self.replay.selecting {
+        if self.card.input_pick.is_some() {
+            if let Some(position) = self
+                .response
+                .hover_pos()
+                .filter(|at| layout.plot.contains(*at))
+            {
+                self.ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                if self.response.clicked() {
+                    self.input_click = script_inputs::click_at(
+                        position,
+                        layout.plot,
+                        view,
+                        self.card.appearance.price_format(),
+                        &|index| data.bar_open_time(index),
+                    );
+                }
+                if let Some(pick) = &self.card.input_pick {
+                    let bar = overlay::candle_at(
+                        position.x,
+                        layout.plot.left(),
+                        view.slot_width,
+                        view.lead,
+                        view.start,
+                        view.end,
+                    );
+                    let x = bar.map(|index| {
+                        layout.plot.left()
+                            + view.slot_width * ((index - view.start) as f32 + 0.5)
+                            + view.slot_width * view.lead
+                    });
+                    let time_text = bar.map(|index| self.card.time_text(data.bar_open_time(index)));
+                    let price = view.scale.price(position.y);
+                    script_inputs::paint_marker(
+                        main_painter,
+                        layout.plot,
+                        layout.rect,
+                        &layout.style,
+                        pick.step().want,
+                        x,
+                        position.y,
+                        time_text.as_deref(),
+                        &view
+                            .scale
+                            .tag_label(self.card.appearance.price_format(), price),
+                    );
+                }
+            }
+        } else if self.replay.selecting {
             let pick_time = |index: usize| data.bar_open_time(index);
             self.card.handle_start_pick(
                 self.ui,
@@ -82,15 +137,14 @@ impl Overlays for LiveOverlays<'_> {
             overlay::paint_active(main_painter, self.card.below_header(layout.plot));
         }
         self.card.paint_zoom(self.ui, main_painter, layout.plot);
-        self.card
-            .paint_explain(
-                self.ui,
-                main_painter,
-                layout.plot,
-                view,
-                data.bars,
-                self.card.bar_calendar(data.chart_type, data.source),
-            );
+        self.card.paint_explain(
+            self.ui,
+            main_painter,
+            layout.plot,
+            view,
+            data.bars,
+            self.card.bar_calendar(data.chart_type, data.source),
+        );
     }
 
     fn pointer(&self) -> Option<Pos2> {
@@ -135,7 +189,11 @@ impl Overlays for LiveOverlays<'_> {
 
     fn pane(&mut self, painter: &egui::Painter, layout: &FrameLayout, slot: &PaneSlot) {
         // A script waiting for its inputs names its empty pane and has nothing to act on yet.
-        if slot.id.script().is_some_and(|id| self.card.pending_script(id).is_some()) {
+        if slot
+            .id
+            .script()
+            .is_some_and(|id| self.card.pending_script(id).is_some())
+        {
             paint_pane_title(painter, layout, slot, true);
             return;
         }
@@ -188,6 +246,28 @@ impl Overlays for LiveOverlays<'_> {
                 projection.x(time_ms)
             });
         }
+        if let Some(set) = &self.input_handles {
+            let format = self.card.appearance.price_format();
+            let projection = view.projection(
+                plot,
+                data.candles,
+                format,
+                self.card.bar_calendar(data.chart_type, data.source),
+                self.ui.ctx(),
+            );
+            let card = self.card;
+            self.input_move = script_inputs::show_handles(
+                self.ui,
+                self.chart_id,
+                layout,
+                view,
+                &projection,
+                data,
+                set,
+                format,
+                &|time| card.time_text(time),
+            );
+        }
         let alerts = lines::show(
             self.ui,
             plot,
@@ -236,6 +316,11 @@ impl Overlays for LiveOverlays<'_> {
                 self.card.event_pin,
                 self.markers_enabled,
             );
+        }
+        if let Some(pick) = &self.card.input_pick
+            && script_inputs::show_note(self.ui.ctx(), self.chart_id, plot, pick)
+        {
+            self.input_cancelled = true;
         }
         let card = self.card.overlay_card(
             self.ui,

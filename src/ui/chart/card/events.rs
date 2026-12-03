@@ -85,6 +85,7 @@ impl ChartCard {
             && !picking
             // A script asking for a point takes every press on the plot.
             && self.setup.pick.is_none()
+            && self.input_pick.is_none()
             && !self.pointer_is_held(main_visible, picking)
     }
 

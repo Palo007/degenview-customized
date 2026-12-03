@@ -104,7 +104,13 @@ impl ChartCard {
         }
         if caps.axis_tags {
             let label = scale.tag_label(self.appearance.price_format(), scale.price(y));
-            paint_value_tag(painter, (layout.plot.right(), pane.right()), y, &label, style);
+            paint_value_tag(
+                painter,
+                (layout.plot.right(), pane.right()),
+                y,
+                &label,
+                style,
+            );
         }
     }
 
@@ -606,6 +612,65 @@ pub(super) fn remember_readout(ctx: &egui::Context, chart_id: u64, readout: Opti
 pub(super) fn readout_for_header(ctx: &egui::Context, chart_id: u64) -> Option<HeaderReadout> {
     ctx.data(|data| data.get_temp::<Option<HeaderReadout>>(readout_id(chart_id)))
         .flatten()
+}
+
+/// The price axis tag at height `y`: from the plot's right edge to the chart's right edge.
+pub(super) fn price_tag_rect(plot: Rect, rect: Rect, y: f32, style: &CanvasStyle) -> Rect {
+    let half = style.tag_half_height();
+    Rect::from_min_max(
+        Pos2::new(plot.right() + 3.0, y - half),
+        Pos2::new(rect.right() - 3.0, y + half),
+    )
+}
+
+/// The time axis tag centred on `x`, kept inside the time axis under the plot.
+pub(super) fn time_tag_rect(plot: Rect, rect: Rect, x: f32, style: &CanvasStyle) -> Rect {
+    let width = 116.0 * style.time_size / 9.0;
+    Rect::from_center_size(
+        Pos2::new(x, rect.bottom() - style.time_axis_height() / 2.0),
+        Vec2::new(width, style.time_axis_height() - 6.0),
+    )
+    .intersect(Rect::from_min_max(
+        Pos2::new(plot.left(), plot.bottom()),
+        Pos2::new(plot.right(), rect.bottom()),
+    ))
+}
+
+pub(super) fn paint_price_tag(
+    painter: &egui::Painter,
+    tag: Rect,
+    text: &str,
+    style: &CanvasStyle,
+    fill: Color32,
+    ink: Color32,
+) {
+    painter.rect_filled(tag, 3.0, fill);
+    price_text::paint(
+        painter,
+        tag.center(),
+        Align2::CENTER_CENTER,
+        text,
+        style.price_font(),
+        ink,
+    );
+}
+
+pub(super) fn paint_time_tag(
+    painter: &egui::Painter,
+    tag: Rect,
+    text: &str,
+    style: &CanvasStyle,
+    fill: Color32,
+    ink: Color32,
+) {
+    painter.rect_filled(tag, 3.0, fill);
+    painter.text(
+        tag.center(),
+        Align2::CENTER_CENTER,
+        text,
+        style.time_font(),
+        ink,
+    );
 }
 
 /// A value on the price axis, which runs from `axis.0` to `axis.1`, at height `y`.

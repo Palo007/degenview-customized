@@ -69,7 +69,8 @@ impl ChartWorkspace {
     /// The focused chart's market, when its exchange sends an order book.
     fn focused_depth_market(&self) -> Option<DepthMarket> {
         let instrument = self.focused_instrument()?;
-        let market = crate::service::aliased(&VenueSymbol::new(instrument.source, &instrument.symbol));
+        let market =
+            crate::service::aliased(&VenueSymbol::new(instrument.source, &instrument.symbol));
         market_of(market.source(), market.as_str())
     }
 
@@ -167,5 +168,26 @@ mod tests {
     #[test]
     fn the_panel_opens_on_the_liquidations() {
         assert_eq!(MarketFlowPane::default().view.mode, Mode::Liquidations);
+    }
+
+    #[test]
+    fn a_perpetual_is_followed_by_its_own_venue() {
+        use degenview_market_core::DataSource;
+        use degenview_market_core::exchange::{Exchange, Market};
+        let sessions = |market| {
+            crate::service::for_exchange(Exchange::Binance)
+                .depth()
+                .book(market)
+                .sessions("BTCUSDT")
+        };
+        let (perp, spot) = (sessions(Market::Perpetual), sessions(Market::Spot));
+        assert_ne!(perp.book.url, spot.book.url);
+        // Binance's futures sockets keep the trades apart from the book; the spot one carries both.
+        assert!(perp.trades.is_some() && spot.trades.is_none());
+        // A Binance Futures chart is followed as the Binance perpetual.
+        let chart = crate::service::aliased(&VenueSymbol::new(DataSource::BinanceUsdm, "BTCUSDT"));
+        let market = market_of(chart.source(), chart.as_str()).expect("a followed market");
+        assert_eq!(market.venue.exchange, Exchange::Binance);
+        assert_eq!(market.venue.market, Market::Perpetual);
     }
 }

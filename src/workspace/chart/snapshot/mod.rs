@@ -1320,6 +1320,7 @@ mod tests {
         let index = rig.workspace.chart_index(rig.chart_id).unwrap();
         let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::HOUR_1, NOW);
         let chart = &mut rig.workspace.charts[index];
+        chart.chart.appearance_mut().canvas.bar_countdown = true;
         chart.candles = vec![Kline {
             open_time: open,
             close_time: open + 3_600_000 - 1,

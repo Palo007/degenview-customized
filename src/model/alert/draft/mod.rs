@@ -171,8 +171,8 @@ impl PriceAlertDraft {
     }
 
     /// A draft on a sloped line, which the alert follows; the sheet only asks which way the price
-    /// has to cross it. The line's anchors are the market's own quote prices, so the
-    /// alert is in the quote unit and the unit stays there (see `set_unit`).
+    /// has to cross it. The line's anchors are USD prices (a dollar market's own quote), so the
+    /// alert is in USD and the unit stays there (see `set_unit`).
     pub fn on_line(mut self, mut line: LineTarget) -> Self {
         // A line that ends is followed past its end unless the user says otherwise.
         line.follow_past_end = !line.extend_right;
@@ -224,7 +224,7 @@ impl PriceAlertDraft {
 
     /// Picks the unit. The price and the percentage reference were in the old one, so both
     /// are dropped until the host feeds a price in the new one.
-    /// A line alert stays in the quote unit, so a pick is ignored while the draft is on a line.
+    /// A line alert stays in USD (the dollar quote), so a pick is ignored while the draft is on a line.
     pub fn set_unit(&mut self, unit: PriceUnit) {
         if self.line.is_some() && unit != PriceUnit::Quote {
             return;

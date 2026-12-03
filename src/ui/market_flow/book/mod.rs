@@ -65,7 +65,7 @@ pub(super) fn show(ui: &mut Ui, state: &mut BookViewState, body: &BookBody<'_>) 
             Icon::List,
             tr!("No order book"),
             tr!(
-                "The order book follows the focused chart when it is on Binance, Bybit or Bitvavo."
+                "The order book follows the focused chart when it is a Binance, Bybit or Bitvavo spot market, a Binance Futures chart, or a Binance perpetual."
             ),
         );
         return;

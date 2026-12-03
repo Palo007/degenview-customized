@@ -6,8 +6,8 @@
 
 pub mod batch;
 pub mod chart;
-pub mod optimize;
 pub mod declaration;
+pub mod optimize;
 mod security_cache;
 pub mod subscription;
 
@@ -25,6 +25,7 @@ use crate::store::scripts::registry::LibraryRegistry;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::retry::while_transient;
 use degenview_market_core::market::bucket::{FoldPlan, Grid};
+use degenview_market_core::market::history::STRATEGY_BARS_MAX;
 use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use security_cache::SeriesCache;
 use std::collections::HashMap;
@@ -173,7 +174,6 @@ const WARM_UP_CANDLES: usize = 300;
 /// The fewest candles a series is asked for, however short the chart, so that a long average of a
 /// higher timeframe has its history.
 const DEFAULT_SERIES_CANDLES: usize = 500;
-
 /// How many of the newest candles of `timeframe` to ask for: the `calc_bars_count` the script gave,
 /// or enough to reach back past the chart's first bar. Counted on the shortest candle the timeframe
 /// has, so a month, a weekend or a holiday never leaves the chart's older bars short.
@@ -185,7 +185,8 @@ fn series_count(depth: SeriesDepth, timeframe: Timeframe, chart: Option<ChartSpa
             usize::try_from(span / timeframe.shortest_ms().max(1) + 1)
                 .unwrap_or(usize::MAX)
                 .saturating_add(WARM_UP_CANDLES)
-                .max(DEFAULT_SERIES_CANDLES)
+                // The strategy preview's reach: a chart's own span is never asked for more.
+                .clamp(DEFAULT_SERIES_CANDLES, STRATEGY_BARS_MAX)
         }
         (SeriesDepth::Chart, None) => DEFAULT_SERIES_CANDLES,
     };
@@ -622,7 +623,7 @@ mod tests {
         let long = span(0, 100_000 * HOUR);
         assert_eq!(
             series_count(SeriesDepth::Chart, Timeframe::MINUTE_1, long),
-            MAX_SERIES_CANDLES
+            STRATEGY_BARS_MAX
         );
     }
 

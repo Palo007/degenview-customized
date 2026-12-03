@@ -540,6 +540,11 @@ impl Chart {
             refresh_ms: self.refresh_cadence().as_millis() as i64,
             replay,
             round_the_clock: self.is_round_the_clock(),
+            // Only a chart of the regular hours ends its last bar at the bell.
+            regular_hours: self
+                .sessions
+                .as_ref()
+                .filter(|_| self.effective_session(timeframe) == SessionMode::Regular),
         })
     }
 
@@ -756,6 +761,7 @@ mod tests {
     /// second ago.
     fn live_chart() -> Chart {
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
+        chart.chart.appearance_mut().canvas.bar_countdown = true;
         let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_5, NOW);
         let mut newest = candle(open, 1.0);
         newest.close_time = open + 5 * 60_000 - 1;

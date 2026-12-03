@@ -15,7 +15,10 @@ fn countdown(remaining_ms: i64) -> Countdown {
 }
 
 fn harness_with(countdown: Option<Countdown>) -> Harness {
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(ChartCanvas {
+        bar_countdown: true,
+        ..ChartCanvas::default()
+    });
     harness.card.set_countdown(countdown);
     harness
 }

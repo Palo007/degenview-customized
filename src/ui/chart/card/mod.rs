@@ -188,6 +188,11 @@ pub struct ChartPointer {
     pub overlay_action: Option<indicator_strip::Action>,
     /// The pointer is on the overlay card, which takes it from the plot.
     pub on_overlay_card: bool,
+    /// A dragged input handle was released: the script's new inputs (never dropped for an
+    /// `overlay_action` of the same frame).
+    pub input_move: Option<indicator_strip::Action>,
+    /// An input pick ended this frame: the values, or cancelled.
+    pub input_pick: Option<InputPickEnd>,
 }
 
 /// `label` cut to `max` characters, with an ellipsis when it was longer.
@@ -380,6 +385,10 @@ pub struct ChartCard {
     pine: ChartRuns,
     /// What a click on a candle is for while the chart is in "click a candle" mode.
     pick_kind: overlay::PickKind,
+    /// The interactive inputs of a script just added, asked for with clicks on the chart.
+    input_pick: Option<script_inputs::InputPick>,
+    /// The steps of the selected script's interactive inputs, compiled once per (instance, source).
+    input_handles_cache: Option<(u64, String, Vec<crate::pine::inputs::pick::Step>)>,
     /// The bars a price-based chart type constructed from the candles, kept until the candles or
     /// the construction change. Restyling never rebuilds it.
     constructed: Option<Arc<ConstructedSeries>>,
@@ -554,6 +563,8 @@ impl Default for ChartCard {
             pine_strategy: Default::default(),
             pine: ChartRuns::default(),
             pick_kind: overlay::PickKind::default(),
+            input_pick: None,
+            input_handles_cache: None,
             constructed: None,
             timeframe: None,
             countdown: None,
@@ -975,9 +986,10 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
-mod points;
 mod plus_button;
+mod points;
 mod price_scale;
+mod script_inputs;
 mod scripts;
 mod session;
 mod snapshot;
@@ -989,6 +1001,7 @@ mod values_tooltip;
 mod view;
 mod zoom_rect;
 pub use bar_marker::Scrolled;
+pub use script_inputs::{InputPickEnd, input_plan};
 pub use zoom_rect::{ViewMove, ViewStep};
 mod logs_range;
 mod time_lock;

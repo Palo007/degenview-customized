@@ -386,7 +386,7 @@ impl ChartCard {
             // and goes with the connection.
             if let Some(timeframe) = self
                 .timeframe
-                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source, self.is_round_the_clock()))
+                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source))
             {
                 for text in countdown::widest_texts(timeframe) {
                     widest = widest.max(
@@ -460,7 +460,8 @@ impl ChartCard {
                         widest = widest.max(measure(&indicator_tags::rsi_text(rsi.value)));
                     }
                 }
-                for (pane_rect, (id, pine)) in pane_rects[script_start..].iter().zip(&pane_outputs) {
+                for (pane_rect, (id, pine)) in pane_rects[script_start..].iter().zip(&pane_outputs)
+                {
                     let height = (pane_rect.height() - 16.0).max(0.0);
                     let pane_view = self.pane_view(*id, bars.len() - view.end);
                     for (_, label) in pane_labels(
@@ -1151,7 +1152,10 @@ impl ChartCard {
         // line and tag (`draw_pane_crosshair`), so it names no level here.
         let pane_level = live_pane.and_then(|(key, y)| {
             let id = key.script()?;
-            let index = layout.pane_outputs.iter().position(|(pane, _)| *pane == id)?;
+            let index = layout
+                .pane_outputs
+                .iter()
+                .position(|(pane, _)| *pane == id)?;
             let pane = *layout.pane_rects.get(layout.script_start + index)?;
             let scale = super::scripts::readable_pane_scale(
                 layout.pane_outputs[index].1,

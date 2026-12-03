@@ -23,6 +23,7 @@ enum ChartCommand {
     Remove(u64),
     Indicator(u64, crate::ui::chart::indicator_strip::Action),
     /// A chart's pick of a script's points ended.
+    InputPick(u64, crate::ui::InputPickEnd),
     Move {
         chart_id: u64,
         to_column: u64,
@@ -807,9 +808,15 @@ impl ChartWorkspace {
                                                 action.focus_requested = true;
                                                 // A click that only shut a menu or popover
                                                 // lets go of nothing more.
+                                                // A click that picked a plot already asked the
+                                                // workspace to select it.
                                                 deselect_indicator |= asking_chart
                                                     != Some(chart_id)
-                                                    && !self.over_charts.press_spent;
+                                                    && !self.over_charts.press_spent
+                                                    && !matches!(
+                                                        pointer.overlay_action,
+                                                        Some(crate::ui::chart::indicator_strip::Action::Select(_))
+                                                    );
                                             }
                                             if pointer.on_overlay_card && crosshair_update.is_none()
                                             {
@@ -822,6 +829,13 @@ impl ChartWorkspace {
                                                     chart_id,
                                                     overlay_action,
                                                 ));
+                                            }
+                                            if let Some(moved) = pointer.input_move.take() {
+                                                commands
+                                                    .push(ChartCommand::Indicator(chart_id, moved));
+                                            }
+                                            if let Some(end) = pointer.input_pick.take() {
+                                                commands.push(ChartCommand::InputPick(chart_id, end));
                                             }
                                             if let Some(anchor) = pointer.hover_anchor {
                                                 hover_update = Some((chart_id, anchor, None));
@@ -942,6 +956,7 @@ impl ChartWorkspace {
         for command in commands {
             match command {
                 ChartCommand::Focus(chart_id) => self.focus_chart(chart_id),
+                ChartCommand::InputPick(chart_id, end) => self.finish_input_pick(chart_id, end),
                 ChartCommand::Remove(chart_id) => self.removing_chart = Some(chart_id),
                 ChartCommand::Settings(chart_id) => {
                     self.settings_state = ChartSettingsState::default();

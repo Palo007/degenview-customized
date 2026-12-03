@@ -443,7 +443,6 @@ impl ChartWorkspace {
             bar_countdown_eligible: chart::countdown::eligible(
                 appearance.style.effective_type(chart.source),
                 chart.source,
-                chart.is_round_the_clock(),
             ),
             positions_hidden: lines_offered.then(|| self.trade.lines_hidden()),
             ..Facts::default()
@@ -1891,6 +1890,7 @@ impl ChartWorkspace {
     /// Removes the chart's built-in indicators, scripts and compared markets as one undo step.
     fn remove_all_indicators(&mut self, chart_id: u64) {
         self.script_setups.forget_chart(chart_id);
+        self.forget_pending_pick(chart_id);
         let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
             return;
         };

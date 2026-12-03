@@ -46,8 +46,8 @@ use watchlist::WatchlistPane;
 mod alerts;
 mod alerts_pane;
 mod arrange;
-mod chart_only;
 mod chart;
+mod chart_only;
 mod copilot;
 mod drawing;
 mod empty_page;
@@ -224,6 +224,8 @@ pub struct ChartWorkspace {
     script_popover: Option<PineSettingsPopover>,
     /// Scripts being set up by clicking their chart.
     script_setups: pine::setup::ScriptSetups,
+    /// A script whose time and price inputs are being clicked on a chart before it is added.
+    pending_script_add: Option<pine::input_pick::PendingScriptAdd>,
     /// The indicator selected from its chip, and its chart.
     selected_indicator: Option<(u64, crate::ui::chart::indicator_strip::Kind)>,
     /// What lay over the charts when the last frame ended: what the user saw as they pressed.
@@ -388,6 +390,7 @@ impl ChartWorkspace {
             settings_chart: None,
             script_popover: None,
             script_setups: Default::default(),
+            pending_script_add: None,
             selected_indicator: None,
             over_charts: Default::default(),
             volume_dialog: None,

@@ -192,8 +192,10 @@ impl ChartCard {
                 action = Some(settings(kind, at));
             } else if response.clicked() {
                 self.selected_indicator = hit;
-                if hit.is_some() {
+                if let Some(kind) = hit {
                     drawing.select = Some(Vec::new());
+                    // The workspace owns the selection (it re-applies it every frame): tell it.
+                    action = Some(Action::Select(kind));
                 }
             }
         }

@@ -28,7 +28,7 @@ impl ChartWorkspace {
     /// Adds a script to the focused chart (the Pine Studio's "Add to Chart").
     pub fn add_script_on_focused(&mut self, script: NewScript) -> AddOutcome {
         match self.resolved_focused_id() {
-            Some(id) => self.add_script(id, script),
+            Some(id) => self.add_script_recording(id, script, false),
             None => AddOutcome::Refused,
         }
     }

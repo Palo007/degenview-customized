@@ -19,6 +19,7 @@ use crate::ui::pine::setup::dialog;
 use crate::ui::{PendingScript, PickView, SetupEvent, SetupView};
 use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::Chart;
+use crate::workspace::pine::input_pick::AddStart;
 use crate::workspace::undo::Snapshot;
 use degenview_market_core::InstrumentId;
 use eframe::egui;
@@ -31,6 +32,9 @@ pub enum AddOutcome {
     Added(u64),
     /// It will be on the chart, under this id, once its inputs are given.
     AwaitingInputs(u64),
+    /// The script waits for its time and price inputs to be clicked on the chart; it is added
+    /// when the last is.
+    Picking,
     /// The chart takes no indicators.
     Refused,
 }
@@ -174,7 +178,48 @@ impl ScriptSetups {
 impl ChartWorkspace {
     /// A person adds a script to a chart. One that marks inputs `confirm` is asked for them
     /// first, and goes on the chart when they are given.
-    pub fn add_script(&mut self, chart_id: u64, mut script: NewScript) -> AddOutcome {
+    pub fn add_script(&mut self, chart_id: u64, script: NewScript) -> AddOutcome {
+        self.add_script_recording(chart_id, script, true)
+    }
+
+    /// `add_script`; `record_undo` is false for Pine Studio's "Add to Chart", which is no undo
+    /// step once its inputs have been clicked.
+    pub(in crate::workspace) fn add_script_recording(
+        &mut self,
+        chart_id: u64,
+        script: NewScript,
+        record_undo: bool,
+    ) -> AddOutcome {
+        // Fork wins: a script with `confirm` time or price inputs is asked for them by the
+        // chart's input pick (one click each), and one with another `confirm` input opens its
+        // settings once added. Origin's setup below keeps what is asked of a caller that passes
+        // inputs of its own.
+        if script.inputs.is_empty() && script.visible {
+            let plan = crate::ui::input_plan(&script.source);
+            if !plan.steps.is_empty() || plan.opens_settings {
+                return match self.add_script_by_person(
+                    chart_id,
+                    script.script_id,
+                    &script.name,
+                    &script.source,
+                    record_undo,
+                ) {
+                    AddStart::Added(id) => AddOutcome::Added(id),
+                    AddStart::Picking => AddOutcome::Picking,
+                    AddStart::Refused => AddOutcome::Refused,
+                };
+            }
+        }
+        self.add_script_with_setup(chart_id, script)
+    }
+
+    /// Origin's add: a script that marks inputs `confirm` is asked for them in the Confirm Inputs
+    /// sheet and by clicks on the chart (the setup queue), and goes on the chart when given.
+    pub(in crate::workspace) fn add_script_with_setup(
+        &mut self,
+        chart_id: u64,
+        mut script: NewScript,
+    ) -> AddOutcome {
         // The inputs and style the user saved as this script's default; what the caller passed
         // wins. Not part of `insert_script`, so an agent's add runs with exactly what it passed.
         let saved = self.saved_default(script.script_id.as_deref());
@@ -203,7 +248,8 @@ impl ChartWorkspace {
             return match self.insert_script(chart_id, script) {
                 Some(id) => {
                     if !style.is_empty()
-                        && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id)
+                        && let Some(chart) =
+                            self.charts.iter_mut().find(|chart| chart.id == chart_id)
                     {
                         chart.chart.set_pine_instance_style(id, style);
                     }
@@ -282,6 +328,8 @@ impl ChartWorkspace {
     /// Whatever covers or holds the chart gives way, since the next thing wanted is a click on it.
     fn begin_setup(&mut self, session: Session) {
         let chart_id = session.chart_id;
+        // One pick at a time: the fork's input pick gives way to this setup.
+        self.cancel_pending_pick();
         // A reset is asked at once, being what the user just chose: a script waiting to be added
         // waits behind it. An added script waits its turn.
         match session.target {
@@ -289,7 +337,7 @@ impl ChartWorkspace {
             Target::Add(_) => self.script_setups.queue.push_back(session),
         }
         self.settings_chart = None;
-        self.script_popover = None;
+        self.close_script_popover();
         self.overlay_popover = None;
         self.indicator_picker.close();
         self.put_down_tool();

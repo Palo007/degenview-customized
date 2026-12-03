@@ -396,6 +396,34 @@ pub fn fetch_choices(
 /// Search one provider: its hits best first, as many as it keeps. The venue lists its markets and
 /// says what it looked for; which comes first is the app's to say (`discovery::rank`).
 pub fn search(source: DataSource, query: &str) -> Result<Vec<SearchResult>, ProviderError> {
+    if source == DataSource::Binance {
+        // Binance Futures is a venue of its own in the picker, so its perpetuals are listed there
+        // and not twice.
+        return Ok(search_listed(source, query)?
+            .into_iter()
+            .filter(|hit| hit.market() != degenview_market_core::exchange::Market::Perpetual)
+            .collect());
+    }
+    search_listed(source, query)
+}
+
+/// Every hit a provider lists (Binance with its perpetuals), `BinanceUsdm` being those.
+fn search_listed(source: DataSource, query: &str) -> Result<Vec<SearchResult>, ProviderError> {
+    if source == DataSource::BinanceUsdm {
+        // Binance lists its perpetuals beside spot; Binance Futures is those markets, named by
+        // their bare id (`BTCUSDT`; `aliased` adds the `.P` again for every request).
+        let bare = |name: &str| name.strip_suffix(".P").unwrap_or(name).to_owned();
+        return Ok(search_listed(DataSource::Binance, query)?
+            .into_iter()
+            .filter(|hit| hit.market() == degenview_market_core::exchange::Market::Perpetual)
+            .map(|hit| SearchResult {
+                source: DataSource::BinanceUsdm,
+                symbol: bare(&hit.symbol),
+                full_symbol: bare(&hit.full_symbol),
+                ..hit
+            })
+            .collect());
+    }
     if source == DataSource::TradingView {
         return Ok(discovery::rank::settle(
             degenview_market::venue::search::Found::answered(tradingview_feed::search(query)?),

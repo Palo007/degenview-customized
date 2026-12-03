@@ -1656,7 +1656,6 @@ msgstr ""
 msgid "Applies to every market. 1× means no borrowing."
 msgstr ""
 
-#: src/ui/pine/settings_popover.rs
 #: src/ui/pine/setup/dialog.rs
 #: src/ui/settings/mcp/security.rs
 #: src/ui/settings/mcp/server.rs
@@ -2734,6 +2733,7 @@ msgstr ""
 #: src/ui/alert/editor.rs
 #: src/ui/alert/pine_editor.rs
 #: src/ui/broker/panel.rs
+#: src/ui/chart/card/script_inputs/note.rs
 #: src/ui/chart/settings/compare.rs
 #: src/ui/chart/settings/templates/mod.rs
 #: src/ui/drawing/content/sheet.rs
@@ -11556,6 +11556,7 @@ msgstr ""
 #: src/ui/drawing/properties/tests.rs
 #: src/ui/kit/confirm.rs
 #: src/ui/kit/settings_dialog.rs
+#: src/ui/pine/settings_popover.rs
 #: src/ui/portfolio/tab/import.rs
 #: src/ui/portfolio/tab/mod.rs
 #: src/ui/settings/sync.rs
@@ -13798,10 +13799,6 @@ msgstr ""
 msgid "Remove breakpoint"
 msgstr ""
 
-#: src/ui/pine/settings_popover.rs
-msgid "Remove default"
-msgstr ""
-
 #: src/model/chart/context/mod.rs
 msgid "Remove drawings"
 msgstr ""
@@ -13855,6 +13852,10 @@ msgstr ""
 
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Remove key"
+msgstr ""
+
+#: src/ui/pine/settings_popover.rs
+msgid "Remove my default"
 msgstr ""
 
 #: src/ui/settings/network/mod.rs
@@ -14234,6 +14235,10 @@ msgstr ""
 
 #: src/model/chart/context/mod.rs
 msgid "Reset price scale"
+msgstr ""
+
+#: src/ui/pine/settings_popover.rs
+msgid "Reset settings"
 msgstr ""
 
 #: src/ui/drawing/layer/menu.rs
@@ -17700,8 +17705,8 @@ msgstr ""
 
 #: src/ui/market_flow/book/mod.rs
 msgid ""
-"The order book follows the focused chart when it is on Binance, Bybit or "
-"Bitvavo."
+"The order book follows the focused chart when it is a Binance, Bybit or "
+"Bitvavo spot market, a Binance Futures chart, or a Binance perpetual."
 msgstr ""
 
 #: src/model/paper/mod.rs
@@ -22428,6 +22433,10 @@ msgstr ""
 
 #: src/ui/chart/card/overlay_card.rs
 msgid "{note} — {status}"
+msgstr ""
+
+#: src/ui/chart/card/script_inputs/note.rs
+msgid "{n} of {total}"
 msgstr ""
 
 #: src/ui/portfolio/statistics/win_rate.rs

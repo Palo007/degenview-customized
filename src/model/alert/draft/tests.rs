@@ -210,7 +210,7 @@ fn a_draft_follows_a_line_past_its_end_unless_the_line_runs_on() {
 }
 
 #[test]
-fn a_draft_on_a_line_stays_in_the_quote_unit() {
+fn a_draft_on_a_line_stays_in_usd() {
     let line =
         crate::model::alert::LineTarget::new((0, 10.0), (1_000, 20.0), false, false, Some(1))
             .expect("a line");
@@ -218,6 +218,7 @@ fn a_draft_on_a_line_stays_in_the_quote_unit() {
     state.set_unit(PriceUnit::Converted(AlertCurrency::Eur));
     let mut state = state.on_line(line);
     assert_eq!(state.unit(), PriceUnit::Quote);
+    assert_eq!(state.unit().code(&asset()), "USD");
     state.set_unit(PriceUnit::Converted(AlertCurrency::Gbp));
     assert_eq!(state.unit(), PriceUnit::Quote);
 }

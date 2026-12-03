@@ -1,5 +1,6 @@
 //! Pine scripts and built-in indicators on a chart: the views the app and MCP take, and applying, changing and removing them.
 
+pub(in crate::workspace) mod input_pick;
 pub(in crate::workspace) mod logs;
 mod scripts;
 mod selection;
@@ -11,9 +12,9 @@ use super::chart::Chart;
 use super::undo::Snapshot;
 use crate::host::pine::subscription::{ChartFeed, ChartRun};
 use crate::model::alert::pine::ChartKey;
+use crate::model::overlay::OverlayCommand;
 use crate::model::pine::bundled::{self, BundledIndicator};
 use crate::model::pine::command::{NewScript, ScriptChange, ScriptCommand};
-use crate::model::overlay::OverlayCommand;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig};
 use crate::ui::chart::indicator_strip::Kind;
 use crate::ui::chart::settings::ChartSettingsState;
@@ -469,6 +470,19 @@ impl ChartWorkspace {
                 self.reset_points(chart_id, *id);
                 true
             }
+            // A handle of the script was dragged on the chart: one undo step, none if unchanged.
+            Action::SetScriptInputs(id, inputs) => self
+                .edit_script(
+                    chart_id,
+                    &ScriptCommand::Change(
+                        *id,
+                        ScriptChange {
+                            inputs: Some(inputs.clone()),
+                            ..ScriptChange::default()
+                        },
+                    ),
+                )
+                .unwrap_or(false),
             Action::ToggleVisible(Kind::Script(id)) => {
                 self.toggle_script(chart_id, *id);
                 true
@@ -482,7 +496,10 @@ impl ChartWorkspace {
                     .map(|overlay| overlay.visible);
                 match visible {
                     Some(visible) => {
-                        self.apply_overlay_command(chart_id, OverlayCommand::SetVisible(*id, !visible));
+                        self.apply_overlay_command(
+                            chart_id,
+                            OverlayCommand::SetVisible(*id, !visible),
+                        );
                         true
                     }
                     None => false,
@@ -604,7 +621,35 @@ impl ChartWorkspace {
     /// Puts away the script popover and Volume's dialog, keeping nothing either previewed.
     pub(super) fn cancel_script_dialog(&mut self) {
         self.cancel_volume_dialog();
-        self.script_popover = None;
+        self.close_script_popover();
+    }
+
+    /// Puts the script popover away and the chart back as the script was when it opened: its edits
+    /// are previewed live, so closing without OK must undo them.
+    pub(in crate::workspace) fn close_script_popover(&mut self) {
+        let Some(popover) = self.script_popover.take() else {
+            return;
+        };
+        if let Some(chart) = self
+            .charts
+            .iter_mut()
+            .find(|chart| chart.id == popover.chart_id())
+        {
+            Self::restore_script(chart, popover.original());
+        }
+    }
+
+    /// Puts back the settings the popover may have previewed.
+    fn restore_script(chart: &mut Chart, original: &crate::model::pine::instance::PineInstance) {
+        chart
+            .chart
+            .set_pine_instance_inputs(original.id, &original.input_values());
+        chart
+            .chart
+            .set_pine_instance_style(original.id, original.style_overrides.clone());
+        chart
+            .chart
+            .set_pine_instance_visibility(original.id, original.visibility);
     }
 
     /// Opens an applied script's Inputs and Style popover beside `anchor`, or puts it away when it
@@ -620,9 +665,10 @@ impl ChartWorkspace {
             .as_ref()
             .is_some_and(|popover| popover.is_for(chart_id, instance_id))
         {
-            self.script_popover = None;
+            self.close_script_popover();
             return;
         }
+        self.close_script_popover();
         self.script_popover = self
             .charts
             .iter()
@@ -656,7 +702,7 @@ impl ChartWorkspace {
     pub(super) fn show_script_popover(&mut self, ctx: &egui::Context) {
         // The Confirm Inputs sheet takes over: the same inputs are never edited in two places.
         if self.script_setups.dialog_open() {
-            self.script_popover = None;
+            self.close_script_popover();
         }
         let Some(mut popover) = self.script_popover.take() else {
             ui::chart::indicator_strip::set_open_script_popover(ctx, None);
@@ -675,6 +721,7 @@ impl ChartWorkspace {
                     .find(|instance| instance.id == instance_id)
             });
         let Some(applied) = applied else {
+            // The script is gone: nothing to put back.
             ui::chart::indicator_strip::set_open_script_popover(ctx, None);
             return;
         };
@@ -699,8 +746,31 @@ impl ChartWorkspace {
                 );
                 self.script_popover = Some(popover);
             }
+            settings_popover::Outcome::Preview(preview) => {
+                ui::chart::indicator_strip::set_open_script_popover(
+                    ctx,
+                    Some((chart_id, instance_id)),
+                );
+                if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
+                    if let Some(inputs) = preview.inputs {
+                        chart.chart.set_pine_instance_inputs(instance_id, &inputs);
+                    }
+                    if let Some(style) = preview.style {
+                        chart.chart.set_pine_instance_style(instance_id, style);
+                    }
+                    if let Some(visibility) = preview.visibility {
+                        chart
+                            .chart
+                            .set_pine_instance_visibility(instance_id, visibility);
+                    }
+                }
+                self.script_popover = Some(popover);
+            }
             settings_popover::Outcome::Cancel => {
                 ui::chart::indicator_strip::set_open_script_popover(ctx, None);
+                if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
+                    Self::restore_script(chart, popover.original());
+                }
             }
             settings_popover::Outcome::Defaults(request) => {
                 ui::chart::indicator_strip::set_open_script_popover(
@@ -729,13 +799,37 @@ impl ChartWorkspace {
                 visibility,
             } => {
                 ui::chart::indicator_strip::set_open_script_popover(ctx, None);
-                let change = ScriptChange {
-                    inputs,
-                    style,
-                    visibility,
-                    ..ScriptChange::default()
+                let original = popover.original();
+                let changed = inputs.is_some() || style.is_some() || visibility.is_some();
+                let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+                    return;
                 };
-                self.edit_script(chart_id, &ScriptCommand::Change(instance_id, change));
+                // The chart already shows the draft (it was previewed), so the undo step is
+                // filed by hand: it goes back to the chart as it is now, but with this script's
+                // settings as they were. Other edits made meanwhile are not part of it.
+                let mut before = Snapshot::scripts_of(chart);
+                if let Snapshot::Scripts(scripts) = &mut before
+                    && let Some(script) = scripts.iter_mut().find(|s| s.id == instance_id)
+                {
+                    script.set_input_values(&original.input_values());
+                    script.style_overrides = original.style_overrides.clone();
+                    script.visibility = original.visibility;
+                }
+                chart.chart.set_pine_instance_inputs(
+                    instance_id,
+                    &inputs.unwrap_or_else(|| original.input_values()),
+                );
+                chart.chart.set_pine_instance_style(
+                    instance_id,
+                    style.unwrap_or_else(|| original.style_overrides.clone()),
+                );
+                chart.chart.set_pine_instance_visibility(
+                    instance_id,
+                    visibility.unwrap_or(original.visibility),
+                );
+                if changed {
+                    self.history.record(chart_id, before);
+                }
             }
         }
     }
@@ -1381,7 +1475,10 @@ mod tests {
         workspace.script_popover_outcome(popover, outcome, ctx);
     }
 
-    fn len_of(workspace: &ChartWorkspace, chart_id: u64) -> Option<crate::pine::compiler::program::InputValue> {
+    fn len_of(
+        workspace: &ChartWorkspace,
+        chart_id: u64,
+    ) -> Option<crate::pine::compiler::program::InputValue> {
         let views = workspace
             .pine_instance_views(chart_id, None, false)
             .unwrap();
@@ -1412,7 +1509,10 @@ mod tests {
         let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
         let other = workspace.add_chart_for(&btc, &ctx).chart_id;
         workspace
-            .insert_script(other, NewScript::new(Some("s1".into()), "X", SETTINGS_SOURCE))
+            .insert_script(
+                other,
+                NewScript::new(Some("s1".into()), "X", SETTINGS_SOURCE),
+            )
             .unwrap();
         assert_eq!(len_of(&workspace, other), None);
         let third = workspace.add_chart_for(&btc, &ctx).chart_id;
@@ -1422,7 +1522,9 @@ mod tests {
         ) else {
             panic!("added at once");
         };
-        let views = workspace.pine_instance_views(third, Some(added), false).unwrap();
+        let views = workspace
+            .pine_instance_views(third, Some(added), false)
+            .unwrap();
         assert_eq!(
             views[0].instance.input_values().get("len"),
             Some(&InputValue::Int(33))
@@ -1432,12 +1534,39 @@ mod tests {
             &ctx,
             settings_popover::Outcome::Defaults(settings_popover::DefaultsRequest::Remove),
         );
-        assert!(workspace.store.lock().unwrap().pine_defaults().get("s1").is_none());
+        assert!(
+            workspace
+                .store
+                .lock()
+                .unwrap()
+                .pine_defaults()
+                .get("s1")
+                .is_none()
+        );
         assert_eq!(len_of(&workspace, chart_id), None);
     }
 
+    fn len_20() -> HashMap<String, crate::pine::compiler::program::InputValue> {
+        HashMap::from([(
+            "len".to_owned(),
+            crate::pine::compiler::program::InputValue::Int(20),
+        )])
+    }
+
+    fn preview_of(
+        inputs: Option<HashMap<String, crate::pine::compiler::program::InputValue>>,
+        style: Option<HashMap<String, String>>,
+        visibility: Option<crate::model::drawings::style::Visibility>,
+    ) -> settings_popover::Outcome {
+        settings_popover::Outcome::Preview(settings_popover::Preview {
+            inputs,
+            style,
+            visibility,
+        })
+    }
+
     #[test]
-    fn unticking_days_hides_the_script_after_apply() {
+    fn unticking_days_hides_the_script_after_ok_and_cancel_restores_it() {
         use crate::model::drawings::style::{Visibility, VisibilityRow};
         let hidden = Visibility::ALL.with_row(VisibilityRow::Days, false);
         let shown_on_days = |workspace: &ChartWorkspace, chart_id: u64| {
@@ -1448,6 +1577,8 @@ mod tests {
         };
         let (mut workspace, ctx, chart_id, _) = settings_rig();
         let base = workspace.history.steps();
+        send(&mut workspace, &ctx, preview_of(None, None, Some(hidden)));
+        assert!(!shown_on_days(&workspace, chart_id));
         send(&mut workspace, &ctx, settings_popover::Outcome::Cancel);
         assert!(shown_on_days(&workspace, chart_id));
         assert_eq!(workspace.history.steps(), base);
@@ -1464,5 +1595,86 @@ mod tests {
         );
         assert!(!shown_on_days(&workspace, chart_id));
         assert_eq!(workspace.history.steps(), base + 1);
+    }
+
+    #[test]
+    fn settings_preview_applies_live_and_cancel_restores() {
+        use crate::pine::compiler::program::InputValue;
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let base = workspace.history.steps();
+        send(&mut workspace, &ctx, preview_of(Some(len_20()), None, None));
+        assert_eq!(len_of(&workspace, chart_id), Some(InputValue::Int(20)));
+        assert!(workspace.script_popover.is_some());
+        send(&mut workspace, &ctx, settings_popover::Outcome::Cancel);
+        assert_eq!(len_of(&workspace, chart_id), None);
+        assert!(workspace.script_popover.is_none());
+        assert_eq!(workspace.history.steps(), base);
+    }
+
+    #[test]
+    fn anything_that_takes_the_popover_away_puts_the_preview_back() {
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        send(&mut workspace, &ctx, preview_of(Some(len_20()), None, None));
+        workspace.cancel_script_dialog();
+        assert!(workspace.script_popover.is_none());
+        assert_eq!(len_of(&workspace, chart_id), None);
+    }
+
+    #[test]
+    fn settings_ok_takes_one_undo_step() {
+        use crate::pine::compiler::program::InputValue;
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        let base = workspace.history.steps();
+        send(&mut workspace, &ctx, preview_of(Some(len_20()), None, None));
+        let style = HashMap::from([("plot.0.visible".to_owned(), "false".to_owned())]);
+        send(
+            &mut workspace,
+            &ctx,
+            settings_popover::Outcome::Apply {
+                inputs: Some(len_20()),
+                style: Some(style),
+                visibility: None,
+            },
+        );
+        assert_eq!(workspace.history.steps(), base + 1);
+        assert_eq!(len_of(&workspace, chart_id), Some(InputValue::Int(20)));
+        workspace.undo(&ctx);
+        assert_eq!(len_of(&workspace, chart_id), None);
+        let views = workspace
+            .pine_instance_views(chart_id, None, false)
+            .unwrap();
+        assert!(views[0].instance.style_overrides.is_empty());
+    }
+
+    #[test]
+    fn undo_key_is_ignored_while_settings_are_open() {
+        use crate::pine::compiler::program::InputValue;
+        let (mut workspace, ctx, chart_id, _) = settings_rig();
+        // A step exists to undo; with the popover open, undo and redo do nothing.
+        let first = workspace
+            .insert_script(chart_id, NewScript::new(None, "Y", SETTINGS_SOURCE))
+            .expect("market chart");
+        let base = workspace.history.steps();
+        workspace.undo(&ctx);
+        workspace.redo(&ctx);
+        assert_eq!(workspace.history.steps(), base);
+        assert!(workspace.script_popover.is_some());
+        let _ = (first, InputValue::Int(0));
+    }
+
+    #[test]
+    fn settings_ok_without_change_takes_no_step() {
+        let (mut workspace, ctx, _, _) = settings_rig();
+        let base = workspace.history.steps();
+        send(
+            &mut workspace,
+            &ctx,
+            settings_popover::Outcome::Apply {
+                inputs: None,
+                style: None,
+                visibility: None,
+            },
+        );
+        assert_eq!(workspace.history.steps(), base);
     }
 }

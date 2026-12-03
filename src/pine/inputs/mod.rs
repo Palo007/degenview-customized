@@ -5,5 +5,6 @@ pub mod activity;
 pub mod arguments;
 pub mod color_links;
 pub mod layout;
+pub mod pick;
 pub mod points;
 pub mod values;

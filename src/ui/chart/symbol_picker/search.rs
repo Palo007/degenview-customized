@@ -35,8 +35,9 @@ const RELATED_LIMIT: usize = 6;
 
 /// The markets the picker lists, in the order the providers are asked (and so the order exchanges
 /// that list the same market appear in).
-pub const PROVIDERS: [DataSource; 14] = [
+pub const PROVIDERS: [DataSource; 15] = [
     DataSource::Binance,
+    DataSource::BinanceUsdm,
     DataSource::Coinbase,
     DataSource::Okx,
     DataSource::Kraken,
@@ -481,6 +482,7 @@ fn same(a: &SearchResult, b: &SearchResult) -> bool {
 fn related_markets(asset: &str) -> Vec<SearchResult> {
     let groups: Vec<Vec<SearchResult>> = [
         DataSource::Binance,
+        DataSource::BinanceUsdm,
         DataSource::Coinbase,
         DataSource::Okx,
         DataSource::Kraken,
@@ -574,10 +576,13 @@ mod tests {
     }
 
     #[test]
-    fn binance_futures_is_not_a_venue_of_its_own() {
-        // Saved layouts keep the old variant, but the picker offers only Binance's perpetuals.
-        assert!(!PROVIDERS.contains(&DataSource::BinanceUsdm));
-        assert_eq!(DataSource::BinanceUsdm.display_name(), "Binance Futures");
+    fn binance_futures_follows_binance_and_reads_as_a_perpetual() {
+        assert_eq!(PROVIDERS[1], DataSource::BinanceUsdm);
+        let hit = SearchResult::new(DataSource::BinanceUsdm, "BTCUSDT", "BTCUSDT");
+        assert_eq!(hit_kind(&hit), "Perpetual");
+        assert_eq!(trading_kind(&hit), "Perpetual");
+        assert_eq!(hit.source.display_name(), "Binance Futures");
+        assert!(Scope::Crypto.keeps(&hit) && Scope::All.keeps(&hit));
         // TradingView's own perpetual row stays beside it.
         let tv = SearchResult::new(
             DataSource::TradingView,
@@ -690,6 +695,7 @@ mod tests {
             search.answers.insert(("btc".into(), source), Ok(results));
         }
         for source in [
+            DataSource::BinanceUsdm,
             DataSource::Coinbase,
             DataSource::Okx,
             DataSource::Kraken,

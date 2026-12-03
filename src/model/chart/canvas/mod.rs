@@ -332,8 +332,8 @@ pub struct ChartCanvas {
     /// (TradingView's "Indicators and financials name labels").
     pub indicator_name_labels: bool,
     /// Whether the last price's tag on the axis also tells how long the forming bar has left.
-    /// A row with the setting on is written without the key, so a build that predates it
-    /// reads and writes the same row back.
+    /// Off unless asked for, as in the fork; a row with the setting off is written without the
+    /// key, so a build that predates it reads and writes the same row back.
     #[serde(skip_serializing_if = "is_default_countdown")]
     pub bar_countdown: bool,
     /// Which corporate events are marked on a stock's chart. Written only when changed, for the
@@ -365,7 +365,7 @@ impl Default for ChartCanvas {
             margins: ChartMargins::default(),
             ohlc_readout: true,
             extended_tint: true,
-            bar_countdown: true,
+            bar_countdown: false,
             indicator_value_labels: true,
             indicator_name_labels: false,
             events: EventMarkers::default(),

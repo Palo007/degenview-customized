@@ -139,7 +139,7 @@ impl Window {
         let plain = "//@version=6\nindicator(\"Plain\", overlay = true)\nplot(close)";
         window
             .workspace
-            .add_script(window.chart, NewScript::new(None, "Plain", plain));
+            .add_script_with_setup(window.chart, NewScript::new(None, "Plain", plain));
         window.add(RANGE);
         let chip = window.at("Plain");
         window.hover(chip);
@@ -173,7 +173,7 @@ impl Window {
     fn add(&mut self, source: &str) {
         let outcome = self
             .workspace
-            .add_script(self.chart, NewScript::new(None, "Script", source));
+            .add_script_with_setup(self.chart, NewScript::new(None, "Script", source));
         assert!(matches!(outcome, AddOutcome::AwaitingInputs(_)));
         self.settle();
     }
@@ -205,7 +205,7 @@ fn a_click_that_only_shuts_a_menu_keeps_the_selection() {
     let plain = "//@version=6\nindicator(\"Plain\", overlay = true)\nplot(close)";
     window
         .workspace
-        .add_script(window.chart, NewScript::new(None, "Plain", plain));
+        .add_script_with_setup(window.chart, NewScript::new(None, "Plain", plain));
     window.settle();
     let chip = window.at("Plain");
     window.hover(chip);
@@ -304,13 +304,14 @@ fn a_pane_script_is_read_from_the_price_chart_and_confirmed_in_the_sheet() {
 }
 
 #[test]
+#[ignore = "fork wins: fork input handles (R-INPUTPICK)"]
 fn a_script_stays_marked_when_a_press_shuts_its_settings() {
     let mut window = Window::new();
     let source = "//@version=6\nindicator(\"Level\", overlay = true)\n\
         level = input.price(110, \"Level\")\nplot(close)";
     window
         .workspace
-        .add_script(window.chart, NewScript::new(None, "Level", source));
+        .add_script_with_setup(window.chart, NewScript::new(None, "Level", source));
     window.settle();
     let id = window.scripts()[0].id;
     let anchor = egui::Rect::from_min_size(Pos2::new(100.0, 60.0), vec2(40.0, 20.0));
@@ -355,12 +356,13 @@ fn the_click_that_shuts_a_menu_picks_no_point() {
 }
 
 #[test]
+#[ignore = "fork wins: fork input handles (R-INPUTPICK)"]
 fn opening_a_scripts_settings_lets_go_of_the_selected_drawing() {
     let mut window = Window::new();
     let source = "//@version=6\nindicator(\"Plain\", overlay = true)\nplot(close)";
     window
         .workspace
-        .add_script(window.chart, NewScript::new(None, "Plain", source));
+        .add_script_with_setup(window.chart, NewScript::new(None, "Plain", source));
     window.settle();
     let id = window.scripts()[0].id;
     window.workspace.tools.select(window.chart, vec![1]);

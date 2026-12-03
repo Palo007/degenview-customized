@@ -280,16 +280,15 @@ impl ChartCard {
         drawing.escape_consumed |=
             self.handle_zoom(ui, response, view.as_ref(), &regions, bars.len(), zooming);
         let explaining = self.explain_is_live(layout.main_visible, replay.selecting);
-        drawing.escape_consumed |=
-            self.handle_explain(
-                ui,
-                response,
-                view.as_ref(),
-                &regions,
-                bars,
-                self.bar_calendar(data.chart_type, data.source),
-                explaining,
-            );
+        drawing.escape_consumed |= self.handle_explain(
+            ui,
+            response,
+            view.as_ref(),
+            &regions,
+            bars,
+            self.bar_calendar(data.chart_type, data.source),
+            explaining,
+        );
         // A range being picked (replay start, Pine Logs) has the drag to itself: no stroke over the
         // bars it selects, and one begun before the pick started is let go.
         let marks_allowed =
@@ -538,7 +537,12 @@ impl ChartCard {
             chart_id,
         };
         let _ = loading;
+        // An input pick holds the chart as a candle pick does (no drawing, pan claims or plus
+        // button); its click is its own and never `picked_ms`.
+        let caller_selecting = replay.selecting;
+        replay.selecting |= self.input_pick.is_some();
         let pointer = self.body_inner(ui, &args, drawing, replay);
+        replay.selecting = caller_selecting;
         self.end_sync_frame(source, candles);
         if let (Some(error), false, Some(rect)) = (error, candles.is_empty(), pointer.rect) {
             refresh_warning(ui, rect, error, source);
@@ -571,6 +575,15 @@ impl ChartCard {
         }
         let line = source.is_line_chart();
         let mut pointer = ChartPointer::default();
+        if self.input_pick.is_some()
+            && ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && !drawing.keys_blocked
+            && !ui.ctx().egui_wants_keyboard_input()
+        {
+            self.input_pick = None;
+            drawing.escape_consumed = true;
+            pointer.input_pick = Some(InputPickEnd::Cancelled);
+        }
         let previous_plus = self.plus_live;
         self.plus_candidate.set(None);
         let available = ui.available_size();
@@ -693,6 +706,11 @@ impl ChartCard {
         );
         let pane_data = self.pane_surface_data(&layout, bars, &view);
         let mut layer = std::mem::take(&mut self.layer);
+        let input_handles = self.refresh_input_handles(
+            ui.ctx(),
+            chart_id,
+            drawing.tool != crate::model::Tool::Cursor || replay.selecting || self.snapshot_select,
+        );
         let markers_enabled =
             self.markers_take_pointer(drawing.tool, layout.main_visible, replay.selecting);
         let mut overlays = LiveOverlays {
@@ -717,6 +735,10 @@ impl ChartCard {
             overlay_action: None,
             on_overlay_card: false,
             indicator_hit: None,
+            input_click: None,
+            input_cancelled: false,
+            input_handles,
+            input_move: None,
             events: Default::default(),
             markers_enabled,
         };
@@ -753,9 +775,22 @@ impl ChartCard {
             overlay_action,
             on_overlay_card,
             indicator_hit,
+            input_click,
+            input_cancelled,
+            input_move,
             events,
             ..
         } = overlays;
+        if input_cancelled {
+            self.input_pick = None;
+            pointer.input_pick = Some(InputPickEnd::Cancelled);
+        }
+        if let (Some(click), Some(pick)) = (input_click, self.input_pick.as_mut())
+            && let Some(end) = pick.take(click)
+        {
+            self.input_pick = None;
+            pointer.input_pick = Some(end);
+        }
         let indicator_action = self.handle_indicator_input(
             ui,
             &response,
@@ -777,6 +812,7 @@ impl ChartCard {
                 && !self.layer.claims_drag()
                 // A click while a point is asked answers it: the button leaves it alone.
                 && self.setup.pick.is_none()
+                && self.input_pick.is_none()
                 && self.gesture.is_none()
                 && !replay.selecting
         });
@@ -828,6 +864,16 @@ impl ChartCard {
             );
         }
         self.paint_markers(&painter, &layout, &view, &projection);
+        if let Some(moved) = input_move
+            && let Some(instance) = self.instances.iter().find(|i| i.id == moved.instance_id)
+        {
+            let mut merged = instance.input_values();
+            merged.extend(moved.changes);
+            pointer.input_move = Some(crate::ui::chart::indicator_strip::Action::SetScriptInputs(
+                moved.instance_id,
+                merged,
+            ));
+        }
         let time = self.takes_part_in_sync(source).then(|| TimeAxis::new(bars));
         // Over the "+" button the plot is not hovered (the button is above it), so the crosshair
         // would go and take the button with it: the pointer there reads as the crosshair line's own.

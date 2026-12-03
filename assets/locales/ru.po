@@ -16162,10 +16162,6 @@ msgstr "Не удалось доставить уведомление."
 msgid "The number of the line the caret is on."
 msgstr "Номер строки, на которой находится курсор."
 
-#: src/ui/market_flow/book/mod.rs
-msgid "The order book follows the focused chart when it is on Binance, Bybit or Bitvavo."
-msgstr "Стакан ордеров следует за активным графиком, если он открыт на Binance, Bybit или Bitvavo."
-
 #: src/model/paper/mod.rs
 msgid "The order can no longer be changed."
 msgstr "Этот ордер больше нельзя изменить."
@@ -23909,10 +23905,6 @@ msgid "Defaults"
 msgstr "Defaults"
 
 #: src/ui/pine/settings_popover.rs
-msgid "Remove default"
-msgstr "Remove default"
-
-#: src/ui/pine/settings_popover.rs
 msgid "Save as default"
 msgstr "Save as default"
 
@@ -23970,3 +23962,19 @@ msgid_plural "Show {count} indicators"
 msgstr[0] "Show {count} indicator"
 msgstr[1] "Show {count} indicators"
 msgstr[2] "Show {count} indicators"
+
+#: src/ui/pine/settings_popover.rs
+msgid "Remove my default"
+msgstr "Remove my default"
+
+#: src/ui/pine/settings_popover.rs
+msgid "Reset settings"
+msgstr "Reset settings"
+
+#: src/ui/market_flow/book/mod.rs
+msgid "The order book follows the focused chart when it is a Binance, Bybit or Bitvavo spot market, a Binance Futures chart, or a Binance perpetual."
+msgstr "The order book follows the focused chart when it is a Binance, Bybit or Bitvavo spot market, a Binance Futures chart, or a Binance perpetual."
+
+#: src/ui/chart/card/script_inputs/note.rs
+msgid "{n} of {total}"
+msgstr "{n} of {total}"

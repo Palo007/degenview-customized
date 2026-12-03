@@ -555,13 +555,16 @@ fn the_countdown_toggles_on_the_clicked_chart_only() {
     let first = rig.chart("BTCUSDT", 100.0);
     let second = rig.chart("ETHUSDT", 50.0);
     let on = |rig: &mut Rig, id| rig.chart_mut(id).chart.appearance().canvas.bar_countdown;
-    assert!(on(&mut rig, first) && on(&mut rig, second));
+    assert!(
+        !on(&mut rig, first) && !on(&mut rig, second),
+        "off until asked for"
+    );
     let context = rig.open(first, 100.0);
     rig.run(context.clone(), Command::ToggleBarCountdown);
-    assert!(!on(&mut rig, first));
-    assert!(on(&mut rig, second), "another chart keeps its own setting");
-    rig.run(context, Command::ToggleBarCountdown);
     assert!(on(&mut rig, first));
+    assert!(!on(&mut rig, second), "another chart keeps its own setting");
+    rig.run(context, Command::ToggleBarCountdown);
+    assert!(!on(&mut rig, first));
 }
 
 #[test]
@@ -2556,7 +2559,6 @@ fn the_pills_write_the_remembered_size_compactly() {
     assert_eq!(rig.workspace.charts[0].chart.paper.order_size, "1.5K");
 }
 
-
 #[test]
 fn selecting_many_and_clearing_go_through_the_workspace_selection() {
     use crate::ui::chart::object_tree::TreeAction;
@@ -2644,7 +2646,6 @@ fn removing_a_layout_symbol_is_one_undoable_step_and_a_parked_one_is_dropped_for
         "a parked removal is no undo step"
     );
 }
-
 
 #[test]
 fn renaming_a_drawing_is_one_undo_step_and_undo_restores_it() {

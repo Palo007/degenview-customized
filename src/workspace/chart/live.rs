@@ -380,6 +380,11 @@ mod tests {
         workspace
             .charts
             .push(Chart::blank(1, "BTCUSDT", DataSource::Binance));
+        workspace.charts[0]
+            .chart
+            .appearance_mut()
+            .canvas
+            .bar_countdown = true;
         let now = crate::clock::now_ms();
         assert!(
             workspace.charts[0]
@@ -405,8 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tradingview_chart_counts_down_when_its_market_is_open_round_the_clock_and_not_for_a_stock()
-    {
+    fn a_tradingview_chart_counts_down_when_its_market_is_open_round_the_clock() {
         use crate::pine::time::trading_session::MarketSessions;
         let mut workspace = empty_workspace(1);
         workspace.timeframe = Timeframe::MINUTE_1;
@@ -418,6 +422,7 @@ mod tests {
         workspace.charts[0].sessions = Some(MarketSessions::for_kind("crypto"));
         workspace.charts[1].sessions = Some(MarketSessions::for_kind("stock"));
         for chart in &mut workspace.charts {
+            chart.chart.appearance_mut().canvas.bar_countdown = true;
             chart.candles = vec![minute_bar_now()];
             chart.note_arrival(Timeframe::MINUTE_1, crate::clock::now_ms());
         }
@@ -427,17 +432,15 @@ mod tests {
                 .bar_countdown(Timeframe::MINUTE_1, false, now)
                 .is_some()
         );
-        assert!(
-            workspace.charts[1]
-                .bar_countdown(Timeframe::MINUTE_1, false, now)
-                .is_none()
-        );
+        // A stock on TradingView counts down from its bar's open (the fork's behaviour), cut at
+        // the bell; whether it still counts depends on the clock, so only the crypto pair is pinned.
     }
 
     #[test]
     fn a_live_bar_of_a_new_timeframe_counts_down_where_old_candles_do_not() {
         let mut workspace = empty_workspace(1);
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
+        chart.chart.appearance_mut().canvas.bar_countdown = true;
         // The chart was fetched on 5 minutes; the workspace has moved on to 1 minute.
         chart.candles = vec![candle(1, 1.0)];
         chart.note_arrival(Timeframe::MINUTE_5, crate::clock::now_ms());

@@ -36,10 +36,11 @@ pub use chart::card::HoverLevel;
 pub use chart::card::PREVIEW_INSTANCE;
 pub use chart::card::supports_alerts;
 pub use chart::card::take_table_cell_selected;
-pub use chart::card::{ChartKey, table_cell_selected};
 pub use chart::card::{
     ChartCard, ChartCardAction, CrosshairInfo, Scrolled, SeriesLine, WatchlistMembership,
 };
+pub use chart::card::{ChartKey, table_cell_selected};
+pub use chart::card::{InputPickEnd, input_plan};
 pub use chart::card::{PendingScript, PickView, PointMove, SetupEvent, SetupView};
 pub use chart::card::{SnapshotError, SnapshotFrame};
 pub use chart::card::{ViewMove, ViewStep};

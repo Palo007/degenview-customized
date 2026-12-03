@@ -65,7 +65,7 @@ numbers undercount a busy moment (below).
 `crates/market-core/src/taker_flow` (pure), `service/taker_flow` (the feed; each exchange's trade socket is `crates/market/src/<exchange>/taker_flow.rs`), `host/taker_flow`
 (`TakerFlowHost`), the body in `ui/market_flow/flow.rs`. The asset is the focused chart's:
 `taker_flow::asset_of(source, symbol)` is its base (Kraken's `XBT` is `BTC`), for the crypto
-exchanges only (a one-letter asset such as `S` counts: Binance's and Bybit's `SUSDT` are split on
+exchanges only (a Binance Futures chart feeds its asset's flow too) (a one-letter asset such as `S` counts: Binance's and Bybit's `SUSDT` are split on
 their dollar quote); a stock or prediction market shows "No flow for this market". Its `{ASSET}USDT`
 markets on four venues are followed, Binance spot and USDⓈ-M perpetual and Bybit spot and linear,
 and its `{ASSET}-EUR` market on Bitvavo.
@@ -110,9 +110,9 @@ and its `{ASSET}-EUR` market on Bitvavo.
 ## Order book
 
 The DOM: the focused chart's market on **its own exchange**, as the exchange's book and trades.
-Read-only: nothing here places an order. These are the spot books of **Binance**, **Bybit** and
-**Bitvavo** and the book of a **Binance USDⓈ-M perpetual** (`BTCUSDT.P`); any other chart shows
-"No order book". `market_of(source, symbol)` decides, from the `InstrumentId`.
+Read-only: nothing here places an order. The books are the spot markets of **Binance**, **Bybit** and
+**Bitvavo** and the **perpetual** of a Binance Futures chart (Binance USDⓈ-M, `BTCUSDT.P`); any other
+chart shows "No order book". `market_of(source, symbol)` decides, from the `InstrumentId`.
 
 Bitvavo has an order book and a taker flow but no liquidations: it is a spot exchange.
 

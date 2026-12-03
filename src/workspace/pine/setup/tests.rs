@@ -24,7 +24,7 @@ fn workspace() -> (ChartWorkspace, u64, egui::Context) {
 }
 
 fn add(workspace: &mut ChartWorkspace, chart: u64, source: &str) -> u64 {
-    match workspace.add_script(chart, NewScript::new(None, "Script", source)) {
+    match workspace.add_script_with_setup(chart, NewScript::new(None, "Script", source)) {
         AddOutcome::AwaitingInputs(id) => id,
         other => panic!("{other:?}"),
     }
@@ -107,7 +107,7 @@ fn a_script_with_nothing_to_confirm_is_added_at_once() {
     let plain = "//@version=6\nindicator(\"P\")\nt = input.time(0, \"T\")\nplot(close)";
     for source in [plain, "not a script"] {
         assert!(matches!(
-            workspace.add_script(chart, NewScript::new(None, "P", source)),
+            workspace.add_script_with_setup(chart, NewScript::new(None, "P", source)),
             AddOutcome::Added(_)
         ));
     }
@@ -376,7 +376,7 @@ plot(close)";
 fn the_confirm_sheet_shuts_a_scripts_settings_popover() {
     let (mut workspace, chart, ctx) = workspace();
     let source = "//@version=6\nindicator(\"Len\")\nlen = input.int(14, \"Length\")\nplot(close)";
-    workspace.add_script(chart, NewScript::new(None, "Len", source));
+    workspace.add_script_with_setup(chart, NewScript::new(None, "Len", source));
     let id = scripts(&workspace)[0].id;
     let anchor = egui::Rect::from_min_size(egui::Pos2::new(100.0, 60.0), egui::vec2(40.0, 20.0));
     workspace.toggle_script_popover(chart, id, anchor);

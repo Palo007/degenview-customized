@@ -176,7 +176,8 @@ mod tests {
 
     #[test]
     fn binance_futures_is_asked_by_its_own_prefix() {
-        // Binance Futures is not a provider of its own: its contracts are the `.P` markets.
+        let lookup = of("BINANCEUSDM:BTCUSDT", Scope::All);
+        assert_eq!(lookup.venue, Some(DataSource::BinanceUsdm));
         assert_eq!(
             of("BINANCE:BTCUSDT.P", Scope::All).venue,
             Some(DataSource::TradingView)
@@ -296,6 +297,7 @@ mod tests {
             names(&of("btc", Scope::All), Scope::All),
             [
                 "Binance",
+                "Binance Futures",
                 "Coinbase",
                 "OKX",
                 "Kraken",

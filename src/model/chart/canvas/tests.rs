@@ -21,7 +21,7 @@ fn the_default_canvas_follows_the_theme_everywhere() {
     assert_eq!(canvas.crosshair.dash, LineDash::Dashed);
     assert_eq!(canvas.buttons.navigation, ButtonVisibility::OnHover);
     assert!(canvas.ohlc_readout);
-    assert!(canvas.bar_countdown);
+    assert!(!canvas.bar_countdown, "off until asked for");
     assert_eq!(
         canvas.margins,
         ChartMargins {
@@ -47,7 +47,7 @@ fn the_canvas_round_trips_through_json() {
     canvas.margins.right = 42;
     canvas.ohlc_readout = false;
     canvas.extended_tint = false;
-    canvas.bar_countdown = false;
+    canvas.bar_countdown = true;
     canvas.indicator_value_labels = false;
     canvas.indicator_name_labels = true;
     let encoded = serde_json::to_string(&canvas).expect("serialize");
@@ -104,11 +104,11 @@ fn a_canvas_saved_before_the_indicator_labels_shows_values_and_no_names() {
 }
 
 #[test]
-fn a_canvas_saved_before_the_countdown_setting_shows_the_countdown() {
+fn a_canvas_saved_before_the_countdown_setting_has_no_countdown() {
     let mut row = serde_json::to_value(ChartCanvas::default()).expect("serialize");
     row.as_object_mut().expect("object").remove("bar_countdown");
     let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
-    assert!(restored.bar_countdown);
+    assert!(!restored.bar_countdown);
 }
 
 #[test]
@@ -119,11 +119,11 @@ fn the_countdown_is_written_only_when_it_is_not_the_default() {
             .get("bar_countdown")
             .cloned()
     };
-    // A build that predates the setting reads and writes the same row back until it is turned off.
+    // A build that predates the setting reads and writes the same row back until it is turned on.
     assert_eq!(key(ChartCanvas::default()), None);
-    let mut off = ChartCanvas::default();
-    off.bar_countdown = false;
-    assert_eq!(key(off), Some(serde_json::Value::Bool(false)));
+    let mut on = ChartCanvas::default();
+    on.bar_countdown = true;
+    assert_eq!(key(on), Some(serde_json::Value::Bool(true)));
 }
 
 #[test]
@@ -694,16 +694,34 @@ fn dragging_the_line_under_the_main_chart_trades_height_with_it() {
     let panes = [spec(1, false), spec(2, false)];
     // 600 splits into main 420 and two panes of 90.
     let up = drag(600.0, &panes, 0, 30.0);
-    assert_eq!(up, vec![(PaneKey::Script(1), 120.0 / 600.0), (PaneKey::Script(2), 90.0 / 600.0)]);
+    assert_eq!(
+        up,
+        vec![
+            (PaneKey::Script(1), 120.0 / 600.0),
+            (PaneKey::Script(2), 90.0 / 600.0)
+        ]
+    );
     let down = drag(600.0, &panes, 0, -30.0);
-    assert_eq!(down, vec![(PaneKey::Script(1), 60.0 / 600.0), (PaneKey::Script(2), 90.0 / 600.0)]);
+    assert_eq!(
+        down,
+        vec![
+            (PaneKey::Script(1), 60.0 / 600.0),
+            (PaneKey::Script(2), 90.0 / 600.0)
+        ]
+    );
 }
 
 #[test]
 fn dragging_the_line_between_two_panes_leaves_the_main_chart_alone() {
     let panes = [spec(1, false), spec(2, false)];
     let moved = drag(600.0, &panes, 1, 20.0);
-    assert_eq!(moved, vec![(PaneKey::Script(1), 70.0 / 600.0), (PaneKey::Script(2), 110.0 / 600.0)]);
+    assert_eq!(
+        moved,
+        vec![
+            (PaneKey::Script(1), 70.0 / 600.0),
+            (PaneKey::Script(2), 110.0 / 600.0)
+        ]
+    );
     let total: f32 = moved.iter().map(|(_, share)| share * 600.0).sum();
     assert!((total - 180.0).abs() < 0.01, "the panes keep their sum");
 }
@@ -731,7 +749,9 @@ fn a_line_skips_collapsed_panes_and_a_collapsed_pane_has_none() {
     let ids: Vec<PaneKey> = moved.iter().map(|(id, _)| *id).collect();
     assert_eq!(
         ids,
-        vec![PaneKey::Script(1), PaneKey::Script(3)], "the strip between them is not resized");
+        vec![PaneKey::Script(1), PaneKey::Script(3)],
+        "the strip between them is not resized"
+    );
     assert!(
         moved[0].1 < moved[1].1,
         "the pane above gave height to the one below"
@@ -885,4 +905,3 @@ fn a_scale_with_room_for_two_labels_always_gets_at_least_two() {
     // One label's worth of room stays one.
     assert!(price_ticks(14.0, 86.0, false, 1).len() <= 1);
 }
-

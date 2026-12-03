@@ -34,6 +34,7 @@ fn input<'a>(timeframe: Timeframe, newest: Option<&'a Kline>, now_ms: i64) -> Co
         refresh_ms: 5_000,
         replay: false,
         round_the_clock: false,
+        regular_hours: None,
     }
 }
 
@@ -287,7 +288,7 @@ fn price_based_types_have_no_countdown_and_heikin_ashi_has() {
             "{chart_type:?}"
         );
         assert_eq!(
-            eligible(chart_type, DataSource::Binance, false),
+            eligible(chart_type, DataSource::Binance),
             chart_type.is_time_based()
         );
     }
@@ -318,32 +319,105 @@ fn only_sources_with_utc_candles_count_down() {
 }
 
 #[test]
-fn a_tradingview_chart_counts_down_only_when_its_market_trades_round_the_clock() {
+fn a_tradingview_chart_counts_down_on_the_utc_grid_round_the_clock_and_from_the_open_for_a_stock() {
     use crate::pine::time::trading_session::MarketSessions;
-    let crypto = MarketSessions::for_kind("crypto").is_round_the_clock();
-    let stock = MarketSessions::for_kind("stock").is_round_the_clock();
-    assert!(crypto && !stock);
-    assert!(eligible(
-        ChartType::Candles,
-        DataSource::TradingView,
-        crypto
-    ));
-    assert!(!eligible(
-        ChartType::Candles,
-        DataSource::TradingView,
-        stock
-    ));
-    assert!(!eligible(ChartType::Candles, DataSource::Yahoo, true));
-    assert!(!eligible(ChartType::Renko, DataSource::TradingView, true));
+    assert!(eligible(ChartType::Candles, DataSource::TradingView));
+    assert!(!eligible(ChartType::Candles, DataSource::Yahoo));
+    assert!(!eligible(ChartType::Renko, DataSource::TradingView));
+    assert!(!eligible(ChartType::Candles, DataSource::Alpaca));
 
     let now = 1_704_153_600_000 + 3_600_000 * 7 + 1_234;
     let timeframe = Timeframe::HOUR_1;
     let newest = candle(timeframe, now);
     let mut data = input(timeframe, Some(&newest), now);
     data.source = DataSource::TradingView;
-    assert_eq!(Countdown::resolve(&data), None, "a stock or unknown market");
     data.round_the_clock = true;
-    assert!(Countdown::resolve(&data).is_some(), "a crypto market");
+    let crypto = Countdown::resolve(&data).expect("a crypto market");
+    assert_eq!(crypto.close_ms, newest.open_time + HOUR_MS);
+
+    // A stock: counted from the newest bar's open, which need not sit on the UTC grid.
+    let stock = MarketSessions::for_kind("stock");
+    data.round_the_clock = false;
+    data.regular_hours = Some(&stock);
+    let open = new_york(10, 30);
+    let bar = Kline {
+        open_time: open,
+        close_time: open + HOUR_MS - 1,
+        ..newest
+    };
+    data.newest = Some(&bar);
+    data.now_ms = open + 90 * SECOND_MS;
+    let count = Countdown::resolve(&data).expect("a stock");
+    assert_eq!(count.close_ms, open + HOUR_MS);
+    assert_eq!(count.remaining_ms, HOUR_MS - 90 * SECOND_MS);
+    data.now_ms = open + HOUR_MS + 1;
+    assert_eq!(
+        Countdown::resolve(&data),
+        None,
+        "the bar should have closed"
+    );
+}
+
+/// Tuesday 2024-01-02 at `hour`:`minute` in New York (UTC-5 in January).
+fn new_york(hour: i64, minute: i64) -> i64 {
+    utc(2024, 1, 2, hour + 5, minute, 0)
+}
+
+#[test]
+fn the_last_bar_of_a_regular_session_closes_with_the_session() {
+    use crate::pine::time::trading_session::MarketSessions;
+    let hours = MarketSessions::for_kind("stock");
+    let hourly = Timeframe::HOUR_1;
+    // 15:30 + 1h would reach 16:30; the session ends at 16:00.
+    assert_eq!(
+        close_time_ms(new_york(15, 30), hourly, Some(&hours)),
+        new_york(16, 0)
+    );
+    assert_eq!(
+        close_time_ms(new_york(10, 30), hourly, Some(&hours)),
+        new_york(11, 30)
+    );
+    // A daily bar is not cut, nor is a chart that shows the extended hours (no hours given).
+    assert_eq!(
+        close_time_ms(new_york(9, 30), Timeframe::DAY_1, Some(&hours)),
+        new_york(9, 30) + DAY_MS
+    );
+    assert_eq!(
+        close_time_ms(new_york(15, 30), hourly, None),
+        new_york(16, 30)
+    );
+    // Round the clock markets have no end to cut at.
+    let crypto = MarketSessions::for_kind("crypto");
+    assert_eq!(
+        close_time_ms(new_york(15, 30), hourly, Some(&crypto)),
+        new_york(16, 30)
+    );
+}
+
+#[test]
+fn the_countdown_of_the_last_regular_bar_ends_at_the_bell() {
+    use crate::pine::time::trading_session::MarketSessions;
+    let hours = MarketSessions::for_kind("stock");
+    let hourly = Timeframe::HOUR_1;
+    let open = new_york(15, 30);
+    let bar = candle(hourly, open);
+    let mut data = input(hourly, Some(&bar), new_york(15, 45));
+    data.source = DataSource::TradingView;
+    data.regular_hours = Some(&hours);
+    let bar = Kline {
+        open_time: open,
+        close_time: open + HOUR_MS - 1,
+        ..bar
+    };
+    data.newest = Some(&bar);
+    assert_eq!(
+        Countdown::resolve(&data)
+            .map(|count| count.text())
+            .as_deref(),
+        Some("15:00")
+    );
+    data.now_ms = new_york(16, 5);
+    assert_eq!(Countdown::resolve(&data), None);
 }
 
 #[test]

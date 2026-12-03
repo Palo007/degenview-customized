@@ -133,7 +133,10 @@ fn counting(remaining_ms: i64) -> crate::model::chart::countdown::Countdown {
 
 #[test]
 fn a_countdown_snapshots_as_the_live_chart_draws_it() {
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(ChartCanvas {
+        bar_countdown: true,
+        ..ChartCanvas::default()
+    });
     harness.card.set_countdown(Some(counting(125_000)));
     let (live, rect) = settled(&mut harness);
     let snapshot = snapshot_shapes(&harness, rect, false);
@@ -150,7 +153,10 @@ fn a_countdown_snapshots_as_the_live_chart_draws_it() {
 
 #[test]
 fn a_snapshot_keeps_the_countdown_it_was_taken_with() {
-    let mut harness = Harness::new(ChartCanvas::default());
+    let mut harness = Harness::new(ChartCanvas {
+        bar_countdown: true,
+        ..ChartCanvas::default()
+    });
     harness.card.set_countdown(Some(counting(125_000)));
     let (_, rect) = settled(&mut harness);
     let frozen = input(&harness, false).countdown;

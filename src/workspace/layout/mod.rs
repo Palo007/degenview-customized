@@ -422,6 +422,7 @@ impl ChartWorkspace {
         self.history.clear();
         // Chart ids start over, so a setup would land on another chart.
         self.script_setups.clear();
+        self.cancel_pending_pick();
         self.selected_indicator = None;
         self.layout.active_view_id = Some(view.id);
         self.layout.active_view_name = Some(view.name.clone());
