@@ -903,6 +903,7 @@ fn row_icon(row: &Row) -> Icon {
         Key::Symbol | Key::Heading(_) => Icon::ChartLine,
         Key::Indicator(IndicatorKey::BuiltIn(indicator)) => match indicator {
             BuiltIn::Volume => Icon::BarChart,
+            BuiltIn::Rsi => Icon::Waveform,
             BuiltIn::Ema | BuiltIn::Bollinger | BuiltIn::TrendFlips => Icon::ChartUptrend,
         },
         Key::Indicator(IndicatorKey::Script(_)) => Icon::AngleBrackets,
@@ -1137,11 +1138,7 @@ fn row_ui(
             .zip(input.pointer.latest_pos())
             .is_some_and(|(origin, at)| origin.distance(at) > drag::HOLD_SLOP)
     });
-    if drags
-        && state.drag.is_none()
-        && moved
-        && response.dragged_by(egui::PointerButton::Primary)
-    {
+    if drags && state.drag.is_none() && moved && response.dragged_by(egui::PointerButton::Primary) {
         start_drag(state, row, selected, actions);
     }
     let label_rect = Rect::from_min_size(

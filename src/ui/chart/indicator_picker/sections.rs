@@ -86,7 +86,7 @@ pub struct Block {
 
 /// The stored keys of the indicators Discover leads with, when they exist.
 const POPULAR: [&str; 8] = [
-    "bundled:rsi",
+    "native:rsi",
     "native:ema",
     "native:bollinger",
     "bundled:macd",

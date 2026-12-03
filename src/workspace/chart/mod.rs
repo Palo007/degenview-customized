@@ -16,6 +16,7 @@ use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::overlay::OverlayList;
 use crate::model::pine::bundled;
+use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{Drawing, IndicatorConfig, SessionMode};
@@ -136,6 +137,22 @@ impl Fetched {
             sessions: None,
         })
     }
+}
+
+/// A layout saved while RSI was the bundled Pine indicator holds it as a script instance. It is
+/// the native RSI again: the instance is taken out of `instances` and `Some(hidden)` says whether
+/// its eye was off.
+fn take_bundled_rsi(instances: &mut Vec<PineInstance>) -> Option<bool> {
+    let script_id = format!("{}rsi", bundled::SCRIPT_ID_PREFIX);
+    let mut found = None;
+    instances.retain(|instance| {
+        let is_rsi = instance.script_id.as_deref() == Some(script_id.as_str());
+        if is_rsi {
+            found = Some(found.unwrap_or(false) || !instance.visible);
+        }
+        !is_rsi
+    });
+    found
 }
 
 impl Chart {
@@ -381,7 +398,8 @@ impl Chart {
         timeframe: Timeframe,
         ctx: &egui::Context,
     ) -> Self {
-        let instances = saved.instances();
+        let mut instances = saved.instances();
+        let bundled_rsi = take_bundled_rsi(&mut instances);
         let scale_mode = saved.price_scale_mode();
         let session = saved.session;
         let mut chart = Self::blank(saved.id, saved.symbol, saved.source);
@@ -401,7 +419,10 @@ impl Chart {
         chart.chart.set_visible_candles(saved.candle_count as usize);
         chart.chart.restore_viewport(saved.viewport);
         chart.indicators = saved.indicators;
-        chart.adopt_legacy_rsi();
+        if let Some(hidden) = bundled_rsi {
+            chart.indicators.show_rsi = true;
+            chart.indicators.hide_rsi = hidden;
+        }
         if !chart.source.takes_indicators() {
             // A layout saved before these charts stopped taking indicators.
             chart.indicators = IndicatorConfig::default();
@@ -409,31 +430,6 @@ impl Chart {
         }
         chart.set_stored_drawings(saved.drawings);
         chart
-    }
-
-    /// A layout saved before RSI had a pane of its own holds it as a flag of the built-in
-    /// indicators, drawn as a band of the price plot. It becomes the bundled RSI, hidden if its eye
-    /// was off, so the chart keeps its RSI where an RSI belongs. A chart that already has the
-    /// bundled one (another build wrote the flag back) keeps just that.
-    fn adopt_legacy_rsi(&mut self) {
-        let Some(hidden) = self.indicators.take_legacy_rsi() else {
-            return;
-        };
-        let Some(rsi) = bundled::find("rsi") else {
-            return;
-        };
-        let script_id = bundled::script_id(rsi);
-        let has_it = self
-            .chart
-            .pine_instances()
-            .iter()
-            .any(|instance| instance.script_id.as_deref() == Some(script_id.as_str()));
-        if !has_it {
-            let id = self
-                .chart
-                .add_pine_instance(Some(script_id), rsi.name.text(), rsi.source);
-            self.chart.set_pine_visible(id, !hidden);
-        }
     }
 
     pub(super) fn fetch(&mut self, timeframe: Timeframe, ctx: &egui::Context) {

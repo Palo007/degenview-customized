@@ -265,45 +265,6 @@ impl ChartWorkspace {
         Ok((RemoveOutcome::Removed, chart.indicators))
     }
 
-    /// Applies a bundled indicator the way a built-in one is applied: once per chart, shown again
-    /// if its eye was off. An undoable step.
-    pub fn apply_bundled_indicator(
-        &mut self,
-        chart_id: u64,
-        indicator: &'static BundledIndicator,
-    ) -> Result<IndicatorOutcome, IndicatorError> {
-        let chart = self
-            .charts
-            .iter()
-            .find(|chart| chart.id == chart_id)
-            .ok_or(IndicatorError::NoSuchChart)?;
-        if !chart.takes_indicators() {
-            return Err(IndicatorError::UnsupportedOnLineChart);
-        }
-        let script_id = bundled::script_id(indicator);
-        // The picker may have added it more than once: it is on the chart when any copy is drawn.
-        let copies: Vec<(u64, bool)> = chart
-            .chart
-            .pine_instances()
-            .iter()
-            .filter(|instance| instance.script_id.as_deref() == Some(script_id.as_str()))
-            .map(|instance| (instance.id, instance.visible))
-            .collect();
-        if copies.iter().any(|(_, visible)| *visible) {
-            return Ok(IndicatorOutcome::AlreadyApplied);
-        }
-        match copies.first() {
-            Some((instance, _)) => {
-                self.edit_script(chart_id, &ScriptCommand::show(*instance, true));
-                Ok(IndicatorOutcome::Updated)
-            }
-            None => self
-                .insert_script(chart_id, bundled_script(indicator))
-                .map(|_| IndicatorOutcome::Added)
-                .ok_or(IndicatorError::NoSuchChart),
-        }
-    }
-
     /// Takes an applied script off a chart (its saved source and alerts are left alone). Undo
     /// brings it back. Returns whether the instance existed.
     pub fn remove_pine_instance_from(&mut self, chart_id: u64, instance_id: u64) -> bool {
@@ -350,39 +311,6 @@ impl ChartWorkspace {
             self.layout.drawings_edited();
         }
         true
-    }
-
-    /// Takes every copy of a bundled indicator off a chart, as one undo step. A hidden copy
-    /// counts as on the chart.
-    pub fn remove_bundled_indicator(
-        &mut self,
-        chart_id: u64,
-        indicator: &'static BundledIndicator,
-    ) -> Result<RemoveOutcome, IndicatorError> {
-        let chart = self
-            .charts
-            .iter()
-            .find(|chart| chart.id == chart_id)
-            .ok_or(IndicatorError::NoSuchChart)?;
-        let script_id = bundled::script_id(indicator);
-        let copies: Vec<u64> = chart
-            .chart
-            .pine_instances()
-            .iter()
-            .filter(|instance| instance.script_id.as_deref() == Some(script_id.as_str()))
-            .map(|instance| instance.id)
-            .collect();
-        if copies.is_empty() {
-            return Ok(RemoveOutcome::NotApplied);
-        }
-        let before = Snapshot::scripts_of(chart);
-        self.history.record(chart_id, before);
-        if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-            for instance in copies {
-                chart.chart.remove_pine_instance(instance);
-            }
-        }
-        Ok(RemoveOutcome::Removed)
     }
 
     /// The chart the indicator picker adds to: the focused market chart, with what is already on
@@ -1077,138 +1005,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn rsi_is_the_bundled_pane_indicator_applied_once_and_shown_again() {
-        let ctx = egui::Context::default();
-        let mut workspace = empty_workspace(5);
-        let btc = workspace
-            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
-            .chart_id;
-        let rsi = bundled::find("rsi").unwrap();
-
-        assert_eq!(
-            workspace.remove_bundled_indicator(btc, rsi),
-            Ok(RemoveOutcome::NotApplied)
-        );
-        assert_eq!(
-            workspace.apply_bundled_indicator(btc, rsi),
-            Ok(IndicatorOutcome::Added)
-        );
-        let chart = &workspace.charts[0];
-        assert_eq!(chart.chart.pine_instances().len(), 1, "a pane, not a flag");
-        assert_eq!(
-            chart.chart.pine_instances()[0].script_id.as_deref(),
-            Some("builtin:rsi")
-        );
-        assert_eq!(workspace.chart_summaries()[0].bundled_shown, ["rsi"]);
-        assert_eq!(
-            workspace.apply_bundled_indicator(btc, rsi),
-            Ok(IndicatorOutcome::AlreadyApplied)
-        );
-        assert_eq!(workspace.charts[0].chart.pine_instances().len(), 1);
-
-        // A hidden one is not drawn, still counts as on the chart, and applying shows it again.
-        let instance = workspace.charts[0].chart.pine_instances()[0].id;
-        workspace.charts[0].chart.set_pine_visible(instance, false);
-        assert!(workspace.chart_summaries()[0].bundled_shown.is_empty());
-        assert_eq!(
-            workspace.apply_bundled_indicator(btc, rsi),
-            Ok(IndicatorOutcome::Updated)
-        );
-        assert_eq!(workspace.chart_summaries()[0].bundled_shown, ["rsi"]);
-
-        assert_eq!(
-            workspace.remove_bundled_indicator(btc, rsi),
-            Ok(RemoveOutcome::Removed)
-        );
-        assert!(workspace.charts[0].chart.pine_instances().is_empty());
-        workspace.undo(&ctx);
-        assert_eq!(workspace.charts[0].chart.pine_instances().len(), 1);
-        assert_eq!(
-            workspace.apply_bundled_indicator(999, rsi),
-            Err(IndicatorError::NoSuchChart)
-        );
-    }
-
-    #[test]
-    fn applying_a_bundled_indicator_counts_any_visible_copy() {
-        let ctx = egui::Context::default();
-        let mut workspace = empty_workspace(5);
-        let btc = workspace
-            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
-            .chart_id;
-        let rsi = bundled::find("rsi").unwrap();
-        // The picker adds another copy of a bundled indicator each time it is asked.
-        assert!(
-            workspace
-                .apply_indicator_action(btc, &ui::chart::indicator_strip::Action::AddBundled(rsi))
-        );
-        assert!(
-            workspace
-                .apply_indicator_action(btc, &ui::chart::indicator_strip::Action::AddBundled(rsi))
-        );
-        let ids: Vec<u64> = workspace.charts[0]
-            .chart
-            .pine_instances()
-            .iter()
-            .map(|instance| instance.id)
-            .collect();
-        assert_eq!(ids.len(), 2);
-        let visible = |workspace: &ChartWorkspace| -> Vec<bool> {
-            workspace.charts[0]
-                .chart
-                .pine_instances()
-                .iter()
-                .map(|instance| instance.visible)
-                .collect()
-        };
-
-        workspace.charts[0].chart.set_pine_visible(ids[0], false);
-        assert_eq!(
-            workspace.apply_bundled_indicator(btc, rsi),
-            Ok(IndicatorOutcome::AlreadyApplied),
-            "one is drawn: nothing to do"
-        );
-        assert_eq!(
-            visible(&workspace),
-            [false, true],
-            "the hidden one stays hidden"
-        );
-
-        workspace.charts[0].chart.set_pine_visible(ids[1], false);
-        assert_eq!(
-            workspace.apply_bundled_indicator(btc, rsi),
-            Ok(IndicatorOutcome::Updated)
-        );
-        assert_eq!(
-            visible(&workspace),
-            [true, false],
-            "exactly one is shown again"
-        );
-        assert_eq!(workspace.charts[0].chart.pine_instances().len(), 2);
-    }
-
-    #[test]
-    fn rsi_is_added_beside_the_panes_a_chart_already_has() {
-        let ctx = egui::Context::default();
-        let mut workspace = empty_workspace(5);
-        let btc = workspace
-            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
-            .chart_id;
-        for id in ["stochastic", "rsi", "macd"] {
-            workspace
-                .apply_bundled_indicator(btc, bundled::find(id).unwrap())
-                .unwrap();
-        }
-        let ids: Vec<_> = workspace.charts[0]
-            .chart
-            .pine_instances()
-            .iter()
-            .filter_map(|instance| instance.script_id.clone())
-            .collect();
-        assert_eq!(ids, ["builtin:stochastic", "builtin:rsi", "builtin:macd"]);
-    }
-
     /// A workspace restored from what `saved` holds, as a restart does.
     fn reopened(
         workspace: &ChartWorkspace,
@@ -1226,22 +1022,23 @@ mod tests {
     }
 
     #[test]
-    fn a_layout_saved_with_the_old_rsi_flag_opens_with_the_rsi_pane() {
+    fn a_layout_saved_with_the_bundled_rsi_pane_opens_with_the_native_rsi() {
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(5);
         let btc = workspace
             .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
             .chart_id;
-        workspace.insert_script(
-            btc,
-            NewScript::new(
-                Some("script".into()),
-                "Mine",
-                "//@version=6\nindicator(\"Mine\")\nplot(close)",
-            ),
-        );
+        for (script_id, name) in [("script", "Mine"), ("builtin:rsi", "RSI")] {
+            workspace.insert_script(
+                btc,
+                NewScript::new(
+                    Some(script_id.into()),
+                    name,
+                    "//@version=6\nindicator(\"Mine\")\nplot(close)",
+                ),
+            );
+        }
         let mut saved = workspace.persisted();
-        saved.charts[0].indicators.show_rsi = true;
         saved.charts[0].indicators.show_ema = true;
 
         let restored = reopened(&workspace, saved, &ctx);
@@ -1250,46 +1047,47 @@ mod tests {
             .chart
             .pine_instances()
             .iter()
-            .map(|instance| (instance.script_id.clone().unwrap(), instance.visible))
+            .map(|instance| instance.script_id.clone().unwrap())
             .collect();
         assert_eq!(
             scripts,
-            [
-                ("script".to_owned(), true),
-                ("builtin:rsi".to_owned(), true)
-            ],
-            "the user's script is kept and the RSI is a pane beside it"
+            ["script"],
+            "the user's script is kept, the pane is gone"
         );
-        assert!(!chart.indicators.show_rsi, "the flag is spent");
+        assert!(chart.indicators.show_rsi && !chart.indicators.hide_rsi);
         assert!(chart.indicators.show_ema, "the other built-ins stay");
 
-        // Saved again it holds the pane and no flag, so the next open adds nothing.
+        // Saved again it holds the flag and no pane, so the next open changes nothing.
         let saved_again = restored.persisted();
-        assert!(!saved_again.charts[0].indicators.show_rsi);
         let reopened_again = reopened(&restored, saved_again, &ctx);
-        assert_eq!(reopened_again.charts[0].chart.pine_instances().len(), 2);
-
-        // A flag another build wrote back beside the pane does not add a second one.
-        let mut mixed = restored.persisted();
-        mixed.charts[0].indicators.show_rsi = true;
-        let reopened_mixed = reopened(&restored, mixed, &ctx);
-        assert_eq!(reopened_mixed.charts[0].chart.pine_instances().len(), 2);
+        assert_eq!(reopened_again.charts[0].chart.pine_instances().len(), 1);
+        assert!(reopened_again.charts[0].indicators.show_rsi);
     }
 
     #[test]
-    fn an_rsi_hidden_with_its_eye_opens_as_a_hidden_pane() {
+    fn a_bundled_rsi_hidden_with_its_eye_opens_as_a_native_rsi_hidden() {
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(5);
-        workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx);
-        let mut saved = workspace.persisted();
-        saved.charts[0].indicators.show_rsi = true;
-        saved.charts[0].indicators.hide_rsi = true;
+        let btc = workspace
+            .add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx)
+            .chart_id;
+        let id = workspace
+            .insert_script(
+                btc,
+                NewScript::new(
+                    Some("builtin:rsi".into()),
+                    "RSI",
+                    "//@version=6\nindicator(\"RSI\")\nplot(close)",
+                ),
+            )
+            .expect("inserted");
+        workspace.charts[0].chart.set_pine_visible(id, false);
+        let saved = workspace.persisted();
 
         let restored = reopened(&workspace, saved, &ctx);
-        let instances = restored.charts[0].chart.pine_instances();
-        assert_eq!(instances.len(), 1);
-        assert!(!instances[0].visible);
-        assert!(!restored.charts[0].indicators.hide_rsi);
+        assert!(restored.charts[0].chart.pine_instances().is_empty());
+        assert!(restored.charts[0].indicators.show_rsi);
+        assert!(restored.charts[0].indicators.hide_rsi);
     }
 
     #[test]

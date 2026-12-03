@@ -171,6 +171,7 @@ impl BuiltIn {
     pub(in crate::ui) fn icon(self) -> Icon {
         match self {
             Self::Volume => Icon::BarChart,
+            Self::Rsi => Icon::Waveform,
             Self::Ema => Icon::ChartUptrend,
             Self::Bollinger => Icon::Bands,
             Self::TrendFlips => Icon::Cycle,
@@ -1021,8 +1022,8 @@ mod tests {
     fn removing_takes_a_built_in_or_a_script_off_the_chart() {
         let item = |kind| Item::bare(kind, "x", true);
         assert_eq!(
-            remove_action(&item(Kind::BuiltIn(BuiltIn::Bollinger))),
-            Action::Remove(BuiltIn::Bollinger)
+            remove_action(&item(Kind::BuiltIn(BuiltIn::Rsi))),
+            Action::Remove(BuiltIn::Rsi)
         );
         assert_eq!(
             remove_action(&item(Kind::Script(7))),
@@ -1046,7 +1047,7 @@ mod tests {
     fn chip_titles_and_controls_follow_the_indicator() {
         let item = |kind, visible| Item::bare(kind, "x", visible);
         assert_eq!(
-            control_buttons(&item(Kind::BuiltIn(BuiltIn::Bollinger), true)).len(),
+            control_buttons(&item(Kind::BuiltIn(BuiltIn::Rsi), true)).len(),
             1
         );
         assert_eq!(
@@ -1089,8 +1090,10 @@ mod tests {
         }
         let config = IndicatorConfig {
             show_volume: true,
+            show_rsi: true,
             show_ema: true,
             show_bollinger: true,
+            hide_rsi: true,
             ..IndicatorConfig::default()
         };
         let mut card = ChartCard::default();

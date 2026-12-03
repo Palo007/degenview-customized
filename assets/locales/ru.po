@@ -12171,10 +12171,6 @@ msgstr "Вопрос"
 msgid "Quit {app}"
 msgstr "Завершить {app}"
 
-#: src/model/pine/bundled/mod.rs
-msgid "RSI"
-msgstr "RSI"
-
 #: src/model/drawings/style.rs
 msgid "Radiation"
 msgstr "Радиация"
@@ -12417,10 +12413,6 @@ msgstr "Обычная"
 #: src/model/broker/ticket.rs src/model/paper/format.rs src/ui/broker/panel.rs
 msgid "Rejected"
 msgstr "Отклонён"
-
-#: src/model/pine/bundled/mod.rs
-msgid "Relative Strength Index, 14 periods, 0 to 100."
-msgstr "Индекс относительной силы (RSI), 14 периодов, от 0 до 100."
 
 #: src/model/editor_theme/typography.rs
 msgid "Relaxed"
@@ -18591,16 +18583,6 @@ msgstr ""
 "противоположную сторону является сигналом разворота."
 
 #: src/model/pine/bundled/mod.rs
-msgid ""
-"Wilder's momentum oscillator: the average gain over the average loss across "
-"the last N bars, scaled from 0 to 100. Above the upper level is "
-"conventionally overbought and below the lower level oversold."
-msgstr ""
-"Осциллятор импульса Уайлдера: отношение среднего роста к среднему падению за "
-"последние N баров по шкале от 0 до 100. Значения выше верхнего уровня "
-"традиционно считаются перекупленностью, а ниже нижнего — перепроданностью."
-
-#: src/model/pine/bundled/mod.rs
 msgid "Williams %R"
 msgstr "Williams %R"
 
@@ -23978,3 +23960,30 @@ msgstr "The order book follows the focused chart when it is a Binance, Bybit or 
 #: src/ui/chart/card/script_inputs/note.rs
 msgid "{n} of {total}"
 msgstr "{n} of {total}"
+
+
+#: src/ui/chart/settings/indicators.rs
+msgid ""
+"Momentum from 0–100 across the bottom, with guides at {low} and {high}."
+msgstr ""
+"Momentum from 0–100 across the bottom, with guides at {low} and {high}."
+
+#: src/ui/chart/settings/indicators.rs
+msgid ""
+"Only {loaded} candles loaded — RSI needs more than {period}. Zoom out or "
+"pick a longer range."
+msgstr ""
+"Only {loaded} candles loaded — RSI needs more than {period}. Zoom out or "
+"pick a longer range."
+
+#: src/model/indicators/catalog.rs
+msgid "Relative Strength Index, 14 periods."
+msgstr "Relative Strength Index, 14 periods."
+
+#: src/model/indicators/catalog.rs
+msgid ""
+"Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
+"Above 70 is conventionally overbought and below 30 oversold."
+msgstr ""
+"Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
+"Above 70 is conventionally overbought and below 30 oversold."

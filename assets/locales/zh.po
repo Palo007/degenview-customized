@@ -11310,10 +11310,6 @@ msgstr "问题"
 msgid "Quit {app}"
 msgstr "退出 {app}"
 
-#: src/model/pine/bundled/mod.rs
-msgid "RSI"
-msgstr "RSI"
-
 #: src/model/drawings/style.rs
 msgid "Radiation"
 msgstr "辐射"
@@ -11554,10 +11550,6 @@ msgstr "常规"
 #: src/model/broker/ticket.rs src/model/paper/format.rs src/ui/broker/panel.rs
 msgid "Rejected"
 msgstr "已拒绝"
-
-#: src/model/pine/bundled/mod.rs
-msgid "Relative Strength Index, 14 periods, 0 to 100."
-msgstr "相对强弱指数，14 周期，范围 0 到 100。"
 
 #: src/model/editor_theme/typography.rs
 msgid "Relaxed"
@@ -17203,10 +17195,6 @@ msgid "Wilder's Parabolic Stop and Reverse puts a dot below the bars while the t
 msgstr "威尔德的抛物线转向指标：上升趋势时在K线下方画点，下降趋势时画在上方，随着趋势延续而加速。圆点换到另一侧即为反转信号。"
 
 #: src/model/pine/bundled/mod.rs
-msgid "Wilder's momentum oscillator: the average gain over the average loss across the last N bars, scaled from 0 to 100. Above the upper level is conventionally overbought and below the lower level oversold."
-msgstr "威尔德的动量震荡指标：最近 N 根K线的平均涨幅与平均跌幅之比，缩放到 0 至 100。高于上限通常视为超买，低于下限视为超卖。"
-
-#: src/model/pine/bundled/mod.rs
 msgid "Williams %R"
 msgstr "威廉指标 %R"
 
@@ -22072,3 +22060,30 @@ msgstr "The order book follows the focused chart when it is a Binance, Bybit or 
 #: src/ui/chart/card/script_inputs/note.rs
 msgid "{n} of {total}"
 msgstr "{n} of {total}"
+
+
+#: src/ui/chart/settings/indicators.rs
+msgid ""
+"Momentum from 0–100 across the bottom, with guides at {low} and {high}."
+msgstr ""
+"Momentum from 0–100 across the bottom, with guides at {low} and {high}."
+
+#: src/ui/chart/settings/indicators.rs
+msgid ""
+"Only {loaded} candles loaded — RSI needs more than {period}. Zoom out or "
+"pick a longer range."
+msgstr ""
+"Only {loaded} candles loaded — RSI needs more than {period}. Zoom out or "
+"pick a longer range."
+
+#: src/model/indicators/catalog.rs
+msgid "Relative Strength Index, 14 periods."
+msgstr "Relative Strength Index, 14 periods."
+
+#: src/model/indicators/catalog.rs
+msgid ""
+"Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
+"Above 70 is conventionally overbought and below 30 oversold."
+msgstr ""
+"Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
+"Above 70 is conventionally overbought and below 30 oversold."

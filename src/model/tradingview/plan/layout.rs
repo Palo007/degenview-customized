@@ -22,11 +22,14 @@ use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use std::collections::BTreeMap;
 
 /// TradingView's built-in indicators DegenView draws natively.
-const NATIVE: [(&str, BuiltIn); 2] = [("Volume", BuiltIn::Volume), ("BB", BuiltIn::Bollinger)];
+const NATIVE: [(&str, BuiltIn); 3] = [
+    ("Volume", BuiltIn::Volume),
+    ("RSI", BuiltIn::Rsi),
+    ("BB", BuiltIn::Bollinger),
+];
 
 /// TradingView's built-in indicators DegenView ships as Pine.
-const BUNDLED: [(&str, &str); 19] = [
-    ("RSI", "rsi"),
+const BUNDLED: [(&str, &str); 18] = [
     ("MACD", "macd"),
     ("ATR", "atr"),
     ("Stochastic", "stochastic"),

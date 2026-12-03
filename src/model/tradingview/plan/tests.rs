@@ -63,7 +63,9 @@ fn a_layout_becomes_charts_in_its_grid_with_their_drawings() {
     let btc = &layout.charts[0];
     assert_eq!(btc.source, DataSource::Binance);
     assert_eq!(btc.overlays.len(), 1);
-    assert_eq!(btc.pine_instances.len(), 1, "RSI is the bundled script");
+    // RSI is native: no Pine instance, the built-in flag.
+    assert_eq!(btc.pine_instances.len(), 0, "RSI is the native indicator");
+    assert!(BuiltIn::Rsi.applied(&btc.indicators));
     let key = InstrumentId::new(DataSource::Binance, "BTCUSDT").key();
     assert_eq!(btc.drawings.get(&key).len(), 2);
     assert_eq!(layout.drawings, 2);

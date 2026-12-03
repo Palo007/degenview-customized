@@ -246,9 +246,9 @@ impl Harness {
         let mut last_select = None;
         let mut picked_ms = None;
         let mut output = self.ctx.run_ui(input, |ui| {
-            let mut drawing =
-                DrawingFrame::new(drawings, tool, None, 1).with_view(Timeframe::HOUR_1, false)
-                    .with_selection(selected.clone());
+            let mut drawing = DrawingFrame::new(drawings, tool, None, 1)
+                .with_view(Timeframe::HOUR_1, false)
+                .with_selection(selected.clone());
             if field_focus {
                 let mut text = String::new();
                 let field = ui.put(
@@ -2089,10 +2089,14 @@ fn axis_values_below(drawn: &Drawn, top: f32) -> Vec<f64> {
 }
 
 #[test]
-fn rsi_gets_a_pane_of_its_own_with_its_own_scale() {
-    let mut harness = with_bundled("rsi");
+fn a_zero_to_100_oscillator_gets_a_pane_of_its_own_with_its_own_scale() {
+    let mut harness = with_bundled("stochastic");
     let (drawn, _) = harness.draw();
-    assert_eq!(harness.card.pane_count(), 1, "RSI is a pane like MACD");
+    assert_eq!(
+        harness.card.pane_count(),
+        1,
+        "an oscillator is a pane like MACD"
+    );
     // The price axis keeps its prices: the candles are not squeezed or overdrawn by the RSI.
     let prices = axis_values_below(&drawn, 0.0);
     assert!(
@@ -2103,7 +2107,7 @@ fn rsi_gets_a_pane_of_its_own_with_its_own_scale() {
     let pane_scale = axis_values_below(&drawn, SIZE.y * 0.7);
     assert!(
         pane_scale.len() >= 2 && pane_scale.iter().all(|value| (0.0..=100.0).contains(value)),
-        "an RSI scale of its own: {pane_scale:?}"
+        "a scale of its own: {pane_scale:?}"
     );
 }
 
@@ -2114,7 +2118,7 @@ fn the_crosshair_is_level_with_the_pointer_in_a_script_pane() {
     use crate::model::CursorMode;
     let colour = Color32::from_rgba_unmultiplied(255, 128, 0, 200);
     for (mode, lines) in [(CursorMode::Cross, true), (CursorMode::Dot, false)] {
-        let mut harness = with_bundled("rsi");
+        let mut harness = with_bundled("stochastic");
         let canvas = &mut harness.card.appearance_mut().canvas;
         canvas.crosshair.color = Some([255, 128, 0, 200]);
         canvas.crosshair.dash = LineDash::Solid;
@@ -2130,7 +2134,7 @@ fn the_crosshair_is_level_with_the_pointer_in_a_script_pane() {
         };
         assert!(
             (0.0..=100.0).contains(&value),
-            "on the RSI's scale: {value}"
+            "on the pane's scale: {value}"
         );
         assert_eq!(pointer.hover_anchor, None, "no price under the pointer");
 
@@ -2202,7 +2206,7 @@ fn hovered_panes(harness: &mut Harness, y: f32, owner: u64) -> (ChartPointer, Dr
 }
 
 fn two_panes() -> Harness {
-    let mut harness = with_bundled("rsi");
+    let mut harness = with_bundled("stochastic");
     add_bundled(&mut harness, "macd");
     let canvas = &mut harness.card.appearance_mut().canvas;
     canvas.crosshair.color = Some([255, 128, 0, 200]);

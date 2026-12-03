@@ -7,7 +7,7 @@ use crate::mcp::chart::drawings::{DrawingEdit, NewDrawing};
 use crate::mcp::chart::{ChartCommand, data};
 use crate::mcp::confirm::Summary;
 use crate::mcp::indicator::{IndicatorValuesResult, ReadingMeta, ReadingRequest, indicator_values};
-use crate::mcp::tools::{IndicatorTarget, McpIndicator};
+use crate::mcp::tools::McpIndicator;
 use crate::mcp::types::{
     AddChartResult, AddChartStatus, AddIndicatorResult, CandlesResult, ChartInfo, ChartStatus,
     ChartsResult, DrawingsChangeResult, DrawingsResult, DrawingsStatus, IndicatorStatus,
@@ -15,7 +15,6 @@ use crate::mcp::types::{
 };
 use crate::model::analysis::drawing_checks::{DrawingInput, DrawingKind};
 use crate::model::analysis::{FeatureBar, FeaturesMeta, IndicatorInput, OutputSeries};
-use crate::model::pine::bundled;
 use crate::model::{ChartType, Drawing, DrawingCommand, IndicatorConfig, Tool};
 use crate::workspace::{
     ChartSummary, ChartTypeError, ChartWorkspace, IndicatorError, IndicatorOutcome, RemoveOutcome,
@@ -287,7 +286,7 @@ fn chart_info(workspace: &ChartWorkspace, chart: ChartSummary) -> ChartInfo {
             chart.chart_type.slug()
         }
         .to_owned(),
-        indicators: indicators_info(indicators, workspace.timeframe(), &chart.bundled_shown),
+        indicators: indicators_info(indicators, workspace.timeframe()),
         panes: chart
             .panes
             .into_iter()
@@ -311,15 +310,11 @@ fn chart_info(workspace: &ChartWorkspace, chart: ChartSummary) -> ChartInfo {
 }
 
 /// What the chart draws now: applied and not hidden with its eye.
-fn indicators_info(
-    config: IndicatorConfig,
-    timeframe: Timeframe,
-    bundled_shown: &[&str],
-) -> IndicatorsInfo {
+fn indicators_info(config: IndicatorConfig, timeframe: Timeframe) -> IndicatorsInfo {
     let drawn = config.drawn_on(Some(timeframe));
     IndicatorsInfo {
         volume: drawn.show_volume,
-        rsi: bundled_shown.contains(&"rsi"),
+        rsi: drawn.show_rsi,
         ema: drawn.show_ema,
         ema_period: config.ema_period,
         bollinger: drawn.show_bollinger,
@@ -333,18 +328,12 @@ fn indicators_now(workspace: &ChartWorkspace, chart_id: u64) -> Result<Indicator
         .chart_summaries()
         .into_iter()
         .find(|chart| chart.id == chart_id)
-        .map(|chart| {
-            indicators_info(
-                chart.indicators,
-                workspace.timeframe(),
-                &chart.bundled_shown,
-            )
-        })
+        .map(|chart| indicators_info(chart.indicators, workspace.timeframe()))
         .ok_or_else(|| no_chart(workspace, chart_id))
 }
 
 /// Applies an indicator through the workspace's own method and describes the result. A built-in
-/// goes on the price plot; RSI is the bundled Pine indicator, in a pane of its own.
+/// goes on the price plot, RSI in a band of it.
 pub fn apply_indicator(
     workspace: &mut ChartWorkspace,
     chart_id: u64,
@@ -352,20 +341,9 @@ pub fn apply_indicator(
     ema_period: Option<usize>,
 ) -> Result<AddIndicatorResult, McpError> {
     let workspace_id = workspace.id();
-    let applied = match indicator.target() {
-        IndicatorTarget::BuiltIn(kind) => workspace
-            .apply_indicator(chart_id, kind, ema_period)
-            .map(|(outcome, _)| outcome),
-        IndicatorTarget::Bundled(id) => {
-            if ema_period.is_some() {
-                Err(IndicatorError::NoParameters)
-            } else {
-                bundled::find(id)
-                    .ok_or(IndicatorError::NoSuchChart)
-                    .and_then(|found| workspace.apply_bundled_indicator(chart_id, found))
-            }
-        }
-    };
+    let applied = workspace
+        .apply_indicator(chart_id, indicator.built_in(), ema_period)
+        .map(|(outcome, _)| outcome);
     match applied {
         Ok(outcome) => Ok(AddIndicatorResult {
             workspace_id: workspace_id.to_string(),
@@ -768,14 +746,9 @@ pub fn remove_indicator(
     indicator: McpIndicator,
 ) -> Result<AddIndicatorResult, McpError> {
     let workspace_id = workspace.id();
-    let removed = match indicator.target() {
-        IndicatorTarget::BuiltIn(kind) => workspace
-            .remove_indicator(chart_id, kind)
-            .map(|(outcome, _)| outcome),
-        IndicatorTarget::Bundled(id) => bundled::find(id)
-            .ok_or(IndicatorError::NoSuchChart)
-            .and_then(|found| workspace.remove_bundled_indicator(chart_id, found)),
-    };
+    let removed = workspace
+        .remove_indicator(chart_id, indicator.built_in())
+        .map(|(outcome, _)| outcome);
     match removed {
         Ok(outcome) => Ok(AddIndicatorResult {
             workspace_id: workspace_id.to_string(),

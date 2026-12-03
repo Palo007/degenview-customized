@@ -100,6 +100,7 @@ impl Marked {
 
     /// The English text, the message's key: for what must not change with the language (what an MCP
     /// client reads, a test compares), never for showing.
+    #[cfg(test)]
     pub fn msgid(self) -> &'static str {
         self.0
     }

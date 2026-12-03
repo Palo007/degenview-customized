@@ -830,6 +830,9 @@ impl ChartCard {
         if let Some(bands) = &series.bollinger {
             self.draw_bollinger(&clipped, &x_for, scale, bands);
         }
+        if !series.rsi.is_empty() {
+            self.draw_rsi(&clipped, plot, &x_for, &series.rsi);
+        }
         if !series.trend_flips.is_empty() {
             self.draw_trend_flips(
                 &clipped,
@@ -1455,6 +1458,14 @@ impl ChartCard {
                 }
                 push_target(targets, Kind::BuiltIn(BuiltIn::Volume), shapes);
             }
+        }
+        if !picks.series.rsi.is_empty() && wanted(Kind::BuiltIn(BuiltIn::Rsi), plot) {
+            let top = plot.bottom() - plot.height() * 0.28;
+            let height = plot.bottom() - top;
+            let on_rsi = |reading: f64| plot.bottom() - (reading as f32 / 100.0) * height;
+            let mut shapes = PlotShapes::new(plot);
+            shapes.paths = line_of(&picks.series.rsi, &on_rsi);
+            push_target(targets, Kind::BuiltIn(BuiltIn::Rsi), shapes);
         }
         if picks.config.show_ema && wanted(Kind::BuiltIn(BuiltIn::Ema), plot) {
             let mut shapes = PlotShapes::new(plot);
