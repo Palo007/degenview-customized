@@ -75,7 +75,7 @@ Linking) asks `ChartWorkspace::timeframe`, the focused market chart's.
   no `timeframe` key (older builds' rows byte for byte); one linked again carries
   `timeframe_relinked`. The record is this machine's own and is not synced, so a
   machine that never wrote a layout cannot restore it.
-- Not done: importing a TradingView layout still gives every chart one interval.
+- A TradingView import keeps each chart's interval ([TradingView import](tradingview-import.md)).
 
 ## The model
 
