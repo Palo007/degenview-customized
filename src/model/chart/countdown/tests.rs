@@ -33,6 +33,7 @@ fn input<'a>(timeframe: Timeframe, newest: Option<&'a Kline>, now_ms: i64) -> Co
         data_age_ms: Some(1_000),
         refresh_ms: 5_000,
         replay: false,
+        round_the_clock: false,
     }
 }
 
@@ -286,7 +287,7 @@ fn price_based_types_have_no_countdown_and_heikin_ashi_has() {
             "{chart_type:?}"
         );
         assert_eq!(
-            eligible(chart_type, DataSource::Binance),
+            eligible(chart_type, DataSource::Binance, false),
             chart_type.is_time_based()
         );
     }
@@ -314,6 +315,35 @@ fn only_sources_with_utc_candles_count_down() {
             DataSource::BinanceUsdm,
         ]
     );
+}
+
+#[test]
+fn a_tradingview_chart_counts_down_only_when_its_market_trades_round_the_clock() {
+    use crate::pine::time::trading_session::MarketSessions;
+    let crypto = MarketSessions::for_kind("crypto").is_round_the_clock();
+    let stock = MarketSessions::for_kind("stock").is_round_the_clock();
+    assert!(crypto && !stock);
+    assert!(eligible(
+        ChartType::Candles,
+        DataSource::TradingView,
+        crypto
+    ));
+    assert!(!eligible(
+        ChartType::Candles,
+        DataSource::TradingView,
+        stock
+    ));
+    assert!(!eligible(ChartType::Candles, DataSource::Yahoo, true));
+    assert!(!eligible(ChartType::Renko, DataSource::TradingView, true));
+
+    let now = 1_704_153_600_000 + 3_600_000 * 7 + 1_234;
+    let timeframe = Timeframe::HOUR_1;
+    let newest = candle(timeframe, now);
+    let mut data = input(timeframe, Some(&newest), now);
+    data.source = DataSource::TradingView;
+    assert_eq!(Countdown::resolve(&data), None, "a stock or unknown market");
+    data.round_the_clock = true;
+    assert!(Countdown::resolve(&data).is_some(), "a crypto market");
 }
 
 #[test]

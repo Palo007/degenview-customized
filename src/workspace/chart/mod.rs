@@ -510,6 +510,13 @@ impl Chart {
         }
     }
 
+    /// Whether the source reported that the chart's market trades round the clock.
+    pub(super) fn is_round_the_clock(&self) -> bool {
+        self.sessions
+            .as_ref()
+            .is_some_and(MarketSessions::is_round_the_clock)
+    }
+
     /// The time the forming bar has left, for a chart of `timeframe` at `now_ms`, or `None` where
     /// the chart has nothing to promise: the setting is off, a replay cuts it, or the data is not
     /// a live bar of this timeframe (see [`Countdown::resolve`]).
@@ -532,6 +539,7 @@ impl Chart {
             data_age_ms: self.last_data_ms.map(|at| now_ms - at),
             refresh_ms: self.refresh_cadence().as_millis() as i64,
             replay,
+            round_the_clock: self.is_round_the_clock(),
         })
     }
 

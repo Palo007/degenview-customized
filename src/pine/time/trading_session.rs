@@ -43,6 +43,11 @@ fn all_days() -> BTreeSet<u32> {
 }
 
 impl TradingSession {
+    /// Whether it is every minute of every day (`24x7`).
+    fn is_always_open(&self) -> bool {
+        matches!(self.windows.as_slice(), [window] if window.start == window.end && window.days.len() == 7)
+    }
+
     /// None when the text is not a session.
     pub fn parse(text: &str) -> Option<Self> {
         let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
@@ -176,6 +181,15 @@ impl MarketSessions {
     pub fn with_overnight(mut self, window: &str) -> Option<Self> {
         self.overnight = Some(TradingSession::parse(window)?);
         Some(self)
+    }
+
+    /// Whether the market trades every minute of every day on UTC, as crypto does: a bar closes
+    /// on the UTC clock and no holiday or weekend stops the clock.
+    pub fn is_round_the_clock(&self) -> bool {
+        self.zone == "Etc/UTC"
+            && self.regular.is_always_open()
+            && !self.has_extended_hours()
+            && self.half_day.is_none()
     }
 
     /// Whether there are hours outside the regular session: what a chart's Session switch needs.

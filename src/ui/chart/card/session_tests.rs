@@ -57,13 +57,23 @@ fn countdown_harness(on: bool) -> Harness {
     });
     harness.source = DataSource::TradingView;
     harness.candles = bars_ending_now(120);
+    harness.card.set_pine_session(
+        Some(MarketSessions::for_kind("crypto")),
+        SessionMode::Regular,
+    );
     harness
 }
 
 #[test]
-#[ignore = "superseded: origin's countdown (DataSource::counts_down_bars) leaves TradingView and Yahoo out; the stock-hours countdown is not restored"]
 fn the_countdown_shows_under_the_last_price_when_asked_on_a_live_streamed_chart() {
     let mut harness = countdown_harness(true);
+    // The chart hands its card the countdown (tested on the workspace's chart); the card draws it.
+    harness
+        .card
+        .set_countdown(Some(crate::model::chart::countdown::Countdown {
+            close_ms: crate::clock::now_ms() + 1_234_000,
+            remaining_ms: 1_234_000,
+        }));
     let drawn = harness.draw().0;
     assert_eq!(countdown_texts(&drawn).len(), 1, "{:?}", drawn.texts);
 

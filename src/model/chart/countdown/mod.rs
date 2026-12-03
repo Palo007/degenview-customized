@@ -34,9 +34,16 @@ const CLOSE_TOLERANCE_MS: i64 = SECOND_MS;
 /// (Renko, Kagi, Line Break, Point & Figure, Range) closes a bar when the price has moved, which
 /// no countdown can promise. Heikin Ashi has one bar per source candle and counts down with it.
 /// A source whose candles are not cut on the UTC grid, or are not real-time bars, has no
-/// countdown either (see [`DataSource::counts_down_bars`]).
-pub fn eligible(chart_type: ChartType, source: DataSource) -> bool {
-    chart_type.is_time_based() && source.counts_down_bars()
+/// countdown either (see [`DataSource::counts_down_bars`]), except a market that trades round the
+/// clock (`round_the_clock`, from the sessions the chart holds): a crypto pair on TradingView
+/// has no holidays to run through.
+pub fn eligible(chart_type: ChartType, source: DataSource, round_the_clock: bool) -> bool {
+    chart_type.is_time_based()
+        && if round_the_clock {
+            source.counts_down_bars_all_day()
+        } else {
+            source.counts_down_bars()
+        }
 }
 
 /// What is known of one chart at one instant.
@@ -56,6 +63,8 @@ pub struct CountdownInput<'a> {
     pub refresh_ms: i64,
     /// A replay cuts the chart at a past bar: the wall clock says nothing about it.
     pub replay: bool,
+    /// The market trades every minute of every day (its sessions say so).
+    pub round_the_clock: bool,
 }
 
 /// The close of the forming bar and how far off it is.
@@ -70,7 +79,7 @@ impl Countdown {
     /// clock-cut bars, a replay, nothing loaded, data that stopped arriving, a provider whose
     /// candles are not on the grid.
     pub fn resolve(input: &CountdownInput) -> Option<Self> {
-        if !eligible(input.chart_type, input.source) || input.replay {
+        if !eligible(input.chart_type, input.source, input.round_the_clock) || input.replay {
             return None;
         }
         let newest = input.newest?;

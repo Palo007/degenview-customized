@@ -405,6 +405,36 @@ mod tests {
     }
 
     #[test]
+    fn a_tradingview_chart_counts_down_when_its_market_is_open_round_the_clock_and_not_for_a_stock()
+    {
+        use crate::pine::time::trading_session::MarketSessions;
+        let mut workspace = empty_workspace(1);
+        workspace.timeframe = Timeframe::MINUTE_1;
+        for (id, symbol) in [(1, "BINANCE:BTCUSDT.P"), (2, "NASDAQ:AAPL")] {
+            workspace
+                .charts
+                .push(Chart::blank(id, symbol, DataSource::TradingView));
+        }
+        workspace.charts[0].sessions = Some(MarketSessions::for_kind("crypto"));
+        workspace.charts[1].sessions = Some(MarketSessions::for_kind("stock"));
+        for chart in &mut workspace.charts {
+            chart.candles = vec![minute_bar_now()];
+            chart.note_arrival(Timeframe::MINUTE_1, crate::clock::now_ms());
+        }
+        let now = crate::clock::now_ms();
+        assert!(
+            workspace.charts[0]
+                .bar_countdown(Timeframe::MINUTE_1, false, now)
+                .is_some()
+        );
+        assert!(
+            workspace.charts[1]
+                .bar_countdown(Timeframe::MINUTE_1, false, now)
+                .is_none()
+        );
+    }
+
+    #[test]
     fn a_live_bar_of_a_new_timeframe_counts_down_where_old_candles_do_not() {
         let mut workspace = empty_workspace(1);
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);

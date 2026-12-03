@@ -386,7 +386,7 @@ impl ChartCard {
             // and goes with the connection.
             if let Some(timeframe) = self
                 .timeframe
-                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source))
+                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source, self.is_round_the_clock()))
             {
                 for text in countdown::widest_texts(timeframe) {
                     widest = widest.max(

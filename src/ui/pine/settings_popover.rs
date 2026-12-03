@@ -2,17 +2,17 @@
 //! not rerun on every keystroke. Ported from `PineInstanceSettingsPopover`; the chart legend's
 //! chips and the chart settings sheet's script rows both open it, pointing at themselves.
 
-use super::style_view;
+use super::{inputs_form, style_view};
 use crate::i18n::tr;
 use crate::model::Visibility;
 use crate::model::pine::defaults::ScriptDefault;
 use crate::model::pine::instance::{PineInstance, StoredInput};
 use crate::pine::compiler;
 use crate::pine::compiler::program::InputSchema;
+use crate::pine::inputs::color_links::{ColorLink, color_links};
 use crate::pine::inputs::values::{self, InputValues};
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow};
 use crate::pine::syntax::token::Limits;
-use crate::pine_studio::inputs;
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::chart::visibility_form;
 use crate::ui::icons::Icon;
@@ -73,6 +73,9 @@ pub struct PineSettingsPopover {
     title: String,
     schema: InputSchema,
     rows: Vec<StyleRow>,
+    /// The colour inputs that colour the plots in `rows`: the Inputs page shows those plots'
+    /// stroke controls beside the swatch, and their edits go to `style`.
+    links: Vec<ColorLink>,
     /// The edits so far; nothing reaches the chart until Apply.
     inputs: InputValues,
     /// `inputs` as the popover opened: the saved values, each with its declared type.
@@ -103,6 +106,13 @@ impl PineSettingsPopover {
         };
         let mut values = instance.input_values();
         program.input_schema.type_values(&mut values);
+        let links = color_links(&program.statements, &program.input_schema)
+            .into_iter()
+            .filter(|link| {
+                rows.iter()
+                    .any(|row| row.kind == link.kind && row.output_id == link.output_id)
+            })
+            .collect();
         Self {
             chart_id,
             instance_id: instance.id,
@@ -110,6 +120,7 @@ impl PineSettingsPopover {
             title,
             schema: program.input_schema,
             rows,
+            links,
             opened: values.clone(),
             inputs: values,
             style: instance.style_overrides.clone(),
@@ -279,7 +290,16 @@ impl PineSettingsPopover {
                 }
             }
             Page::Inputs => {
-                for edit in inputs::cards(ui, &self.schema, &self.inputs, |_| true) {
+                let linked = inputs_form::Linked {
+                    rows: &self.rows,
+                    links: &self.links,
+                    style: &self.style,
+                };
+                let edits = inputs_form::show_linked(ui, &self.schema, &self.inputs, &linked);
+                if let Some(next) = edits.style {
+                    self.style = next;
+                }
+                for edit in edits.inputs {
                     values::apply_edit(&mut self.inputs, &self.schema, edit);
                 }
             }
@@ -579,7 +599,10 @@ mod tests {
         let mut popover = PineSettingsPopover::open(1, &script, Vec::new(), anchor());
         assert!(matches!(
             popover.applied(),
-            Outcome::Apply { visibility: None, .. }
+            Outcome::Apply {
+                visibility: None,
+                ..
+            }
         ));
         popover.visibility = Visibility::ALL.with_row(crate::model::VisibilityRow::ALL[0], false);
         let Outcome::Apply { visibility, .. } = popover.applied() else {
@@ -609,6 +632,41 @@ mod tests {
         // With no rows to judge by (the script has not run) nothing is dropped.
         popover.rows.clear();
         assert_eq!(popover.applied_style().len(), 2);
+    }
+
+    const LINKED: &str = "//@version=5\nindicator(\"X\")\nup = input.color(color.green, \"Up\")\nplot(close, color = close > open ? up : na)";
+    const REASSIGNED: &str = "//@version=5\nindicator(\"X\")\nc = input.color(color.red, \"C\")\nc := color.blue\nplot(close, color = c)";
+
+    fn links_of(source: &str) -> Vec<ColorLink> {
+        let program = compiler::compile(source, Limits::default(), &LibraryRegistry);
+        color_links(&program.statements, &program.input_schema)
+    }
+
+    #[test]
+    fn a_colour_input_that_colours_a_plot_is_linked_only_to_plots_the_popover_lists() {
+        let links = links_of(LINKED);
+        assert_eq!(links.len(), 1);
+        let plot = StyleRow {
+            output_id: links[0].output_id,
+            ..row()
+        };
+        let popover = PineSettingsPopover::open(1, &instance(LINKED), vec![plot], anchor());
+        assert_eq!(popover.links, links);
+        let popover = PineSettingsPopover::open(1, &instance(LINKED), Vec::new(), anchor());
+        assert!(popover.links.is_empty());
+        assert!(links_of(REASSIGNED).is_empty());
+    }
+
+    #[test]
+    fn the_inputs_page_of_a_linked_script_draws_without_edits() {
+        let plot = StyleRow {
+            output_id: links_of(LINKED)[0].output_id,
+            ..row()
+        };
+        let mut popover = PineSettingsPopover::open(1, &instance(LINKED), vec![plot], anchor());
+        popover.page = Page::Inputs;
+        assert_eq!(draw(&mut popover), Outcome::Open);
+        assert!(popover.style.is_empty());
     }
 
     /// The popover as pictures. Run by hand with `DEGENVIEW_GALLERY_DIR` set.

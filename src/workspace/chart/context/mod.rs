@@ -443,6 +443,7 @@ impl ChartWorkspace {
             bar_countdown_eligible: chart::countdown::eligible(
                 appearance.style.effective_type(chart.source),
                 chart.source,
+                chart.is_round_the_clock(),
             ),
             positions_hidden: lines_offered.then(|| self.trade.lines_hidden()),
             ..Facts::default()

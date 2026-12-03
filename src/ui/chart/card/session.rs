@@ -59,6 +59,13 @@ impl ChartCard {
         }
     }
 
+    /// Whether the market's sessions say it trades round the clock (a crypto pair on TradingView).
+    pub(super) fn is_round_the_clock(&self) -> bool {
+        self.pine_sessions
+            .as_ref()
+            .is_some_and(crate::pine::time::trading_session::MarketSessions::is_round_the_clock)
+    }
+
     /// "Pre-market" or "After hours" for the bar that opens at `open_ms`, on a chart that shows
     /// the extended hours; `None` for a regular bar.
     pub(super) fn session_tag(&self, open_ms: i64) -> Option<&'static str> {

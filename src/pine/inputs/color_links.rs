@@ -20,7 +20,6 @@ pub struct ColorLink {
 
 /// The links of `statements`. An input is a colour input when its default is a colour and the
 /// script never reassigns it; only top-level calls count (Pine allows plots nowhere else).
-#[allow(dead_code)] // L1: fork feature not wired back yet (see handoff)
 pub fn color_links(statements: &[Statement], schema: &InputSchema) -> Vec<ColorLink> {
     let assigned = traversal::assigned_names(statements);
     let inputs: HashSet<&str> = schema
@@ -73,7 +72,6 @@ pub fn color_links(statements: &[Statement], schema: &InputSchema) -> Vec<ColorL
 }
 
 /// The `color` argument: the one named so, else the third positional.
-#[allow(dead_code)] // L1: fork feature not wired back yet (see handoff)
 fn color_argument(arguments: &[Argument]) -> Option<&Expression> {
     arguments
         .iter()
@@ -89,7 +87,6 @@ fn color_argument(arguments: &[Argument]) -> Option<&Expression> {
 
 /// Collects the colour inputs `expression` can evaluate to into `leaves` (each once); false when
 /// some leaf is something else (a computed colour, a function call), in which case nothing links.
-#[allow(dead_code)] // L1: fork feature not wired back yet (see handoff)
 fn collect(expression: &Expression, inputs: &HashSet<&str>, leaves: &mut Vec<String>) -> bool {
     match expression {
         Expression::Ternary {
