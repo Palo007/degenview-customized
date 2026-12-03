@@ -1593,7 +1593,7 @@ fn a_drawing_dragged_in_the_tree_moves_in_the_stack_in_one_undo_step() {
             &rig.ctx,
             chart,
             TreeAction::Move {
-                item: Some(Item::Drawing(id)),
+                items: vec![Item::Drawing(id)],
                 place,
             },
         );
@@ -1635,7 +1635,10 @@ fn the_tree_groups_renames_moves_and_deletes_a_selection() {
     };
 
     act(&mut rig, TreeAction::Pick(vec![1, 3]));
-    act(&mut rig, TreeAction::Group(None));
+    act(
+        &mut rig,
+        TreeAction::Group(vec![Item::Drawing(3), Item::Drawing(1)]),
+    );
     assert_eq!(names(&mut rig), ["2:", "1:Group 1", "3:Group 1"]);
     assert_eq!(
         rig.workspace.tools.selected_on(chart),
@@ -1651,7 +1654,7 @@ fn the_tree_groups_renames_moves_and_deletes_a_selection() {
     act(
         &mut rig,
         TreeAction::Move {
-            item: Some(Item::Drawing(2)),
+            items: vec![Item::Drawing(2)],
             place: Place::Into(id),
         },
     );
@@ -1707,8 +1710,14 @@ fn a_group_just_made_is_listed_open() {
     let (mut rig, chart) = tree_rig();
     rig.workspace
         .apply_tree_action(&rig.ctx, chart, TreeAction::Pick(vec![1, 2]));
-    rig.workspace
-        .apply_tree_action(&rig.ctx, chart, TreeAction::Group(None));
+    rig.workspace.apply_tree_action(
+        &rig.ctx,
+        chart,
+        TreeAction::Group(vec![
+            crate::model::drawings::groups::Item::Drawing(2),
+            crate::model::drawings::groups::Item::Drawing(1),
+        ]),
+    );
     let id = rig.chart_mut(chart).drawings[0].filing().unwrap().groups[0].id;
     assert!(rig.workspace.context.tree.opened.contains(&id));
 }

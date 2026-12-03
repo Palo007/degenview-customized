@@ -203,6 +203,11 @@ stays safe. (Read from the code; it has not been tried between two real builds.)
 | A default style (`drawing.defaults`) or a template for a new tool | **Not read at all**: both are read whole, so one entry for a tool this build lacks leaves them unreadable. The build then refuses to change defaults or templates ("Default styles could not be read ...") and leaves them as written. Drawings are unaffected. Every new tool has this effect, once a default or a template is saved for it. |
 | A new market source (`binance_usdm`, as `mexc` before it) in saved layouts, tabs, saved views, watchlists, paper trading, portfolio and price alerts | Checked at v0.5.1 with `git show`: the older build keeps rows it cannot decode (session save fails rather than deleting, so the tab is only hidden; a watchlist that failed to load blocks writes; alerts and portfolio refuse to save after a load error). Exception: the settings lists `addTicker.recentMarkets` (Add Chart recents) and `scriptPreview.market` / `scriptPreview.recents` (Pine preview) are read lossily and rewritten when the user picks a market, so the whole list is lost. Accepted: recent picks only. |
 
+Groups have no record of their own. Every drawing record carries the claims about its groups, and
+records are last-writer-wins one by one, so a merge can leave drawings disagreeing. Which claim
+counts is the one with the highest `rev` ([Object tree](chart-context-menu.md#groups)); every Mac
+holding the same records reads the same groups.
+
 The rule: **a new tool is a new `Geometry` variant. A change to an existing tool's stored form that an
 older build would lose (a new field it ignores) must write `"since": N` in the drawing's body, with
 `DRAWING_FORMAT` in `model/drawings/mod.rs` raised to N.** A field that only some drawings use can be left

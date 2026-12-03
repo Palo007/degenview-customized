@@ -1891,9 +1891,26 @@ pub enum DrawingCommand {
         ids: Vec<u64>,
         step: i32,
     },
-    /// The whole list as the Object Tree rearranged it (`groups`): its order, groups and names.
-    /// The only command that changes how a drawing is filed.
-    Arrange(Vec<Drawing>),
+    /// Puts `items` into a new group `id` ([`groups::create`]).
+    Group {
+        items: Vec<groups::Item>,
+        id: u64,
+        name: String,
+    },
+    /// Moves drawings and groups in the Object Tree ([`groups::move_to`]).
+    Move {
+        items: Vec<groups::Item>,
+        place: groups::Place,
+    },
+    RenameGroup {
+        id: u64,
+        name: String,
+    },
+    /// The user's own name for a drawing, by the id it is stored with; empty takes it away.
+    RenameDrawing {
+        id: u64,
+        name: String,
+    },
 }
 
 /// Applies a batch of commands to a chart's drawings. Returns whether anything other than the
@@ -1919,6 +1936,8 @@ pub fn apply_commands_at(
     now: Option<i64>,
 ) -> bool {
     let mut changed = false;
+    // What the groups were, so what this edit makes of them counts as newer.
+    let was = groups::claims(drawings);
     for command in commands {
         match command {
             DrawingCommand::Add(mut drawing) => {
@@ -1973,9 +1992,26 @@ pub fn apply_commands_at(
                     .collect();
                 changed |= groups::restack(drawings, &ids, step);
             }
-            DrawingCommand::Arrange(arranged) => {
-                if *drawings != arranged {
-                    *drawings = arranged;
+            DrawingCommand::Group { items, id, name } => {
+                let grouped = groups::create(drawings, &items, id, &name);
+                changed |= replace_list(drawings, grouped);
+            }
+            DrawingCommand::Move { items, place } => {
+                let moved = groups::move_to(drawings, &items, place);
+                changed |= replace_list(drawings, moved);
+            }
+            DrawingCommand::RenameGroup { id, name } => {
+                let renamed = groups::rename(drawings, id, &name);
+                changed |= replace_list(drawings, Some(renamed));
+            }
+            DrawingCommand::RenameDrawing { id, name } => {
+                let filing = drawings
+                    .iter_mut()
+                    .find(|d| d.stored_id() == id)
+                    .and_then(Drawing::filing_mut);
+                let name = filing::clean_name(&name);
+                if let Some(filing) = filing.filter(|filing| filing.name != name) {
+                    filing.name = name;
                     changed = true;
                 }
             }
@@ -1983,8 +2019,20 @@ pub fn apply_commands_at(
     }
     if changed {
         groups::normalize(drawings);
+        groups::supersede(&was, drawings);
     }
     changed
+}
+
+/// Takes the list a group operation made; `None` is a refusal. Returns whether it differs.
+fn replace_list(drawings: &mut Vec<Drawing>, next: Option<Vec<Drawing>>) -> bool {
+    match next {
+        Some(next) if next != *drawings => {
+            *drawings = next;
+            true
+        }
+        _ => false,
+    }
 }
 
 /// The newest drawing format this build reads.

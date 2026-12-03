@@ -433,6 +433,7 @@ impl<'a> Groups<'a> {
                     }
                     name => name,
                 },
+                rev: 0,
             })
             .collect()
     }
