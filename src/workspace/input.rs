@@ -26,7 +26,7 @@ impl ChartWorkspace {
         }
         // A text field (the properties dialog's) keeps its own undo.
         let reach = crate::ui::kit::focus::chords_reach(ui);
-        // `/` opens the indicator picker, like TradingView's; Alt+Shift+O the Object tree.
+        // `/` opens the indicator picker, like TradingView's; Alt+O the Object tree.
         if reach
             && !self.symbol_picker.is_open()
             && !self.indicator_picker.is_open()
@@ -41,8 +41,8 @@ impl ChartWorkspace {
         if reach && ui.input_mut(|input| shortcut::GO_TO_DATE.consume(input)) {
             self.open_go_to_date_for_focused();
         }
-        if reach && ui.input_mut(|input| shortcut::TOGGLE_OBJECT_TREE.consume(input)) {
-            self.toggle_focused_object_tree();
+        if reach && ui.input_mut(|input| shortcut::OBJECT_TREE.consume(input)) {
+            self.toggle_object_tree();
         }
         self.chart_only_key(ui, !reach);
         if reach && ui.input_mut(|input| shortcut::TOGGLE_COPILOT.consume(input)) {

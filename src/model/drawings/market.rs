@@ -135,9 +135,9 @@ fn filed(market: &str, drawing: &Drawing) -> Result<Value, serde_json::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::drawings::label::{Folder, Label};
     use crate::model::drawings::pane::PaneRef;
-    use crate::model::drawings::{Anchor, LABEL_FORMAT, MARKET_FORMAT, PANE_FORMAT, Tool};
+    use crate::model::drawings::filing::{Filing, GroupTag};
+    use crate::model::drawings::{Anchor, FILED_FORMAT, MARKET_FORMAT, PANE_FORMAT, Tool};
 
     #[test]
     fn drawings_a_release_filed_under_a_requoted_pair_come_back_on_the_pairs_market() {
@@ -248,21 +248,19 @@ mod tests {
     #[test]
     fn a_named_or_filed_drawing_round_trips_and_marks_the_newer_format() {
         let mut named = line(1);
-        named.set_label(Label {
+        *named.filing_mut().unwrap() = Filing {
             name: "Entry".into(),
-            folder: Some(Folder {
+            groups: vec![GroupTag {
                 id: 3,
                 name: "Plan".into(),
-            }),
-            ai: false,
-            changed_at: None,
-        });
+            }],
+        };
         let mut drawings = MarketDrawings::default();
         drawings.put("BINANCE:BTCUSDT", vec![named.clone(), line(2)]);
         let values = stored(&drawings);
         let since =
             |value: &Value| value.as_object().unwrap().values().next().unwrap()["since"].clone();
-        assert_eq!(since(&values[0]), LABEL_FORMAT);
+        assert_eq!(since(&values[0]), FILED_FORMAT);
         assert_eq!(
             since(&values[1]),
             MARKET_FORMAT,
@@ -270,7 +268,7 @@ mod tests {
         );
         let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
         assert_eq!(back, drawings);
-        assert_eq!(back.get("BINANCE:BTCUSDT")[0].label().name, "Entry");
+        assert_eq!(back.get("BINANCE:BTCUSDT")[0].filing().unwrap().name, "Entry");
     }
 
     #[test]
@@ -299,10 +297,7 @@ mod tests {
     #[test]
     fn a_named_pane_drawing_still_says_format_4_and_a_newer_one_is_kept_unreadable() {
         let mut named = line(1).in_pane(Some(PaneRef::new(3, "RSI")));
-        named.set_label(Label {
-            name: "Entry".into(),
-            ..Label::default()
-        });
+        named.filing_mut().unwrap().name = "Entry".into();
         assert_eq!(named.format(), PANE_FORMAT);
         let newer = json!({"Shape": {"id": 9, "since": 5, "market": "BINANCE:BTCUSDT",
             "pane": {"instance": 7, "script": "rsi"}}});

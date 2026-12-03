@@ -558,15 +558,8 @@ pub const SYMBOL_SEARCH: Shortcut = Shortcut::new(
 pub const OPEN_INDICATORS: Shortcut =
     Shortcut::new(&[Chord::new(Key::Slash)], &[Chord::new(Key::Slash)]);
 
-/// Shows or hides the Object tree of the focused chart. TradingView has no default for it;
-/// Alt+Shift+O sits beside Alt+Shift+W (the watchlist).
-pub const TOGGLE_OBJECT_TREE: Shortcut = Shortcut::new(
-    &[Chord::new(Key::O).alt().shift()],
-    &[Chord::new(Key::O).alt().shift()],
-);
-
 /// Shows or hides the chart co-pilot pane. TradingView has none; Alt+Shift+C sits beside
-/// Alt+Shift+O (the Object tree) and Alt+Shift+W (the watchlist).
+/// Alt+Shift+W (the watchlist).
 pub const TOGGLE_COPILOT: Shortcut = Shortcut::new(
     &[Chord::new(Key::C).alt().shift()],
     &[Chord::new(Key::C).alt().shift()],
@@ -705,6 +698,9 @@ pub const REPLAY_PLAY_PAUSE: Shortcut = Shortcut::new(
     &[Chord::new(Key::ArrowDown).shift()],
     &[Chord::new(Key::ArrowDown).shift()],
 );
+/// Opens or closes the Object tree.
+pub const OBJECT_TREE: Shortcut =
+    Shortcut::new(&[Chord::new(Key::O).alt()], &[Chord::new(Key::O).alt()]);
 
 pub const UNDO: Shortcut = Shortcut::new(
     &[Chord::new(Key::Z).primary()],
@@ -780,7 +776,7 @@ pub(crate) mod tests {
         ("select all", SELECT_ALL),
         ("symbol search", SYMBOL_SEARCH),
         ("open indicators", OPEN_INDICATORS),
-        ("object tree", TOGGLE_OBJECT_TREE),
+        ("object tree", OBJECT_TREE),
         ("co-pilot", TOGGLE_COPILOT),
         ("hide drawings", HIDE_DRAWINGS),
         ("hide positions", HIDE_POSITIONS),

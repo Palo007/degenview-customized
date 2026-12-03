@@ -1755,6 +1755,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            filing: Default::default(),
             label: Default::default(),
             pane: None,
         };
@@ -1775,6 +1776,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
         locked: false,
         hidden: false,
         visibility: Visibility::ALL,
+        filing: Default::default(),
         label: Default::default(),
         pane: None,
     };

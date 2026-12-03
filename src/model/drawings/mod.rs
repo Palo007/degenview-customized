@@ -6,12 +6,11 @@
 //! text and per-timeframe visibility live beside the geometry, so moving, restyling and hiding a
 //! drawing never touch each other.
 
-pub mod arrange;
 pub mod favorites;
-pub mod folders;
+pub mod filing;
 pub mod ghost;
+pub mod groups;
 pub mod label;
-pub mod layout;
 pub mod market;
 pub mod pane;
 pub mod regression;
@@ -25,6 +24,7 @@ use crate::model::annotation::image_content::{Content, ImageData};
 use crate::model::annotation::link_card::LinkCard;
 use crate::model::annotation::news_note::NewsNote;
 use crate::model::annotation::table::TableData;
+use crate::model::drawings::filing::Filing;
 use crate::model::drawings::label::Label;
 use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::{DrawingStyle, Visibility};
@@ -1278,6 +1278,8 @@ pub enum Drawing {
         hidden: bool,
         #[serde(default)]
         visibility: Visibility,
+        #[serde(default, skip_serializing_if = "Filing::is_empty")]
+        filing: Filing,
         #[serde(default, skip_serializing_if = "Label::is_empty")]
         label: Label,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1308,6 +1310,8 @@ pub enum Drawing {
         hidden: bool,
         #[serde(default)]
         visibility: Visibility,
+        #[serde(default, skip_serializing_if = "Filing::is_empty")]
+        filing: Filing,
         #[serde(default, skip_serializing_if = "Label::is_empty")]
         label: Label,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1416,6 +1420,7 @@ impl Drawing {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            filing: Filing::default(),
             label: Label::default(),
             pane: None,
         })
@@ -1445,6 +1450,7 @@ impl Drawing {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            filing: Filing::default(),
             label: Label::default(),
             pane: None,
         })
@@ -1478,6 +1484,7 @@ impl Drawing {
                     style,
                     hidden: false,
                     visibility: Visibility::ALL,
+                    filing: Filing::default(),
                     label: Label::default(),
                     pane: None,
                     smooth: false,
@@ -1491,6 +1498,7 @@ impl Drawing {
                 locked: false,
                 hidden: false,
                 visibility: Visibility::ALL,
+                filing: Filing::default(),
                 label: Label::default(),
                 pane: None,
             },
@@ -1667,16 +1675,16 @@ impl Drawing {
     }
 
     /// The format a build needs to read this drawing: [`PANE_FORMAT`] when it belongs to an
-    /// indicator pane, [`LABEL_FORMAT`] when it has a name or a folder, the older one every
+    /// indicator pane, [`FILED_FORMAT`] when it has a name or a group, the older one every
     /// drawing carried before otherwise, so a layout without any keeps loading in the builds that
     /// predate them.
     pub fn format(&self) -> u32 {
         if self.pane().is_some() {
             PANE_FORMAT
-        } else if self.label().is_plain() {
-            MARKET_FORMAT
+        } else if self.filing().is_some_and(|filing| !filing.is_empty()) {
+            FILED_FORMAT
         } else {
-            LABEL_FORMAT
+            MARKET_FORMAT
         }
     }
 
@@ -1684,6 +1692,21 @@ impl Drawing {
         match self {
             Self::Brush { visibility, .. } | Self::Shape { visibility, .. } => *visibility = value,
             Self::Ruler { .. } | Self::Unreadable(_) => {}
+        }
+    }
+
+    /// The name and groups, for the drawings that can be filed (the brush and every shape).
+    pub fn filing(&self) -> Option<&Filing> {
+        match self {
+            Self::Brush { filing, .. } | Self::Shape { filing, .. } => Some(filing),
+            Self::Ruler { .. } | Self::Unreadable(_) => None,
+        }
+    }
+
+    pub fn filing_mut(&mut self) -> Option<&mut Filing> {
+        match self {
+            Self::Brush { filing, .. } | Self::Shape { filing, .. } => Some(filing),
+            Self::Ruler { .. } | Self::Unreadable(_) => None,
         }
     }
 
@@ -1825,11 +1848,14 @@ pub enum DrawingCommand {
     },
     Remove(u64),
     /// Moves a drawing in the stacking order: positive steps bring it forward (later, drawn
-    /// over more), negative send it back.
+    /// over more), negative send it back. A group beside it is one step.
     Reorder {
         id: u64,
         step: i32,
     },
+    /// The whole list as the Object Tree rearranged it (`groups`): its order, groups and names.
+    /// The only command that changes how a drawing is filed.
+    Arrange(Vec<Drawing>),
 }
 
 /// Applies a batch of commands to a chart's drawings. Returns whether anything other than the
@@ -1859,16 +1885,35 @@ pub fn apply_commands_at(
         match command {
             DrawingCommand::Add(mut drawing) => {
                 changed |= !drawing.is_ruler();
+                // A copy of a grouped drawing joins its group at the top, not the stack's.
                 if let Some(now) = now {
                     drawing.stamp(now);
                 }
-                drawings.push(drawing);
+                let group = drawing
+                    .filing()
+                    .and_then(|filing| filing.groups.last())
+                    .map(|group| group.id);
+                let top_of_group = group.and_then(|group| {
+                    drawings
+                        .iter()
+                        .rposition(|d| d.filing().is_some_and(|filing| filing.is_in(group)))
+                });
+                match top_of_group {
+                    Some(index) => drawings.insert(index + 1, drawing),
+                    None => drawings.push(drawing),
+                }
             }
             DrawingCommand::Replace { id, mut drawing }
             | DrawingCommand::Style { id, mut drawing } => {
-                if let Some(slot) = drawings.iter_mut().find(|d| d.id() == id)
-                    && *slot != drawing
-                {
+                let Some(slot) = drawings.iter_mut().find(|d| d.id() == id) else {
+                    continue;
+                };
+                // Filing is the tree's to change: an edit made from an older copy (an open
+                // dialog, an agent's plan) must not move the drawing back.
+                if let (Some(kept), Some(filing)) = (slot.filing(), drawing.filing_mut()) {
+                    filing.clone_from(kept);
+                }
+                if *slot != drawing {
                     changed |= !slot.is_ruler();
                     if let Some(now) = now {
                         drawing.stamp(now);
@@ -1884,17 +1929,20 @@ pub fn apply_commands_at(
                 changed |= drawings.len() != before && !ruler;
             }
             DrawingCommand::Reorder { id, step } => {
-                if let Some(index) = drawings.iter().position(|d| d.id() == id) {
-                    let last = drawings.len() as i64 - 1;
-                    let target = (index as i64 + i64::from(step)).clamp(0, last) as usize;
-                    if target != index && !drawings[index].is_ruler() {
-                        let drawing = drawings.remove(index);
-                        drawings.insert(target, drawing);
-                        changed = true;
-                    }
+                if drawings.iter().any(|d| d.id() == id && !d.is_ruler()) {
+                    changed |= groups::reorder(drawings, id, step);
+                }
+            }
+            DrawingCommand::Arrange(arranged) => {
+                if *drawings != arranged {
+                    *drawings = arranged;
+                    changed = true;
                 }
             }
         }
+    }
+    if changed {
+        groups::normalize(drawings);
     }
     changed
 }
@@ -1910,18 +1958,21 @@ pub fn apply_commands_at(
 /// older build then treats the drawing as unreadable. See `docs/agent-guides/charts.md`.
 ///
 /// 2: every drawing carries the market it was drawn on ([`market::MarketDrawings`]).
-/// 3: a drawing may carry a name and a folder ([`label::Label`]); only such a drawing says 3
-/// ([`Drawing::format`]), the rest still say 2 and stay readable by the builds that wrote 2.
+/// 3: a drawing may carry a name and the groups it is in ([`filing::Filing`]); only one that
+/// does says so ([`Drawing::format`]), so the others stay readable to older builds. The fork's
+/// own 3 (a name and one folder, key `label`) is read as filing and written back as filing.
 /// 4: a drawing may belong to a script pane ([`pane::PaneRef`]); only such a drawing says 4.
+/// If upstream ever takes 4 for something else, the fork's next number is 5 (see
+/// `docs/agent-guides/charts.md`).
 pub const DRAWING_FORMAT: u32 = PANE_FORMAT;
 
-/// The format a drawing with a name or a folder needs.
-pub const LABEL_FORMAT: u32 = 3;
+/// What a drawing with a name or a group is written as.
+pub const FILED_FORMAT: u32 = 3;
 
 /// The format a drawing that belongs to a script pane needs.
 pub const PANE_FORMAT: u32 = 4;
 
-/// The format every drawing carried once it named its market.
+/// What every other drawing is written as.
 pub const MARKET_FORMAT: u32 = 2;
 
 /// Whether a stored drawing says it was written for a newer format than this build reads: a

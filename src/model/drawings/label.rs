@@ -1,9 +1,9 @@
-//! The name a person gives a drawing and the folder they file it in.
+//! What the fork keeps on a drawing beside its filing (`filing::Filing`): whether an AI client
+//! drew it, and when it last changed.
 //!
-//! Both are optional and live in one field of the drawing, written only while one of them is set,
-//! so a drawing with neither is stored exactly as it was before they existed. A folder is not a
-//! record of its own: it is the `{id, name}` its members carry, so each drawing stays one
-//! self-contained record that syncs and merges by itself, and a folder with no member is gone.
+//! Names and groups are upstream's `filing`. The `name` and `folder` here are only read, from
+//! drawings the fork's flat folders saved (format 3 `label` key); `Drawing::migrated` moves them
+//! into the filing as the drawing is read, and they are never written again.
 
 use serde::{Deserialize, Serialize};
 
@@ -21,9 +21,9 @@ pub struct Folder {
 /// co-pilot or another MCP client drew it.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Label {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing)]
     pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     pub folder: Option<Folder>,
     /// Drawn by an AI client. Builds that predate the mark read the drawing as any other (an
     /// unknown key is ignored) and drop the mark if they save it again.
@@ -41,11 +41,6 @@ impl Label {
         self.is_plain() && !self.ai && self.changed_at.is_none()
     }
 
-    /// Neither a name nor a folder, the two parts that older builds cannot read (the AI mark is
-    /// ignored by them, so it never raises the format a drawing needs).
-    pub fn is_plain(&self) -> bool {
-        self.name.is_empty() && self.folder.is_none()
-    }
 }
 
 /// Plain user text as a name: control characters dropped, trimmed, at most [`MAX_NAME_CHARS`]
@@ -79,10 +74,6 @@ mod tests {
             ..Label::default()
         };
         assert!(!marked.is_empty());
-        assert!(
-            marked.is_plain(),
-            "it never raises the format a drawing needs"
-        );
         assert_eq!(serde_json::to_string(&marked).unwrap(), r#"{"ai":true}"#);
         let back: Label = serde_json::from_str(r#"{"ai":true}"#).unwrap();
         assert!(back.ai);
@@ -111,15 +102,20 @@ mod tests {
             Label::default()
         );
         let both = Label {
-            name: "Entry".into(),
-            folder: Some(Folder {
-                id: 2,
-                name: "Plan".into(),
-            }),
             ai: true,
             changed_at: Some(1_700_000_000),
+            ..Label::default()
         };
         let back: Label = serde_json::from_str(&serde_json::to_string(&both).unwrap()).unwrap();
         assert_eq!(back, both);
+    }
+
+    #[test]
+    fn a_name_and_folder_are_read_but_never_written_again() {
+        let old: Label =
+            serde_json::from_str(r#"{"name":"Entry","folder":{"id":2,"name":"Plan"}}"#).unwrap();
+        assert_eq!(old.name, "Entry");
+        assert_eq!(old.folder.as_ref().map(|folder| folder.id), Some(2));
+        assert_eq!(serde_json::to_string(&old).unwrap(), "{}");
     }
 }

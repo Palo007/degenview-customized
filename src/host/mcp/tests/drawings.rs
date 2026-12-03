@@ -159,10 +159,25 @@ fn every_new_kind_is_added_marked_listed_moved_and_cleared() {
 
 fn folders_of(workspace: &ChartWorkspace, chart_id: u64) -> Vec<(u64, String)> {
     let data = workspace.chart_data(chart_id).unwrap();
-    crate::model::drawings::folders::folders(data.drawings)
-        .into_iter()
-        .map(|folder| (folder.id, folder.name))
-        .collect()
+    let mut found: Vec<(u64, String)> = Vec::new();
+    for tag in data
+        .drawings
+        .iter()
+        .filter_map(|drawing| drawing.filing())
+        .flat_map(|filing| filing.groups.iter())
+    {
+        if !found.iter().any(|(id, _)| *id == tag.id) {
+            found.push((tag.id, tag.name.clone()));
+        }
+    }
+    found
+}
+
+fn members_of(drawings: &[crate::model::drawings::Drawing], group: u64) -> usize {
+    drawings
+        .iter()
+        .filter(|drawing| drawing.filing().is_some_and(|filing| filing.is_in(group)))
+        .count()
 }
 
 #[test]
@@ -180,8 +195,7 @@ fn a_named_folder_is_made_and_holds_the_whole_set_tagged_as_ai() {
     assert_eq!(folders.len(), 1);
     assert_eq!(folders[0].1, "Elliott \u{b7} BTCUSDT 1D");
     let data = workspace.chart_data(chart_id).unwrap();
-    let members = crate::model::drawings::folders::members(data.drawings, folders[0].0);
-    assert_eq!(members.len(), kinds.len());
+    assert_eq!(members_of(data.drawings, folders[0].0), kinds.len());
     assert!(data.drawings.iter().all(|drawing| drawing.ai()));
 }
 
@@ -195,7 +209,7 @@ fn an_existing_folder_of_that_name_is_reused_and_a_blank_name_files_nothing() {
     assert_eq!(folders.len(), 1, "{folders:?}");
     let data = workspace.chart_data(chart_id).unwrap();
     assert_eq!(
-        crate::model::drawings::folders::members(data.drawings, folders[0].0).len(),
+        members_of(data.drawings, folders[0].0),
         4
     );
     add_drawings(&mut workspace, chart_id, &kinds[4..5], Some("  ")).unwrap();

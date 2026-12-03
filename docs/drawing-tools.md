@@ -136,8 +136,7 @@ same text.
   set and changing back restores it; two charts of one market keep their own. A ruler is not kept:
   it measures the market it was drawn on. Saved, a chart's drawings are still one flat array
   (`model::drawings::market::MarketDrawings`): each drawing's body names its `market` and carries
-  `"since": 2` (`MARKET_FORMAT`; 3, `DRAWING_FORMAT`, only on a drawing with a name or a folder, see
-  below), so the layout's drawing records, their keys and ids are as before.
+  `"since": 2` (`DRAWING_FORMAT`), so the layout's drawing records, their keys and ids are as before.
   A drawing that names no market (saved by a build before this one) is dropped when read. Ids stay
   unique per chart across markets, and `next_drawing_id` is one counter; when another Mac's layout is
   merged into an open tab, a drawing made here that takes an id of another market is renumbered.
@@ -153,10 +152,6 @@ same text.
   to the sync engine. Tests run all seventeen through two Macs on `MockCloud`, edit and delete
   them, and round-trip a trend line gaining and losing text. Real CloudKit and two real Macs were
   not exercised.
-- **Pane drawings are format 4.** A drawing in a script pane carries `"pane"` and `"since": 4`
-  (`PANE_FORMAT`, `DRAWING_FORMAT` 4; only those drawings, others stay 3 or 2). Older rows have no
-  `pane` and are main-pane drawings; no migration. Builds up to format 3 keep pane drawings whole as
-  `Unreadable`.
 - A row this version cannot read (a tool from a newer build) is kept and written back untouched.
   `merge_remote_drawings` used to treat every such drawing as one drawing (their `id()` is 0); it
   now matches them by the id they were stored with.
@@ -169,11 +164,7 @@ and right, arrow ends, price labels, statistics and text. Its default is DegenVi
 (`ui/drawing/layer/line_shapes.rs`); the painter prolongs it to the plot edge and the hit test
 follows the prolongation, and its ends can be grabbed without selecting it first. The properties
 dialog edits it through the tool's capabilities. Drawings an MCP client makes use the same model
-(see `docs/architecture/mcp.md`). Each one carries the AI mark (`Label::ai`): the object tree shows a
-small gray "AI" tag beside it, and `degenview_clear_ai_drawings` removes only these. The mark is stored in
-the drawing's `label` as `"ai": true` and only while set. It does not raise the format a drawing needs, so
-older builds read an AI drawing like any other; they ignore the key and drop the mark if they save the drawing
-again.
+(see `docs/architecture/mcp.md`).
 
 ## Tools
 
@@ -255,16 +246,9 @@ Esc, switching tool, losing window focus, or the card going unseen (another tab)
 without a command, so a cancelled drawing is never an undo entry. A press and release within two
 pixels of each other makes no shape. Only the primary button draws and pans.
 
-A draft holds the pointer only while a press is held on the plot (`Gesture::holds_press`, which is
-what `claims_drag` asks). Between two clicks the price axis, the time axis and the script panes are
-dragged as ever and the draft stays. A drag begun off the plot is the chart's even when it ends on
-the plot: it places no point. Measured on TradingView (web, signed in, 2026-12-05): with a trend
-line half placed, both axes scale and the line stays half placed. **Different here:** there a drag
-of the plot also pans while it sets the second point; here the draft's drag does not pan.
-
 Selection hit-tests the real geometry: strokes, arrow glyphs, curves, and the interior of filled
-shapes. A selected drawing's handles win over everything beneath them. Ctrl-click (⌘-click on a
-Mac) builds a selection (Ctrl/⌘-drag from empty plot draws a box that adds every shown drawing with an anchor inside it; Esc cancels), which moves, locks, hides, duplicates and deletes together as one step.
+shapes. A selected drawing's handles win over everything beneath them. Shift-click builds a
+selection, which moves, locks, hides, duplicates and deletes together as one step.
 
 Each shape has the handles its geometry needs (eight on a rectangle or ellipse, a radius handle on
 a circle, three on a rotated rectangle with the width handle on the far edge, vertices on paths,
@@ -306,8 +290,6 @@ bar over the window: a grip of dots, then one button per favorite.
   toolbar it covers what is under it, as any floating bar does; drag it away to reach that.
 - **Escape.** An open menu of the bar takes Escape first (`favorites_bar::close_menu_on_escape`, called first in
   `ChartWorkspace::ui`, before any panel draws): it closes the menu and spends the key, so a draft, the armed tool and the
-- **Escape.** An open menu of the bar takes Escape first (`favorites_bar::close_menu_on_escape`, called before the
-  charts are drawn, as the scale menu does): it closes the menu and spends the key, so a draft, the armed tool and the
   selection behind it stay as they were.
 - **Layer.** The bar is a `Middle`-order area: above the charts, below every popup and menu (so a flyout
   open while its first star makes the bar appear keeps the pointer), the selected drawing's toolbar and the
@@ -315,62 +297,13 @@ bar over the window: a grip of dots, then one button per favorite.
   other is clicked.
 - **Not done.** No keyboard way to reorder, no per-chart list, no star on the ruler or Zoom In.
 
-## Points stand on bars
-
-The time of a placed or dragged point is the open of the bar under the pointer, empty space past
-either end included: the bar the crosshair's column stands on (`Projection::bar_anchor`). The price
-is the pointer's own. A drawing dragged whole (and a note's label) steps by the bars the pointer
-crosses, counted in time so a point on a bar stays exactly on one; a point between two bars (one
-placed by an older build or on a shorter timeframe) keeps its place between them until its own
-handle is dragged. A duplicate moves at least one bar across.
-`Projection::anchor` stays exact, for screen points worked out from a shape's own size (a picture's
-corner, a pinned table let loose). A point held to a shape (Shift's square and 45 degree line, the
-fixed Gann square) takes its bar first and its height follows (`Projection::on_column`), so the
-shape stays exact and a square's side is a whole number of bars. A held shape with any width keeps
-at least one bar of it (the next bar over, or the other side at the plot's edge), so a short drag
-cannot leave a square too narrow to draw.
-
-The magnet takes the bar from that column, but the weak magnet's 20 px radius is measured from the
-pointer itself.
-
-### Brush and Highlighter
-
-A stroke's samples stand on bars too: one where the pointer enters a bar, another each time the
-price has moved 2 px from the last, none thinned away afterwards. It is drawn along TradingView's
-curve (`geometry::brush_curve`): each segment cut into 5, each of those points the mean of its
-neighbours at offsets -4..=3 (weights 2,1,1,1,2,1,1,1 over 10, ends repeated), the stroke's own
-last point after them. Only a stroke carrying `smooth` is drawn so: new ones and those imported
-from TradingView. Strokes saved before have thinned samples that the curve would pull out of shape,
-and keep the Chaikin rounding. A build that does not know the field draws a new stroke the old way
-and drops the field if it saves the drawing again.
-
-### Against TradingView
-
-Observed live (BTCUSDT 1m, magnet off, 2026-12-04): trend line points land mid-bar, a dragged end
-steps bar to bar, a dragged line moves in whole bars. The brush's stored points (`getPoints`) carry
-bar times, its `smooth` property is 5, and synthetic pointer moves 1 px apart left one point per bar
-across and one every 2 to 3 px of price. The curve was measured from the vertices it draws on its
-canvas for strokes made with `createMultipointShape`; the test
-`a_brush_curve_is_the_one_tradingview_draws` holds them.
-
-On 2026-12-05: pointer steps of 0.25 to 2.6 px never left two brush samples closer than 2 px;
-flag, note, table, text and arrow mark placed at different places within one bar all took that bar's
-time; and a trend line under Shift was 45 degrees to the pixel after taking its bar. **Not
-measured:** pictures, and whether the 5 steps change with another `smooth` value.
-
 ## Magnet and Keep drawing
 
 The strip's magnet cycles Off → Weak → Strong. Strong snaps an anchor to the open, high, low or
 close of the nearest bar; Weak only within 20 px. Holding ⌘/Ctrl turns it on when it is off and off
-when it is on (**doc**). In an indicator pane it snaps to the indicator's plotted values instead (see Panes). It acts on placement and on handle drags, never on freehand samples or on
+when it is on (**doc**). It acts on placement and on handle drags, never on freehand samples or on
 moving a whole drawing, and it reads the constructed bars the chart draws (Renko bricks…) cut at
 the replay cursor, so it cannot reach a bar replay has not shown.
-
-While a drawing tool is armed the crosshair itself sits on the snapped point (lines and both axis
-tags), before the click, and the rubber-band point follows it. The preview calls the same
-`magnet_anchor` as placement (`DrawingLayer::hover_snap` in `layer/mod.rs`), including the ⌘/Ctrl
-inversion and Shift, so the point shown is the point placed. With the Cursor tool the crosshair
-follows the pointer as before.
 
 Keep drawing (on by default, which is how the tools always behaved here) stays on the tool after
 a drawing; off returns to the crosshair. Magnet, keep drawing and the grouped tile's tool persist.
@@ -382,41 +315,6 @@ asked for this; it was not observed on TradingView.
 
 The cursor menu on the strip's first tile has an Eraser that removes drawings by clicking or
 sweeping over them; see [Chart cursors](chart-cursors.md).
-
-## Measuring with Shift
-
-With the cursor in hand (Cross, Dot or Arrow), **Shift and a drag** on empty plot, or **Shift+click,
-move and click**, shows the Ruler's box and readout without arming the Ruler
-(`ui/drawing/layer/measure.rs`). Its points land where the Ruler's would, magnet included: Shift is
-the gesture here and does not turn the magnet off.
-
-It is the layer's own view state, never a `Drawing`: no command, no undo step, nothing saved,
-synced, listed by the Object tree or MCP. A picture of the chart shows it, as it shows the chart.
-
-| Input | Measurement being placed | Finished measurement |
-|---|---|---|
-| Click, with or without Shift | sets the second point | removes it; the click does nothing else |
-| Shift+click on empty plot | sets the second point | removes it and starts the next |
-| Shift+click on a drawing | sets the second point | removes it and adds the drawing to the selection |
-| Drag the plot | places the second point (no pan) | removes it and pans |
-| Drag an axis | scales as usual; it stays | the same |
-| Escape, right-click | removes it (no menu) | the same |
-| Another tool, cursor, market or timeframe | removes it | the same |
-| A press anywhere on another card of the tab (plot, axis, pane, header; any button) | removes it | the same |
-
-A click means the modifiers recorded on its button event, not the frame's last ones. A picture of the
-chart shows the measurement with **Hide all drawings** on too, as the chart does.
-
-Losing window focus drops one being placed and keeps a finished one. Over a drawing or its handles
-Shift keeps what it did (a click builds the selection, a drag is the chart's), and with a tool armed
-it still constrains. Escape is spent on the measurement, not on the selection behind it.
-
-Measured on TradingView (web, signed in, 2026-12-05): Shift+click starts it, the pointer is followed
-without Shift, the next click (Shift or not) sets the end, then a click removes it, a Shift+click
-starts the next, a drag pans and removes it, and Escape and a right-click remove it with no menu.
-**Different here:** press-drag-release with Shift finishes the measurement in one gesture; the
-TradingView article describes only the clicks. **Not verified on TradingView:** Shift on one of its
-drawings, and the other cursors.
 
 ## Styles, text, templates
 
@@ -452,12 +350,6 @@ a 130 px outer width. A heading restores the card spacing it tightens for its su
 (`Page::section`), a card without a hint is not given an empty one (`toggle_row`), and the page
 keeps the height of the tallest tab seen so switching tabs does not resize the dialog.
 
-The dialog sits on `kit::SettingsDialog` (TradingView's layout): a title (the drawing's own name, else
-the tool's) with a pencil that renames the draft (Enter writes `Label::name`; it only reaches the
-drawing on OK), a close button, an underline tab bar, the page, and a footer whose leading slot holds
-a "Template" menu (Save as..., saved templates, Apply default, Save as default, Remove my default).
-The name prompt replaces the button in place and a notice beside it clears after four seconds.
-
 ## Arrow statistics
 
 Price range, percent change, bars, time and distance reuse the ruler's formatting
@@ -487,7 +379,7 @@ A drawing edit does not mark a saved layout as unsaved, but an Autosave layout w
 Drawings project through the bars the chart draws: the constructed series on Renko, Kagi and the
 others, and the replay-truncated candles during replay. Times between bars interpolate. Times
 beyond the data count the bars the series can have there (`bucket::Calendar`: a stock's nights and
-weekends and holidays are none, a half day holds fewer; a currency pair's weekend holds none); bars
+weekends are none, a half day holds fewer; holidays are not known and count as weekdays); bars
 that follow no clock the app knows (a price-based chart type, a line chart's points, Oanda's weekend-closed markets:
 `DataSource::bar_clock`) extrapolate at their average interval. So a drawing anchored after the replay cursor
 stays where it is. Changing the chart type, the timeframe or the replay position never rewrites an
@@ -503,66 +395,16 @@ the Minutes bit. A mask without it was saved before minutes existed (the old "ev
 on minutes if it showed on hours. The last visible row cannot be hidden.
 An anchor's time is edited through the shared date picker (`kit::date_picker`), which steps hours and minutes: on a chart of seconds an anchor nobody touched keeps its exact time, and one the user picks again lands on a whole minute. The picker has no seconds stepper.
 
-## Panes
-
-Every tool can be drawn in an indicator pane (RSI, MACD, a script with its own pane) as well as in
-the main pane. A drawing belongs to the pane it was started in; the pane's value axis, not the
-price axis, is its vertical scale, and its price tags sit on that axis.
-
-- **Which pane.** A pane drawing stores `"pane": {"instance": N, "script": KEY}` (`model::drawings::pane::PaneRef`;
-  KEY is `PineInstance::pane_key()`: the script id, else its name). It shows only where both match,
-  so a reused id or two Macs minting one id for different scripts never show it in the wrong pane.
-  A main-pane drawing has no `pane`. Ids of instances a drawing names are never reused within a
-  session (`ChartCard::instance_id_floor`).
-- **Surfaces.** The layer has one `DrawingLayer` per card and takes `&Surfaces` (`ui/drawing/layer/surface.rs`,
-  `ui/chart/card/surfaces.rs`): the main plot (when visible) plus each drawn, unfolded script pane.
-  Input goes to the surface under the pointer (or the one a gesture, text edit or menu began in);
-  hover, hit-testing, drafts, marquee, eraser and quick measure stay on it. Selection may span
-  surfaces: Delete, lock, hide and duplicate act on all selected.
-- **Bars in a pane.** Tools that read bars (regression, VWAP, volume profiles, position, forecast,
-  measurement, arrow statistics) read the indicator's series: one bar per chart bar, with the chart
-  bar's times and volume, and open = high = low = close = the pane's first plotted value (else its
-  first candle output). Gaps take the last finite value. A pane with no finite value takes no drawings.
-- **Magnet.** In a pane the magnet snaps to the indicator's plotted values (each plot at the nearest
-  bar, honouring its offset, plus a candle output's OHLC), Weak within 20 px, Strong the nearest.
-- **Removing the indicator** (chip close, pane X, pane menu, Object tree, Settings > Scripts) removes its
-  drawings in the same undo step; undo puts them back, wherever their market's set now lives.
-- **Copy, paste, duplicate.** The clip keeps the pane (clip `version: 2` when any drawing has one;
-  an older build refuses it). Paste maps to the target chart's instance with the same script key,
-  skipping drawings whose indicator is absent (status: "Pasted N drawings; M skipped"). Drawing
-  templates never carry a pane.
-- **Orphans.** A drawing whose pane does not resolve this frame (indicator removed by a non-user path,
-  script now `overlay=true`, pane folded, key mismatch, instance not yet synced) is kept untouched,
-  neither painted nor picked, and never deleted automatically. The Object tree says "Its indicator is
-  not on the chart" (folded: "In NAME (folded)"). Pane drawings are listed as "In NAME".
-- **Properties.** The Coordinates tab says "Value" and uses automatic number formatting for them.
-- **MCP.** `degenview_add_drawings` takes `pane` (an instance id from the chart's `panes`; `price`
-  is any finite number, `price_from` is refused); `degenview_list_drawings` returns `pane`;
-  `degenview_update_drawing` cannot change it. Co-pilot ghosts stay main-only.
-- Pane drawings never change a pane's auto-fit: one far outside the plotted range is off screen until
-  the pane axis is zoomed.
+Drawings are main-pane only. Indicator panes are separate coordinate spaces and a drawing is never
+reinterpreted as a pane value.
 
 ## Not done, approximate or unverified
 
-- **Alerts on pane drawings.** "Add alert at this price" is not offered for a drawing in a pane: the
-  alert would watch the price, not the indicator.
-- **Dragging a selection that spans panes (inferred, not verified against TradingView).** Only the
-  selected drawings on the pressed drawing's surface move.
-- **Script panes folded into the main plot.** A script whose pane output is folded into the main plot
-  (`ui/chart/card/frame.rs`) hides its pane drawings as orphans until its pane shows again.
 - **Drawing alerts.** A horizontal line, horizontal ray or crossline offers "Add alert at this
   price" (toolbar and menu), which opens the alert editor on that price for the user to review; it
-  saves nothing itself. A trend line, ray or extended line offers "Add alert on this line" (the same
-  bell and menu row): the sheet asks only for Crossing up or down, and the alert
-  (`AlertCondition::CrossesLineAbove/Below`, `model::alert::LineTarget`) keeps a copy of the two
-  anchors, the extension flags and the drawing's id, so the alert agent judges it with no drawing
-  at hand. The price on the line is linear in time and price (on a logarithmic chart the line
-  is still judged as a straight price line, which is not the curve the drawing shows there). Off the
-  ends of a line that is not extended nothing fires, and the price is judged afresh where the line
-  begins again; a vertical line is never offered. The chart draws the alert as dashes along the
-  anchors (no tag, no drag: the drawing is the handle). Moving or restyling the drawing sends the
-  alert its new anchors (`follow_moved_lines`, app side only; a deleted drawing leaves the alert on
-  its last line). Info lines and trend angles are not offered it.
+  saves nothing itself. A sloped line needs a time-dependent condition in the alert engine (which
+  also runs in a separate agent process) and was left out rather than offering a button that does
+  nothing.
 - **The new tools against TradingView.** The geometry follows the documentation and the
   Charting Library defaults listed above; nothing was compared pixel for pixel. Alt+J, the
   unextended fork length, the Inside fork's levels, the disjoint channel's parallelism, the flat
@@ -573,8 +415,8 @@ price axis, is its vertical scale, and its price tags sit on that axis.
   anchors.
 - **Info line and trend angle** statistics reuse the arrow's (distance in periods, the on-screen
   angle); pips are not offered.
-- **MCP** draws, lists, moves and restyles the ellipse, circle, triangle, polyline, path and curve (see
-  [MCP](agent-guides/mcp.md)); it lists and deletes the other new tools but cannot create or update them.
+- **MCP** lists and deletes the new tools but cannot create or update them: its argument shape is
+  two anchors, a colour and a width (`docs/mcp-remaining-work.md`).
 - **Rotated text** is laid out by egui like any text and may look a little softer than level text
   on a low-density display.
 - **Unreadable drawings** (a tool, or a field, from a newer build) are never drawn or picked, are listed
@@ -584,18 +426,8 @@ price axis, is its vertical scale, and its price tags sit on that axis.
 - **Bar-index coordinate field.** The Coordinates tab edits price and a UTC date-time, the latter
   with the calendar pop-over and hour/minute stepper of `ui/kit/date_picker.rs` (pure egui, so the
   same on every platform; no typed entry). A bar number is not offered.
-- **Names and folders.** A drawing may carry `label` (`model::drawings::label::Label`: an optional
-  `name` and an optional folder `{id, name}`) inside its body, written only while one is set, so a
-  drawing without them serialises byte for byte as before. Because an older build would drop the field
-  on re-save, a drawing that has one writes `"since": 3` (`DRAWING_FORMAT`, `Drawing::format`) and
-  the others still write 2: an older build keeps a named or filed drawing whole as unreadable, the rest
-  of the layout is unchanged. A folder is not a record: it is the `{id, name}` its members carry (ids
-  unique among the market's folders, `model::drawings::folders`), so a drawing stays one
-  self-contained record that syncs and merges by itself; the cost is that a folder cannot be empty,
-  and two Macs that file into one folder at once may disagree on its name until it is renamed. Names
-  are plain text: trimmed, no control characters, 60 characters. The Object tree edits them
-  ([Object tree](chart-context-menu.md#object-tree)); the chart does not show them. A multi-selection is
-  moved, locked, hidden and deleted together but not grouped on the chart.
+- **Groups** are made and arranged in the [Object tree](chart-context-menu.md#object-tree), not on
+  the chart: there is no "group" entry in a drawing's own menu.
 - **Unverified against TradingView**: the Arc's three-point construction, the Curve control
   semantics (a true Bézier control, not a through-point), the angle formula, whether Return finishes
   a path, the floating toolbar's exact buttons, and every visual (line weights, handle sizes, fill
@@ -644,7 +476,3 @@ placement, selected (handles, halo, toolbar), hovered, locked, with text, and un
 The hand-run galleries (`DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery -- --ignored`) write
 the new tools, the menus, the dialog pages and the editor as PNGs from the app's own renderer, which
 is a way to look at them without a window; they are not a comparison with TradingView.
-
-News notes (`Tool::NewsNote`, written only over MCP, never armed from the toolbar) are described in
-[Annotation tools](annotation-tools.md#news-notes). They add a `Geometry` variant (saved and synced data), so a
-build without them keeps such a drawing as unreadable.

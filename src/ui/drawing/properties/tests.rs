@@ -232,16 +232,14 @@ fn rename_from_the_title_changes_the_label_only_on_ok() {
     let mut store = templates();
     let mut dialog = DrawingProperties::new(3, &drawing(Tool::Rectangle)).expect("dialog");
     frame(&ctx, &mut dialog, &mut store, Vec::new());
-    assert!(dialog.draft.label().name.is_empty());
+    assert!(dialog.draft.filing().is_some_and(|f| f.name.is_empty()));
     // The shell reports a rename as an action; the dialog writes it to the draft only.
-    let mut label = dialog.draft.label().clone();
-    label.name = "Support".to_string();
-    dialog.draft.set_label(label);
+    dialog.draft.filing_mut().expect("filing").name = "Support".to_string();
     let outcome = frame(&ctx, &mut dialog, &mut store, vec![key(Key::Enter)]);
     let Outcome::Apply(applied) = outcome else {
         panic!("{outcome:?}");
     };
-    assert_eq!(applied.label().name, "Support");
+    assert_eq!(applied.filing().map(|f| f.name.as_str()), Some("Support"));
     assert_eq!(applied.tool(), Some(Tool::Rectangle));
 }
 

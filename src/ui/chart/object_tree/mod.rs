@@ -1,5 +1,7 @@
 //! The Object Tree: the chart's symbol, indicators, scripts and drawings as a list you can
-//! select, show or hide, lock, reorder and delete from.
+//! select, show or hide, lock, reorder, group and delete from. It behaves as TradingView's:
+//! Ctrl/⌘-click and Shift-click select several, a group holds drawings and other groups, and a
+//! group's eye and lock act on all it holds.
 //!
 //! A docked panel over `model::chart::object_tree`'s rows: a toolbar, a filter field, and collapsible
 //! sections whose rows carry the glyph of what they are. It owns nothing: selecting a drawing
@@ -7,22 +9,15 @@
 //! returned as a [`TreeAction`] for the workspace to apply through the same paths the chart's own
 //! controls use. Only the rows on screen are laid out.
 
-mod drag;
-mod layout_view;
-
-use crate::i18n::{tr, tr_n};
+use crate::i18n::{tr, tr_c, tr_n};
 use crate::model::BuiltIn;
 use crate::model::chart::object_tree::{
-    IndicatorKey, Key, Row, Section, draggable, drop_over, siblings,
+    IndicatorKey, Key, Mark, Row, Section, draggable, drop_over, landing, siblings, unfolded,
 };
-use crate::model::chart::tree_select::{self, Click};
-use crate::model::drawings::arrange::{self, Moving, Place};
-use crate::model::drawings::label::{Folder, MAX_NAME_CHARS};
-use crate::model::drawings::layout::{self, Removal, Symbol};
+use crate::model::drawings::groups::{Item, Place};
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
-use crate::ui::{accessibility, kit, shortcut, theme};
-use drag::{Drag, Hold};
+use crate::ui::{accessibility, kit, theme};
 use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
 use std::collections::HashSet;
 
@@ -34,115 +29,72 @@ const BUTTON: f32 = 24.0;
 const ICON: f32 = 15.0;
 const FIELD_HEIGHT: f32 = 30.0;
 const FIELD_MARGIN: f32 = 12.0;
-/// How far a drawing in a folder sits in from the folder's own row.
-const INDENT: f32 = 20.0;
+/// How much further right each group's rows sit, and the deepest that still moves them.
+const INDENT: f32 = 18.0;
+const MAX_INDENTS: u8 = 6;
 
 #[derive(Default)]
 pub struct TreeState {
     pub filter: String,
     /// The sections folded away. Not kept across sessions.
     pub collapsed: HashSet<Section>,
-    /// The row being carried to a new place in its stack.
-    pub dragging: Option<Key>,
-    /// The folders folded away, by id. Not kept across sessions.
+    /// The groups folded away. Not kept across sessions.
     pub folded: HashSet<u64>,
-    /// The name being typed into a row, if any.
-    pub renaming: Option<Rename>,
-    /// The row a Shift-click counts from: the last one clicked without Shift.
-    anchor: Option<u64>,
-    /// The drawing rows as listed this frame, top to bottom: what a Shift-click ranges over.
-    order: Vec<u64>,
-    /// Rows being dragged, and where they would land.
-    drag: Option<Drag>,
-    /// The last click that selected a drawing, and when: a slow second click on its name renames it.
-    last_click: Option<(Key, f64)>,
-    /// Whether the panel lists the layout's drawings by symbol instead of the tree.
-    pub managing: bool,
-    /// While `managing`: list the old drawings by age instead of every drawing.
-    pub old: bool,
-    /// How old "Manage old drawings" starts at, in days; 0 is the default.
-    pub age: i64,
-    /// How "Manage layout drawings" orders its list.
-    pub sort: layout::Sort,
-    /// The time now (unix seconds), for the ages: the owner fills it each frame while `managing`.
-    pub now: i64,
-    /// The layout's drawings by symbol: the owner fills it each frame while `managing`.
-    pub layout: Vec<Symbol>,
-    /// The symbols of that list that are opened (market keys).
-    layout_open: HashSet<String>,
-    /// A removal waiting for the answer to "Remove drawings?".
-    removing: Option<Removal>,
+    /// The row being carried to a new place.
+    pub dragging: Option<Key>,
+    /// Where a Shift-click's range starts.
+    pub anchor: Option<Key>,
+    /// The name being typed in a row.
+    pub renaming: Option<Renaming>,
 }
 
 impl TreeState {
-    /// The age "Manage old drawings" lists from, in days.
-    fn age_days(&self) -> i64 {
-        if self.age == 0 {
-            layout::DEFAULT_AGE
-        } else {
-            self.age
-        }
+    /// Lets go of what was about the rows of the chart the tree showed.
+    pub fn forget_chart(&mut self) {
+        self.renaming = None;
+        self.dragging = None;
+        self.anchor = None;
     }
 }
 
-/// A name being typed into a row: Enter keeps it, Escape drops it.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Rename {
-    key: Key,
-    text: String,
-    /// What the row showed when typing began: an unchanged text is not a name.
-    original: String,
-    /// Whether the field has been given the keyboard yet.
-    focused: bool,
-    /// Whether the row was drawn this frame; a row scrolled away or filtered out ends the edit.
-    seen: bool,
-}
-
-impl Rename {
-    /// Starts typing a name into `key`'s row, from `text` (what the row shows now).
-    pub fn new(key: Key, text: &str) -> Self {
-        Self {
-            key,
-            text: text.to_owned(),
-            original: text.to_owned(),
-            focused: false,
-            seen: true,
-        }
-    }
+pub struct Renaming {
+    pub key: Key,
+    pub text: String,
+    /// The field has yet to take the keyboard.
+    pub fresh: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TreeAction {
     Close,
-    /// A row was clicked.
+    /// A row that is not a drawing's or a group's was clicked.
     Select(Key),
-    /// A Ctrl, Shift or select-all click: these drawings, and no others, are the selection.
-    SelectMany(Vec<u64>),
-    /// Rows were dropped: file them and restack them as the drop says, as one step.
-    Move(Moving, Place),
-    /// Start a folder with these drawings in it and open its name for typing.
-    Group(Vec<u64>),
+    /// These drawings are the selection now.
+    Pick(Vec<u64>),
     /// A row was double-clicked or "Settings…" was chosen.
     Settings(Key),
+    /// An indicator's or a compared market's eye.
     ToggleShown(Key),
-    ToggleLocked(u64),
+    SetShown(Vec<u64>, bool),
+    SetLocked(Vec<u64>, bool),
     Delete(Key),
+    /// Delete these drawings, but for the locked ones.
+    DeleteDrawings(Vec<u64>),
+    /// A new group of this item; `None` for everything selected.
+    Group(Option<Item>),
+    Clone(Vec<u64>),
+    Copy(Vec<u64>),
+    /// A drawing's or a group's new name.
+    Rename(Key, String),
     /// Move a drawing in the stack: positive toward the front.
     Reorder(u64, i32),
-    /// A drawing or a folder was given this text as its name (empty: the default, for a drawing).
-    Rename(Key, String),
-    /// File a drawing in a folder (`Some`), or take it out of its folder (`None`).
-    MoveToFolder(u64, Option<u64>),
-    /// Start a folder with this drawing in it.
-    NewFolder(u64),
-    /// Dissolve a folder, keeping its drawings.
-    Ungroup(u64),
-    /// Lock, or unlock, everything in a folder.
-    ToggleFolderLocked(u64),
-    /// Drawings of the layout were removed from "Manage layout drawings", and confirmed.
-    Remove(Removal),
+    /// Drawings and groups were dragged to a place; `None` for everything selected.
+    Move {
+        item: Option<Item>,
+        place: Place,
+    },
     /// A row was dropped into another's place: `key` takes the place of `over`, both of the same
-    /// kind (a drawing, a compared market or a script).
+    /// kind (a compared market or a script).
     Drop {
         key: Key,
         over: Key,
@@ -151,29 +103,21 @@ pub enum TreeAction {
 
 // MARK: Rows to show
 
-/// The rows to list: everything, minus the rows of folded sections and folders. A filter lists
-/// every match whatever is folded, so a search never hides its own results.
-fn visible<'a>(rows: &'a [Row], state: &TreeState, filtering: bool) -> Vec<&'a Row> {
-    let mut section = None;
-    rows.iter()
-        .filter(|row| {
-            if let Key::Heading(heading) = row.key {
-                section = Some(heading);
-                return true;
-            }
-            filtering
-                || (section.is_none_or(|section| !state.collapsed.contains(&section))
-                    && row
-                        .group
-                        .is_none_or(|folder| !state.folded.contains(&folder)))
-        })
-        .collect()
-}
-
 /// Whether the chart holds nothing but its symbol, so the list can say how objects get here.
 fn only_the_symbol(rows: &[Row]) -> bool {
     rows.iter()
         .all(|row| matches!(row.key, Key::Heading(_) | Key::Symbol))
+}
+
+/// Whether every drawing a row stands for is selected.
+fn is_picked(row: &Row, selected: &[u64]) -> bool {
+    !row.members.is_empty() && row.members.iter().all(|id| selected.contains(id))
+}
+
+/// Whether the row is one of several things selected, so that what is done to it is done to all
+/// of them.
+fn one_of_several(row: &Row, selected: &[u64]) -> bool {
+    is_picked(row, selected) && selected.iter().any(|id| !row.members.contains(id))
 }
 
 // MARK: Panel
@@ -183,42 +127,35 @@ pub fn show(
     state: &mut TreeState,
     title: &str,
     rows: &[Row],
-    folders: &[Folder],
     selected: &[u64],
 ) -> Vec<TreeAction> {
     let mut actions = Vec::new();
     // The content fills the panel however short the list is.
     ui.set_min_height(ui.available_height());
-    toolbar(ui, title, state, selected, &mut actions);
+    toolbar(ui, title, selected, &mut actions);
     kit::divider(ui);
-    if state.managing {
-        layout_view::show(ui, state, &mut actions);
-        return actions;
-    }
     ui.add_space(10.0);
     search(ui, state);
     ui.add_space(8.0);
 
     let filtering = !state.filter.trim().is_empty();
     if rows.is_empty() {
-        state.drag = None;
         no_matches(ui, state);
         return actions;
     }
-    keys(ui, state, rows, selected, &mut actions);
-    let list = visible(rows, state, filtering);
-    state.order = list
-        .iter()
-        .filter_map(|row| match row.key {
-            Key::Drawing(id) => Some(id),
-            _ => None,
-        })
-        .collect();
-    if let Some(drag) = &mut state.drag {
-        drag.over = None;
-        drag.rows_bottom = 0.0;
+    let list = unfolded(rows, &state.collapsed, &state.folded, filtering);
+    // A name being typed in a row that is gone is dropped with it.
+    if state
+        .renaming
+        .as_ref()
+        .is_some_and(|renaming| !list.iter().any(|row| row.key == renaming.key))
+    {
+        state.renaming = None;
     }
     let list_height = (list.len() as f32 * ROW_HEIGHT).min(ui.available_height());
+    // Rows touch: the area sizes its content from the spacing it is shown with, so it must not
+    // add a gap per row that is never drawn (it made the list scroll with nothing to scroll to,
+    // and put the rows' places off the rows' own height).
     let area = ui
         .scope(|ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -227,38 +164,36 @@ pub fn show(
                 .auto_shrink([false, true])
                 .max_height(list_height)
                 .show_rows(ui, ROW_HEIGHT, list.len(), |ui, range| {
-                    if state.drag.is_some() {
-                        scroll_at_the_edge(ui);
-                    }
                     if state.dragging.is_some() {
                         scroll_towards_pointer(ui);
                     }
+                    let view = View {
+                        rows,
+                        list: &list,
+                        selected,
+                        filtering,
+                    };
                     for row in &list[range] {
                         if let Key::Heading(section) = row.key {
                             heading(ui, row, section, state, filtering);
                         } else {
-                            row_ui(ui, row, state, folders, selected, filtering, &mut actions);
+                            row_ui(ui, row, &view, state, &mut actions);
                         }
                     }
                 })
         })
         .inner;
-    drop_rows(ui, state, area.inner_rect, &mut actions);
-    // A name being typed into a row that is no longer drawn (scrolled away, folded, filtered out,
-    // deleted) is dropped, not left holding the keyboard.
-    if let Some(rename) = &mut state.renaming {
-        if rename.seen {
-            rename.seen = false;
-        } else {
-            state.renaming = None;
-        }
-    }
     if let Some(key) = state.dragging {
         let rows_area = RowsArea {
             rect: area.inner_rect,
             scrolled: area.state.offset.y,
         };
-        if !carry(ui, &rows_area, rows, &list, key, &mut actions) {
+        let going = if key.item().is_some() {
+            carry_drawings(ui, &rows_area, &list, key, state, selected, &mut actions)
+        } else {
+            carry(ui, &rows_area, rows, &list, key, &mut actions)
+        };
+        if !going {
             state.dragging = None;
         }
     }
@@ -268,177 +203,37 @@ pub fn show(
     actions
 }
 
-// MARK: Keys and drags
-
-/// The keys the tree answers while the pointer is over it and no text field has the keyboard:
-/// Ctrl+A selects every drawing, Ctrl+G files the selected ones in a new folder, Escape ends a
-/// drag, or else clears the selection.
-fn keys(
-    ui: &mut Ui,
-    state: &mut TreeState,
-    rows: &[Row],
-    selected: &[u64],
-    actions: &mut Vec<TreeAction>,
-) {
-    if state.drag.is_some() {
-        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            state.drag = None;
-        }
-        return;
-    }
-    if !ui.rect_contains_pointer(ui.max_rect()) || ui.ctx().egui_wants_keyboard_input() {
-        return;
-    }
-    if ui.input_mut(|input| shortcut::SELECT_ALL.consume(input)) {
-        let every = rows.iter().filter_map(|row| match row.key {
-            Key::Drawing(id) if row.tool.is_some() => Some(id),
-            _ => None,
-        });
-        actions.push(TreeAction::SelectMany(every.collect()));
-    } else if !selected.is_empty() && ui.input_mut(|input| shortcut::GROUP_DRAWINGS.consume(input))
-    {
-        actions.push(TreeAction::Group(selected.to_vec()));
-    } else if !selected.is_empty() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-        state.anchor = None;
-        actions.push(TreeAction::SelectMany(Vec::new()));
-    }
-}
-
-/// While rows are dragged, scrolls the list when the pointer is near its top or bottom edge.
-fn scroll_at_the_edge(ui: &Ui) {
-    let Some(pointer) = ui.input(|input| input.pointer.latest_pos()) else {
-        return;
+/// A toolbar button that is greyed, and takes no click, when there is nothing for it to do.
+fn tool_button(ui: &mut Ui, icon: Icon, tip: &str, enabled: bool) -> bool {
+    let color = if enabled {
+        theme::text_secondary()
+    } else {
+        theme::text_tertiary().gamma_multiply(0.6)
     };
-    let view = ui.clip_rect();
-    let step = drag::edge_scroll(pointer.y, view.top(), view.bottom());
-    if step != 0.0 {
-        ui.scroll_with_delta(vec2(0.0, step));
+    if enabled {
+        return icons::button(ui, icon, 26.0, color, tip).clicked();
     }
-    ui.ctx().request_repaint();
-}
-
-/// Starts a drag of what `row` stands for: the selected drawings when it is one of them, else
-/// the row alone (which becomes the selection).
-fn start_drag(state: &mut TreeState, row: &Row, selected: &[u64], actions: &mut Vec<TreeAction>) {
-    let (moving, text) = match row.key {
-        Key::Folder(id) => (Moving::Folder(id), row.label.clone()),
-        Key::Drawing(id) if selected.contains(&id) && selected.len() > 1 => (
-            Moving::Drawings(selected.to_vec()),
-            format!("{} drawings", selected.len()),
-        ),
-        Key::Drawing(id) => {
-            actions.push(TreeAction::Select(row.key));
-            state.anchor = Some(id);
-            (Moving::Drawings(vec![id]), row.label.clone())
-        }
-        _ => return,
-    };
-    state.drag = Some(Drag {
-        moving,
-        text,
-        over: None,
-        rows_bottom: 0.0,
-    });
-}
-
-/// Notes where a dragged row would land if the pointer is over `rect`, the row's own rectangle,
-/// and draws the mark that says so.
-fn drag_over(ui: &Ui, state: &mut TreeState, row: &Row, rect: Rect, pill: Rect) {
-    let Some(drag) = state.drag.as_mut() else {
-        return;
-    };
-    drag.rows_bottom = drag.rows_bottom.max(rect.bottom());
-    let Some(pointer) = ui.input(|input| input.pointer.latest_pos()) else {
-        return;
-    };
-    if !rect.contains(pointer) {
-        return;
-    }
-    let fraction = (pointer.y - rect.top()) / rect.height();
-    let Some(place) = drag::place_for(row, fraction, &drag.moving) else {
-        return;
-    };
-    drag.over = Some(place);
-    let indent = if row.group.is_some() { INDENT } else { 0.0 };
-    match place {
-        Place::Above(_) | Place::AboveFolder(_) => {
-            drag::paint_line(ui, pill.left() + indent, pill.right(), rect.top());
-        }
-        Place::Below(_) => drag::paint_line(ui, pill.left() + indent, pill.right(), rect.bottom()),
-        Place::Into(_) | Place::Out => drag::paint_onto(ui, pill),
-        Place::Bottom => {}
-    }
-}
-
-/// Ends a drag when the button is let go: the drop is returned as an action, over a row or, below
-/// the last row, as "to the back, out of any folder". A drag also paints its chip and the
-/// closing line.
-fn drop_rows(ui: &mut Ui, state: &mut TreeState, list: Rect, actions: &mut Vec<TreeAction>) {
-    let Some(drag) = state.drag.as_mut() else {
-        return;
-    };
-    let pointer = ui.input(|input| input.pointer.latest_pos());
-    let below = Rect::from_min_max(
-        pos2(list.left(), drag.rows_bottom.max(list.top())),
-        ui.max_rect().right_bottom(),
+    let (rect, response) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
+    accessibility::label(response, tip).on_hover_text(tip);
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), vec2(16.0, 16.0)),
+        icon,
+        color,
     );
-    if drag.over.is_none()
-        && pointer.is_some_and(|at| below.contains(at))
-        && arrange::allowed(&drag.moving, &Place::Bottom, &|_| None)
-    {
-        drag.over = Some(Place::Bottom);
-        drag::paint_line(ui, list.left() + INSET, list.right() - INSET, list.bottom());
-    }
-    drag::paint_ghost(ui, &drag.text);
-    ui.ctx().request_repaint();
-    if ui.input(|input| input.pointer.any_down()) {
-        return;
-    }
-    if let Some(done) = state.drag.take()
-        && let Some(place) = done.over
-    {
-        actions.push(TreeAction::Move(done.moving, place));
-    }
+    false
 }
 
-fn toolbar(
-    ui: &mut Ui,
-    title: &str,
-    state: &mut TreeState,
-    selected: &[u64],
-    actions: &mut Vec<TreeAction>,
-) {
+fn toolbar(ui: &mut Ui, title: &str, selected: &[u64], actions: &mut Vec<TreeAction>) {
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
         vec2(width, TOOLBAR_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-            if state.managing {
-                ui.add_space(8.0);
-                let back = icons::button(
-                    ui,
-                    Icon::ChevronLeft,
-                    26.0,
-                    theme::text_secondary(),
-                    "Back to the object tree",
-                );
-                if back.clicked() {
-                    state.managing = false;
-                    state.old = false;
-                    state.removing = None;
-                }
-            } else {
-                ui.add_space(16.0);
-            }
+            ui.add_space(16.0);
             ui.label(kit::text(
-                if state.old {
-                    tr!("Manage old drawings")
-                } else if state.managing {
-                    tr!("Manage layout drawings")
-                } else {
-                    tr!("Object tree")
-                },
+                tr!("Object tree"),
                 kit::size::HEADLINE,
                 kit::SEMIBOLD,
                 theme::text_primary(),
@@ -455,46 +250,21 @@ fn toolbar(
                 if close.clicked() {
                     actions.push(TreeAction::Close);
                 }
-                ui.add_space(2.0);
-                if !state.managing {
-                    let manage = icons::button(
-                        ui,
-                        Icon::Layers,
-                        26.0,
-                        theme::text_secondary(),
-                        "Manage layout drawings",
-                    );
-                    if manage.clicked() {
-                        state.managing = true;
-                    }
-                    let old = icons::button(
-                        ui,
-                        Icon::Clock,
-                        26.0,
-                        theme::text_secondary(),
-                        "Manage old drawings",
-                    );
-                    if old.clicked() {
-                        state.managing = true;
-                        state.old = true;
-                    }
-                    let (tip, tint) = if selected.is_empty() {
-                        (
-                            "New folder: select drawings to put in it",
-                            theme::text_tertiary(),
-                        )
-                    } else {
-                        ("New folder from the selection", theme::text_secondary())
-                    };
-                    let folder = icons::button(ui, Icon::Folder, 26.0, tint, tip);
-                    if folder.clicked() && !selected.is_empty() {
-                        actions.push(TreeAction::Group(selected.to_vec()));
-                    }
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let some = !selected.is_empty();
+                if tool_button(ui, Icon::CopyDoc, tr!("Duplicate"), some) {
+                    actions.push(TreeAction::Clone(selected.to_vec()));
                 }
+                if tool_button(
+                    ui,
+                    Icon::FolderPlus,
+                    tr!("Create a group of drawings"),
+                    some,
+                ) {
+                    actions.push(TreeAction::Group(None));
+                }
+                ui.add_space(6.0);
                 // What the tree is of, quietly, in the space between.
-                if state.managing {
-                    return;
-                }
                 let room = (ui.available_width() - 8.0).max(0.0);
                 let galley = kit::galley(
                     ui,
@@ -641,11 +411,8 @@ fn heading(ui: &mut Ui, row: &Row, section: Section, state: &mut TreeState, filt
     probe::record(row.key, rect);
     let folded = !filtering && state.collapsed.contains(&section);
     let pill = rect.shrink2(vec2(INSET, 1.0));
-    if !filtering && state.drag.is_none() && ui.rect_contains_pointer(rect) {
+    if !filtering && ui.rect_contains_pointer(rect) {
         ui.painter().rect_filled(pill, 6.0, theme::ink(8));
-    }
-    if section == Section::Drawings && !filtering {
-        drag_over(ui, state, row, rect, pill);
     }
     icons::paint(
         ui.painter(),
@@ -732,6 +499,21 @@ impl RowsArea {
     /// Where the top of list row `index` is on screen; `index == len` is the bottom of the last.
     fn row_top(&self, index: usize) -> f32 {
         self.rect.top() - self.scrolled + index as f32 * ROW_HEIGHT
+    }
+
+    /// The list row under `pointer` and how far down it, for a list of `len` rows; just under
+    /// the last row is `(len, _)`. `None` outside the list.
+    fn row_at(&self, pointer: Pos2, len: usize) -> Option<(usize, f32)> {
+        let end = self.row_top(len).min(self.rect.bottom());
+        let over = pointer.x >= self.rect.left() - DROP_REACH
+            && pointer.x <= self.rect.right() + DROP_REACH
+            && pointer.y >= self.rect.top()
+            && pointer.y <= end + ROW_HEIGHT / 2.0;
+        over.then(|| {
+            let at = (pointer.y - self.rect.top() + self.scrolled) / ROW_HEIGHT;
+            let index = (at.floor() as usize).min(len);
+            (index, at - index as f32)
+        })
     }
 
     /// The row boundary nearest `pointer`, as an index into the list (0 is above the first row),
@@ -854,6 +636,76 @@ fn carry(
     false
 }
 
+/// `carry` for drawings and groups, which move anywhere in the tree: a line shows where they
+/// would land, or the group that would take them lights up.
+fn carry_drawings(
+    ui: &Ui,
+    area: &RowsArea,
+    list: &[&Row],
+    key: Key,
+    state: &TreeState,
+    selected: &[u64],
+    actions: &mut Vec<TreeAction>,
+) -> bool {
+    let Some(row) = list.iter().find(|row| row.key == key) else {
+        // The row went away, or was folded away, under the pointer.
+        return false;
+    };
+    let several = one_of_several(row, selected);
+    let carried: HashSet<Item> = if several {
+        list.iter()
+            .filter(|row| is_picked(row, selected))
+            .filter_map(|row| row.key.item())
+            .collect()
+    } else {
+        key.item().into_iter().collect()
+    };
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    let target = pointer_of(ui)
+        .and_then(|pointer| area.row_at(pointer, list.len()))
+        .and_then(|(index, fraction)| landing(list, index, fraction, &carried, &state.folded));
+    let painter = ui.painter_at(area.rect.expand2(vec2(0.0, 2.0)));
+    match target {
+        Some((_, Mark::Line { index, depth })) => {
+            let y = area.row_top(index);
+            painter.line_segment(
+                [
+                    pos2(area.rect.left() + INSET + indent(depth), y),
+                    pos2(area.rect.right() - INSET, y),
+                ],
+                egui::Stroke::new(2.0, theme::text_primary()),
+            );
+        }
+        Some((_, Mark::Into { index })) => {
+            let rect = Rect::from_min_size(
+                pos2(area.rect.left(), area.row_top(index)),
+                vec2(area.rect.width(), ROW_HEIGHT),
+            );
+            painter.rect_stroke(
+                rect.shrink2(vec2(INSET, 1.0)),
+                6.0,
+                egui::Stroke::new(2.0, theme::text_primary()),
+                egui::StrokeKind::Inside,
+            );
+        }
+        None => {}
+    }
+    if ui.input(|input| input.pointer.primary_down()) {
+        return true;
+    }
+    if let Some((place, _)) = target {
+        actions.push(TreeAction::Move {
+            item: if several { None } else { key.item() },
+            place,
+        });
+    }
+    false
+}
+
+fn indent(depth: u8) -> f32 {
+    f32::from(depth.min(MAX_INDENTS)) * INDENT
+}
+
 /// The buttons a row can have, rightmost first.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Btn {
@@ -862,8 +714,8 @@ enum Btn {
     Show,
 }
 
-/// A row's buttons, in slot order: everything but the symbol can be deleted, only drawings lock,
-/// and whatever can be hidden has an eye. A locked drawing keeps its (greyed) delete so locking
+/// A row's buttons, in slot order: everything but the symbol can be deleted, only drawings and
+/// their groups lock, and whatever can be hidden has an eye. A locked drawing keeps its (greyed) delete so locking
 /// moves nothing.
 fn row_buttons(row: &Row) -> Vec<Btn> {
     let mut buttons = Vec::new();
@@ -873,7 +725,7 @@ fn row_buttons(row: &Row) -> Vec<Btn> {
     if !matches!(row.key, Key::Symbol) {
         buttons.push(Btn::Delete);
     }
-    if matches!(row.key, Key::Drawing(_) | Key::Folder(_)) && row.locked.is_some() {
+    if row.key.item().is_some() && row.locked.is_some() {
         buttons.push(Btn::Lock);
     }
     if row.shown.is_some() {
@@ -903,40 +755,79 @@ fn row_icon(row: &Row) -> Icon {
         Key::Symbol | Key::Heading(_) => Icon::ChartLine,
         Key::Indicator(IndicatorKey::BuiltIn(indicator)) => match indicator {
             BuiltIn::Volume => Icon::BarChart,
-            BuiltIn::Rsi => Icon::Waveform,
             BuiltIn::Ema | BuiltIn::Bollinger | BuiltIn::TrendFlips => Icon::ChartUptrend,
         },
         Key::Indicator(IndicatorKey::Script(_)) => Icon::AngleBrackets,
         Key::Overlay(_) => Icon::Compare,
+        Key::Group(_) => Icon::Folder,
         Key::Drawing(_) => row.tool.map_or(Icon::Pencil, tool_icon),
-        Key::Folder(_) => Icon::Folder,
     }
+}
+
+/// What every row of a frame is drawn against.
+struct View<'a> {
+    /// Every row, folded or not.
+    rows: &'a [Row],
+    /// The rows listed.
+    list: &'a [&'a Row],
+    selected: &'a [u64],
+    filtering: bool,
+}
+
+/// What a click on a drawing's or a group's row selects: with Ctrl/⌘ the row joins or leaves the
+/// selection, with Shift everything from the last row clicked, else the row alone.
+fn picked(
+    row: &Row,
+    view: &View,
+    anchor: &mut Option<Key>,
+    modifiers: egui::Modifiers,
+) -> Vec<u64> {
+    let place = |key: Key| view.list.iter().position(|other| other.key == key);
+    if modifiers.shift
+        && let Some((from, to)) = anchor.and_then(place).zip(place(row.key))
+    {
+        let mut ids = Vec::new();
+        for id in view.list[from.min(to)..=from.max(to)]
+            .iter()
+            .flat_map(|row| &row.members)
+        {
+            if !ids.contains(id) {
+                ids.push(*id);
+            }
+        }
+        return ids;
+    }
+    *anchor = Some(row.key);
+    if !modifiers.command {
+        return row.members.clone();
+    }
+    let mut ids = view.selected.to_vec();
+    if is_picked(row, view.selected) {
+        ids.retain(|id| !row.members.contains(id));
+    } else {
+        ids.extend(row.members.iter().filter(|id| !view.selected.contains(id)));
+    }
+    ids
 }
 
 fn row_ui(
     ui: &mut Ui,
     row: &Row,
+    view: &View,
     state: &mut TreeState,
-    folders: &[Folder],
-    selected: &[u64],
-    filtering: bool,
     actions: &mut Vec<TreeAction>,
 ) {
     let width = ui.available_width();
-    let is_selected = matches!(row.key, Key::Drawing(id) if selected.contains(&id));
-    let folder = match row.key {
-        Key::Folder(id) => Some(id),
-        _ => None,
-    };
-    let folded = folder.is_some_and(|id| state.folded.contains(&id));
-    let editing = state
+    let is_selected = is_picked(row, view.selected);
+    let renaming = state
         .renaming
         .as_ref()
-        .is_some_and(|rename| rename.key == row.key);
-    let drags = matches!(row.key, Key::Drawing(_) | Key::Folder(_)) && readable(row);
-    // Compared markets and scripts are carried by origin's rule, in an unfiltered list.
-    let movable = !drags && draggable(row) && !filtering;
-    let sense = if (drags && !editing) || movable {
+        .is_some_and(|renaming| renaming.key == row.key);
+    // Rows move within their own stack or the drawings' tree, and not in a filtered list, where a
+    // row's neighbours are not the ones it would be placed among. Only a row that can move senses
+    // a drag: on any other a finger's swipe goes on to scroll the list.
+    let movable = draggable(row) && !view.filtering && !renaming;
+    let sense = if movable {
         Sense::click_and_drag()
     } else {
         Sense::click()
@@ -950,14 +841,9 @@ fn row_ui(
     let carried = state.dragging == Some(row.key);
     // Over the row by position, not by the row's own response: a button on top of the row takes
     // the pointer from it, and a row that stopped counting as hovered would drop its buttons the
-    // moment the pointer reached one. While a name is typed the row has no buttons to mis-click.
-    let over = !editing
-        && state.drag.is_none()
-        && state.dragging.is_none()
-        && ui.rect_contains_pointer(rect);
-    let dimmed = row.shown == Some(false)
-        || carried
-        || state.drag.as_ref().is_some_and(|drag| drag.covers(row));
+    // moment the pointer reached one. While a row is carried none lights up or offers buttons.
+    let over = state.dragging.is_none() && ui.rect_contains_pointer(rect);
+    let dimmed = row.shown == Some(false) || carried;
     let pill = rect.shrink2(vec2(INSET, 1.0));
     if is_selected {
         ui.painter()
@@ -965,7 +851,6 @@ fn row_ui(
     } else if over {
         ui.painter().rect_filled(pill, 6.0, theme::ink(12));
     }
-    drag_over(ui, state, row, rect, pill);
     let color = if dimmed {
         theme::text_tertiary()
     } else {
@@ -978,16 +863,11 @@ fn row_ui(
     let buttons = row_buttons(row);
     let mut reserved = 0;
     for (index, kind) in buttons.iter().enumerate() {
-        if !(over || (!editing && shows_at_rest(row, *kind))) {
+        if renaming || !(over || shows_at_rest(row, *kind)) {
             continue;
         }
         reserved = index + 1;
         let slot = button_slot(rect, index);
-        let delete_tip = if folder.is_some() {
-            tr!("Delete folder")
-        } else {
-            tr!("Delete")
-        };
         let (icon, tip, tint, enabled) = match *kind {
             Btn::Delete if row.locked == Some(true) => (
                 Icon::Trash,
@@ -995,7 +875,7 @@ fn row_ui(
                 theme::text_tertiary(),
                 false,
             ),
-            Btn::Delete => (Icon::Trash, delete_tip, theme::text_secondary(), true),
+            Btn::Delete => (Icon::Trash, tr!("Delete"), theme::text_secondary(), true),
             Btn::Lock if row.locked == Some(true) => {
                 (Icon::LockFill, tr!("Unlock"), kit::ACCENT, true)
             }
@@ -1024,28 +904,30 @@ fn row_ui(
         );
         if enabled && button.clicked() {
             actions.push(match (*kind, row.key) {
-                (Btn::Lock, Key::Drawing(id)) => TreeAction::ToggleLocked(id),
-                (Btn::Lock, Key::Folder(id)) => TreeAction::ToggleFolderLocked(id),
+                (Btn::Lock, _) => {
+                    TreeAction::SetLocked(row.members.clone(), row.locked != Some(true))
+                }
+                (Btn::Delete, Key::Group(_)) => TreeAction::DeleteDrawings(row.members.clone()),
                 (Btn::Delete, key) => TreeAction::Delete(key),
-                (_, key) => TreeAction::ToggleShown(key),
+                (Btn::Show, key) if key.item().is_some() => {
+                    TreeAction::SetShown(row.members.clone(), row.shown == Some(false))
+                }
+                (Btn::Show, key) => TreeAction::ToggleShown(key),
             });
         }
     }
     let right = rect.right() - INSET - 6.0 - reserved as f32 * (BUTTON + 2.0);
 
-    // The glyph, the label and the quiet detail after it. A folder leads with its chevron, and
-    // what is in a folder sits in from it.
-    let icon_color = if dimmed {
-        theme::text_tertiary()
-    } else if is_selected {
-        theme::text_primary()
-    } else {
-        theme::text_secondary()
-    };
-    let (icon_x, text_left) = if folder.is_some() {
+    // A group's chevron sits in the gutter before its folder, so folders line up with the
+    // drawings beside them.
+    let left = pill.left() + indent(row.depth);
+    let mut folding = false;
+    if let Key::Group(id) = row.key {
+        let folded = !view.filtering && state.folded.contains(&id);
+        let slot = Rect::from_center_size(pos2(left + 4.0, rect.center().y), vec2(14.0, 22.0));
         icons::paint(
             ui.painter(),
-            Rect::from_center_size(pos2(pill.left() + 12.0, rect.center().y), vec2(10.0, 10.0)),
+            Rect::from_center_size(slot.center(), vec2(9.0, 9.0)),
             if folded {
                 Icon::ChevronRight
             } else {
@@ -1053,423 +935,364 @@ fn row_ui(
             },
             theme::text_tertiary(),
         );
-        (pill.left() + 32.0, pill.left() + 50.0)
+        if !view.filtering {
+            let tip = if folded {
+                tr!("Expand group")
+            } else {
+                tr!("Collapse group")
+            };
+            let chevron = ui.interact(slot, response.id.with("fold"), Sense::click());
+            let chevron = accessibility::label(chevron, tip);
+            if chevron.clicked() {
+                folding = true;
+                if folded {
+                    state.folded.remove(&id);
+                } else {
+                    state.folded.insert(id);
+                }
+            }
+        }
+    }
+
+    // The glyph, the label and the quiet detail after it.
+    let icon_color = if dimmed {
+        theme::text_tertiary()
+    } else if is_selected {
+        theme::text_primary()
     } else {
-        let indent = if row.group.is_some() { INDENT } else { 0.0 };
-        (pill.left() + 18.0 + indent, pill.left() + 36.0 + indent)
+        theme::text_secondary()
     };
     icons::paint(
         ui.painter(),
-        Rect::from_center_size(pos2(icon_x, rect.center().y), vec2(ICON, ICON)),
+        Rect::from_center_size(pos2(left + 20.0, rect.center().y), vec2(ICON, ICON)),
         row_icon(row),
         icon_color,
     );
-    if editing {
-        let field = Rect::from_min_max(
-            pos2(text_left - 6.0, rect.top() + 3.0),
-            pos2((right - 2.0).max(text_left + 60.0), rect.bottom() - 3.0),
-        );
-        if let Some(rename) = state.renaming.as_mut() {
-            rename.seen = true;
-            if let Some(done) = rename_field(ui, field, rename) {
-                if let Some(text) = done.filter(|text| *text != rename.original) {
-                    actions.push(TreeAction::Rename(row.key, text));
-                }
-                state.renaming = None;
-            }
-        }
-        accessibility::label(response, accessible_name(row));
-        return;
-    }
-    let galley = kit::galley(
-        ui,
-        &row.label,
-        kit::size::BODY,
-        if folder.is_some() {
-            kit::SEMIBOLD
-        } else {
-            kit::REGULAR
-        },
-        color,
-        (right - text_left - 6.0).max(40.0),
-    );
-    ui.painter().galley(
-        pos2(text_left, rect.center().y - galley.size().y / 2.0),
-        galley.clone(),
-        color,
-    );
-    let mut after_label = text_left + galley.size().x + 8.0;
-    if row.ai && folder.is_none() {
-        after_label = paint_ai_chip(ui, pos2(after_label, rect.center().y), right) + 6.0;
-    }
-    // A folder's quiet detail is how many drawings it holds.
-    let count = row.count.to_string();
-    let detail = if folder.is_some() {
-        &count
+    let text_left = left + 36.0;
+    if renaming {
+        name_field(ui, rect, text_left, state, actions);
     } else {
-        &row.detail
-    };
-    if !detail.is_empty() {
-        let detail_left = after_label;
-        let room = right - detail_left - 6.0;
-        if room > 30.0 {
-            let detail = kit::galley(
-                ui,
-                detail,
-                kit::size::SUBHEADLINE,
-                kit::REGULAR,
-                theme::text_tertiary(),
-                room,
-            );
-            ui.painter().galley(
-                pos2(detail_left, rect.center().y - detail.size().y / 2.0),
-                detail,
-                theme::text_tertiary(),
-            );
+        let galley = kit::galley(
+            ui,
+            &row.label,
+            kit::size::BODY,
+            kit::REGULAR,
+            color,
+            (right - text_left - 6.0).max(40.0),
+        );
+        ui.painter().galley(
+            pos2(text_left, rect.center().y - galley.size().y / 2.0),
+            galley.clone(),
+            color,
+        );
+        if !row.detail.is_empty() {
+            let detail_left = text_left + galley.size().x + 8.0;
+            let room = right - detail_left - 6.0;
+            if room > 30.0 {
+                let detail = kit::galley(
+                    ui,
+                    &row.detail,
+                    kit::size::SUBHEADLINE,
+                    kit::REGULAR,
+                    theme::text_tertiary(),
+                    room,
+                );
+                ui.painter().galley(
+                    pos2(detail_left, rect.center().y - detail.size().y / 2.0),
+                    detail,
+                    theme::text_tertiary(),
+                );
+            }
         }
     }
     let response = accessibility::label(response, accessible_name(row));
-    // egui calls a press held past its click time a drag even when the pointer never moved: that
-    // is the hold that renames, so a drag starts only once the pointer has moved.
-    let moved = ui.input(|input| {
-        input
-            .pointer
-            .press_origin()
-            .zip(input.pointer.latest_pos())
-            .is_some_and(|(origin, at)| origin.distance(at) > drag::HOLD_SLOP)
-    });
-    if drags && state.drag.is_none() && moved && response.dragged_by(egui::PointerButton::Primary) {
-        start_drag(state, row, selected, actions);
-    }
-    let label_rect = Rect::from_min_size(
-        pos2(text_left, rect.center().y - galley.size().y / 2.0),
-        galley.size(),
-    )
-    .expand(4.0);
-    if drags && state.drag.is_none() && held(ui, label_rect) {
-        state.renaming = Some(Rename::new(row.key, &row.label));
-        state.last_click = None;
+
+    if renaming || folding {
         return;
     }
-
-    match folder {
-        Some(id) if response.double_clicked() => {
-            state.renaming = Some(Rename::new(row.key, &row.label));
-            state.folded.remove(&id);
+    if response.double_clicked() {
+        match row.key {
+            Key::Group(_) => start_renaming(state, row),
+            key => actions.push(TreeAction::Settings(key)),
         }
-        Some(id) if response.clicked() => {
-            if !state.folded.remove(&id) {
-                state.folded.insert(id);
-            }
+    } else if response.clicked() {
+        if row.members.is_empty() {
+            actions.push(TreeAction::Select(row.key));
+        } else {
+            let modifiers = ui.input(|input| input.modifiers);
+            actions.push(TreeAction::Pick(picked(
+                row,
+                view,
+                &mut state.anchor,
+                modifiers,
+            )));
         }
-        Some(_) => {}
-        None if response.double_clicked() => actions.push(TreeAction::Settings(row.key)),
-        None if response.clicked() => {
-            let on_label = ui
-                .input(|input| input.pointer.interact_pos())
-                .is_some_and(|at| label_rect.contains(at));
-            click_row(ui, state, row, selected, is_selected && on_label, actions);
-        }
-        None => {}
+    }
+    // A right-click selects what it is about, unless that is selected already.
+    if response.secondary_clicked() && !row.members.is_empty() && !is_selected {
+        state.anchor = Some(row.key);
+        actions.push(TreeAction::Pick(row.members.clone()));
     }
     // A row held down to be carried is not asking for its menu, which a long touch would open.
     if !carried {
-        row_menu(ui, &response, row, folders, selected, state, actions);
+        row_menu(ui, &response, row, view, state, actions);
     }
 }
 
-/// Whether the name has been pressed, in place, long enough to become a text field. Asks for a
-/// repaint when the time is up.
-fn held(ui: &Ui, label: Rect) -> bool {
-    let (down, origin, start, now, at) = ui.input(|input| {
-        (
-            input.pointer.primary_down(),
-            input.pointer.press_origin(),
-            input.pointer.press_start_time(),
-            input.time,
-            input.pointer.latest_pos(),
-        )
-    });
-    let (true, Some(origin), Some(start), Some(at)) = (down, origin, start, at) else {
-        return false;
+fn start_renaming(state: &mut TreeState, row: &Row) {
+    // A drawing with no name of its own starts empty rather than with its prices.
+    let text = match row.key {
+        Key::Group(_) => row.label.clone(),
+        _ => String::new(),
     };
-    if !label.contains(origin) {
-        return false;
-    }
-    match drag::hold(start, now, at.distance(origin)) {
-        Hold::Ready => true,
-        Hold::Waiting(left) => {
-            ui.ctx().request_repaint_after_secs(left as f32);
-            false
-        }
-        Hold::Broken => false,
-    }
+    state.renaming = Some(Renaming {
+        key: row.key,
+        text,
+        fresh: true,
+    });
 }
 
-/// What a click on a (non-folder) row selects. Ctrl (Cmd) toggles a drawing, Shift ranges from the
-/// anchor, a plain click selects it alone; a second, slow click on the name of a selected drawing
-/// (`on_selected_name`) types a new name instead.
-fn click_row(
-    ui: &Ui,
+/// The field a row's name is typed in. Return or leaving it keeps the name, Esc drops it.
+fn name_field(
+    ui: &mut Ui,
+    row: Rect,
+    left: f32,
     state: &mut TreeState,
-    row: &Row,
-    selected: &[u64],
-    on_selected_name: bool,
     actions: &mut Vec<TreeAction>,
 ) {
-    let Key::Drawing(id) = row.key else {
-        actions.push(TreeAction::Select(row.key));
+    let Some(renaming) = &mut state.renaming else {
         return;
     };
-    let (modifiers, now) = ui.input(|input| (input.modifiers, input.time));
-    let keys = Click {
-        toggle: modifiers.command,
-        range: modifiers.shift,
-    };
-    if keys.toggle || keys.range {
-        let (next, anchor) = tree_select::click(selected, &state.order, state.anchor, id, keys);
-        state.anchor = anchor;
-        state.last_click = None;
-        actions.push(TreeAction::SelectMany(next));
-        return;
-    }
-    let slow = on_selected_name
-        && readable(row)
-        && state
-            .last_click
-            .is_some_and(|(key, at)| key == row.key && drag::is_slow_click(at, now));
-    if slow {
-        state.renaming = Some(Rename::new(row.key, &row.label));
-        state.last_click = None;
-        return;
-    }
-    state.anchor = Some(id);
-    state.last_click = Some((row.key, now));
-    actions.push(TreeAction::Select(row.key));
-}
-
-/// The text field a name is typed into, over the row's label. `Some(Some(text))` once it is
-/// kept (Enter, or the keyboard moving elsewhere), `Some(None)` when Escape drops it.
-fn rename_field(ui: &mut Ui, rect: Rect, rename: &mut Rename) -> Option<Option<String>> {
-    let id = ui.id().with("object-tree-rename");
-    ui.painter().rect_filled(rect, 5.0, theme::ink(12));
+    let field = Rect::from_min_max(
+        pos2(left - 4.0, row.top() + 4.0),
+        pos2(row.right() - INSET - 6.0, row.bottom() - 4.0),
+    );
+    let id = ui.id().with("object-tree-name");
     ui.painter().rect_stroke(
-        rect,
+        field,
         5.0,
-        egui::Stroke::new(1.0, theme::ink(28)),
+        egui::Stroke::new(1.0, kit::ACCENT),
         egui::StrokeKind::Inside,
     );
-    if !rename.focused {
-        rename.focused = true;
+    if renaming.fresh {
+        renaming.fresh = false;
         ui.memory_mut(|memory| memory.request_focus(id));
-        // The whole text selected, so typing replaces it.
-        let mut edit = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
-        let end = egui::text::CCursor::new(rename.text.chars().count());
+        let mut edit = egui::text_edit::TextEditState::default();
         edit.cursor
             .set_char_range(Some(egui::text::CCursorRange::two(
                 egui::text::CCursor::new(0),
-                end,
+                egui::text::CCursor::new(renaming.text.chars().count()),
             )));
         edit.store(ui.ctx(), id);
     }
-    let edit = egui::TextEdit::singleline(&mut rename.text)
-        .id(id)
-        .frame(egui::Frame::NONE)
-        .char_limit(MAX_NAME_CHARS)
-        .font(egui::FontId::proportional(kit::size::BODY))
-        .margin(egui::Margin::symmetric(6, 0))
-        .vertical_align(Align::Center)
-        .desired_width(rect.width());
-    let response = ui.put(rect, edit);
-    accessibility::label(response.clone(), tr!("Name"));
-    if !response.lost_focus() {
-        return None;
+    let response = ui.put(
+        field.shrink2(vec2(4.0, 0.0)),
+        egui::TextEdit::singleline(&mut renaming.text)
+            .id(id)
+            .frame(egui::Frame::NONE)
+            .char_limit(crate::model::drawings::filing::MAX_NAME_CHARS)
+            .font(egui::FontId::proportional(kit::size::BODY))
+            .margin(egui::Margin::ZERO)
+            .vertical_align(Align::Center)
+            .desired_width(field.width() - 8.0),
+    );
+    let response = accessibility::label(response, tr!("Name"));
+    if response.lost_focus() {
+        // The key that ended the field is the field's: not the chart's, which would open the
+        // selected drawing's settings on Return and drop the selection on Esc.
+        let escaped = crate::ui::kit::focus::take_escape(ui.ctx());
+        ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        if let Some(renaming) = state.renaming.take()
+            && !escaped
+        {
+            actions.push(TreeAction::Rename(renaming.key, renaming.text));
+        }
     }
-    let escaped = ui.input(|input| input.key_pressed(egui::Key::Escape));
-    Some((!escaped).then(|| rename.text.clone()))
 }
 
-/// A small gray "AI" tag, hairline-framed, whose left edge is at `at.x`, vertically centred on
-/// `at.y`; nothing is drawn when it would not fit before `right`. Returns where it ends (where
-/// it started when it was not drawn).
-fn paint_ai_chip(ui: &Ui, at: Pos2, right: f32) -> f32 {
-    let text = kit::galley(
-        ui,
-        "AI",
-        kit::size::CAPTION,
-        kit::SEMIBOLD,
-        theme::text_secondary(),
-        40.0,
-    );
-    let size = text.size() + vec2(8.0, 2.0);
-    if at.x + size.x > right {
-        return at.x;
-    }
-    let chip = Rect::from_min_size(pos2(at.x, at.y - size.y / 2.0), size);
-    ui.painter().rect_stroke(
-        chip,
-        3.0,
-        egui::Stroke::new(1.0, theme::border()),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().galley(
-        pos2(chip.left() + 4.0, chip.center().y - text.size().y / 2.0),
-        text,
-        theme::text_secondary(),
-    );
-    chip.right()
+/// An entry of a drawing's or a group's menu: its icon, its words and what choosing it does.
+struct Entry {
+    icon: Icon,
+    label: &'static str,
+    enabled: bool,
+    destructive: bool,
+    choice: Choice,
 }
 
-/// What a row's menu offers: a drawing is renamed, filed and reordered; a folder renamed and
-/// dissolved; everything else but the symbol opens its settings and can be deleted.
+enum Choice {
+    Do(TreeAction),
+    Rename,
+}
+
+impl Entry {
+    fn new(icon: Icon, label: &'static str, choice: TreeAction) -> Self {
+        Self {
+            icon,
+            label,
+            enabled: true,
+            destructive: false,
+            choice: Choice::Do(choice),
+        }
+    }
+}
+
+/// The menu of a row, in groups with a divider between them.
+fn menu_entries(row: &Row, view: &View) -> Vec<Vec<Entry>> {
+    let settings = |key| Entry {
+        enabled: row.locked != Some(true) && readable(row),
+        ..Entry::new(Icon::Sliders, tr!("Settings…"), TreeAction::Settings(key))
+    };
+    let delete = |action, enabled| Entry {
+        enabled,
+        destructive: true,
+        ..Entry::new(Icon::Trash, tr!("Delete"), action)
+    };
+    if row.key.item().is_none() {
+        return vec![
+            vec![settings(row.key)],
+            vec![delete(TreeAction::Delete(row.key), true)],
+        ];
+    }
+    if row.members.is_empty() {
+        // From a newer version, or a group of nothing but those.
+        return match row.key {
+            Key::Drawing(_) => vec![vec![delete(TreeAction::Delete(row.key), true)]],
+            _ => Vec::new(),
+        };
+    }
+
+    let several = one_of_several(row, view.selected);
+    let ids: Vec<u64> = if several {
+        view.selected.to_vec()
+    } else {
+        row.members.clone()
+    };
+    let drawings = || {
+        view.rows
+            .iter()
+            .filter(|other| matches!(other.key, Key::Drawing(id) if ids.contains(&id)))
+    };
+    let locked = drawings().all(|row| row.locked == Some(true));
+    let shown = drawings().any(|row| row.shown == Some(true));
+    let single = (!several).then_some(row.key);
+
+    let mut groups = Vec::new();
+    if let Some(Key::Drawing(id)) = single {
+        groups.push(
+            [
+                (tr!("Bring forward"), 1),
+                (tr!("Send backward"), -1),
+                (tr!("Bring to front"), i32::MAX / 2),
+                (tr!("Send to back"), i32::MIN / 2),
+            ]
+            .map(|(label, step)| Entry::new(Icon::Layers, label, TreeAction::Reorder(id, step)))
+            .into(),
+        );
+    }
+    let mut make = vec![Entry::new(
+        Icon::FolderPlus,
+        tr!("Create a group of drawings"),
+        TreeAction::Group(single.and_then(Key::item)),
+    )];
+    if !matches!(single, Some(Key::Group(_))) {
+        make.push(Entry::new(
+            Icon::CopyDoc,
+            tr!("Duplicate"),
+            TreeAction::Clone(ids.clone()),
+        ));
+        make.push(Entry::new(
+            Icon::Clipboard,
+            tr!("Copy"),
+            TreeAction::Copy(ids.clone()),
+        ));
+    }
+    if single.is_some() {
+        make.push(Entry {
+            icon: Icon::Pencil,
+            label: tr!("Rename"),
+            enabled: true,
+            destructive: false,
+            choice: Choice::Rename,
+        });
+    }
+    groups.push(make);
+    groups.push(vec![
+        Entry::new(
+            if locked {
+                Icon::LockOpen
+            } else {
+                Icon::LockFill
+            },
+            if locked { tr!("Unlock") } else { tr!("Lock") },
+            TreeAction::SetLocked(ids.clone(), !locked),
+        ),
+        Entry::new(
+            if shown { Icon::EyeSlash } else { Icon::Eye },
+            if shown { tr!("Hide") } else { tr!("Show") },
+            TreeAction::SetShown(ids.clone(), !shown),
+        ),
+        delete(
+            match single {
+                Some(key @ Key::Drawing(_)) => TreeAction::Delete(key),
+                _ => TreeAction::DeleteDrawings(ids.clone()),
+            },
+            !locked,
+        ),
+    ]);
+    if let Some(key @ Key::Drawing(_)) = single {
+        groups.push(vec![settings(key)]);
+    }
+    groups
+}
+
 fn row_menu(
-    ui: &mut Ui,
+    ui: &Ui,
     response: &egui::Response,
     row: &Row,
-    folders: &[Folder],
-    selected: &[u64],
+    view: &View,
     state: &mut TreeState,
     actions: &mut Vec<TreeAction>,
 ) {
-    let reorder: [(&str, i32); 4] = [
-        (tr!("Bring forward"), 1),
-        (tr!("Send backward"), -1),
-        (tr!("Bring to front"), i32::MAX / 2),
-        (tr!("Send to back"), i32::MIN / 2),
-    ];
-    let widest: &[&str] = match row.key {
-        Key::Folder(_) => &[tr!("Rename…"), tr!("Ungroup"), tr!("Delete folder")],
-        Key::Drawing(_) => &[
-            tr!("Settings…"),
-            tr!("Rename…"),
-            tr!("Move to folder"),
-            tr!("Group into folder"),
-            tr!("Remove from folder"),
-            tr!("Send backward"),
-            tr!("Bring to front"),
-            tr!("Delete"),
-        ],
-        _ => &[tr!("Settings…"), tr!("Delete")],
-    };
-    let rows: Vec<(&str, Option<&str>)> = widest.iter().map(|label| (*label, None)).collect();
-    kit::fitted_context_menu(ui, response, &rows, |ui| {
-        let readable = readable(row);
-        if !matches!(row.key, Key::Symbol | Key::Folder(_))
-            && kit::menu_item(
-                ui,
-                Icon::Sliders,
-                tr!("Settings…"),
-                row.locked != Some(true) && readable,
-                false,
-            )
-        {
-            actions.push(TreeAction::Settings(row.key));
-            ui.close();
-        }
-        if matches!(row.key, Key::Drawing(_) | Key::Folder(_))
-            && kit::menu_item(ui, Icon::Pencil, tr!("Rename…"), readable, false)
-        {
-            state.renaming = Some(Rename::new(row.key, &row.label));
-            ui.close();
-        }
-        match row.key {
-            Key::Drawing(id) => {
-                move_menu(ui, row, id, folders, readable, actions);
-                if kit::menu_item(ui, Icon::Folder, tr!("Group into folder"), readable, false) {
-                    let ids = if selected.contains(&id) {
-                        selected.to_vec()
-                    } else {
-                        vec![id]
-                    };
-                    actions.push(TreeAction::Group(ids));
+    if matches!(row.key, Key::Symbol) {
+        return;
+    }
+    // The entries are worked out only for a row whose menu is wanted.
+    let open = response.secondary_clicked()
+        || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(response));
+    if !open {
+        return;
+    }
+    let groups = menu_entries(row, view);
+    let labels: Vec<(&str, Option<&str>)> = groups
+        .iter()
+        .flatten()
+        .map(|entry| (entry.label, None))
+        .collect();
+    let mut rename = false;
+    kit::fitted_context_menu(ui, response, &labels, |ui| {
+        for (index, group) in groups.into_iter().enumerate() {
+            if index > 0 {
+                kit::menu_separator(ui);
+            }
+            for entry in group {
+                if kit::menu_item(
+                    ui,
+                    entry.icon,
+                    entry.label,
+                    entry.enabled,
+                    entry.destructive,
+                ) {
+                    match entry.choice {
+                        Choice::Do(action) => actions.push(action),
+                        Choice::Rename => rename = true,
+                    }
                     ui.close();
                 }
-                kit::menu_separator(ui);
-                for (label, step) in reorder {
-                    if kit::menu_item(ui, Icon::Layers, label, readable, false) {
-                        actions.push(TreeAction::Reorder(id, step));
-                        ui.close();
-                    }
-                }
-            }
-            Key::Folder(id) if kit::menu_item(ui, Icon::Layers, tr!("Ungroup"), true, false) => {
-                actions.push(TreeAction::Ungroup(id));
-                ui.close();
-            }
-            _ => {}
-        }
-        if !matches!(row.key, Key::Symbol) && row.locked != Some(true) {
-            kit::menu_separator(ui);
-            let label = if matches!(row.key, Key::Folder(_)) {
-                tr!("Delete folder")
-            } else {
-                tr!("Delete")
-            };
-            if kit::menu_item(ui, Icon::Trash, label, true, true) {
-                actions.push(TreeAction::Delete(row.key));
-                ui.close();
             }
         }
     });
-}
-
-/// A drawing's tr!("Move to folder") submenu (the folders there are, and a new one) and, when it is in
-/// one, tr!("Remove from folder").
-fn move_menu(
-    ui: &mut Ui,
-    row: &Row,
-    id: u64,
-    folders: &[Folder],
-    readable: bool,
-    actions: &mut Vec<TreeAction>,
-) {
-    let names: Vec<&str> = folders
-        .iter()
-        .map(|folder| folder.name.as_str())
-        .chain([tr!("New folder…")])
-        .collect();
-    let width = kit::menu_width_for(ui, &names, 0.0) - kit::MENU_FRAME_MARGIN;
-    let parent = kit::MenuRow {
-        icon: Some(Icon::Folder),
-        enabled: readable,
-        ..kit::MenuRow::new(tr!("Move to folder"))
-    };
-    kit::menu_submenu(ui, parent, width, |ui| {
-        for folder in folders {
-            let current = row.group == Some(folder.id);
-            let label = if folder.name.is_empty() {
-                tr!("Folder")
-            } else {
-                &folder.name
-            };
-            let chosen = kit::menu_row(
-                ui,
-                kit::MenuRow {
-                    icon: Some(Icon::Folder),
-                    current,
-                    ..kit::MenuRow::new(label)
-                },
-            );
-            if chosen.clicked() {
-                if !current {
-                    actions.push(TreeAction::MoveToFolder(id, Some(folder.id)));
-                }
-                ui.close();
-            }
-        }
-        if !folders.is_empty() {
-            kit::menu_separator(ui);
-        }
-        if kit::menu_item(ui, Icon::Plus, tr!("New folder…"), true, false) {
-            actions.push(TreeAction::NewFolder(id));
-            ui.close();
-        }
-    });
-    if row.group.is_some()
-        && kit::menu_item(ui, Icon::Layers, tr!("Remove from folder"), readable, false)
-    {
-        actions.push(TreeAction::MoveToFolder(id, None));
-        ui.close();
+    if rename {
+        start_renaming(state, row);
     }
 }
 
@@ -1493,8 +1316,9 @@ fn accessible_name(row: &Row) -> String {
         Key::Overlay(_) => tr!("Compared symbol"),
         Key::Indicator(IndicatorKey::BuiltIn(_)) => tr!("Indicator"),
         Key::Indicator(IndicatorKey::Script(_)) => tr!("Script"),
-        Key::Drawing(_) => tr!("Drawing"),
-        Key::Folder(_) => tr!("Folder"),
+        // The row's words no longer name the tool, so a screen reader is told it here.
+        Key::Drawing(_) => row.tool.map_or(tr!("Drawing"), |tool| tool.label()),
+        Key::Group(_) => tr_c!("a group of drawings in the Object tree", "Group"),
         Key::Heading(_) => "",
     };
     let name = tr!("{kind} {label}", kind = kind, label = row.label);

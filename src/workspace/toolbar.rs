@@ -84,8 +84,9 @@ impl ChartWorkspace {
             active_layout: active_view_id,
             watchlist_visible: self.watchlist_pane.is_visible(),
             copilot_open: self.copilot.is_open(),
-            tree_open: self.object_tree_open(),
             market_flow_visible: self.market_flow.is_visible(),
+            object_tree_visible: self.object_tree_open(),
+            can_list_objects: self.object_tree_open() || self.object_tree_target().is_some(),
             symbol: symbol.as_deref(),
             chart: self
                 .focused_market_chart()
@@ -141,6 +142,7 @@ impl ChartWorkspace {
                 }
                 ToolbarAction::ToggleCopilot => self.copilot.toggle(),
                 ToolbarAction::ToggleMarketFlow => self.market_flow.toggle(),
+                ToolbarAction::ToggleObjectTree => self.toggle_object_tree(),
                 ToolbarAction::OpenPortfolio => actions.push(WorkspaceAction::OpenPortfolio),
                 ToolbarAction::OpenPineStudio => {
                     actions.push(WorkspaceAction::OpenPineScripts);
@@ -166,7 +168,6 @@ impl ChartWorkspace {
                 ToolbarAction::Undo => self.undo(ctx),
                 ToolbarAction::Redo => self.redo(ctx),
                 ToolbarAction::OpenIndicators => self.indicator_picker.open(),
-                ToolbarAction::ToggleObjectTree => self.toggle_focused_object_tree(),
                 ToolbarAction::CompareSymbol => self.open_compare_picker(),
             }
         }

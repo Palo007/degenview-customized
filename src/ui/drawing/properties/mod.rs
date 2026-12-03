@@ -288,7 +288,7 @@ impl DrawingProperties {
             );
             kit::SettingsDialog::width_for(&measure, &tabs, WIDTH)
         };
-        let title = match self.draft.label().name.trim() {
+        let title = match self.draft.filing().map_or("", |filing| filing.name.trim()) {
             "" => self.tool.label().to_string(),
             name => name.to_string(),
         };
@@ -330,9 +330,9 @@ impl DrawingProperties {
             kit::DialogAction::Ok => Outcome::Apply(Box::new(self.draft.clone())),
             kit::DialogAction::Cancel => Outcome::Cancel,
             kit::DialogAction::Renamed(name) => {
-                let mut label = self.draft.label().clone();
-                label.name = name;
-                self.draft.set_label(label);
+                if let Some(filing) = self.draft.filing_mut() {
+                    filing.name = crate::model::drawings::filing::clean_name(&name);
+                }
                 Outcome::Open
             }
         };

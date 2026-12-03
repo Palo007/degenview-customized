@@ -526,15 +526,20 @@ pub fn plan_add_panes(
     folder: Option<&str>,
     panes: &[PaneTarget],
 ) -> Result<Vec<Drawing>, McpError> {
+    // A folder name now names a group: the chart's group of that name when it has one, else a
+    // new group (one id for the whole set).
     let folder = folder
-        .map(crate::model::drawings::label::clean)
+        .map(crate::model::drawings::filing::clean_name)
         .filter(|name| !name.is_empty())
         .map(|name| {
-            crate::model::drawings::folders::folders(existing)
-                .into_iter()
+            existing
+                .iter()
+                .filter_map(|drawing| drawing.filing())
+                .flat_map(|filing| filing.groups.iter())
                 .find(|known| known.name == name)
-                .unwrap_or_else(|| crate::model::drawings::label::Folder {
-                    id: crate::model::drawings::folders::next_folder_id(existing),
+                .cloned()
+                .unwrap_or_else(|| crate::model::drawings::filing::GroupTag {
+                    id: crate::model::drawings::filing::new_group_id(),
                     name,
                 })
         });
@@ -599,9 +604,9 @@ pub fn plan_add_panes(
             drawing.set_ai(true);
             drawing.set_pane(target.map(|target| target.pane.clone()));
             if let Some(folder) = &folder {
-                let mut label = drawing.label().clone();
-                label.folder = Some(folder.clone());
-                drawing.set_label(label);
+                if let Some(filing) = drawing.filing_mut() {
+                    filing.groups = vec![folder.clone()];
+                }
             }
             Ok(drawing)
         })
