@@ -155,11 +155,21 @@ fn key_name(key: Key) -> &'static str {
 pub struct Shortcut {
     mac: &'static [Chord],
     other: &'static [Chord],
+    initial_press_only: bool,
 }
 
 impl Shortcut {
     const fn new(mac: &'static [Chord], other: &'static [Chord]) -> Self {
-        Self { mac, other }
+        Self {
+            mac,
+            other,
+            initial_press_only: false,
+        }
+    }
+
+    const fn once_per_press(mut self) -> Self {
+        self.initial_press_only = true;
+        self
     }
 
     fn chords(&self, is_mac: bool) -> &'static [Chord] {
@@ -187,31 +197,38 @@ impl Shortcut {
 
     /// Whether this shortcut's key event is among `input`'s this frame. Leaves the event in place.
     pub fn peek(&self, input: &InputState) -> bool {
-        self.matches_event(input.events.iter())
+        input.events.iter().any(|event| self.matches_event(event))
     }
 
     /// Like [`Self::peek`], and takes the event so no other widget sees it.
     pub fn consume(&self, input: &mut InputState) -> bool {
         let mut pressed = false;
         input.events.retain(|event| {
-            let hit = self.matches_event(std::iter::once(event));
+            let hit = self.matches_event(event);
             pressed |= hit;
             !hit
         });
         pressed
     }
 
-    fn matches_event<'a>(&self, mut events: impl Iterator<Item = &'a Event>) -> bool {
-        events.any(|event| {
-            matches!(
-                event,
-                Event::Key { key, physical_key, pressed: true, modifiers, .. }
-                    if self.matches_for(is_mac(), *key, *modifiers)
-                        || physical_key.is_some_and(|physical| {
-                            self.matches_option_physical(is_mac(), physical, *modifiers)
-                        })
-            )
-        })
+    fn matches_event(&self, event: &Event) -> bool {
+        let Event::Key {
+            key,
+            physical_key,
+            pressed: true,
+            repeat,
+            modifiers,
+        } = event
+        else {
+            return false;
+        };
+        if self.initial_press_only && *repeat {
+            return false;
+        }
+        self.matches_for(is_mac(), *key, *modifiers)
+            || physical_key.is_some_and(|physical| {
+                self.matches_option_physical(is_mac(), physical, *modifiers)
+            })
     }
 
     pub fn label_for(&self, is_mac: bool) -> String {
@@ -562,7 +579,8 @@ pub const TOGGLE_COPILOT: Shortcut = Shortcut::new(
 pub const TOGGLE_FULLSCREEN: Shortcut = Shortcut::new(
     &[Chord::new(Key::F).control().primary()],
     &[Chord::new(Key::F11)],
-);
+)
+.once_per_press();
 
 /// Shows only the charts of the tab, or brings the toolbars and panels back. TradingView has no
 /// key for it; Ctrl+Shift+F (Cmd+Shift+F on the Mac) is ours.

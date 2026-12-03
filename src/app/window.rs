@@ -60,6 +60,13 @@ pub(super) fn set_window_title(ctx: &egui::Context, title: String) {
     }
 }
 
+pub(super) fn fullscreen_shortcut(input: &mut egui::InputState) -> Option<egui::ViewportCommand> {
+    let fullscreen = input.viewport().fullscreen == Some(true);
+    shortcut::TOGGLE_FULLSCREEN
+        .consume(input)
+        .then_some(egui::ViewportCommand::Fullscreen(!fullscreen))
+}
+
 /// What every window callback needs; cloned into each deferred viewport.
 #[derive(Clone)]
 pub(super) struct WindowEnv {
@@ -271,9 +278,8 @@ fn show_window(
         show_tab(ui, env, window.active, &content, chart_info);
     });
     // After the tab, so a Pine Studio debug session has taken the F11 that is Step Into there.
-    if focused && ui.input_mut(|input| shortcut::TOGGLE_FULLSCREEN.consume(input)) {
-        let fullscreen = ui.input(|input| input.viewport().fullscreen == Some(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fullscreen));
+    if focused && let Some(command) = ui.input_mut(fullscreen_shortcut) {
+        ctx.send_viewport_cmd(command);
     }
     let banner = crate::ui::alert::banner::show(&ctx, &mut lock(&env.alert_banner), now_ms());
     if let Some(alert_id) = banner.opened
