@@ -67,8 +67,6 @@ impl Overlays for LiveOverlays<'_> {
         let taken = self.replay.selecting || held;
         if layout.main_visible && !taken && !self.card.picking_point(drawing.tool, taken) {
             layer.overlay(self.ui, surfaces, drawing);
-        } else {
-            layer.forget_clone_request();
         }
     }
 
