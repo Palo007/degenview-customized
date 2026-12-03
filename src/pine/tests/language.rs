@@ -699,8 +699,8 @@ fn array_methods_are_called_on_the_drawing_collections() {
          held_size = held.size()\n\
          method count(array<box> boxes) => boxes.size() * 10\n\
          own = box.all.count()\n\
-         text = \"\"\n\
-         for each in label.all\n    text := each.get_text()\n\
+         said = \"\"\n\
+         for each in label.all\n    said := each.get_text()\n\
          label.all.get(0).delete()\n\
          left = label.all.size()",
         1,
@@ -720,7 +720,7 @@ fn array_methods_are_called_on_the_drawing_collections() {
         assert_eq!(value(&session, name), RuntimeValue::Int(expected), "{name}");
     }
     assert_eq!(value(&session, "top"), RuntimeValue::Float(7.0));
-    assert_eq!(value(&session, "text"), RuntimeValue::String("a".into()));
+    assert_eq!(value(&session, "said"), RuntimeValue::String("a".into()));
 }
 
 /// The values are what TradingView gave for the same lines (2026-12-03). A collection read is a
