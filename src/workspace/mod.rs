@@ -922,6 +922,9 @@ impl Drop for ChartWorkspace {
 }
 
 #[cfg(test)]
+mod tree_scenarios;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::host::paper::PaperHost;
