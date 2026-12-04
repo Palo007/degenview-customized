@@ -169,7 +169,7 @@ impl ChartCard {
                         let mut contexts: Vec<egui::RichText> = context.into_iter().collect();
                         let context_widths: Vec<f32> =
                             contexts.iter().map(|_| gap + context_width).collect();
-                        let delay = self.shown_delay().map(|delay| {
+                        let delay = self.shown_delay(symbol, source).map(|delay| {
                             let words = crate::model::labels::data_delay(delay);
                             let widths = DelayWidths {
                                 words: gap + measure(ui, &words, 12.0),
