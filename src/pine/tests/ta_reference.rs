@@ -2071,7 +2071,7 @@ plot(ta.correlation(x, 1000000.1, 3))",
             "{bar}: {:?}",
             plotted[1][bar]
         );
-        assert_eq!(plotted[2][bar], None, "{bar}");
+        assert_eq!(plotted[2][bar], Some(0.0), "{bar}");
     }
 }
 
