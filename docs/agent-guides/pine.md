@@ -471,6 +471,8 @@
   the same 22 values on the same candles. Not measured: a series-string timeframe that changes between runs of
   one site (the previous bar is compared under the current timeframe). `ta.*` in a `for` loop
   still pushes one history entry per run (audit items 20/21), which `timeframe.change` does not.
+- `session.regular` / `session.extended` are `"regular"` / `"extended"`, as `syminfo.session` is
+  (`"regular"` or `"extended"`, by the symbol's session mode); read on TradingView 2026-12-04.
 - `session.*` reads `trading_session::MarketSessions` by `syminfo.type`: crypto 24x7 UTC (session =
   UTC day); `stock` New York 09:30-16:00 weekdays, pre- from 04:00, post- to 20:00 (on a half day,
   `session::is_early_close`, regular to 13:00 and post- to 17:00). Charts show the

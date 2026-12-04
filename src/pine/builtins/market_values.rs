@@ -61,8 +61,8 @@ pub fn read(name: &str, context: &MarketContext) -> Option<RuntimeValue> {
         )),
         "syminfo.session" => Some(RuntimeValue::String(
             match context.symbol.session_mode {
-                crate::model::SessionMode::Regular => "session.regular",
-                crate::model::SessionMode::Extended => "session.extended",
+                crate::model::SessionMode::Regular => "regular",
+                crate::model::SessionMode::Extended => "extended",
             }
             .to_owned(),
         )),
