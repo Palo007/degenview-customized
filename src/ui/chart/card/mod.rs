@@ -1169,6 +1169,8 @@ mod session_tests;
 #[cfg(test)]
 mod surfaces_tests;
 #[cfg(test)]
+mod values_line_tests;
+#[cfg(test)]
 mod values_tooltip_tests;
 
 #[cfg(test)]
