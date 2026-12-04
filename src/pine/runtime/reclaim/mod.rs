@@ -205,6 +205,8 @@ impl Reclaimer {
             alerts: _,
             broker: _,
             next_reference: _,
+            // Holds nothing alive: what is freed leaves it below.
+            detached_copies,
             sweep,
             bar_index,
             instructions: _,
@@ -233,6 +235,7 @@ impl Reclaimer {
             heap.trace(&mut marks);
             heap.retain(&marks.reached);
             deleted_tables.retain(|id, _| marks.reached.contains(id));
+            detached_copies.retain(|id| marks.reached.contains(id));
         }
 
         #[cfg(test)]

@@ -28,6 +28,7 @@ pub struct StateMark {
     local_history_bar: FastMap<String, i64>,
     expression_values: FastMap<String, RuntimeValue>,
     once_finished: Vec<usize>,
+    detached_copies: Vec<usize>,
     plots: Marked<PlotOutput>,
     hlines: FastMap<usize, HorizontalLine>,
     markers: Marked<MarkerOutput>,
@@ -91,6 +92,7 @@ impl RuntimeState {
             alerts,
             broker,
             next_reference,
+            detached_copies,
             sweep,
             bar_index,
             instructions,
@@ -126,6 +128,7 @@ impl RuntimeState {
             alerts: alerts.clone(),
             broker: broker.checkpoint(),
             next_reference: *next_reference,
+            detached_copies: detached_copies.clone(),
             sweep: *sweep,
             bar_index: *bar_index,
             instructions: *instructions,
@@ -175,6 +178,7 @@ impl RuntimeState {
             alerts,
             broker,
             next_reference,
+            detached_copies,
             sweep,
             bar_index,
             instructions,
@@ -208,6 +212,7 @@ impl RuntimeState {
         self.alerts = alerts;
         self.broker.rewind(broker);
         self.next_reference = next_reference;
+        self.detached_copies = detached_copies;
         self.sweep = sweep;
         self.bar_index = bar_index;
         self.instructions = instructions;
