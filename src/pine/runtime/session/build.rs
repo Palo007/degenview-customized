@@ -264,9 +264,8 @@ impl Session {
         }
         let mut broker = Broker::new(settings).with_declared(declared);
         // The trading days the risk rules count are the exchange's.
-        broker.zone = Some(
-            crate::pine::time::trading_session::MarketSessions::for_kind(&self.symbol.kind).zone(),
-        );
+        broker.zone =
+            Some(crate::pine::time::trading_session::MarketSessions::of(&self.symbol).zone());
         RuntimeState {
             broker,
             ..RuntimeState::before_first_bar()
