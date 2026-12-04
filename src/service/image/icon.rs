@@ -252,6 +252,9 @@ fn resolve(source: DataSource, ticker: &str, base: &str) -> (Option<String>, boo
     if source.is_builder_market(ticker) {
         return (None, false);
     }
+    if source.trades_us_session() {
+        return stock_icon(ticker);
+    }
     let mut symbol = base.to_owned();
     let mut failed = false;
     // TradingView names every market's artwork; a crypto contract that it has none for shares

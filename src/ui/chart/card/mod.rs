@@ -720,6 +720,7 @@ impl ChartCard {
         self.extended = extended;
     }
 
+
     /// What of the extended price this chart shows: nothing while a replay cuts the series.
     pub fn shown_extended_quote(&self) -> Option<ExtendedQuote> {
         self.extended.filter(|_| self.series_cutoff.is_none())

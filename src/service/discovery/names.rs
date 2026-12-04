@@ -8,9 +8,10 @@ use degenview_market_core::DataSource;
 use degenview_market_core::market::asset_name::{
     AssetNames, company_name, currency_name, sanitize,
 };
-use degenview_market_core::market::well_known;
+use degenview_market_core::market::{index, well_known};
 use std::collections::HashMap;
 use std::sync::Arc;
+
 
 /// Asset names by upper-case ticker, as the exchanges that publish them list their markets.
 pub type Listed = HashMap<String, String>;
@@ -80,7 +81,11 @@ impl Directory {
                 base: result
                     .company()
                     .map(company_name)
-                    .or_else(|| well_known::company(result.ticker()).map(str::to_owned)),
+                    .or_else(|| well_known::company(result.ticker()).map(str::to_owned))
+                    .or_else(|| {
+                        let index = result.source.index(&result.full_symbol)?;
+                        Some(index.name.to_owned())
+                    }),
                 quote: None,
             },
             // Oanda's and Tiingo's own name describes the whole instrument ("Germany 30", "Gold").

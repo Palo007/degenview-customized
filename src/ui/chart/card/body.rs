@@ -46,12 +46,7 @@ pub(super) fn symbol_info(symbol: &str, source: DataSource, chart_type: ChartTyp
         ticker: symbol.to_owned(),
         ticker_id: format!("{}:{}", source.watchlist_slug(), symbol),
         currency: source.price_currency(symbol),
-        kind: if source == DataSource::Alpaca {
-            "stock"
-        } else {
-            "crypto"
-        }
-        .to_owned(),
+        kind: source.syminfo_kind(symbol).to_owned(),
         base_currency: None,
         chart: chart_type.kind(),
         sessions: None,
@@ -656,7 +651,7 @@ impl ChartCard {
             bars,
             chart_type,
             line,
-            source.provides_volume(),
+            (symbol, source),
             indicators,
             &outputs,
         );

@@ -211,11 +211,17 @@ pub fn market_kind(source: DataSource) -> &'static str {
     }
 }
 
+/// Whether a hit is a stock market index, listed beside its source's stocks.
+fn is_index(result: &SearchResult) -> bool {
+    result.source.index(&result.full_symbol).is_some()
+}
+
 /// [`market_kind`] of one hit: a perpetual says that it is one, and so does a crypto perpetual or
 /// future on TradingView.
 pub fn hit_kind(result: &SearchResult) -> &'static str {
     match result.market() {
         Market::Perpetual => tr!("Perpetual"),
+        Market::Spot if is_index(result) => tr!("Index"),
         Market::Spot => match derivative::of(result.source, &result.full_symbol) {
             Some(kind) => kind.label(),
             None => market_kind(result.source),
@@ -254,6 +260,9 @@ pub fn venue_group(source: DataSource) -> &'static str {
 pub fn trading_kind(result: &SearchResult) -> &'static str {
     if result.market() == Market::Perpetual {
         return tr!("Perpetual");
+    }
+    if is_index(result) {
+        return tr!("Index");
     }
     if let Some(kind) = derivative::of(result.source, &result.full_symbol) {
         return kind.label();
@@ -694,6 +703,7 @@ mod tests {
     }
 
     #[test]
+
     fn a_scope_offers_only_its_own_venues() {
         assert_eq!(
             Scope::Stocks.venues(),

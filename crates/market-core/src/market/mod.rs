@@ -9,6 +9,7 @@ pub mod derivative;
 pub mod feed;
 pub mod grammar;
 pub mod history;
+pub mod index;
 pub(crate) mod instrument;
 pub(crate) mod kline;
 pub mod line;

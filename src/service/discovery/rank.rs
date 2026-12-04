@@ -62,6 +62,7 @@ pub(crate) fn rank_results(results: Vec<SearchResult>, query: &str) -> Vec<Searc
 /// which breaks ties between exchanges that list the same market.
 pub fn merge_ranked(groups: Vec<Vec<SearchResult>>, query: &str) -> Vec<SearchResult> {
     let needle = normalize(query);
+
     let mut keyed: Vec<(Key, SearchResult)> = groups
         .into_iter()
         .enumerate()
@@ -107,6 +108,7 @@ impl Key {
     }
 }
 
+
 /// What most of an exchange's markets are priced in.
 fn is_home_quote(source: DataSource, quote: &str) -> bool {
     let home = match source {
@@ -138,6 +140,14 @@ fn quote_order(result: &SearchResult) -> usize {
     }
 }
 
+/// Whether `needle` is one of the tickers people know the index `result` by.
+fn is_index_ticker(result: &SearchResult, needle: &str) -> bool {
+    result
+        .source
+        .index(&result.full_symbol)
+        .is_some_and(|index| index.is_ticker(needle))
+}
+
 fn tier(result: &SearchResult, needle: &str) -> u8 {
     let ticker = normalize(result.ticker());
     let base = normalize(&result.base_asset());
@@ -153,7 +163,11 @@ fn tier(result: &SearchResult, needle: &str) -> u8 {
         .as_deref()
         .is_none_or(|quote| is_dollar_quote(quote) || is_home_quote(result.source, quote));
 
-    if pair == needle || ticker == needle || (base == needle && main) {
+    if pair == needle
+        || ticker == needle
+        || (base == needle && main)
+        || is_index_ticker(result, needle)
+    {
         0
     } else if main && needle.starts_with(&base) && pair.starts_with(needle) {
         1
@@ -410,4 +424,5 @@ mod tests {
         let results = settle(Found::ranked(hits, "btc", Cut::OfEachMarket(1)));
         assert_eq!(symbols(&results), ["BTCUSDT", "BTCUSDT.P"]);
     }
+
 }

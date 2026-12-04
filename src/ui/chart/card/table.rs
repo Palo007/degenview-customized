@@ -36,7 +36,7 @@ impl ChartCard {
         bars: &[Kline],
         chart_type: ChartType,
         line: bool,
-        provides_volume: bool,
+        (symbol, source): (&str, DataSource),
         indicators: &IndicatorConfig,
         outputs: &[(Arc<VisualOutput>, VisualOrder, u64)],
     ) {
@@ -121,7 +121,7 @@ impl ChartCard {
         self.table_feed = Some(Arc::new(TableFeed {
             bars_label: chart_type.label().to_owned(),
             ohlc: !line,
-            volume: provides_volume,
+            volume: source.provides_volume(symbol),
             seconds: self.shows_seconds(),
             timeframe: self.timeframe,
             grid: degenview_market_core::market::bucket::Grid::Utc,

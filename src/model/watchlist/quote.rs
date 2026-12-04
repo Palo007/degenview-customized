@@ -278,7 +278,7 @@ pub fn evaluate_freshness(source: DataSource, confirmed_at_ms: i64, now_ms: i64)
     if age_ms > window * 1_000 {
         return Freshness::Stale;
     }
-    if (source == DataSource::Alpaca && !session::is_open(now_ms))
+    if (source.trades_us_session() && !session::is_open(now_ms))
         || (kept && !forex::is_open(now_ms))
     {
         return Freshness::MarketClosed;

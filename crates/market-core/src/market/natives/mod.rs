@@ -357,9 +357,10 @@ impl DataSource {
         }
     }
 
-    /// Whether `symbol` has a pre and post market beside its regular session.
+    /// Whether `symbol` has a pre and post market beside its regular session. An index is only
+    /// calculated in the session.
     pub fn has_extended_hours(self, symbol: &str) -> bool {
-        self.market_grid(symbol) == Grid::UsEquities
+        self.grid() == Grid::UsEquities && self.index(symbol).is_none()
     }
 
     /// The grid the opening times of the bars of `symbol` can be counted on past the data held.
