@@ -33,6 +33,7 @@ const CRYPTO_SOURCES: [DataSource; 11] = [
     DataSource::Gate,
     DataSource::Mexc,
     DataSource::Bitvavo,
+    DataSource::Hyperliquid,
     DataSource::CoinGecko,
     DataSource::DexScreener,
 ];

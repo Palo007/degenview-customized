@@ -12,7 +12,8 @@ use crate::ports::http::Pace;
 use crate::venues::Venues;
 use DataSource::{
     Alpaca, Binance, BinanceUsdm, Bitget, Bitvavo, Bybit, CoinGecko, CoinMarketCap, Coinbase,
-    DexScreener, Gate, Kalshi, Kraken, Mexc, Oanda, Okx, Polymarket, Tiingo, TradingView, Yahoo,
+    DexScreener, Gate, Hyperliquid, Kalshi, Kraken, Mexc, Oanda, Okx, Polymarket, Tiingo,
+    TradingView, Yahoo,
 };
 use degenview_market_core::exchange::{Exchange, ExchangeMarket, Market};
 use degenview_market_core::{DataSource, Listing, Timeframe};
@@ -47,7 +48,7 @@ fn every_source_has_the_venue_that_names_it() {
 }
 
 #[test]
-fn a_time_range_of_candles_is_asked_of_thirteen_venues() {
+fn a_time_range_of_candles_is_asked_of_fourteen_venues() {
     assert_eq!(
         having(|venue| venue.candles().serves_ranges()),
         [
@@ -60,6 +61,7 @@ fn a_time_range_of_candles_is_asked_of_thirteen_venues() {
             Gate,
             Mexc,
             Bitvavo,
+            Hyperliquid,
             DexScreener,
             Alpaca,
             Oanda,
@@ -94,7 +96,7 @@ fn a_chart_takes_its_forming_candle_from_a_socket_on_nine_venues_and_twelve_list
     assert_eq!(
         having(|venue| venue.candle_stream().is_some()),
         [
-            Binance, Okx, Kraken, Bybit, Bitget, Gate, Mexc, Bitvavo, Tiingo
+            Binance, Okx, Kraken, Bybit, Bitget, Gate, Mexc, Bitvavo, Hyperliquid, Tiingo
         ]
     );
     let listings: Vec<Listing> = venues()
@@ -116,6 +118,8 @@ fn a_chart_takes_its_forming_candle_from_a_socket_on_nine_venues_and_twelve_list
             Listing::spot(Gate),
             Listing::spot(Mexc),
             Listing::spot(Bitvavo),
+            Listing::spot(Hyperliquid),
+            Listing::new(Hyperliquid, Market::Perpetual),
             Listing::spot(Tiingo),
         ]
     );
@@ -125,7 +129,7 @@ fn a_chart_takes_its_forming_candle_from_a_socket_on_nine_venues_and_twelve_list
 fn watchlist_prices_come_from_a_ticker_socket_on_eight_venues() {
     assert_eq!(
         having(|venue| venue.quote_stream().is_some()),
-        [Coinbase, Okx, Kraken, Bybit, Bitget, Gate, Bitvavo, Tiingo]
+        [Coinbase, Okx, Kraken, Bybit, Bitget, Gate, Bitvavo, Hyperliquid, Tiingo]
     );
 }
 
@@ -158,6 +162,7 @@ fn each_venue_carries_as_many_markets_a_request_as_its_api_takes() {
         (Gate, Some(2_500)),
         (Mexc, Some(2_500)),
         (Bitvavo, Some(2_500)),
+        (Hyperliquid, Some(2_000)),
         (CoinGecko, Some(250)),
         (DexScreener, Some(30)),
         (Alpaca, Some(200)),
@@ -227,7 +232,7 @@ fn the_sources_whose_candles_are_held_are_the_ones_that_were_hand_listed() {
     let always = |seconds| Caching::Always(Duration::from_secs(seconds));
     assert_eq!(held(CoinGecko), always(120));
     assert_eq!(held(DexScreener), always(30));
-    for source in [Coinbase, Okx, Alpaca] {
+    for source in [Coinbase, Okx, Hyperliquid, Alpaca] {
         assert_eq!(held(source), always(0), "{source:?}");
     }
     assert_eq!(held(Tiingo), always(1), "drawn from the archive");

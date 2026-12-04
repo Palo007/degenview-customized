@@ -73,6 +73,7 @@ impl PreviewMarket {
                 | DataSource::Mexc
                 | DataSource::Bitvavo
                 | DataSource::BinanceUsdm
+                | DataSource::Hyperliquid
                 | DataSource::CoinGecko
                 | DataSource::DexScreener
                 | DataSource::Alpaca

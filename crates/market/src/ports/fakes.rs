@@ -7,7 +7,7 @@ use super::clock::Clock;
 use super::context::MarketContext;
 use super::credentials::Credentials;
 use super::diagnostics::Diagnostics;
-use super::http::{Error, Http, Pace, Request, Retry};
+use super::http::{Answer, Error, Http, Pace, Request, Retry};
 use super::ledger::RequestLedger;
 use crate::catalog::registry::Registry;
 use degenview_market_core::lock::lock;
@@ -27,11 +27,13 @@ pub struct Sent {
     pub retry: Retry,
     pub max_body_bytes: Option<u64>,
     pub pace: Option<Pace>,
+    /// What a POST carried; `None` for a GET.
+    pub body: Option<String>,
 }
 
 struct Route {
     fragment: String,
-    replies: VecDeque<Result<String, Error>>,
+    replies: VecDeque<Result<Answer, Error>>,
 }
 
 /// Answers by what the address contains. A route is tried in the order it was added, and each
@@ -46,7 +48,24 @@ pub struct FakeHttp {
 impl FakeHttp {
     /// The next request whose address contains `fragment` is answered `body`.
     pub fn on(&self, fragment: &str, body: &str) -> &Self {
-        self.reply(fragment, Ok(body.to_owned()))
+        self.on_raw(fragment, 200, body, &[])
+    }
+
+    /// The next request whose address contains `fragment` is answered with `status`, `body` and
+    /// these `Set-Cookie` values. [`Http::get`] reads a status from 400 up as a failure, as the
+    /// transport does; [`Http::get_raw`] gives the answer as it is.
+    pub fn on_raw(&self, fragment: &str, status: u16, body: &str, set_cookies: &[&str]) -> &Self {
+        self.reply(
+            fragment,
+            Ok(Answer {
+                status,
+                body: body.to_owned(),
+                set_cookies: set_cookies
+                    .iter()
+                    .map(|&cookie| cookie.to_owned())
+                    .collect(),
+            }),
+        )
     }
 
     /// The next request whose address contains `fragment` fails with `error`.
@@ -54,7 +73,7 @@ impl FakeHttp {
         self.reply(fragment, Err(error))
     }
 
-    fn reply(&self, fragment: &str, reply: Result<String, Error>) -> &Self {
+    fn reply(&self, fragment: &str, reply: Result<Answer, Error>) -> &Self {
         let mut routes = lock(&self.routes);
         match routes.iter_mut().find(|route| route.fragment == fragment) {
             Some(route) => route.replies.push_back(reply),
@@ -75,8 +94,8 @@ impl FakeHttp {
     }
 }
 
-impl Http for FakeHttp {
-    fn get(&self, request: &Request<'_>) -> Result<String, Error> {
+impl FakeHttp {
+    fn answer(&self, request: &Request<'_>, body: Option<&str>) -> Result<Answer, Error> {
         lock(&self.sent).push(Sent {
             url: request.url.to_owned(),
             headers: request
@@ -87,6 +106,7 @@ impl Http for FakeHttp {
             retry: request.retry,
             max_body_bytes: request.max_body_bytes,
             pace: request.pace,
+            body: body.map(str::to_owned),
         });
         lock(&self.routes)
             .iter_mut()
@@ -98,6 +118,24 @@ impl Http for FakeHttp {
                     request.url
                 )))
             })
+    }
+}
+
+impl Http for FakeHttp {
+    fn get(&self, request: &Request<'_>) -> Result<String, Error> {
+        let answer = self.answer(request, None)?;
+        match answer.status {
+            400.. => Err(Error::Status(answer.status)),
+            _ => Ok(answer.body),
+        }
+    }
+
+    fn get_raw(&self, request: &Request<'_>) -> Result<Answer, Error> {
+        self.answer(request, None)
+    }
+
+    fn post_json(&self, request: &Request<'_>, body: &str) -> Result<Answer, Error> {
+        self.answer(request, Some(body))
     }
 }
 

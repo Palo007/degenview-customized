@@ -35,7 +35,7 @@ const RELATED_LIMIT: usize = 6;
 
 /// The markets the picker lists, in the order the providers are asked (and so the order exchanges
 /// that list the same market appear in).
-pub const PROVIDERS: [DataSource; 17] = [
+pub const PROVIDERS: [DataSource; 18] = [
     DataSource::Binance,
     DataSource::BinanceUsdm,
     DataSource::Coinbase,
@@ -46,6 +46,7 @@ pub const PROVIDERS: [DataSource; 17] = [
     DataSource::Gate,
     DataSource::Mexc,
     DataSource::Bitvavo,
+    DataSource::Hyperliquid,
     DataSource::DexScreener,
     DataSource::CoinGecko,
     DataSource::Alpaca,
@@ -233,7 +234,8 @@ pub fn venue_group(source: DataSource) -> &'static str {
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::BinanceUsdm
-        | DataSource::Bitvavo => tr!("Crypto exchanges"),
+        | DataSource::Bitvavo
+        | DataSource::Hyperliquid => tr!("Crypto exchanges"),
         DataSource::DexScreener | DataSource::CoinGecko => tr!("DEX & aggregators"),
         DataSource::Alpaca
         | DataSource::TradingView
@@ -264,7 +266,8 @@ pub fn trading_kind(result: &SearchResult) -> &'static str {
         | DataSource::Bitget
         | DataSource::Gate
         | DataSource::Mexc
-        | DataSource::Bitvavo => tr!("Spot"),
+        | DataSource::Bitvavo
+        | DataSource::Hyperliquid => tr!("Spot"),
         DataSource::DexScreener => tr!("DEX"),
         DataSource::CoinGecko => tr!("Aggregate"),
         DataSource::BinanceUsdm => tr!("Perpetual"),
@@ -500,6 +503,7 @@ fn related_markets(asset: &str) -> Vec<SearchResult> {
         DataSource::Gate,
         DataSource::Mexc,
         DataSource::Bitvavo,
+        DataSource::Hyperliquid,
     ]
     .into_iter()
     .filter(|source| source.is_enabled())
@@ -719,6 +723,7 @@ mod tests {
             DataSource::Gate,
             DataSource::Mexc,
             DataSource::Bitvavo,
+            DataSource::Hyperliquid,
             DataSource::DexScreener,
             DataSource::CoinGecko,
             DataSource::Oanda,

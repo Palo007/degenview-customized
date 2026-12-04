@@ -30,6 +30,8 @@ impl Directory {
         let base = result.base_asset();
         let quote = result.quote_asset();
         match result.source {
+            // A third party's market may carry a coin's ticker without being that coin.
+            DataSource::Hyperliquid if result.source.is_builder_market(&result.full_symbol) => own,
             DataSource::Binance
             | DataSource::Coinbase
             | DataSource::Okx
@@ -39,8 +41,12 @@ impl Directory {
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::BinanceUsdm
-            | DataSource::Bitvavo => AssetNames {
-                base: own.base.or_else(|| self.coin(&base)),
+            | DataSource::Bitvavo
+            | DataSource::Hyperliquid => AssetNames {
+                base: own.base.or_else(|| {
+                    let multiple = result.source.multiple_of(&result.full_symbol);
+                    self.coin(multiple.as_deref().unwrap_or(&base))
+                }),
                 quote: own.quote.or_else(|| {
                     let quote = quote?;
                     currency_name(&quote)

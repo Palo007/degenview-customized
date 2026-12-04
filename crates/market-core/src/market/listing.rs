@@ -1,5 +1,5 @@
 //! A source and which of its markets: what decides the candle lengths, the stream and the request
-//! a market is served by. Binance, Bybit and Bitget list perpetuals; every other source is spot.
+//! a market is served by. Binance, Bybit, Bitget and Hyperliquid list perpetuals; every other source is spot.
 
 use crate::exchange::Market;
 use crate::market::bucket::FoldPlan;
@@ -83,6 +83,8 @@ mod tests {
                 | DataSource::BinanceUsdm
                 | DataSource::Bybit
                 | DataSource::Bitget => Market::Perpetual,
+                // Hyperliquid reads no suffix: any name that is not a spot pair's is a perpetual.
+                DataSource::Hyperliquid => Market::Perpetual,
                 _ => Market::Spot,
             };
             assert_eq!(listing.market, expected, "{source:?}");
