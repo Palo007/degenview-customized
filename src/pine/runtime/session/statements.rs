@@ -11,18 +11,14 @@ use crate::pine::syntax::ast::{
 };
 use crate::pine::{Diagnostic, DiagnosticCategory, SourceRange};
 
-/// What a `for` loop counts through. Its start and step are values; its end is an expression,
-/// which TradingView v6 evaluates again before every pass.
+/// What a `for` loop counts through, its bounds already evaluated.
 #[derive(Clone, Copy)]
 struct Counting<'s> {
     /// Where the loop starts in the source.
     at: usize,
     variable: &'s str,
     start: f64,
-    /// The end as written.
-    to: &'s Expression,
-    /// The end's value before the first pass, which fixes the direction.
-    first_stop: f64,
+    stop: f64,
     stride: f64,
     integral: bool,
 }
@@ -448,8 +444,7 @@ impl Session {
                 value: RuntimeValue::Void,
             });
         };
-        // Evaluated here for the direction, then before every pass (see `count`).
-        let Some(first_stop) = self.eval(to, context)?.number() else {
+        let Some(stop) = self.eval(to, context)?.number() else {
             return Ok(Step {
                 flow: Flow::Normal,
                 value: RuntimeValue::Void,
@@ -484,8 +479,7 @@ impl Session {
             at: range.start.offset,
             variable,
             start,
-            to,
-            first_stop,
+            stop,
             stride,
             integral,
         };
@@ -498,10 +492,6 @@ impl Session {
 
     /// The iterations of a `for` loop. As for every loop, its value is that of the last pass which
     /// ran to the end of the body: one cut short by `break` or `continue` gives none.
-    ///
-    /// The end is read before each pass, so a body that changes it lengthens or shortens the loop.
-    /// The direction stays the one the first value set, and an `na` end stops the loop (measured on
-    /// TradingView, 2026-12-03; start and step are read once).
     fn count(
         &mut self,
         counting: &Counting<'_>,
@@ -512,26 +502,18 @@ impl Session {
             at,
             variable,
             start,
-            to,
-            first_stop,
+            stop,
             stride,
             integral,
         } = *counting;
-        let direction = if first_stop >= start { 1.0 } else { -1.0 };
+        let direction = if stop >= start { 1.0 } else { -1.0 };
         let mut last = RuntimeValue::Void;
         let mut i = start;
-        loop {
-            let Some(stop) = self.eval(to, context)?.number() else {
-                break;
-            };
-            let within = if direction > 0.0 {
-                i <= stop
-            } else {
-                i >= stop
-            };
-            if !within {
-                break;
-            }
+        while if direction > 0.0 {
+            i <= stop
+        } else {
+            i >= stop
+        } {
             self.budget()?;
             self.set_variable(
                 variable,
