@@ -48,6 +48,8 @@ pub fn canonical(name: &str) -> Option<&'static str> {
         // Leaked once: the database hands out names it owns, and callers keep a `&'static str`.
         ZONES
             .available()
+            // Legacy abbreviations (`EST`, `CET`) are not zones a data source names.
+            .filter(|name| name.as_str().contains('/') || matches!(name.as_str(), "UTC" | "GMT"))
             .map(|name| {
                 let spelling: &'static str = Box::leak(name.as_str().to_owned().into_boxed_str());
                 (spelling.to_ascii_lowercase(), spelling)
