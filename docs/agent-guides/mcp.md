@@ -218,6 +218,10 @@ entry and `McpCommand::domain` arm), its arms in the app's `run_mcp_command` and
   `{i, t, name, side, note: "candidate"}` over the newest 20 bars, off by default to keep the answer small.
   Pivots, structure labels and divergences are tested not to change when later bars arrive
   (`model/analysis/lookahead_tests.rs`).
+  Some of that list is shared with other charts: each drawing function calls
+  `follow_shared_drawings` first (the app refreshes tabs after the MCP tick), `DrawingInfo::sync`
+  reports the mode, new drawings take the user's setting, and removal questions say what other
+  charts lose. See [Shared drawings](../drawing-tools.md#shared-drawings).
 - `degenview_get_candles` returns the market's own candles, not constructed bars. Indicator readings
   use the drawn bars (`ChartWorkspace::constructed_bars` for Heikin Ashi, Renko etc.), never raw
   candles.

@@ -106,12 +106,12 @@ fn every_new_kind_is_added_marked_listed_moved_and_cleared() {
     assert!(added.drawings.iter().all(|d| d.ai && d.editable));
 
     // The listing marks the AI ones, and `only_ai` leaves the user's own out.
-    let all = chart_drawings(&workspace, chart_id, false).unwrap();
+    let all = chart_drawings(&mut workspace, chart_id, false).unwrap();
     assert_eq!(all.total, kinds.len() + 1);
     let mine: Vec<_> = all.drawings.iter().filter(|d| !d.ai).collect();
     assert_eq!(mine.len(), 1);
     assert_eq!(mine[0].drawing_id, own.to_string());
-    let only = chart_drawings(&workspace, chart_id, true).unwrap();
+    let only = chart_drawings(&mut workspace, chart_id, true).unwrap();
     assert_eq!(only.total, kinds.len());
     assert!(only.drawings.iter().all(|d| d.ai));
 
@@ -150,7 +150,7 @@ fn every_new_kind_is_added_marked_listed_moved_and_cleared() {
     let cleared = clear_ai_drawings(&mut workspace, chart_id).unwrap();
     assert_eq!(cleared.status, DrawingsStatus::Removed);
     assert_eq!(cleared.drawing_ids.len(), kinds.len());
-    let left = chart_drawings(&workspace, chart_id, false).unwrap();
+    let left = chart_drawings(&mut workspace, chart_id, false).unwrap();
     assert_eq!(left.total, 1);
     assert_eq!(left.drawings[0].drawing_id, own.to_string());
     let again = clear_ai_drawings(&mut workspace, chart_id).unwrap();
@@ -243,7 +243,9 @@ fn a_question_to_draw_carries_what_it_would_draw_as_plain_data() {
     );
     // Asking changed nothing on the chart.
     assert_eq!(
-        chart_drawings(&workspace, chart_id, false).unwrap().total,
+        chart_drawings(&mut workspace, chart_id, false)
+            .unwrap()
+            .total,
         0
     );
 

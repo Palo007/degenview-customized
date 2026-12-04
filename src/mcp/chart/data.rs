@@ -11,11 +11,11 @@ use crate::mcp::chart::drawings::{
 };
 use crate::mcp::types::{
     CandleRange, CandleRow, CandleSummary, CandlesResult, DrawingAnchorInfo, DrawingInfo,
-    DrawingStyleInfo, DrawingsResult, PaneInfo,
+    DrawingStyleInfo, DrawingSync, DrawingsResult, PaneInfo,
 };
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::drawings::style::DrawingStyle;
-use crate::model::drawings::synced::{END_ID, FIRST_ID};
+use crate::model::drawings::synced::{END_ID, FIRST_ID, Reach};
 use crate::model::{Anchor, ChartType, Drawing, DrawingCommand, Tool};
 use degenview_market_core::calendar::civil_from_days;
 use degenview_market_core::{InstrumentId, Kline};
@@ -249,6 +249,11 @@ pub fn drawing_info_in(drawing: &Drawing, panes: &[PaneTarget]) -> Option<Drawin
         locked: drawing.locked(),
         hidden: drawing.hidden(),
         ai: drawing.ai(),
+        sync: match drawing.filing().and_then(|filing| filing.reach) {
+            None => DrawingSync::NoSync,
+            Some(Reach::Layout) => DrawingSync::Layout,
+            Some(Reach::Global) => DrawingSync::Global,
+        },
         editable: mcp_tool(Some(tool)).is_some() && !drawing.locked(),
         pane: drawing.pane().map(|pane| PaneInfo {
             instance_id: pane.instance.to_string(),
