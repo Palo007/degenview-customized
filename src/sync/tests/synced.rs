@@ -13,7 +13,7 @@ fn shared(n: u64, scope: Scope, price: f64) -> SyncedDrawing {
         id,
         scope,
         market: "BINANCE:BTCUSDT".into(),
-        z: n as f64,
+        z: n as i64,
         drawing: Drawing::build(
             Tool::Rectangle,
             id,
@@ -96,7 +96,7 @@ fn an_edit_beats_a_delete() {
     settle(&mut a, &mut b);
 
     remove(&a, std::slice::from_ref(&drawing));
-    drawing.z = 9.0;
+    drawing.z = 9;
     put(&b, std::slice::from_ref(&drawing));
     settle(&mut a, &mut b);
 
