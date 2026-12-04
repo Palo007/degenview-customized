@@ -11,7 +11,8 @@ use crate::model::Drawing;
 use crate::model::DrawingCommand;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::drawings::pane::{PaneRef, raw_pane_instance, raw_pane_ref};
-use crate::model::drawings::{apply_commands_at, groups, unix_now};
+use crate::model::drawings::patch::DrawingPatch;
+use crate::model::drawings::{apply_commands_at, unix_now};
 use crate::workspace::drawing::is_ruler;
 use degenview_market_core::InstrumentId;
 
@@ -74,14 +75,10 @@ impl ChartDrawings {
         self.shown.retain(|drawing| !is_ruler(drawing));
     }
 
-    /// Puts `drawings` on screen as an undo or redo does, and returns the ones kept that they
-    /// replace. Going back is an edit like any other: what it makes of the groups is the newest,
-    /// so a computer that has the undone claim does not redo it.
-    pub(in crate::workspace) fn put_back(&mut self, drawings: Vec<Drawing>) -> Vec<Drawing> {
-        let was = groups::claims(&self.shown);
-        let replaced = std::mem::replace(&mut self.shown, drawings);
-        groups::supersede(&was, &mut self.shown);
-        replaced.into_iter().filter(|d| !is_ruler(d)).collect()
+    /// Takes an edit of the drawings on screen back, and returns the step that redoes it; `None`
+    /// when nothing of it is left to take back.
+    pub(in crate::workspace) fn revert(&mut self, step: &DrawingPatch) -> Option<DrawingPatch> {
+        step.revert(&mut self.shown)
     }
 
     /// Everything drawn on the chart, market by market, rulers left out. `market` is the one on

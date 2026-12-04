@@ -14,6 +14,7 @@ pub mod label;
 pub mod layout;
 pub mod market;
 pub mod pane;
+pub mod patch;
 pub mod regression;
 pub mod style;
 pub mod template;
