@@ -1,15 +1,142 @@
-//! The drawings a chart keeps for each market it has shown.
+//! The drawings of one chart: the set of the market on screen and the sets of the markets it
+//! showed before.
 //!
-//! `Chart::drawings` is the set of the market on screen, so everything that draws, selects,
-//! edits or lists drawings sees that market's alone. The sets of the markets the chart showed
-//! before wait in `parked_drawings` and come back when it shows them again.
+//! [`ChartDrawings`] reads as the list of the market on screen, so everything that draws, selects,
+//! edits or lists drawings sees that market's alone. The sets of the other markets wait and come
+//! back when the chart shows them again. Nothing changes the list from outside: every write is one
+//! of the methods here.
 
 use super::Chart;
 use crate::model::Drawing;
+use crate::model::DrawingCommand;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::drawings::pane::{PaneRef, raw_pane_instance, raw_pane_ref};
+use crate::model::drawings::{apply_commands_at, groups, unix_now};
 use crate::workspace::drawing::is_ruler;
 use degenview_market_core::InstrumentId;
+
+/// See the [module](self).
+#[derive(Debug)]
+pub(in crate::workspace) struct ChartDrawings {
+    /// The drawings of the market on screen, bottom first.
+    shown: Vec<Drawing>,
+    /// The drawings of the markets the chart showed before, by market key.
+    parked: MarketDrawings,
+    /// The next id a drawing takes: one counter for every market, ids being unique per chart.
+    next_id: u64,
+}
+
+impl std::ops::Deref for ChartDrawings {
+    type Target = [Drawing];
+
+    fn deref(&self) -> &[Drawing] {
+        &self.shown
+    }
+}
+
+impl Default for ChartDrawings {
+    fn default() -> Self {
+        Self {
+            shown: Vec::new(),
+            parked: MarketDrawings::default(),
+            next_id: 1,
+        }
+    }
+}
+
+impl ChartDrawings {
+    /// The first id no drawing of this chart has had.
+    pub(in crate::workspace) fn next_id(&self) -> u64 {
+        self.next_id
+    }
+
+    /// Takes every id below `next` as used. The counter never goes back.
+    pub(in crate::workspace) fn reserve_ids(&mut self, next: u64) {
+        self.next_id = self.next_id.max(next);
+    }
+
+    /// Applies a batch of commands to the drawings on screen. Whether anything changed.
+    pub(in crate::workspace) fn apply(&mut self, commands: Vec<DrawingCommand>) -> bool {
+        apply_commands_at(&mut self.shown, commands, Some(unix_now()))
+    }
+
+    /// The drawings on screen that are kept: all but the rulers.
+    pub(in crate::workspace) fn without_rulers(&self) -> Vec<Drawing> {
+        self.shown
+            .iter()
+            .filter(|drawing| !is_ruler(drawing))
+            .cloned()
+            .collect()
+    }
+
+    /// A ruler is a measurement on screen, not a drawing to keep.
+    pub(in crate::workspace) fn drop_rulers(&mut self) {
+        self.shown.retain(|drawing| !is_ruler(drawing));
+    }
+
+    /// Puts `drawings` on screen as an undo or redo does, and returns the ones kept that they
+    /// replace. Going back is an edit like any other: what it makes of the groups is the newest,
+    /// so a computer that has the undone claim does not redo it.
+    pub(in crate::workspace) fn put_back(&mut self, drawings: Vec<Drawing>) -> Vec<Drawing> {
+        let was = groups::claims(&self.shown);
+        let replaced = std::mem::replace(&mut self.shown, drawings);
+        groups::supersede(&was, &mut self.shown);
+        replaced.into_iter().filter(|d| !is_ruler(d)).collect()
+    }
+
+    /// Everything drawn on the chart, market by market, rulers left out. `market` is the one on
+    /// screen.
+    fn stored(&self, market: &str) -> MarketDrawings {
+        let mut all = self.parked.clone();
+        all.put(market, self.without_rulers());
+        all
+    }
+
+    /// Replaces every set: the one of `market` goes on screen, the rest wait. A ruler on screen
+    /// stays, and ids already used stay taken.
+    fn set_stored(&mut self, market: &str, mut stored: MarketDrawings) {
+        if let Some(highest) = stored.highest_id() {
+            self.reserve_ids(highest + 1);
+        }
+        // The canvas paints this order: it has to be the one the Object tree shows.
+        stored.normalize();
+        self.shown.retain(is_ruler);
+        let mut shown = stored.take(market);
+        shown.append(&mut self.shown);
+        self.shown = shown;
+        self.parked = stored;
+    }
+
+    /// The market on screen changed from `from` to `to`: keeps what is drawn under the first and
+    /// brings back what was drawn on the second. A ruler measures the market it was drawn on, so
+    /// it goes.
+    fn switch_market(&mut self, from: &str, to: &str) {
+        self.drop_rulers();
+        let left = std::mem::replace(&mut self.shown, self.parked.take(to));
+        self.parked.put(from, left);
+    }
+
+    /// The list on screen, to edit in place.
+    pub(in crate::workspace) fn shown_mut(&mut self) -> &mut Vec<Drawing> {
+        &mut self.shown
+    }
+
+    /// The sets of the markets that are not on screen.
+    pub(in crate::workspace) fn parked(&self) -> &MarketDrawings {
+        &self.parked
+    }
+
+    /// The sets of the markets that are not on screen, to edit in place.
+    pub(in crate::workspace) fn parked_mut(&mut self) -> &mut MarketDrawings {
+        &mut self.parked
+    }
+
+    /// How many drawings wait for their market to be shown again.
+    #[cfg(test)]
+    fn parked_count(&self) -> usize {
+        self.parked.count()
+    }
+}
 
 impl Chart {
     /// What this chart's drawings are filed under: the market it shows now.
@@ -20,23 +147,14 @@ impl Chart {
     /// Everything drawn on the chart, market by market, rulers left out: what is saved, and what
     /// a layout is compared with.
     pub(in crate::workspace) fn stored_drawings(&self) -> MarketDrawings {
-        let mut all = self.parked_drawings.clone();
-        all.put(
-            &self.drawing_market(),
-            self.drawings
-                .iter()
-                .filter(|drawing| !is_ruler(drawing))
-                .cloned()
-                .collect(),
-        );
-        all
+        self.drawings.stored(&self.drawing_market())
     }
 
     /// The highest script instance any drawing of the chart names as its pane, the unreadable
     /// rows of a newer build included; 0 when none does.
     #[cfg(test)]
     pub(in crate::workspace) fn highest_pane_instance(&self) -> u64 {
-        highest_pane_instance(self.drawings.iter().chain(self.parked_drawings.all()))
+        highest_pane_instance(self.drawings.iter().chain(self.drawings.parked().all()))
     }
 
     /// Whether any drawing of the chart, shown or parked, names exactly `pane` (instance and
@@ -44,7 +162,7 @@ impl Chart {
     pub(in crate::workspace) fn names_pane(&self, pane: &PaneRef) -> bool {
         self.drawings
             .iter()
-            .chain(self.parked_drawings.all())
+            .chain(self.drawings.parked().all())
             .any(|drawing| names(drawing, pane))
     }
 
@@ -84,17 +202,16 @@ impl Chart {
     ) -> Vec<(String, usize, Drawing)> {
         let mut taken = Vec::new();
         let shown = self.drawing_market();
-        take_matching(&mut self.drawings, &shown, &wanted, &mut taken);
+        take_matching(self.drawings.shown_mut(), &shown, &wanted, &mut taken);
         let parked: Vec<String> = self
-            .parked_drawings
             .sets()
             .filter(|(_, set)| set.iter().any(&wanted))
             .map(|(market, _)| market.to_owned())
             .collect();
         for market in parked {
-            let mut set = self.parked_drawings.take(&market);
+            let mut set = self.drawings.parked_mut().take(&market);
             take_matching(&mut set, &market, &wanted, &mut taken);
-            self.parked_drawings.put(&market, set);
+            self.drawings.parked_mut().put(&market, set);
         }
         taken
     }
@@ -109,47 +226,30 @@ impl Chart {
         let shown = self.drawing_market();
         for (market, index, drawing) in removed {
             if *market == shown {
-                insert_at(&mut self.drawings, *index, drawing);
+                insert_at(self.drawings.shown_mut(), *index, drawing);
             } else {
-                let mut set = self.parked_drawings.take(market);
+                let mut set = self.drawings.parked_mut().take(market);
                 insert_at(&mut set, *index, drawing);
-                self.parked_drawings.put(market, set);
+                self.drawings.parked_mut().put(market, set);
             }
         }
     }
 
     /// Puts `stored` on the chart: the set of the market it shows becomes the drawings, the rest
     /// wait. A ruler on screen stays, and ids already used stay taken.
-    pub(in crate::workspace) fn set_stored_drawings(&mut self, mut stored: MarketDrawings) {
-        if let Some(highest) = stored.highest_id() {
-            self.next_drawing_id = self.next_drawing_id.max(highest + 1);
-        }
-        // The canvas paints this order: it has to be the one the Object tree shows.
-        stored.normalize();
+    pub(in crate::workspace) fn set_stored_drawings(&mut self, stored: MarketDrawings) {
         self.chart
             .raise_instance_floor(highest_pane_instance(stored.all()));
-        let rulers: Vec<_> = self
-            .drawings
-            .iter()
-            .filter(|drawing| is_ruler(drawing))
-            .cloned()
-            .collect();
-        self.drawings = stored.take(&self.drawing_market());
-        self.drawings.extend(rulers);
-        self.parked_drawings = stored;
+        let market = self.drawing_market();
+        self.drawings.set_stored(&market, stored);
     }
 
-    /// The chart shows another market than `from`, the key it showed: keeps what is drawn under
-    /// that key and brings back what was drawn on the market it shows now. A ruler measures the
-    /// market it was drawn on, so it goes.
+    /// The chart shows another market than `from`, the key it showed.
     pub(super) fn file_drawings(&mut self, from: &str) {
         let now = self.drawing_market();
-        if now == from {
-            return;
+        if now != from {
+            self.drawings.switch_market(from, &now);
         }
-        self.drawings.retain(|drawing| !is_ruler(drawing));
-        let shown = std::mem::replace(&mut self.drawings, self.parked_drawings.take(&now));
-        self.parked_drawings.put(from, shown);
     }
 }
 
@@ -215,8 +315,11 @@ mod tests {
 
     fn draw(workspace: &mut ChartWorkspace, chart: u64, id: u64) {
         let chart = workspace.charts.iter_mut().find(|c| c.id == chart).unwrap();
-        chart.drawings.push(rectangle(id, id as i64 * 100));
-        chart.next_drawing_id = chart.next_drawing_id.max(id + 1);
+        chart
+            .drawings
+            .shown_mut()
+            .push(rectangle(id, id as i64 * 100));
+        chart.drawings.reserve_ids(id + 1);
     }
 
     fn mint(workspace: &mut ChartWorkspace) -> u64 {
@@ -298,9 +401,9 @@ mod tests {
     fn a_drawing_never_takes_an_id_a_parked_set_holds() {
         let mut workspace = empty_workspace(3);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1, 7]);
-        workspace.charts[0].next_drawing_id = 8;
+        workspace.charts[0].drawings.reserve_ids(8);
         show(&mut workspace, chart, DataSource::Binance, "ETHUSDT");
-        assert!(workspace.charts[0].next_drawing_id >= 8);
+        assert!(workspace.charts[0].drawings.next_id() >= 8);
         let stored = workspace.charts[0].stored_drawings();
         assert_eq!(stored.highest_id(), Some(7));
     }
@@ -311,25 +414,28 @@ mod tests {
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1, 2]);
         show(&mut workspace, chart, DataSource::Binance, "BTCUSDT");
         assert_eq!(drawing_ids(&workspace, chart), [1, 2]);
-        assert_eq!(workspace.charts[0].parked_drawings.count(), 0);
+        assert_eq!(workspace.charts[0].drawings.parked_count(), 0);
     }
 
     #[test]
     fn a_ruler_stays_on_the_market_it_measured() {
         let mut workspace = empty_workspace(5);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
-        workspace.charts[0].drawings.push(Drawing::Ruler {
-            id: 9,
-            a: crate::model::Anchor {
-                time_ms: 0,
-                price: 1.0,
-            },
-            b: crate::model::Anchor {
-                time_ms: 10,
-                price: 2.0,
-            },
-            pane: None,
-        });
+        workspace.charts[0]
+            .drawings
+            .shown_mut()
+            .push(Drawing::Ruler {
+                id: 9,
+                a: crate::model::Anchor {
+                    time_ms: 0,
+                    price: 1.0,
+                },
+                b: crate::model::Anchor {
+                    time_ms: 10,
+                    price: 2.0,
+                },
+                pane: None,
+            });
         show(&mut workspace, chart, DataSource::Binance, "ETHUSDT");
         show(&mut workspace, chart, DataSource::Binance, "BTCUSDT");
         assert_eq!(drawing_ids(&workspace, chart), [1]);
@@ -354,7 +460,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [3]
         );
-        assert!(reopened.next_drawing_id >= 4);
+        assert!(reopened.drawings.next_id() >= 4);
 
         let mut workspace = empty_workspace(7);
         workspace.charts.push(reopened);

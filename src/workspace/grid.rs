@@ -634,7 +634,7 @@ impl ChartWorkspace {
                                                 &chart.drawings,
                                                 active_tool,
                                                 None,
-                                                chart.next_drawing_id,
+                                                chart.drawings.next_id(),
                                             )
                                             .with_pending_content(pending)
                                             .with_picture_work(place_now, replace_with)
@@ -779,7 +779,7 @@ impl ChartWorkspace {
                                             {
                                                 navigated = true;
                                             }
-                                            chart.next_drawing_id = frame.next_id;
+                                            let next_drawing_id = frame.next_id;
                                             if let Some(select) = frame.select {
                                                 drawing_select = Some((chart_id, select));
                                             }
@@ -820,6 +820,8 @@ impl ChartWorkspace {
                                             if !frame_commands.is_empty() {
                                                 drawing_commands.push((chart_id, frame_commands));
                                             }
+                                            // The frame borrowed the drawings until here.
+                                            chart.drawings.reserve_ids(next_drawing_id);
                                             if pointer.clicked {
                                                 action.focus_requested = true;
                                                 // A click that only shut a menu or popover

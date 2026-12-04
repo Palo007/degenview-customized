@@ -1284,7 +1284,7 @@ impl ChartWorkspace {
         let Some(time_ms) = time_ms else {
             return;
         };
-        let id = chart.next_drawing_id;
+        let id = chart.drawings.next_id();
         let chart_id = chart.id;
         let Some(drawing) = Drawing::build(
             crate::model::Tool::HorizontalLine,
@@ -1294,7 +1294,7 @@ impl ChartWorkspace {
         ) else {
             return;
         };
-        self.charts[index].next_drawing_id += 1;
+        self.charts[index].drawings.reserve_ids(id + 1);
         self.apply_drawing_commands(chart_id, vec![DrawingCommand::Add(drawing)]);
         self.tools.reveal_all();
         self.tools.select(chart_id, vec![id]);
@@ -1367,13 +1367,14 @@ impl ChartWorkspace {
                 })
                 .map(|instance| instance.pane_ref())
         };
-        let (drawings, skipped) = match clip.placed(log, chart.next_drawing_id, pane_map, position) {
-            Ok(placed) => (placed.drawings, placed.skipped),
-            Err(error) => {
-                self.say(error.to_string(), true);
-                return;
-            }
-        };
+        let (drawings, skipped) =
+            match clip.placed(log, chart.drawings.next_id(), pane_map, position) {
+                Ok(placed) => (placed.drawings, placed.skipped),
+                Err(error) => {
+                    self.say(error.to_string(), true);
+                    return;
+                }
+            };
         let ids: Vec<u64> = drawings.iter().map(Drawing::id).collect();
         let count = ids.len();
         if count == 0 {
@@ -1386,7 +1387,9 @@ impl ChartWorkspace {
             return;
         }
         let chart = &mut self.charts[index];
-        chart.next_drawing_id += count as u64;
+        chart
+            .drawings
+            .reserve_ids(chart.drawings.next_id() + count as u64);
         let commands = drawings.into_iter().map(DrawingCommand::Add).collect();
         self.apply_drawing_commands(chart_id, commands);
         // A paste while drawings are hidden would vanish; show them again.
@@ -1761,7 +1764,7 @@ impl ChartWorkspace {
                 label: &chart.symbol,
                 detail: chart.source.display_name(),
                 shown: &chart.drawings,
-                parked: &chart.parked_drawings,
+                parked: chart.drawings.parked(),
             })
             .collect();
         layout::list(&sources)
@@ -1782,7 +1785,7 @@ impl ChartWorkspace {
                     self.tools.deselect(id);
                 }
             } else if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == cut.chart) {
-                layout::remove_parked(&mut chart.parked_drawings, &cut.market, &cut.ids);
+                layout::remove_parked(chart.drawings.parked_mut(), &cut.market, &cut.ids);
                 self.layout.drawings_edited();
             }
         }

@@ -638,7 +638,8 @@ fn session_statistics_follow_their_chart_and_close_with_it() {
 fn removing_drawings_asks_first_then_is_one_undo_step() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = (1..=4).map(|id| rectangle(id, id as i64 * 100)).collect();
+    *rig.chart_mut(chart).drawings.shown_mut() =
+        (1..=4).map(|id| rectangle(id, id as i64 * 100)).collect();
     let context = rig.open(chart, 100.0);
     rig.run(context, Command::RemoveDrawings);
     assert_eq!(rig.workspace.tools.removal_asked(), Some(chart));
@@ -650,7 +651,7 @@ fn paste_from_the_menu_adds_new_drawings_as_one_undoable_step() {
     let mut rig = Rig::new();
     let source = rig.chart("BTCUSDT", 100.0);
     let target = rig.chart("ETHUSDT", 50.0);
-    rig.chart_mut(source).drawings = vec![rectangle(1, 1_000), rectangle(2, 2_000)];
+    *rig.chart_mut(source).drawings.shown_mut() = vec![rectangle(1, 1_000), rectangle(2, 2_000)];
     rig.workspace.tools.select(source, vec![1, 2]);
     rig.workspace.copy_selection(&rig.ctx);
     assert_eq!(rig.copied().len(), 1);
@@ -747,7 +748,7 @@ fn pasting_on_another_chart_of_the_same_market_keeps_time_and_price() {
     let target = rig.another_chart("BTCUSDT", 100.0);
     draw_plot(&mut rig, source, (0.0, 300.0));
     draw_plot(&mut rig, target, (0.0, 600.0));
-    rig.chart_mut(source).drawings = vec![rectangle(1, 3 * DAY)];
+    *rig.chart_mut(source).drawings.shown_mut() = vec![rectangle(1, 3 * DAY)];
 
     copy_and_paste(&mut rig, source, target);
 
@@ -761,7 +762,7 @@ fn pasting_on_the_chart_it_came_from_keeps_the_times_and_lands_a_little_higher()
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
     draw_plot(&mut rig, chart, (0.0, 300.0));
-    rig.chart_mut(chart).drawings = vec![rectangle(1, 3 * DAY)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![rectangle(1, 3 * DAY)];
 
     copy_and_paste(&mut rig, chart, chart);
 
@@ -781,7 +782,7 @@ fn pasting_on_another_market_keeps_the_place_on_screen() {
     draw_plot(&mut rig, source, (0.0, 300.0));
     // Twice the prices on the same height: 100 and 110 sat a third up the first plot.
     draw_plot(&mut rig, target, (1_000.0, 1_600.0));
-    rig.chart_mut(source).drawings = vec![rectangle(1, 3 * DAY)];
+    *rig.chart_mut(source).drawings.shown_mut() = vec![rectangle(1, 3 * DAY)];
 
     copy_and_paste(&mut rig, source, target);
 
@@ -804,7 +805,8 @@ fn pane_chart(rig: &mut Rig, symbol: &str, extra_instances: usize) -> (u64, Pane
 }
 
 fn copy_pane_rectangle(rig: &mut Rig, source: u64, pane: &PaneRef) -> String {
-    rig.chart_mut(source).drawings = vec![rectangle(1, 1_000).in_pane(Some(pane.clone()))];
+    *rig.chart_mut(source).drawings.shown_mut() =
+        vec![rectangle(1, 1_000).in_pane(Some(pane.clone()))];
     rig.workspace.tools.select(source, vec![1]);
     rig.workspace.copy_selection(&rig.ctx);
     rig.copied().remove(0)
@@ -878,7 +880,7 @@ fn a_pane_drawing_is_skipped_on_a_chart_without_its_indicator() {
 fn a_mixed_clip_over_the_price_chart_moves_the_price_drawing_only_in_value() {
     let mut rig = Rig::new();
     let (chart, pane) = pane_chart(&mut rig, "BTCUSDT", 0);
-    rig.chart_mut(chart).drawings = vec![
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![
         rectangle(1, 1_000),
         rectangle(2, 1_000).in_pane(Some(pane.clone())),
     ];
@@ -1055,7 +1057,7 @@ fn facts_count_what_the_menu_will_remove() {
     let chart = rig.chart("BTCUSDT", 100.0);
     {
         let chart = rig.chart_mut(chart);
-        chart.drawings = vec![
+        *chart.drawings.shown_mut() = vec![
             rectangle(1, 0),
             rectangle(2, 100),
             Drawing::Ruler {
@@ -1091,7 +1093,7 @@ fn facts_follow_the_clicked_chart_in_a_multi_chart_workspace() {
     let mut rig = Rig::new();
     let first = rig.chart("BTCUSDT", 100.0);
     let second = rig.chart("ETHUSDT", 50.0);
-    rig.chart_mut(first).drawings = vec![rectangle(1, 0)];
+    *rig.chart_mut(first).drawings.shown_mut() = vec![rectangle(1, 0)];
     let context = rig.open(second, 50.0);
     let facts = rig
         .workspace
@@ -1430,7 +1432,7 @@ fn the_template_list_is_read_once_when_a_background_menu_opens() {
 fn tree_rig() -> (Rig, u64) {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![rectangle(1, 100), rectangle(2, 200)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![rectangle(1, 100), rectangle(2, 200)];
     (rig, chart)
 }
 
@@ -1582,7 +1584,7 @@ fn a_drawing_dragged_in_the_tree_moves_in_the_stack_in_one_undo_step() {
     let (mut rig, chart) = tree_rig();
     // A drawing from a newer version sits between the rows: it is listed, and an `Unreadable`
     // counts as id 0 here, but it holds its place in the stored list like any other.
-    rig.chart_mut(chart).drawings = vec![
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![
         rectangle(1, 100),
         Drawing::Unreadable(serde_json::json!({"Spiral": {"id": 9}})),
         rectangle(2, 200),
@@ -1620,7 +1622,8 @@ fn the_tree_groups_renames_moves_and_deletes_a_selection() {
     use crate::model::drawings::groups::{self, Item, Place};
     use crate::ui::chart::object_tree::TreeAction;
     let (mut rig, chart) = tree_rig();
-    rig.chart_mut(chart).drawings = vec![rectangle(1, 100), rectangle(2, 200), rectangle(3, 300)];
+    *rig.chart_mut(chart).drawings.shown_mut() =
+        vec![rectangle(1, 100), rectangle(2, 200), rectangle(3, 300)];
     let act = |rig: &mut Rig, action| rig.workspace.apply_tree_action(&rig.ctx, chart, action);
     let names = |rig: &mut Rig| {
         rig.chart_mut(chart)
@@ -1874,7 +1877,10 @@ fn the_tree_can_delete_a_drawing_from_a_newer_version_and_nothing_else_touches_i
     use crate::ui::chart::object_tree::TreeAction;
     let (mut rig, chart) = tree_rig();
     let future = Drawing::Unreadable(serde_json::json!({"Spiral": {"id": 40, "blob": [1, 2]}}));
-    rig.chart_mut(chart).drawings.push(future.clone());
+    rig.chart_mut(chart)
+        .drawings
+        .shown_mut()
+        .push(future.clone());
     let stored = |rig: &mut Rig| -> Vec<u64> {
         rig.chart_mut(chart)
             .drawings
@@ -1940,7 +1946,7 @@ fn paste_is_greyed_until_drawings_are_copied_then_enabled() {
     let mut rig = Rig::new();
     let source = rig.chart("BTCUSDT", 100.0);
     let target = rig.chart("ETHUSDT", 50.0);
-    rig.chart_mut(source).drawings = vec![rectangle(1, 1_000)];
+    *rig.chart_mut(source).drawings.shown_mut() = vec![rectangle(1, 1_000)];
 
     let context = rig.open(target, 50.0);
     let paste = |rig: &Rig, context: &ChartContext| {
@@ -1967,7 +1973,7 @@ fn a_copy_stays_available_to_every_chart_and_tab_sharing_the_context() {
     // The copy lives in the egui context the app shares, not in one workspace.
     let mut first = Rig::new();
     let source = first.chart("BTCUSDT", 100.0);
-    first.chart_mut(source).drawings = vec![rectangle(1, 1_000)];
+    *first.chart_mut(source).drawings.shown_mut() = vec![rectangle(1, 1_000)];
     first.workspace.tools.select(source, vec![1]);
     first.workspace.copy_selection(&first.ctx);
 
@@ -2114,7 +2120,7 @@ fn a_pasted_link_waits_to_be_placed_in_the_middle_of_the_focused_chart() {
 fn a_card_opens_and_copies_its_link_only_when_asked() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![card(Tool::Post, 1, POST_LINK)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![card(Tool::Post, 1, POST_LINK)];
     assert!(rig.copied().is_empty());
     rig.workspace
         .link_requested(&rig.ctx, chart, 1, crate::ui::LinkRequest::Copy);
@@ -2139,7 +2145,7 @@ fn a_card_opens_and_copies_its_link_only_when_asked() {
 fn the_replace_sheet_survives_the_frame_that_follows_while_the_tool_is_the_cursor() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![card(Tool::Post, 1, POST_LINK)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![card(Tool::Post, 1, POST_LINK)];
     rig.workspace.tools.put_down();
     rig.workspace
         .link_requested(&rig.ctx, chart, 1, crate::ui::LinkRequest::Replace);
@@ -2169,7 +2175,7 @@ fn a_replaced_link_clears_the_old_preview_and_keeps_the_card() {
     if let Some(crate::model::Geometry::Card { card, .. }) = fetched.geometry_mut() {
         card.meta = Some(fetched_meta("Old"));
     }
-    rig.chart_mut(chart).drawings = vec![fetched];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![fetched];
     let other = crate::model::annotation::link_card::Link::parse(
         "https://x.com/other/status/1750000000000000001",
     )
@@ -2184,7 +2190,7 @@ fn a_replaced_link_clears_the_old_preview_and_keeps_the_card() {
 fn a_preview_is_not_fetched_until_the_service_is_allowed() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![card(Tool::Post, 1, POST_LINK)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![card(Tool::Post, 1, POST_LINK)];
     rig.workspace
         .link_requested(&rig.ctx, chart, 1, crate::ui::LinkRequest::Fetch);
     assert!(
@@ -2204,7 +2210,7 @@ fn a_preview_is_not_fetched_until_the_service_is_allowed() {
 fn a_placed_post_card_asks_for_its_preview_without_being_pressed() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![card(Tool::Post, 1, POST_LINK)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![card(Tool::Post, 1, POST_LINK)];
     rig.workspace.tools.select(chart, vec![1]);
     rig.workspace.preview_placed_card(&rig.ctx);
     // Not allowed yet: the one-time question comes first, and nothing is contacted.
@@ -2220,7 +2226,7 @@ fn a_card_that_already_has_its_preview_or_is_not_a_card_is_left_alone() {
     if let Some(crate::model::Geometry::Card { card, .. }) = fetched.geometry_mut() {
         card.meta = Some(fetched_meta("Already"));
     }
-    rig.chart_mut(chart).drawings = vec![fetched, rectangle(2, 5_000)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![fetched, rectangle(2, 5_000)];
     for ids in [vec![1], vec![2], vec![1, 2], vec![]] {
         rig.workspace.tools.select(chart, ids);
         rig.workspace.preview_placed_card(&rig.ctx);
@@ -2245,7 +2251,7 @@ fn the_choice_to_allow_previews_stays_on_this_mac() {
 fn a_fetched_preview_is_written_to_its_card_as_one_undo_step() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![card(Tool::Post, 1, POST_LINK)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![card(Tool::Post, 1, POST_LINK)];
     let (sender, receiver) = std::sync::mpsc::channel();
     rig.workspace.content.links.inbox = Some(receiver);
     sender
@@ -2271,7 +2277,7 @@ fn a_fetched_preview_is_written_to_its_card_as_one_undo_step() {
 fn a_preview_for_a_link_the_card_no_longer_has_is_dropped() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![card(Tool::Post, 1, POST_LINK)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![card(Tool::Post, 1, POST_LINK)];
     let (sender, receiver) = std::sync::mpsc::channel();
     rig.workspace.content.links.inbox = Some(receiver);
     sender
@@ -2295,7 +2301,7 @@ fn a_failed_fetch_says_why_and_leaves_the_card_alone() {
     use crate::service::annotation::link_fetch::FetchError;
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
-    rig.chart_mut(chart).drawings = vec![card(Tool::Post, 1, POST_LINK)];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![card(Tool::Post, 1, POST_LINK)];
     let (sender, receiver) = std::sync::mpsc::channel();
     rig.workspace.content.links.inbox = Some(receiver);
     sender
@@ -2324,7 +2330,7 @@ fn replacing_the_link_of_a_card_drops_the_preview_of_the_old_one() {
         card.meta = Some(fetched_meta("Old"));
         card.size = [400.0, 200.0];
     }
-    rig.chart_mut(chart).drawings = vec![drawing];
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![drawing];
     let other = crate::model::annotation::link_card::Link::parse(
         "https://x.com/other/status/1750000000000000001",
     )
@@ -2364,8 +2370,8 @@ fn rsi_chart(rig: &mut Rig) -> u64 {
     let chart = rig.chart("BTCUSDT", 100.0);
     let card = rig.chart_mut(chart);
     card.chart.add_pine_instance(None, "RSI", "//@version=6");
-    card.drawings = vec![rectangle(1, 0), in_rsi(rectangle(2, 100))];
-    card.parked_drawings.put(
+    *card.drawings.shown_mut() = vec![rectangle(1, 0), in_rsi(rectangle(2, 100))];
+    card.drawings.parked_mut().put(
         "binance:ETHUSDT",
         vec![rectangle(10, 0), in_rsi(rectangle(3, 200))],
     );
@@ -2374,7 +2380,8 @@ fn rsi_chart(rig: &mut Rig) -> u64 {
 
 fn parked_ids(rig: &mut Rig, chart: u64, market: &str) -> Vec<u64> {
     rig.chart_mut(chart)
-        .parked_drawings
+        .drawings
+        .parked()
         .get(market)
         .iter()
         .map(Drawing::id)
@@ -2444,7 +2451,7 @@ fn removing_all_indicators_takes_the_pane_drawings_of_every_script_in_one_step()
     let chart = rsi_chart(&mut rig);
     let card = rig.chart_mut(chart);
     card.chart.add_pine_instance(None, "MACD", "//@version=6");
-    card.drawings.push(
+    card.drawings.shown_mut().push(
         rectangle(4, 300).in_pane(Some(crate::model::drawings::pane::PaneRef::new(2, "MACD"))),
     );
     let steps = rig.workspace.history.steps();
@@ -2465,8 +2472,8 @@ fn removing_an_indicator_without_pane_drawings_records_the_plain_step() {
     let mut rig = Rig::new();
     let chart = rsi_chart(&mut rig);
     let card = rig.chart_mut(chart);
-    card.drawings = vec![rectangle(1, 0)];
-    card.parked_drawings = Default::default();
+    *card.drawings.shown_mut() = vec![rectangle(1, 0)];
+    *card.drawings.parked_mut() = Default::default();
     let steps = rig.workspace.history.steps();
     assert!(rig.workspace.remove_pine_instance_from(chart, 1));
     assert_eq!(rig.workspace.history.steps(), steps + 1);
@@ -2525,7 +2532,7 @@ fn an_orphan_with_the_same_instance_id_but_another_script_is_kept() {
     let chart = rig.chart("BTCUSDT", 100.0);
     let card = rig.chart_mut(chart);
     card.chart.add_pine_instance(None, "MACD", "//@version=6");
-    card.drawings = vec![
+    *card.drawings.shown_mut() = vec![
         in_rsi(rectangle(1, 0)),
         rectangle(2, 100).in_pane(Some(crate::model::drawings::pane::PaneRef::new(1, "MACD"))),
     ];
@@ -2610,7 +2617,7 @@ fn moving_a_line_keeps_the_alerts_choice_to_follow_it_past_its_end() {
     let mut rig = Rig::new();
     let chart = rig.chart("BTCUSDT", 100.0);
     let anchor = |time_ms, price| Anchor { time_ms, price };
-    rig.chart_mut(chart).drawings = vec![
+    *rig.chart_mut(chart).drawings.shown_mut() = vec![
         Drawing::build(
             Tool::TrendLine,
             1,
@@ -2698,7 +2705,6 @@ fn the_pills_write_the_remembered_size_compactly() {
     assert_eq!(rig.workspace.charts[0].chart.paper.order_size, "1.5K");
 }
 
-
 #[test]
 fn removing_a_layout_symbol_is_one_undoable_step_and_a_parked_one_is_dropped_for_good() {
     use crate::model::drawings::layout::Removal;
@@ -2707,7 +2713,8 @@ fn removing_a_layout_symbol_is_one_undoable_step_and_a_parked_one_is_dropped_for
     let market = rig.chart_mut(chart).drawing_market();
     let kept = rig.chart_mut(chart).drawings.clone();
     rig.chart_mut(chart)
-        .parked_drawings
+        .drawings
+        .parked_mut()
         .put("coinbase:ETH-USD", kept.clone());
     let steps = rig.workspace.history.steps();
     rig.workspace
