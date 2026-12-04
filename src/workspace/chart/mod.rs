@@ -530,7 +530,7 @@ impl Chart {
                 cadence
             };
         }
-        if self.source.bars_are_settled(now_ms) {
+        if self.source.bars_are_settled(&self.symbol, now_ms) {
             cadence.max(SETTLED_POLL)
         } else {
             cadence
