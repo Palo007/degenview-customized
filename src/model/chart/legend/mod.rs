@@ -142,7 +142,7 @@ pub fn built_in_row(
         visible,
         pending: false,
         mark: None,
-        has_settings: kind == BuiltIn::Ema,
+        has_settings: matches!(kind, BuiltIn::Ema | BuiltIn::Volume),
         has_source: false,
     }
 }
