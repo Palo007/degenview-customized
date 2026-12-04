@@ -7,6 +7,7 @@ use crate::model::overlay::{OverlayCommand, OverlayId};
 use crate::model::pine::bundled::BundledIndicator;
 use crate::model::pine::script::LocalScript;
 use crate::model::{EMA_PERIODS, IndicatorConfig};
+use crate::pine::syntax::token::{Diagnostic, SourceRange};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::{self, size};
@@ -62,7 +63,8 @@ struct Item {
     kind: Kind,
     title: String,
     visible: bool,
-    error: bool,
+    /// Why the last run failed, as the warning mark's tooltip says it.
+    error: Option<String>,
     /// The script is still running and has been for a while, or waits for its inputs.
     busy: bool,
     /// The script waits for its inputs and is not on the chart yet: it can only be taken off.
@@ -107,7 +109,7 @@ fn items(config: &IndicatorConfig, card: &ChartCard) -> Vec<Item> {
         kind: Kind::Script(pending.id),
         title: pending.name.clone(),
         visible: true,
-        error: false,
+        error: None,
         busy: true,
         pending: true,
     });
@@ -117,7 +119,8 @@ fn items(config: &IndicatorConfig, card: &ChartCard) -> Vec<Item> {
         visible: instance.visible,
         error: card
             .pine_status(instance.id)
-            .is_some_and(|status| status.error.is_some()),
+            .and_then(|status| status.error)
+            .map(error_tip),
         busy: card.pine_busy(instance.id, now),
         pending: false,
     });
@@ -128,11 +131,33 @@ fn items(config: &IndicatorConfig, card: &ChartCard) -> Vec<Item> {
             kind: Kind::BuiltIn(kind),
             title: kind.chip_title(config),
             visible: !kind.hidden(config),
-            error: false,
+            error: None,
             busy: false,
             pending: false,
         });
     waiting.chain(scripts).chain(built_ins).collect()
+}
+
+/// What the warning mark says when the pointer is on it: where the script failed and why. A
+/// failure with no message still says so, so the mark never has an empty tooltip.
+fn error_tip(error: &Diagnostic) -> String {
+    let message = error.message.trim();
+    let message = if message.is_empty() {
+        tr!("Script stopped with an error").to_owned()
+    } else {
+        message.to_owned()
+    };
+    // A failure with no place in the source (a timeout, a missing resource) has the zero range.
+    let start = error.range.start;
+    let mut tip = if start.line == 0 || error.range == SourceRange::ZERO {
+        message
+    } else {
+        tr!("Line {line}: {message}", line = start.line, message = message)
+    };
+    if !error.code.trim().is_empty() {
+        tip.push_str(&format!(" ({})", error.code.trim()));
+    }
+    tip
 }
 
 /// Which script's settings popover is up, as (chart id, instance id), so its chip keeps its
@@ -189,7 +214,7 @@ impl Item {
             kind,
             title: title.to_owned(),
             visible,
-            error: false,
+            error: None,
             busy: false,
             pending: false,
         }
@@ -197,7 +222,7 @@ impl Item {
 
     /// The mark beside the name: a failure outranks a run in progress.
     fn mark(&self) -> Option<Mark> {
-        if self.error {
+        if self.error.is_some() {
             Some(Mark::Warning)
         } else if self.busy {
             Some(Mark::Busy)
@@ -515,10 +540,15 @@ fn row(
             chip_description(item)
         },
     );
-    let name_response = if item.has_settings() {
-        name_response.on_hover_text(tr!("Edit {title}", title = item.title))
-    } else {
-        name_response
+    let name_response = match (item.has_settings(), &item.error) {
+        (true, Some(error)) => name_response.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!("Edit {title}", title = item.title),
+            error
+        )),
+        (true, None) => name_response.on_hover_text(tr!("Edit {title}", title = item.title)),
+        (false, Some(error)) => name_response.on_hover_text(error),
+        (false, None) => name_response,
     };
     // The row answers a right click as one, though the name lies over it.
     let clicks = body.clone().union(name_response.clone());
@@ -551,6 +581,17 @@ fn row(
     if let Some(mark) = item.mark() {
         x += SPACING;
         mark.paint(ui, pos2(x + mark.size() / 2.0, rect.center().y));
+        // The warning says why the script failed; the whole row height answers the pointer, as
+        // the mark itself is too small to find.
+        if let (Mark::Warning, Some(error)) = (mark, &item.error) {
+            let hit = Rect::from_min_size(
+                pos2(x - SPACING / 2.0, rect.top()),
+                vec2(mark.size() + SPACING, ROW_HEIGHT),
+            );
+            let response = ui.interact(hit, id.with("error"), Sense::hover());
+            crate::ui::accessibility::label_as(response, egui::WidgetType::Label, error.clone())
+                .on_hover_text(error);
+        }
         x += mark.size();
     }
     if controls {
@@ -1040,9 +1081,29 @@ mod tests {
         item.busy = true;
         assert!(item.mark() == Some(Mark::Busy));
         assert_eq!(item.mark_room(), SPACING + 10.0);
-        item.error = true;
+        item.error = Some("Line 3: boom".to_owned());
         assert!(item.mark() == Some(Mark::Warning));
         assert_eq!(item.mark_room(), SPACING + 9.0);
+    }
+
+    #[test]
+    fn the_warning_tip_says_where_and_why_and_is_never_empty() {
+        use crate::pine::syntax::token::DiagnosticCategory;
+        let mut error = Diagnostic::error(
+            "PINE-RT-001",
+            DiagnosticCategory::Runtime,
+            "Index 5 is out of bounds",
+            SourceRange::ZERO,
+        );
+        assert_eq!(error_tip(&error), "Index 5 is out of bounds (PINE-RT-001)");
+        error.range.start.line = 12;
+        assert_eq!(
+            error_tip(&error),
+            "Line 12: Index 5 is out of bounds (PINE-RT-001)"
+        );
+        error.message = "  ".into();
+        error.code = String::new();
+        assert_eq!(error_tip(&error), "Line 12: Script stopped with an error");
     }
 
     #[test]
