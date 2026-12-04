@@ -117,6 +117,11 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
     Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, DEXScreener, CoinGecko, Alpaca, TradingView, Yahoo Finance." A plain miss reads
     "Nothing matches “zzz”. Searched:
     …" with the venues asked (the pull-down's one, or the tab's). Return on no result does nothing.
+  - **A builder's dex is not a venue.** Hyperliquid writes the markets of a third party's dex
+    `dex:TICKER` (`io:AAPL`, `xyz:SP500`), and which dexes exist is not known to the parser, so for
+    an unknown prefix Hyperliquid is asked for the whole text (`Lookup::query_for`). When it lists
+    a market of that dex, the list holds those alone and says nothing about the prefix;
+    `HYPERLIQUID:io:AAPL` works as any served prefix does.
     Two sources are never merged into one row.
 - **Rows** sit on shared columns (`columns.rs`, computed once per list): artwork, the market as its
   exchange names it over its pair (`BTC / USDT`), **Description**, **Venue** (logo, exchange, kind) and
