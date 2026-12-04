@@ -582,6 +582,9 @@ pub fn symbol_info(symbol_key: &str) -> SymbolInfo {
             .to_owned(),
         base_currency: None,
         grid: source.map_or(Grid::Utc, |source| source.market_grid(ticker)),
+        data_delay_ms: source
+            .and_then(|source| source.data_delay(ticker))
+            .map_or(0, |delay| delay.as_millis() as i64),
         ..SymbolInfo::default()
     }
 }
