@@ -28,4 +28,5 @@ pub mod table;
 pub mod template;
 pub mod tree_select;
 pub mod type_ahead;
+pub mod value_format;
 pub mod viewport;
