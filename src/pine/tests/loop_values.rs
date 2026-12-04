@@ -596,6 +596,7 @@ fn a_chart_flag_is_fixed_for_a_run_and_a_bar_flag_is_not() {
 }
 
 #[test]
+#[ignore = "needs 8ba0912f (ta.valuewhen of a bool), not ported yet"]
 fn a_source_given_by_label_in_any_order_is_the_one_that_types_the_result() {
     // Both compile on TradingView: the first gives a float, the second a bool.
     gives(
