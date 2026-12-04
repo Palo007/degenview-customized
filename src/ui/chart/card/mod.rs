@@ -32,7 +32,7 @@ use crate::service::provider_message;
 use crate::ui::alert::lines;
 use crate::ui::chart::buttons::{self, PaneAction};
 use crate::ui::chart::canvas::{self, CanvasStyle};
-use crate::ui::chart::indicator_strip;
+use crate::ui::chart::indicator_action;
 use crate::ui::chart::price_text;
 use crate::ui::chart::scale_menu;
 use crate::ui::chart::series::{self, SeriesFrame};
@@ -103,8 +103,7 @@ pub struct ChartCardAction {
     pub settings_requested: bool,
     /// CoinMarketCap charts have no settings sheet, so removal lives in the header.
     pub remove_requested: bool,
-    pub indicator_action: Option<indicator_strip::Action>,
-    /// A header SELL / BUY pill was clicked: place a market order on that side (one-click rules).
+    /// A header SELL / BUY pill was clicked: open the order ticket on that side.
     pub quick_trade: Option<PaperOrderSide>,
     /// The size between the header pills was clicked: open the order ticket.
     pub quick_size: bool,
@@ -187,13 +186,13 @@ pub struct ChartPointer {
     pub hover_pane: Option<(crate::model::drawings::pane::PaneRef, Anchor)>,
     /// The chart's plot area, once allocated.
     pub rect: Option<Rect>,
-    /// What a control on the overlay card asked for.
-    pub overlay_action: Option<indicator_strip::Action>,
-    /// The pointer is on the overlay card, which takes it from the plot.
+    /// What a control on the overlay card or the indicator legend asked for.
+    pub overlay_action: Option<indicator_action::Action>,
+    /// The pointer is on the overlay card or the legend, which take it from the plot.
     pub on_overlay_card: bool,
     /// A dragged input handle was released: the script's new inputs (never dropped for an
     /// `overlay_action` of the same frame).
-    pub input_move: Option<indicator_strip::Action>,
+    pub input_move: Option<indicator_action::Action>,
     /// An input pick ended this frame: the values, or cancelled.
     pub input_pick: Option<InputPickEnd>,
 }
@@ -437,9 +436,9 @@ pub struct ChartCard {
     maximized_main: bool,
     /// The indicator picked on the plot (click), for the legend row and the plot to show it and
     /// for Delete to remove. View state, not saved.
-    selected_indicator: Option<indicator_strip::Kind>,
+    selected_indicator: Option<indicator_action::Kind>,
     /// The indicator the pointer was on at the last frame, if it may pick one.
-    hovered_indicator: Option<indicator_strip::Kind>,
+    hovered_indicator: Option<indicator_action::Kind>,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
     /// Every pane the last frame laid out, top to bottom: the market panes, then the scripts'.
@@ -514,6 +513,14 @@ pub struct ChartCard {
     setup: SetupView,
     setup_events: Vec<SetupEvent>,
     declarations: Declarations,
+    /// The indicator legend: folded away by its toggle, where it took the pointer last frame, the
+    /// indicator menu it asked for, and the script whose settings are up.
+    legend_collapsed: bool,
+    legend_covered: Vec<Rect>,
+    #[cfg(test)]
+    legend_toggle: Option<Rect>,
+    indicator_menu: Option<(IndicatorKey, Pos2)>,
+    configuring: Option<u64>,
     /// The highest instance id this card has given out.
     last_instance_id: u64,
     /// The script whose points show.
@@ -645,6 +652,12 @@ impl Default for ChartCard {
             setup: SetupView::default(),
             setup_events: Vec::new(),
             declarations: Declarations::default(),
+            legend_collapsed: false,
+            legend_covered: Vec::new(),
+            #[cfg(test)]
+            legend_toggle: None,
+            indicator_menu: None,
+            configuring: None,
             last_instance_id: 0,
             marked: None,
             marker_drag: None,
@@ -1090,6 +1103,7 @@ mod frame;
 mod header;
 mod indicator_pick;
 mod indicator_tags;
+mod legend;
 mod legend_change;
 mod live_overlays;
 mod navigation;
@@ -1167,6 +1181,8 @@ mod drawing_tests;
 #[cfg(test)]
 mod price_scale_tests;
 
+#[cfg(test)]
+mod legend_tests;
 #[cfg(test)]
 mod market_switch_tests;
 

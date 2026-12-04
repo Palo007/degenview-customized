@@ -530,10 +530,8 @@ fn a_bars_colour_follows_the_reference_the_painted_type_colours_from() {
 /// The x positions along a header's middle where a press lands on a SELL or BUY pill (paper or
 /// live), as `(leftmost, rightmost)`.
 fn pill_span(card: &ChartCard, width: f32) -> (f32, f32) {
-    use crate::model::IndicatorConfig;
     use crate::ui::render_tests::Screen;
     let _restore = theme::RestoreDefaultTheme;
-    let indicators = IndicatorConfig::default();
     let candles = [candle(64_000.0, 64_348.0)];
     let mut screen = Screen::new(Vec2::new(width, 60.0));
     // A press lands within a few points of a widget by default: only its own rect counts here.
@@ -563,7 +561,6 @@ fn pill_span(card: &ChartCard, width: f32) -> (f32, f32) {
                             ui,
                             "BTC-USD",
                             DataSource::Coinbase,
-                            &indicators,
                             &candles,
                             false,
                             false,
@@ -687,8 +684,137 @@ fn only_a_price_series_has_a_timeframe_after_its_name() {
         exchange: Some("NASDAQ".to_owned()),
     }));
     assert_eq!(card.header_name("BTCUSDT", DataSource::Binance), "BTCUSDT");
-    assert_eq!(
-        card.header_context(DataSource::Binance).as_deref(),
-        Some("1h")
+    assert_eq!(card.header_contexts(DataSource::Binance), ["1h"]);
+}
+
+/// Pictures of a stock's header from wide to tight, to look at by hand: `DEGENVIEW_GALLERY_DIR`
+/// names the folder.
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_the_stock_header() {
+    for width in [900, 450, 400, 360, 320, 260] {
+        let (screen, output) = stock_header_frame(width as f32, "MSFT", "Microsoft Corporation");
+        let mut screen = screen;
+        screen.save(&format!("stock-header-{width}"), output);
+    }
+}
+
+/// The words the header paints for a stock whose company is known, in a card `width` wide.
+fn stock_header_words(width: f32) -> (Vec<String>, Vec<String>) {
+    use crate::ui::render_tests::Screen;
+    let (_, output) = stock_header_frame(width, "MSFT", "Microsoft Corporation");
+    (Screen::words(&output), Screen::truncated_text(&output))
+}
+
+fn stock_header_frame(
+    width: f32,
+    ticker: &str,
+    company: &str,
+) -> (crate::ui::render_tests::Screen, egui::FullOutput) {
+    use crate::ui::render_tests::Screen;
+    use degenview_market::venue::search::StockListing;
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::DAY_1);
+    card.set_listing(Some(StockListing {
+        company: company.to_owned(),
+        exchange: Some("NASDAQ".to_owned()),
+    }));
+    let bar = candle(258.50, 266.10);
+    let candles = [bar.clone()];
+    card.bar_change = BarChange::new(&bar, Some(258.50), theme::UP);
+    let mut screen = Screen::new(egui::vec2(width, 60.0));
+    let mut output = None;
+    for _ in 0..3 {
+        output = Some(screen.run(Vec::new(), |ui| {
+            card.header(
+                ui,
+                ticker,
+                DataSource::Alpaca,
+                &candles,
+                false,
+                false,
+                &[],
+                &mut ChartCardAction::default(),
+                1,
+            );
+        }));
+    }
+    (screen, output.expect("ran"))
+}
+
+#[test]
+fn a_stock_headers_suffix_gives_way_before_its_name_is_cut() {
+    // Narrowing the card: the full suffix, then the timeframe alone, then nothing, and the name is
+    // cut only once nothing follows it.
+    let mut stage = 0;
+    let mut seen = [false; 4];
+    for width in (200..=900).rev().step_by(10) {
+        let (words, cut) = stock_header_words(width as f32);
+        let has = |text: &str| words.iter().any(|word| word == text);
+        let now = if has("1D · NASDAQ") {
+            0
+        } else if has("1D") {
+            1
+        } else {
+            2
+        };
+        assert!(now >= stage, "the suffix came back at {width}: {words:?}");
+        stage = now;
+        seen[now] = true;
+        if now < 2 {
+            assert!(
+                cut.is_empty(),
+                "the name was cut beside its suffix at {width}"
+            );
+        }
+        if !cut.is_empty() {
+            seen[3] = true;
+        }
+    }
+    assert_eq!(seen, [true; 4], "every stage shows at some width: {seen:?}");
+}
+
+#[test]
+fn the_headers_change_follows_the_title_and_wraps_under_it_on_a_narrow_card() {
+    use crate::ui::render_tests::Screen;
+    // Whether the change is on the price's row, under the title.
+    let below_title = |width: f32| {
+        let (_, output) = stock_header_frame(width, "MSFT", "Microsoft Corporation");
+        let top = |word: &str| {
+            Screen::position_of(&output, word)
+                .unwrap_or_else(|| panic!("{word} is lost at {width}"))
+                .y
+        };
+        (top("+7.60 (+2.94%)") - top("$266.10")).abs() < 4.0
+    };
+    assert!(!below_title(900.0), "beside the title");
+    assert!(below_title(360.0), "beside the price");
+}
+
+#[test]
+fn a_forex_pairs_change_is_written_to_the_places_it_is_quoted_in() {
+    use crate::ui::render_tests::Screen;
+    let mut card = ChartCard::default();
+    let bar = candle(1.14000, 1.14123);
+    let candles = [bar.clone()];
+    card.bar_change = BarChange::new(&bar, Some(1.14000), theme::UP);
+    let mut screen = Screen::new(egui::vec2(700.0, 60.0));
+    let output = screen.run(Vec::new(), |ui| {
+        card.header(
+            ui,
+            "eurusd",
+            DataSource::Tiingo,
+            &candles,
+            false,
+            false,
+            &[],
+            &mut ChartCardAction::default(),
+            1,
+        );
+    });
+    let words = Screen::words(&output);
+    assert!(
+        words.iter().any(|word| word == "+0.00123 (+0.11%)"),
+        "{words:?}"
     );
 }

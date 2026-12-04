@@ -8,7 +8,7 @@ use crate::model::drawings::ghost::Ghost;
 use crate::model::tab::link::LinkColor;
 use crate::model::tab::title::{MAX_CUSTOM_TITLE_CHARS, TabChart};
 use crate::model::watchlist::WatchlistInstrument;
-use crate::model::{BuiltIn, ChartColumn, ChartSyncSettings, Drawing, DrawingCommand};
+use crate::model::{ChartColumn, ChartSyncSettings, Drawing, DrawingCommand};
 use crate::service::live::LiveFeed;
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::SharedStore;
@@ -233,7 +233,7 @@ pub struct ChartWorkspace {
     /// A script whose time and price inputs are being clicked on a chart before it is added.
     pending_script_add: Option<pine::input_pick::PendingScriptAdd>,
     /// The indicator selected from its chip, and its chart.
-    selected_indicator: Option<(u64, crate::ui::chart::indicator_strip::Kind)>,
+    selected_indicator: Option<(u64, crate::ui::chart::indicator_action::Kind)>,
     /// What lay over the charts when the last frame ended: what the user saw as they pressed.
     over_charts: grid::OverCharts,
     /// The settings dialog of the Volume indicator, up for one chart.
@@ -829,7 +829,7 @@ impl ChartWorkspace {
             match self.indicator_picker.show(&ctx, target.as_ref()) {
                 Some(indicator_picker::Output::Apply { action, .. }) => {
                     if let Some(chart_id) = self.resolved_focused_id() {
-                        if matches!(action, ui::chart::indicator_strip::Action::ConfigureVolume) {
+                        if matches!(action, ui::chart::indicator_action::Action::ConfigureVolume) {
                             self.toggle_volume_dialog(chart_id);
                         } else {
                             self.apply_indicator_action(chart_id, &action);
@@ -1154,6 +1154,7 @@ mod tests {
                     image_url: None,
                     card: None,
                     overlays: Default::default(),
+                    legend_collapsed: false,
                 },
                 PersistedChart {
                     timeframe: None,
@@ -1201,6 +1202,7 @@ mod tests {
                     image_url: None,
                     card: None,
                     overlays: Default::default(),
+                    legend_collapsed: false,
                 },
             ],
             columns: vec![ChartColumn::new(10, vec![1]), ChartColumn::new(11, vec![2])],

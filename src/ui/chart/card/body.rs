@@ -240,7 +240,9 @@ impl ChartCard {
         // under it. An armed tool comes first, as it does over everything else on the plot.
         let on_marker = self.marker_has_pointer(ui.ctx())
             && self.markers_take_pointer(drawing.tool, layout.main_visible, replay.selecting);
-        let held = on_marker || self.pointer_is_held(layout.main_visible, replay.selecting);
+        let held = on_marker
+            || self.legend_has_pointer(ui.ctx())
+            || self.pointer_is_held(layout.main_visible, replay.selecting);
         let zooming = self.zoom_is_live(layout.main_visible, replay.selecting);
         // A script's point being picked takes the clicks: nothing is drawn or selected.
         let picking = self.picking_point(drawing.tool, replay.selecting || held || zooming);
@@ -676,6 +678,7 @@ impl ChartCard {
             constructed: constructed.as_deref(),
             outputs: &outputs,
             indicators,
+            scripts: None,
             countdown: self.countdown,
             extended: self.shown_extended_quote(),
         };
@@ -764,6 +767,7 @@ impl ChartCard {
             input_move: None,
             events: Default::default(),
             markers_enabled,
+            legend: Default::default(),
         };
         self.paint_frame(
             &painter,
@@ -802,6 +806,7 @@ impl ChartCard {
             input_cancelled,
             input_move,
             events,
+            legend,
             ..
         } = overlays;
         if input_cancelled {
@@ -827,6 +832,7 @@ impl ChartCard {
             .or(self.show_overlay_menu(ui));
         pointer.overlay_action = overlay_action;
         pointer.on_overlay_card = on_overlay_card;
+        self.apply_legend(ui.ctx(), legend, &mut pointer);
         self.layer = layer;
         // The "+" button: only while nothing else owns the pointer. Registered here, after the
         // plot's click-and-drag sense, so a press on it is the button's and never a pan.
@@ -870,7 +876,7 @@ impl ChartCard {
         pointer.overlay_action = pointer
             .overlay_action
             .take()
-            .or(removed.map(crate::ui::chart::indicator_strip::Action::RemoveScript));
+            .or(removed.map(crate::ui::chart::indicator_action::Action::RemoveScript));
         let taken = replay.selecting
             || self.pointer_is_held(layout.main_visible, replay.selecting)
             || self.zoom_is_live(layout.main_visible, replay.selecting);
@@ -892,7 +898,7 @@ impl ChartCard {
         {
             let mut merged = instance.input_values();
             merged.extend(moved.changes);
-            pointer.input_move = Some(crate::ui::chart::indicator_strip::Action::SetScriptInputs(
+            pointer.input_move = Some(crate::ui::chart::indicator_action::Action::SetScriptInputs(
                 moved.instance_id,
                 merged,
             ));

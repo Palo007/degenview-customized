@@ -45,6 +45,7 @@ impl ChartWorkspace {
                     image_url: chart.image_url.clone(),
                     card: chart.card,
                     overlays: chart.overlays.clone(),
+                    legend_collapsed: chart.chart.legend_collapsed(),
                 })
                 .collect(),
             columns: self.columns.clone(),

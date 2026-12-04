@@ -13,7 +13,6 @@ impl ChartCard {
         ui: &mut egui::Ui,
         symbol: &str,
         source: DataSource,
-        indicators: &IndicatorConfig,
         candles: &[Kline],
         replaying: bool,
         is_favorite: bool,
@@ -176,7 +175,7 @@ impl ChartCard {
                             ui.label(context);
                         }
                         if show_replay_badge {
-                            // The size and fill of an indicator pill (chart_indicator_strip).
+                            // The size and fill of an indicator pill (chart_indicator_action).
                             let label = crate::ui::kit::galley(
                                 ui,
                                 tr!("Replay"),
@@ -215,16 +214,6 @@ impl ChartCard {
                         }
                         if let Some((text, color)) = &inline_change {
                             ui.label(egui::RichText::new(text).size(12.0).color(*color));
-                        }
-                        // CoinMarketCap's indices aren't price series: nothing to overlay.
-                        if source != DataSource::CoinMarketCap {
-                            // Salted per chart: the strip keys its hover state by ui id, and
-                            // identical ids across charts made one chart's chips light up another's.
-                            action.indicator_action = ui
-                                .push_id(("indicator-strip", drag_id), |ui| {
-                                    indicator_strip::show(ui, self, indicators, drag_id)
-                                })
-                                .inner;
                         }
                     });
                     if let Some(last) = candles.last() {
@@ -407,46 +396,8 @@ impl ChartCard {
                 });
             },
         );
-
-        // The indicator legend hangs under the price row, over the plot, one indicator a row. Its
-        // names start where the price starts, and a small gap keeps the two rows apart.
-        let anchor = price_row.map_or(Vec2::new(READOUT_MARGIN, HEADER_HEIGHT), |row| {
-            Vec2::new(
-                (row.left() - header_rect.left() - indicator_strip::TEXT_INSET).max(0.0),
-                (row.bottom() - header_rect.top() + LEGEND_GAP).max(HEADER_HEIGHT),
-            )
-        });
-        ChartCard::set_legend_anchor(ui.ctx(), drag_id, anchor);
-        let legend_height = self.legend_height(ui.ctx(), indicators, source, drag_id);
-        if legend_height > 0.0 {
-            let drop = anchor.y - HEADER_HEIGHT;
-            let rect = Rect::from_min_size(
-                header_rect.min + anchor,
-                Vec2::new(
-                    (header_width - self.axis_width - anchor.x - READOUT_MARGIN).max(0.0),
-                    (legend_height - drop).max(0.0),
-                ),
-            );
-            let mut legend = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(("indicator-legend", drag_id))
-                    .max_rect(rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            legend.set_clip_rect(rect.expand(1.0));
-            action.indicator_action = indicator_strip::show(
-                &mut legend,
-                self,
-                indicators,
-                drag_id,
-                (self.legend_room() - drop).max(0.0),
-            );
-        }
     }
 }
-
-/// The gap between the price row and the first legend row under it.
-const LEGEND_GAP: f32 = 4.0;
 
 /// How far from the header's right edge the star's own room reaches: its width and the gap after.
 const STAR_END: f32 = 27.0 + 4.0;

@@ -469,7 +469,7 @@ Files (5):
   drawing layer gets, `ui/drawing/layer/mod.rs:302`); add `set_pine_instance_visibility`;
   `runs_scripts` (`:137-139`) uses `shows_on`.
 - `src/ui/chart/card/snapshot.rs:200`: pass the timeframe.
-- `src/ui/chart/indicator_strip.rs:94`: `visible: instance.shows_on(timeframe)`, so the name dims.
+- `src/ui/chart/indicator_action.rs:94`: `visible: instance.shows_on(timeframe)`, so the name dims.
 - `src/host/mcp/pine.rs:254` reports `visible: instance.visible`; report `shows_on` too or document
   that it is the raw flag. `src/host/pine/chart/tests.rs`: the host test. (Files: these and the
   list above; split the slice if it passes 5.)

@@ -5,7 +5,7 @@
 use crate::model::pine::command::{ScriptChange, ScriptCommand};
 use crate::pine::inputs::values;
 use crate::ui::PointMove;
-use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::chart::indicator_action::Kind;
 use crate::workspace::ChartWorkspace;
 
 impl ChartWorkspace {

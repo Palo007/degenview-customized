@@ -92,7 +92,7 @@ Pane ▸ Same pane / New pane, Axis ▸ Left / Right, Scale ▸ Chart's / Its ow
 Bring to front / forward, Send backward / to back, Remove). The menu is `card/overlay_menu.rs`: the rows and
 their measured width are shared by the card and by the plot. Axis is greyed unless the market is on its
 own scale in the chart's pane. **Picking on the plot:** a compared line (or, as candles, its bars) is a pick
-target, `Kind::Overlay(OverlayId)` in `indicator_strip.rs`, found by the same hit test as a script's
+target, `Kind::Overlay(OverlayId)` in `indicator_action.rs`, found by the same hit test as a script's
 plot (`overlay_targets` in `overlays.rs`; on the plot and in its market pane; it sits under every other
 target, so a built-in or script on top wins). A click selects it, Delete or Backspace removes it
 (`OverlayCommand::Remove`, one undo step), a double click opens its settings popover at the pointer, and a

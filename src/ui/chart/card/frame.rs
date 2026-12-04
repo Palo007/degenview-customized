@@ -19,8 +19,10 @@ use crate::model::chart::canvas::PaneHeights;
 use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
 use crate::model::overlay::{AxisSide, OverlayId};
-use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::chart::indicator_action::Kind;
+use crate::ui::chart::legend as legend_ui;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
+use degenview_market_core::market::bucket::Grid;
 
 /// A script's output, how it is ordered against the chart, and the instance it belongs to.
 pub(super) type Placed = (Arc<VisualOutput>, VisualOrder, u64);
@@ -56,6 +58,9 @@ pub(super) struct FrameData<'a> {
     pub constructed: Option<&'a ConstructedSeries>,
     pub outputs: &'a [Placed],
     pub indicators: &'a IndicatorConfig,
+    /// The scripts the legend names when not the card's own: a picture's, frozen or left out.
+    /// A picture has none still being set up.
+    pub scripts: Option<&'a [PineInstance]>,
     /// The time the forming bar has left, resolved once for the frame (a snapshot's is the one
     /// it was taken with). `None` when there is nothing to promise.
     pub countdown: Option<Countdown>,
@@ -127,7 +132,8 @@ pub(super) struct PaneSlot<'a> {
     pub rect: Rect,
     pub collapsed: bool,
     pub maximized: bool,
-    pub name: &'a str,
+    /// The corner the pane's legend row takes, which the pane's buttons keep clear of.
+    pub legend: Rect,
     /// Where the script's tables stand in the pane.
     pub tables: &'a [Rect],
 }
@@ -152,6 +158,11 @@ pub(super) trait Overlays {
         _layout: &FrameLayout,
         _view: &View,
     ) {
+    }
+
+    /// The indicator legend, over the plot and the panes. A picture has it at rest.
+    fn legend(&mut self, painter: &egui::Painter, plan: &legend_ui::Plan, look: legend_ui::Look) {
+        legend_ui::paint(painter, plan, look);
     }
 
     /// For each script pane, once its contents and axis edge are painted.
@@ -192,39 +203,6 @@ pub(super) trait Overlays {
         _tables: &[Rect],
     ) {
     }
-}
-
-/// The title a script pane carries when its buttons are wanted: the buttons' own cue. A strip with
-/// no room for the pane's chart always carries it, having nothing else to say what it is. A
-/// snapshot shows it as the idle chart does.
-pub(super) fn paint_pane_title(
-    painter: &egui::Painter,
-    layout: &FrameLayout,
-    slot: &PaneSlot,
-    hovered: bool,
-) {
-    let wanted =
-        layout.style.pane_buttons.wanted(hovered) || !shows_values(slot.rect) || slot.maximized;
-    if wanted && buttons::pane_fits(slot.rect, layout.plot.right()) {
-        let (title, place) = pane_title(painter, layout, slot);
-        painter.galley(place.min, title, layout.style.text_color);
-    }
-}
-
-/// A script pane's title as it is set, and where it stands. Known whether or not it is painted:
-/// the pane's buttons keep clear of it, and must not move as it comes and goes.
-pub(super) fn pane_title(
-    painter: &egui::Painter,
-    layout: &FrameLayout,
-    slot: &PaneSlot,
-) -> (std::sync::Arc<egui::Galley>, Rect) {
-    let title = painter.layout_no_wrap(
-        truncated(slot.name, 36),
-        FontId::proportional(11.0),
-        layout.style.text_color,
-    );
-    let place = Rect::from_min_size(slot.rect.min + egui::vec2(8.0, 6.0), title.size());
-    (title, place)
 }
 
 impl ChartCard {
@@ -800,7 +778,9 @@ impl ChartCard {
         }
 
         let drawn_indicators = data.indicators.drawn_on(self.timeframe);
-        let series = IndicatorSeries::compute(bars, view.start, shown.len(), &drawn_indicators);
+        // Over every bar: the legend reads one that may be panned out of view.
+        let all_series = IndicatorSeries::compute(bars, 0, bars.len(), &drawn_indicators);
+        let series = all_series.window(view.start, view.start + shown.len());
         if !line && drawn_indicators.show_volume {
             self.draw_volume(
                 &clipped,
@@ -962,6 +942,48 @@ impl ChartCard {
         self.draw_time_axis(painter, rect, &time_labels, &x_for, plot.right(), style);
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
+        if main_visible {
+            layer.paint_tags(&main_painter, rect, plot, &projection, style);
+        }
+        // The bar under the crosshair, or else the last one: what the values line and the legend
+        // name.
+        let named_bar = decor
+            .crosshair
+            .filter(|_| self.cursor.caps().readout)
+            .and_then(|crosshair| {
+                let slots = view.geometry(plot, bars.len()).slots();
+                let x = self.crosshair_column(
+                    crosshair,
+                    decor.chart_id,
+                    data.source,
+                    plot,
+                    slots,
+                    bars,
+                )?;
+                let raw = ((x - plot.left()) / slot_width - lead).floor() as isize;
+                usize::try_from(raw)
+                    .ok()
+                    .filter(|index| *index < shown.len())
+                    .map(|index| view.start + index)
+            })
+            .or_else(|| bars.len().checked_sub(1));
+        // The header covers the plot's top, so the status line and the legend start under it.
+        let below_header = Rect::from_min_max(
+            Pos2::new(
+                plot.left(),
+                (plot.top() + layout.top_inset).min(plot.bottom()),
+            ),
+            plot.max,
+        );
+        let values_line = style.ohlc_readout && main_visible && named_bar.is_some();
+        let legend_top = below_header.top()
+            + if values_line {
+                values_line::LINE_HEIGHT
+            } else {
+                0.0
+            };
+        let mut legend = self.legend_plan(data, layout, named_bar, &all_series, legend_top);
+        let legend_look = self.legend_look(data, style);
         for (position, (pane_rect, (id, pine))) in layout.pane_rects[layout.script_start..]
             .iter()
             .zip(&layout.pane_outputs)
@@ -984,7 +1006,7 @@ impl ChartCard {
             // A strip (folded, or squeezed beside a maximized pane) has no room for a chart. A
             // script that still waits for its inputs has drawn nothing: not even a scale.
             let mut pane_tables = Vec::new();
-            if shows_values(*pane_rect) && self.pending_script(*id).is_none() {
+            if shows_values(*pane_rect) && !self.pane_is_empty(*id) {
                 let drawn = draw_script_pane(
                     painter,
                     *pane_rect,
@@ -1032,7 +1054,13 @@ impl ChartCard {
                 canvas::solid(style.scale_line),
             );
             if *id != PREVIEW_INSTANCE {
-                let name = self.script_name(*id);
+                let reach = legend
+                    .stacks
+                    .iter()
+                    .find(|stack| stack.pane == Some(*id))
+                    .map_or(Rect::NOTHING, |stack| {
+                        legend_ui::row_reach(painter, stack, legend_look)
+                    });
                 overlays.pane(
                     painter,
                     layout,
@@ -1043,7 +1071,7 @@ impl ChartCard {
                         rect: *pane_rect,
                         collapsed,
                         maximized,
-                        name,
+                        legend: reach,
                         tables: &pane_tables,
                     },
                 );
@@ -1182,12 +1210,6 @@ impl ChartCard {
         } else {
             self.pane_hover
         };
-        let legend_height = if decor.live {
-            self.legend_height(painter.ctx(), data.indicators, data.source, decor.chart_id)
-        } else {
-            0.0
-        };
-        let legend_top = self.below_header(plot).top();
         let show_volume = data.source.provides_volume();
         let info = CrosshairBars {
             calendar,
@@ -1202,11 +1224,7 @@ impl ChartCard {
             shown_len: shown.len(),
             tail,
             overlays: (&overlay_frame, view),
-            legend_bottom: if legend_height > 0.0 {
-                legend_top + legend_height
-            } else {
-                legend_top - 4.0
-            },
+            legend_bottom: below_header.top() - 4.0,
             indicators: &series,
             indicator_config: &drawn_indicators,
             pane_pine: layout
@@ -1215,7 +1233,7 @@ impl ChartCard {
                 .map(|(_, output)| &***output)
                 .collect(),
         };
-        let mut named_bar = None;
+        let mut drawn_bar = None;
         let mut hovered_slot = None;
         if let Some((crosshair, x)) =
             live_crosshair
@@ -1227,7 +1245,7 @@ impl ChartCard {
                         .map(|x| (crosshair, x))
                 })
         {
-            named_bar = self.draw_crosshair(
+            drawn_bar = self.draw_crosshair(
                 painter,
                 plot,
                 rect,
@@ -1253,46 +1271,35 @@ impl ChartCard {
                 pane_hover,
                 (shown.len(), tail),
                 &overlay_frame,
-                named_bar.map(|index| (index, x_for_index(index as i64))),
+                drawn_bar.map(|index| (index, x_for_index(index as i64))),
             );
-            hovered_slot = named_bar.map(|index| (crosshair, index));
+            hovered_slot = drawn_bar.map(|index| (crosshair, index));
         }
 
-        // The values line names the bar under the crosshair, or else the last one. The header
-        // covers the plot's top, so it starts under that.
-        let below_header = Rect::from_min_max(
-            Pos2::new(
-                plot.left(),
-                (plot.top() + layout.top_inset).min(plot.bottom()),
-            ),
-            plot.max,
-        );
         let mut status_bottom = below_header.top() - 4.0;
-        if style.ohlc_readout && main_visible {
-            let named = named_bar
-                .filter(|_| self.cursor.caps().readout)
-                .map(|index| view.start + index);
-            if let Some(global) = named.or_else(|| bars.len().checked_sub(1)) {
-                // All the bars, so the last one can be named while it is panned out of view.
-                let whole = CrosshairBars {
-                    synthetic: synthetic_bars,
-                    previous_close: None,
-                    shown_len: bars.len(),
-                    tail: 0,
-                    ..info.clone()
-                };
-                let previous = global.checked_sub(1).map(|before| bars[before].close);
-                let bottom = self.paint_values_line(
-                    &main_painter,
-                    below_header,
-                    style,
-                    &whole,
-                    (global, &bars[global], previous),
-                    show_volume,
-                );
-                status_bottom = status_bottom.max(bottom);
-            }
+        if let Some(index) = named_bar.filter(|_| values_line) {
+            // All the bars, so the last one can be named while it is panned out of view.
+            let whole = CrosshairBars {
+                synthetic: synthetic_bars,
+                previous_close: None,
+                shown_len: bars.len(),
+                tail: 0,
+                ..info.clone()
+            };
+            let previous = index.checked_sub(1).map(|before| bars[before].close);
+            let bottom = self.paint_values_line(
+                &main_painter,
+                below_header,
+                style,
+                &whole,
+                (index, &bars[index], previous),
+                show_volume,
+            );
+            status_bottom = status_bottom.max(bottom);
         }
+        legend.stacks.retain(|stack| !stack.rows.is_empty());
+        overlays.legend(painter, &legend, legend_look);
+        status_bottom = status_bottom.max(legend_ui::bottom(&legend));
         if let Some((crosshair, index)) = hovered_slot {
             overlay_card::remember(
                 painter.ctx(),

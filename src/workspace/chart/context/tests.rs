@@ -648,7 +648,7 @@ fn paste_adds_new_drawings_at_the_click_as_one_undoable_step() {
     assert!(rig.copied()[0].starts_with("degenview-clipboard/v1\n"));
 
     let context = rig.open(target, 200.0);
-    let indicator = crate::ui::chart::indicator_strip::Kind::Script(1);
+    let indicator = crate::ui::chart::indicator_action::Kind::Script(1);
     rig.workspace.select_indicator(target, indicator);
     rig.run(context, Command::Paste);
     assert_eq!(
@@ -2341,7 +2341,7 @@ fn removing_an_indicator_without_pane_drawings_records_the_plain_step() {
 
 #[test]
 fn a_pane_close_removes_the_script_and_its_drawings_in_one_step() {
-    use crate::ui::chart::indicator_strip::Action;
+    use crate::ui::chart::indicator_action::Action;
     let mut rig = Rig::new();
     let chart = rsi_chart(&mut rig);
     let steps = rig.workspace.history.steps();

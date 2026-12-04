@@ -2,9 +2,10 @@
 //! point at.
 
 use super::events::{self, Placed as PlacedEvent};
-use super::frame::{FrameData, FrameLayout, Overlays, PaneSlot, paint_pane_title, pane_title};
+use super::frame::{FrameData, FrameLayout, Overlays, PaneSlot};
 use super::overlays::OverlayFrame;
 use super::*;
+use crate::ui::chart::legend as legend_ui;
 use crate::ui::chart::scale_menu;
 use crate::ui::paper::chart_trading::{MarkerMenu, PaperOverlayAction};
 use crate::ui::{kit, theme};
@@ -30,10 +31,10 @@ pub(super) struct LiveOverlays<'a> {
     /// "Indicator name labels" / "Indicator value labels" was picked from the corner menu.
     pub flip_name_labels: bool,
     pub flip_value_labels: bool,
-    pub overlay_action: Option<indicator_strip::Action>,
+    pub overlay_action: Option<indicator_action::Action>,
     pub on_overlay_card: bool,
     /// The indicator under the pointer this frame, when it may pick one.
-    pub indicator_hit: Option<crate::ui::chart::indicator_strip::Kind>,
+    pub indicator_hit: Option<crate::ui::chart::indicator_action::Kind>,
     /// A click on the plot while an input pick is under way.
     pub input_click: Option<script_inputs::PickClick>,
     /// Cancel was clicked on the input pick's note bar.
@@ -45,6 +46,8 @@ pub(super) struct LiveOverlays<'a> {
     pub events: events::PointerOutcome,
     /// Whether a press on an event marker is the marker's this frame.
     pub markers_enabled: bool,
+    /// What the indicator legend asked for.
+    pub legend: legend_ui::Outcome,
 }
 
 /// The widest a script tooltip gets before it wraps (inferred: TradingView does not document it).
@@ -162,11 +165,11 @@ impl Overlays for LiveOverlays<'_> {
                 .pointer_is_held(layout.main_visible, self.replay.selecting)
     }
 
-    fn indicator_selected(&self) -> Option<crate::ui::chart::indicator_strip::Kind> {
+    fn indicator_selected(&self) -> Option<crate::ui::chart::indicator_action::Kind> {
         self.card.selected_indicator
     }
 
-    fn indicator_hit(&mut self, hit: Option<crate::ui::chart::indicator_strip::Kind>) {
+    fn indicator_hit(&mut self, hit: Option<crate::ui::chart::indicator_action::Kind>) {
         self.indicator_hit = hit;
     }
 
@@ -187,18 +190,30 @@ impl Overlays for LiveOverlays<'_> {
         });
     }
 
-    fn pane(&mut self, painter: &egui::Painter, layout: &FrameLayout, slot: &PaneSlot) {
-        // A script waiting for its inputs names its empty pane and has nothing to act on yet.
+    fn legend(&mut self, painter: &egui::Painter, plan: &legend_ui::Plan, look: legend_ui::Look) {
+        // A click that means something else, or a drag begun on the plot, passes the rows by.
+        let interactive = !self.replay.selecting
+            && !self.card.snapshot_select
+            && self.card.setup.pick.is_none()
+            && !self.response.dragged();
+        let live = legend_ui::Live {
+            selected: self.card.selected_indicator(),
+            open: self.card.configuring,
+            interactive,
+        };
+        self.legend = legend_ui::show(self.ui, painter, self.chart_id, plan, look, live);
+    }
+
+    fn pane(&mut self, _painter: &egui::Painter, layout: &FrameLayout, slot: &PaneSlot) {
+        // A script waiting for its inputs has nothing to act on yet.
         if slot
             .id
             .script()
             .is_some_and(|id| self.card.pending_script(id).is_some())
         {
-            paint_pane_title(painter, layout, slot, true);
             return;
         }
         let hovered = self.ui.rect_contains_pointer(slot.rect);
-        paint_pane_title(painter, layout, slot, hovered);
         // The panes of waiting scripts come last and there is nothing in them to trade places with.
         let waiting = self
             .card
@@ -212,7 +227,7 @@ impl Overlays for LiveOverlays<'_> {
             egui::Id::new(("pane-buttons", self.chart_id, slot.id)),
             slot.rect,
             layout.plot.right(),
-            pane_title(painter, layout, slot).1,
+            slot.legend,
             slot.tables,
             &layout.style,
             buttons::PaneState {
