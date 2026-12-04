@@ -38,7 +38,9 @@ TradingView. Rows replaced the header's indicator chips
 - A right-click on the values line or a title row's empty space: Chart values, Bar change values, Indicator titles, Indicator inputs, Indicator
   values, Settings… (the chart settings' Status line page). The switches are the chart's own
   (`ChartCanvas::ohlc_readout` and `status_line`), so templates and layouts carry them.
-- `…` or a right-click: Visual order (overlay scripts), EMA period, Source code, Reset points…, Pine
+  Inputs are nested under titles (`StatusItem::parent`): while titles are off, the inputs switch
+  is greyed out in the menu and on the settings page, keeping its choice.
+- `…`: Visual order (overlay scripts), EMA period, Source code, Reset points…, Pine
   logs, Hide/Show, Remove, Object tree, Settings….
 - Rows take the pointer from the plot (no pan, no drawing, the crosshair stays where it was); the
   wheel still zooms. They answer nothing while a point or a bar is being picked, during Select

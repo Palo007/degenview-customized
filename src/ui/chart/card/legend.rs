@@ -4,6 +4,7 @@ use super::frame::{FrameData, FrameLayout};
 use super::scripts::shows_values;
 use super::*;
 use crate::model::BuiltIn;
+use crate::model::chart::canvas::StatusItem;
 use crate::model::chart::legend::{Mark, Row, built_in_row, inputs_text, script_values};
 use crate::model::chart::value_format::ValueFormat;
 use crate::ui::chart::indicator_action::Action;
@@ -116,6 +117,18 @@ impl ChartCard {
                 rows: vec![row],
                 strip,
             });
+        }
+        let canvas = &self.appearance.canvas;
+        for row in stacks.iter_mut().flat_map(|stack| &mut stack.rows) {
+            if !canvas.writes(StatusItem::Titles) {
+                row.title.clear();
+            }
+            if !canvas.writes(StatusItem::Inputs) {
+                row.inputs.clear();
+            }
+            if !canvas.writes(StatusItem::Values) {
+                row.values.clear();
+            }
         }
         // With nothing on the price chart there is no toggle to unfold with, so nothing is folded.
         let collapsed = self.legend_collapsed
