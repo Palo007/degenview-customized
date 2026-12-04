@@ -520,13 +520,10 @@ impl Session {
         let direction = if first_stop >= start { 1.0 } else { -1.0 };
         let mut last = RuntimeValue::Void;
         let mut i = start;
-        // A number written in the source cannot change, and is not worth evaluating again.
-        let written = matches!(to, Expression::Literal(..));
-        while let Some(stop) = if written {
-            Some(first_stop)
-        } else {
-            self.eval(to, context)?.number()
-        } {
+        loop {
+            let Some(stop) = self.eval(to, context)?.number() else {
+                break;
+            };
             let within = if direction > 0.0 {
                 i <= stop
             } else {
