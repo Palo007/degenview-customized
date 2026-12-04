@@ -78,7 +78,7 @@ fn frame(layer: &mut DrawingLayer, drawings: &[Drawing], with_pane: bool) -> Vec
             layer.paint_surface(&painter, surface, &drawing);
         }
         layer.end_paint();
-        layer.paint_tags(&painter, &surfaces, &style);
+        layer.paint_tags(&painter, &surfaces, &style, &|time_ms| time_ms.to_string());
     });
     output.textures_delta.clear();
     output.shapes

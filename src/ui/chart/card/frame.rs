@@ -21,6 +21,7 @@ use crate::model::indicators::LatestReadings;
 use crate::model::overlay::{AxisSide, OverlayId};
 use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::legend as legend_ui;
+use crate::ui::chart::time_tag;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
 use degenview_market_core::market::bucket::Grid;
 
@@ -948,9 +949,6 @@ impl ChartCard {
         self.draw_time_axis(painter, rect, &time_labels, &x_for, plot.right(), style);
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
-        if main_visible {
-            layer.paint_tags(&main_painter, rect, plot, &projection, style);
-        }
         // The bar under the crosshair, or else the last one: what the values line and the legend
         // name.
         let named_bar = decor
@@ -1092,7 +1090,8 @@ impl ChartCard {
         }
 
         layer.end_paint();
-        layer.paint_tags(&main_painter, &surfaces, style);
+        let time_text = |time_ms| time_tag::text(time_ms, self.timeframe);
+        layer.paint_tags(&main_painter, &surfaces, style, &time_text);
 
         let hit = self.paint_indicator_picks(
             &main_painter,

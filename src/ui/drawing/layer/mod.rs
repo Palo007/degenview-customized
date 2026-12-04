@@ -2186,6 +2186,7 @@ impl DrawingLayer {
         painter: &Painter,
         surfaces: &Surfaces,
         style: &crate::ui::chart::canvas::CanvasStyle,
+        time_text: &dyn Fn(i64) -> String,
     ) {
         for tag in &self.tags {
             let surface = match tag {
@@ -2202,6 +2203,7 @@ impl DrawingLayer {
                     surface.proj.plot,
                     &surface.proj,
                     style,
+                    time_text,
                 );
             }
         }
