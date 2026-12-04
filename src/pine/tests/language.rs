@@ -6165,6 +6165,7 @@ fn array_reads_agree_however_the_call_is_written() {
             "{call}: {error}"
         );
     }
+}
 
 /// What TradingView does, measured on 2026-12-03: a script has one table per position.
 #[test]
