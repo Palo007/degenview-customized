@@ -5,7 +5,7 @@
 //! drawing records and their ids stay as they were) and each drawing's body names its market.
 //! A drawing that names none is dropped on reading.
 
-use super::{Drawing, FILED_FORMAT, MARKET_FORMAT, groups, lenient};
+use super::{Drawing, groups, lenient};
 use degenview_market_core::InstrumentId;
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -131,9 +131,21 @@ fn filed(market: &str, drawing: &Drawing) -> Result<Value, serde_json::Error> {
         }
         return Ok(raw);
     }
-    let mut value = serde_json::to_value(drawing)?;
+    let mut value = versioned(drawing)?;
     if let Some(body) = body(&mut value) {
         body.insert("market".into(), market.into());
+    }
+    Ok(value)
+}
+
+/// One drawing as stored, with the format that wrote it. One this build cannot read is written as
+/// it was.
+pub(super) fn versioned(drawing: &Drawing) -> Result<Value, serde_json::Error> {
+    if let Drawing::Unreadable(raw) = drawing {
+        return Ok(raw.clone());
+    }
+    let mut value = serde_json::to_value(drawing)?;
+    if let Some(body) = body(&mut value) {
         body.insert("since".into(), drawing.format().into());
     }
     Ok(value)

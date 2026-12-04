@@ -29,6 +29,7 @@ pub mod pine_defaults;
 pub mod portfolio;
 pub mod scripts;
 pub mod sync;
+pub mod synced_drawing;
 pub mod timeframe_picker;
 pub mod timezone;
 pub mod volume_default;
@@ -52,7 +53,7 @@ pub trait Document {
     fn document_id(&self) -> String;
 }
 
-pub(crate) const DOCUMENT_TABLES: [&str; 14] = [
+pub(crate) const DOCUMENT_TABLES: [&str; 15] = [
     "saved_view",
     "chart_template",
     "drawing_template",
@@ -67,6 +68,7 @@ pub(crate) const DOCUMENT_TABLES: [&str; 14] = [
     "pine_alert_subscription",
     "mcp_client",
     "drawing_asset",
+    "synced_drawing",
 ];
 
 /// A table's kept records, by document id.
