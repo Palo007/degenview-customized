@@ -123,4 +123,98 @@ mod tests {
         assert!(hovered < last);
         assert!((previous - closes[hovered - 1]).abs() < 1e-9);
     }
+
+    /// Flat points, as an index or a probability history gives them: open and close alike.
+    fn points(closes: &[f64]) -> Vec<Kline> {
+        closes
+            .iter()
+            .enumerate()
+            .map(|(index, &close)| Kline {
+                open_time: index as i64 * 3_600_000,
+                close_time: (index as i64 + 1) * 3_600_000 - 1,
+                ..bar(close, close)
+            })
+            .collect()
+    }
+
+    fn drawn(harness: &mut Harness) -> BarChange {
+        harness.draw();
+        harness.card.bar_change.expect("a change")
+    }
+
+    #[test]
+    fn several_outcomes_name_the_change_of_the_one_whose_probability_is_shown() {
+        let mut harness = Harness::new(ChartCanvas::default());
+        harness.source = DataSource::Polymarket;
+        harness.candles = points(&[0.10, 0.20]);
+        let line = |label: &str, color, closes: &[f64]| SeriesLine {
+            label: label.to_owned(),
+            color,
+            candles: points(closes),
+        };
+        harness.card.set_series(vec![
+            line("A", Color32::RED, &[0.10, 0.20]),
+            line("B", Color32::GOLD, &[0.90, 0.80]),
+        ]);
+        let change = drawn(&mut harness);
+        let leader = harness
+            .card
+            .leading_line()
+            .map(|(line, last)| (line.label.as_str(), last.close));
+        assert_eq!(leader, Some(("B", 0.80)));
+        assert_eq!(change.price, 0.80);
+        assert_eq!(change.text(None), "−11.11%");
+        let down = harness.card.bar_colors(ChartType::Candles).down;
+        assert_eq!(change.color, down, "its line fell");
+    }
+
+    #[test]
+    fn a_line_charts_drop_is_red() {
+        let mut harness = Harness::new(ChartCanvas::default());
+        harness.source = DataSource::CoinMarketCap;
+        harness.candles = points(&[58.0, 60.0, 54.0]);
+        let down = harness.card.bar_colors(ChartType::Candles).down;
+        assert_eq!(drawn(&mut harness).color, down);
+    }
+
+    #[test]
+    fn the_change_takes_the_colour_a_script_gives_the_bar() {
+        let mut harness = Harness::new(ChartCanvas::default());
+        let id = harness.card.add_pine_instance(
+            None,
+            "Paint",
+            "//@version=6\nindicator(\"Paint\", overlay = true)\nbarcolor(color.rgb(1, 2, 3))\n",
+        );
+        wait_for_run(&mut harness, id);
+        assert_eq!(drawn(&mut harness).color, Color32::from_rgb(1, 2, 3));
+    }
+
+    #[test]
+    fn a_line_or_area_is_green_or_red_whatever_colour_its_line_is() {
+        let mut harness = Harness::new(ChartCanvas::default());
+        harness.candles = points(&[58.0, 60.0, 54.0]);
+        let colors = harness.card.bar_colors(ChartType::Candles);
+        let style = harness.card.chart_style_mut();
+        style.line.color = Some([1, 2, 3, 255]);
+        style.area.line = Some([1, 2, 3, 255]);
+        for chart_type in [
+            ChartType::Line,
+            ChartType::LineWithMarkers,
+            ChartType::StepLine,
+            ChartType::Area,
+            ChartType::HlcArea,
+        ] {
+            harness.card.set_chart_type(chart_type);
+            assert_eq!(drawn(&mut harness).color, colors.down, "{chart_type:?}");
+        }
+    }
+
+    #[test]
+    fn the_change_takes_the_colour_of_the_bars_drawn() {
+        let mut harness = Harness::new(ChartCanvas::default());
+        harness.card.set_chart_type(ChartType::Columns);
+        harness.card.chart_style_mut().columns.up = Some([4, 5, 6, 255]);
+        harness.card.chart_style_mut().columns.down = Some([4, 5, 6, 255]);
+        assert_eq!(drawn(&mut harness).color, Color32::from_rgb(4, 5, 6));
+    }
 }
