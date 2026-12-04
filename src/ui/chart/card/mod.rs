@@ -426,6 +426,8 @@ pub struct ChartCard {
     /// Whether the market has volume at the timeframe asked for
     /// ([`DataSource::provides_volume`]), told by the fetch that asks.
     market_volume: bool,
+    /// How late the market is published, told by the fetch that asks.
+    data_delay: Option<std::time::Duration>,
     /// The bars weighed for the time axis and the labels picked at the zooms seen lately.
     time_axis: std::sync::Mutex<TimeAxisCache>,
     /// The built-in indicators of the bars last painted. Behind a lock for painting, which only
@@ -623,6 +625,7 @@ impl Default for ChartCard {
             constructed: None,
             timeframe: None,
             market_volume: true,
+            data_delay: None,
             time_axis: Default::default(),
             indicator_cache: Default::default(),
             countdown: None,
@@ -883,6 +886,11 @@ impl ChartCard {
         }
     }
 
+    /// Says how late the market is published ([`DataSource::data_delay`]).
+    pub fn set_data_delay(&mut self, delay: Option<std::time::Duration>) {
+        self.data_delay = delay;
+    }
+
     /// Says whether the market has volume at the timeframe now asked for.
     pub fn set_market_volume(&mut self, has_volume: bool) {
         self.market_volume = has_volume;
@@ -978,7 +986,9 @@ impl ChartCard {
         chart_type: ChartType,
     ) -> Option<Arc<ConstructedSeries>> {
         let construction = self.construction_of(chart_type)?;
-        let now_ms = current_time_ms();
+        // The market's own time: a late market's last candle is still filling after its close.
+        let now_ms =
+            current_time_ms() - self.data_delay.map_or(0, |delay| delay.as_millis() as i64);
         let revision = RunRevision::of(candles, None, now_ms);
         if let Some(built) = &self.constructed
             && built.construction == construction
