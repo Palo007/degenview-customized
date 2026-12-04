@@ -1274,7 +1274,7 @@ impl ChartCard {
                 shown,
                 slot_width,
                 lead,
-                data.source.provides_volume(data.symbol),
+                self.has_volume(data.source),
                 style,
                 main_visible,
                 &bars_info,

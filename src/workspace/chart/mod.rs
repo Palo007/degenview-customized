@@ -481,6 +481,8 @@ impl Chart {
         let symbol = self.symbol.clone();
         let source = self.source;
         let mode = self.session;
+        self.chart
+            .set_market_volume(source.provides_volume(&symbol, timeframe));
         let choices = self.pm_series.clone();
         let repaint = ctx.clone();
 
@@ -580,7 +582,7 @@ impl Chart {
             return None;
         }
         Countdown::resolve(&CountdownInput {
-            chart_type: appearance.style.effective_type(self.source),
+            chart_type: self.chart.effective_chart_type(self.source),
             source: self.source,
             timeframe,
             newest: self.candles.last(),
