@@ -658,10 +658,7 @@ impl ChartWorkspace {
                     ema_period: None,
                     order: overlay.then_some(instance.visual_order),
                     has_points: chart.chart.has_point_inputs(id),
-                    has_source: instance
-                        .script_id
-                        .as_deref()
-                        .is_some_and(|id| bundled::find(id).is_none()),
+                    has_source: instance.saved_script_id().is_some(),
                 })
             }
         }
