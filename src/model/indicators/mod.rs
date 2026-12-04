@@ -338,6 +338,14 @@ impl IndicatorSeries {
             values.get(start..end).unwrap_or_default().to_vec()
         };
         Self {
+            rsi: cut(&self.rsi),
+            volume_growing: self
+                .volume_growing
+                .get(start..end)
+                .unwrap_or_default()
+                .to_vec(),
+            volume_ma: cut(&self.volume_ma),
+            volume_ma_in_status: self.volume_ma_in_status,
             ema: cut(&self.ema),
             bollinger: self.bollinger.as_ref().map(|bands| BollingerSeries {
                 upper: cut(&bands.upper),
@@ -352,49 +360,39 @@ impl IndicatorSeries {
         }
     }
 
-    /// Compute every enabled indicator over the full `candles` buffer, then trim to
-    /// the visible `[start, start + len)` tail so period indicators are warm at the
-    /// left edge.
-    pub fn compute(
-        candles: &[Kline],
-        start: usize,
-        len: usize,
-        config: &IndicatorConfig,
-    ) -> IndicatorSeries {
+    /// Every enabled indicator over the whole `candles` buffer, so period indicators are warm
+    /// wherever the chart is scrolled; the painters take their [`window`](Self::window).
+    pub fn compute(candles: &[Kline], config: &IndicatorConfig) -> IndicatorSeries {
         let mut series = IndicatorSeries::default();
         if candles.is_empty() {
             return series;
         }
-        let end = (start + len).min(candles.len());
-
         if config.show_volume {
-            series.volume_growing = (start..end)
+            series.volume_growing = (0..candles.len())
                 .map(|index| config.volume.is_growing(candles, index))
                 .collect();
             if config.volume.show_ma {
-                series.volume_ma =
-                    volume_sma(candles, config.volume.ma_length)[start..end].to_vec();
+                series.volume_ma = volume_sma(candles, config.volume.ma_length);
                 series.volume_ma_in_status = config.volume.values_in_status_line;
             }
         }
         if config.show_rsi {
-            series.rsi = rsi(candles, RSI_PERIOD)[start..end].to_vec();
+            series.rsi = rsi(candles, RSI_PERIOD);
         }
         if config.show_ema {
-            series.ema = ema(candles, config.ema_period)[start..end].to_vec();
+            series.ema = ema(candles, config.ema_period);
         }
         if config.show_bollinger {
             let (upper, middle, lower) = bollinger(candles, BOLLINGER_PERIOD, BOLLINGER_MULTIPLIER);
             series.bollinger = Some(BollingerSeries {
-                upper: upper[start..end].to_vec(),
-                middle: middle[start..end].to_vec(),
-                lower: lower[start..end].to_vec(),
+                upper,
+                middle,
+                lower,
             });
         }
         if config.show_trend_flips {
             series.trend_flips =
-                supertrend_flips(candles, SUPERTREND_PERIOD, SUPERTREND_MULTIPLIER)[start..end]
-                    .to_vec();
+                supertrend_flips(candles, SUPERTREND_PERIOD, SUPERTREND_MULTIPLIER);
         }
         series
     }
@@ -698,12 +696,12 @@ mod tests {
             show_volume: true,
             ..Default::default()
         };
-        let off = IndicatorSeries::compute(&bars, 2, 4, &config);
+        let off = IndicatorSeries::compute(&bars, &config).window(2, 6);
         assert_eq!(off.volume_growing.len(), 4);
         assert!(off.volume_ma.is_empty());
         config.volume.show_ma = true;
         config.volume.ma_length = 3;
-        let on = IndicatorSeries::compute(&bars, 2, 4, &config);
+        let on = IndicatorSeries::compute(&bars, &config).window(2, 6);
         // Warm at the left edge: the average of the three bars ending at index 2.
         assert_eq!(on.volume_ma[0], Some(20.0));
         assert_eq!(on.volume_ma.len(), 4);
@@ -803,12 +801,8 @@ mod tests {
             let started = std::time::Instant::now();
             let runs = 20;
             for _ in 0..runs {
-                std::hint::black_box(IndicatorSeries::compute(
-                    &candles,
-                    count - 120,
-                    120,
-                    &config,
-                ));
+                let series = IndicatorSeries::compute(&candles, &config);
+                std::hint::black_box(series.window(count - 120, count));
             }
             println!(
                 "{count:>7} candles: {:?} per frame",

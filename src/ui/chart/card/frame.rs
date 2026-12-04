@@ -779,7 +779,7 @@ impl ChartCard {
 
         let drawn_indicators = data.indicators.drawn_on(self.timeframe);
         // Over every bar: the legend reads one that may be panned out of view.
-        let all_series = IndicatorSeries::compute(bars, 0, bars.len(), &drawn_indicators);
+        let all_series = IndicatorSeries::compute(bars, &drawn_indicators);
         let series = all_series.window(view.start, view.start + shown.len());
         if !line && drawn_indicators.show_volume {
             self.draw_volume(
