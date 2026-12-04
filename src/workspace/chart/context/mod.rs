@@ -10,10 +10,11 @@
 //! message.
 
 use crate::i18n::{tr, tr_n};
+use crate::model::Anchor;
 use crate::model::alert::LineTarget;
 use crate::model::alert::{AlertCondition, AlertState};
 use crate::model::chart;
-use crate::model::chart::clipboard::DrawingClip;
+use crate::model::chart::clipboard::{DrawingClip, Origin};
 use crate::model::chart::context::IndicatorFacts;
 use crate::model::chart::context::{
     ChartContext, Command, Facts, Live, OrderFacts, PaneFacts, PaperAccess, TemplateRow,
@@ -30,6 +31,7 @@ use crate::model::pine::command::ScriptCommand;
 use crate::model::session_stats;
 use crate::model::{BuiltIn, IndicatorConfig, IndicatorKey};
 use crate::ui::ContextRequest;
+use crate::ui::PlotMap;
 use crate::ui::chart::context_menu::{self, MenuState, Outcome};
 use crate::ui::chart::indicator_action::Action;
 use crate::ui::chart::object_tree::{self as tree_view, Rename, TreeAction, TreeState};
@@ -107,6 +109,10 @@ pub(in crate::workspace) struct ContextState {
 fn clip_id() -> Id {
     Id::new("degenview-drawing-clip")
 }
+
+/// How far above its place a paste lands where it is placed by the screen, in points, so it does
+/// not cover what it was copied from (TradingView's offset).
+const PASTE_LIFT: f32 = 40.0;
 
 fn stored_clip(ctx: &Context) -> Option<DrawingClip> {
     ctx.data(|data| data.get_temp::<DrawingClip>(clip_id()))
@@ -1198,6 +1204,15 @@ impl ChartWorkspace {
         let Some(clip) = DrawingClip::copy(&chart.symbol, selected) else {
             return;
         };
+        let from = Origin {
+            market: chart.drawing_market(),
+            tab: self.id,
+            chart: chart_id,
+        };
+        let screen = self.plot_map(chart).map_or_else(Vec::new, |map| {
+            clip.anchors().map(|anchor| map.fraction(anchor)).collect()
+        });
+        let clip = clip.taken_from(from, screen);
         let count = clip.count();
         ctx.copy_text(clip.encode());
         ctx.data_mut(|data| data.insert_temp(clip_id(), clip));
@@ -1207,8 +1222,8 @@ impl ChartWorkspace {
         );
     }
 
-    /// A paste from the keyboard: DegenView's own copy lands under the pointer on the chart it
-    /// was last over; anything else on the clipboard is not ours and is ignored.
+    /// A paste from the keyboard: DegenView's own copy goes to the chart the pointer was last
+    /// over; anything else on the clipboard is not ours and is ignored.
     fn paste_text(&mut self, ctx: &Context, text: &str) {
         use crate::model::chart::clipboard::ClipError;
         let clip = match DrawingClip::decode(text) {
@@ -1237,16 +1252,7 @@ impl ChartWorkspace {
         else {
             return;
         };
-        let (at, at_pane) = match self
-            .context
-            .hover
-            .clone()
-            .filter(|(chart, _, _)| *chart == chart_id)
-        {
-            Some((_, anchor, pane)) => (Some(anchor), pane),
-            None => (None, None),
-        };
-        self.place_clip(&clip, chart_id, at, at_pane.as_ref());
+        self.place_clip(&clip, chart_id);
     }
 
     /// The "+" menu's horizontal line: one line at the captured price, one undo step.
@@ -1281,28 +1287,28 @@ impl ChartWorkspace {
         self.tools.select(chart_id, vec![id]);
     }
 
-    /// Paste from the menu: the copy waiting in the app clipboard, at the clicked point.
+    /// Paste from the menu: the copy waiting in the app clipboard, on the clicked chart.
     fn paste(&mut self, ctx: &Context, context: &ChartContext) {
         let Some(clip) = stored_clip(ctx) else {
             self.say(tr!("There are no copied drawings to paste."), true);
             return;
         };
-        let at = context
-            .time_ms
-            .zip(context.price())
-            .map(|(time_ms, price)| crate::model::Anchor { time_ms, price });
-        self.place_clip(&clip, context.chart_id, at, None);
+        self.place_clip(&clip, context.chart_id);
     }
 
-    /// Adds a copy of `clip` to a chart as one undoable step, its first point at `at` (or where
-    /// it was copied from, when there is no point to put it at).
-    fn place_clip(
-        &mut self,
-        clip: &DrawingClip,
-        chart_id: u64,
-        at: Option<crate::model::Anchor>,
-        at_pane: Option<&PaneRef>,
-    ) {
+    /// What a chart's plot showed when it was last drawn.
+    fn plot_map(&self, chart: &Chart) -> Option<PlotMap> {
+        let cut = self.replay.cut_for(chart, self.shared_timeframe);
+        chart
+            .chart
+            .plot_map(displayed_candles(&chart.candles, cut), chart.source)
+    }
+
+    /// Adds a copy of `clip` to a chart as one undoable step, placed as TradingView places a
+    /// paste, wherever the pointer is: on another chart of the same market at the same times and
+    /// prices; on the chart it was copied from, at the same spot on screen and a little higher;
+    /// on another market, at the same spot on screen of that chart.
+    fn place_clip(&mut self, clip: &DrawingClip, chart_id: u64) {
         let Some(index) = self.chart_index(chart_id) else {
             return;
         };
@@ -1310,14 +1316,33 @@ impl ChartWorkspace {
         if !chart.is_market() {
             return;
         }
-        let Some(origin) = clip.origin() else {
-            return;
+        let market = chart.drawing_market();
+        // A copy that does not say where it is from (an older build's) keeps its anchors.
+        let same_market = clip.origin().is_none_or(|from| from.market == market);
+        let same_chart = clip
+            .origin()
+            .is_some_and(|from| (from.tab, from.chart) == (self.id, chart_id));
+        let map = (!same_market || same_chart)
+            .then(|| self.plot_map(chart))
+            .flatten();
+        let position = |index: usize, anchor: Anchor| {
+            let Some((map, [x, y])) = map.as_ref().zip(clip.screen(index)) else {
+                return anchor;
+            };
+            Anchor {
+                time_ms: map.time_at(x),
+                price: if same_market {
+                    map.lifted(anchor.price, PASTE_LIFT)
+                } else {
+                    map.price_at(y, PASTE_LIFT)
+                },
+            }
         };
-        let target = at.unwrap_or(origin);
+        let log = chart.scale_mode.is_logarithmic();
         // A pane drawing goes to the instance with the same script key: the one it was drawn in
         // when that is still here, else the first in list order.
         let instances = chart.chart.pine_instances();
-        let map = |pane: &PaneRef| {
+        let pane_map = |pane: &PaneRef| {
             instances
                 .iter()
                 .find(|instance| instance.id == pane.instance && instance.pane_key() == pane.script)
@@ -1328,13 +1353,7 @@ impl ChartWorkspace {
                 })
                 .map(|instance| instance.pane_ref())
         };
-        let (drawings, skipped) = match clip.placed(
-            target,
-            at_pane,
-            chart.scale_mode.is_logarithmic(),
-            chart.next_drawing_id,
-            map,
-        ) {
+        let (drawings, skipped) = match clip.placed(log, chart.next_drawing_id, pane_map, position) {
             Ok(placed) => (placed.drawings, placed.skipped),
             Err(error) => {
                 self.say(error.to_string(), true);

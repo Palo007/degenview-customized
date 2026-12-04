@@ -72,7 +72,7 @@ them (`compact_size`, e.g. 1K); a click on the size opens the order ticket.
 | Entry | Does | Backend it reuses |
 | --- | --- | --- |
 | Copy price *p* | Copies `p` as a bare number to the system clipboard. | `PriceFormat::plain` |
-| Paste ⌘V / Ctrl+V | Pastes copied drawings at the click. | `model::chart::clipboard`, `apply_drawing_commands` |
+| Paste ⌘V / Ctrl+V | Pastes copied drawings on the clicked chart (see Clipboard). | `model::chart::clipboard`, `apply_drawing_commands` |
 | Add alert on *SYMBOL* at *p*… | Opens the price-alert editor with the level and direction filled in. | `PriceAlertEditorState`, `SavePriceAlert` |
 | Sell limit / Buy stop / Buy limit / Sell stop @ *p* | Opens the order ticket on that side and type. | `PaperPanel::open_pending_ticket`, `TicketDraft::pending` |
 | Add order on *SYMBOL* at *p*… | Opens the full ticket with the price and the type the price suggests. | `PaperPanel::open_ticket` |
@@ -134,12 +134,25 @@ before the panel has ever been opened); **nothing is submitted by the menu**.
 
 Copying drawings (menu, Cmd/Ctrl+C) writes `degenview-clipboard/v1` and a JSON body to the
 system clipboard and keeps the copy for the menu's Paste. Pasting (menu or Cmd/Ctrl+V) accepts
-only that format: at most 256 KiB and 500 drawings, every drawing decoded and checked the way a
-saved chart's rows are, no rulers, no unreadable rows. Anything else on the clipboard is ignored
-silently; a damaged DegenView payload is reported. A paste gets fresh ids, is unlocked and shown,
-moves every anchor by one time shift and one price shift (one price ratio on a log scale) so the
-first point lands on the click and the shapes keep their relationships, and is one undo step. A
-keyboard paste lands under the pointer of the chart it was last over.
+only that format: at most 256 KiB and 500 drawings, every drawing decoded and checked the way a saved chart's
+rows are, no rulers, no unreadable rows. Anything else on the clipboard is ignored
+silently; a damaged DegenView payload is reported. A paste gets fresh ids and keeps what was
+locked or hidden so, and is one undo step. The pointer does not move it: Cmd/Ctrl+V goes to the
+chart the pointer was last over, the menu's Paste to the clicked chart, and there the drawings are
+placed as TradingView places them (`place_clip`, `ChartCard::plot_map`):
+
+| Pasted on | Anchors |
+| --- | --- |
+| Another chart of the same market | Times and prices as copied |
+| The chart they were copied from | The same place across the plot; prices 40 points higher on screen |
+| A chart of another market | The same place on screen, 40 points higher |
+
+The payload says where it was copied from (`from`: market, tab, chart) and where each anchor lay on
+that plot (`screen`, fractions of its size). Without them (an older build's copy), or on a chart
+not drawn yet, anchors stay as copied.
+A drawing in an indicator pane goes to the same indicator's pane (matched by script key; the one it
+was drawn in when that is still there), moves in time like the others and keeps its values; one
+with no such indicator on the target chart is skipped ("Pasted N drawings; M skipped").
 
 ## Cursor time lock
 
