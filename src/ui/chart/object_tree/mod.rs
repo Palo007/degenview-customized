@@ -10,15 +10,15 @@
 //! controls use. Only the rows on screen are laid out.
 
 use crate::i18n::{tr, tr_c, tr_n};
-use crate::model::BuiltIn;
 use crate::model::chart::object_tree::{
-    IndicatorKey, Key, Mark, Row, Section, covered, draggable, drop_over, landing, siblings,
-    targets, unfolded, wholly_in, without,
+    Key, Mark, Row, Section, covered, draggable, drop_over, landing, siblings, targets, unfolded,
+    wholly_in, without,
 };
 use crate::model::drawings::groups::{Item, Place};
 use crate::model::drawings::layout::{self, Removal, Symbol};
 use crate::model::drawings::synced::Reach;
 use crate::ui::drawing::sync;
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
 use crate::ui::{accessibility, kit, theme};

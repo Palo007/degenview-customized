@@ -342,7 +342,7 @@ impl ChartWorkspace {
         chart_id: u64,
         action: &ui::chart::indicator_action::Action,
     ) -> bool {
-        use ui::chart::indicator_action::{Action, Kind};
+        use ui::chart::indicator_action::Action;
         let saved_volume = self.saved_volume_default();
         // A chart that takes no indicators (a prediction market, a gauge) can still be told to
         // take one off, to clear what an older layout left on it; adding is refused.
@@ -356,28 +356,21 @@ impl ChartWorkspace {
                 if !takes_indicators {
                     return false;
                 }
-                self.remember_built_ins(chart_id);
-                if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-                    let was_applied = kind.applied(&chart.indicators);
-                    kind.set_applied(&mut chart.indicators, true);
+                let mut was_applied = false;
+                let applied = self.edit_built_ins(chart_id, |config| {
+                    was_applied = kind.applied(config);
+                    kind.set_applied(config, true);
                     if *kind == BuiltIn::Volume
                         && !was_applied
                         && let Some(saved) = saved_volume
                     {
-                        chart.indicators.volume = saved;
+                        config.volume = saved;
                     }
-                }
-                true
+                });
+                applied
             }
             Action::Remove(kind) => {
-                if !self.charts.iter().any(|chart| chart.id == chart_id) {
-                    return false;
-                }
-                self.remember_built_ins(chart_id);
-                if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-                    kind.set_applied(&mut chart.indicators, false);
-                }
-                true
+                self.edit_built_ins(chart_id, |config| kind.set_applied(config, false))
             }
             Action::AddScript(_) | Action::AddBundled(_) if !takes_indicators => false,
             Action::AddScript(script) => {
@@ -416,35 +409,11 @@ impl ChartWorkspace {
                 self.toggle_script(chart_id, *id);
                 true
             }
-            Action::ToggleVisible(Kind::Overlay(id)) => {
-                let visible = self
-                    .charts
-                    .iter()
-                    .find(|chart| chart.id == chart_id)
-                    .and_then(|chart| chart.overlays.get(*id))
-                    .map(|overlay| overlay.visible);
-                match visible {
-                    Some(visible) => {
-                        self.apply_overlay_command(
-                            chart_id,
-                            OverlayCommand::SetVisible(*id, !visible),
-                        );
-                        true
-                    }
-                    None => false,
-                }
-            }
-            Action::ToggleVisible(Kind::BuiltIn(kind)) => {
-                let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id);
-                chart
-                    .map(|chart| kind.toggle_visible(&mut chart.indicators))
-                    .is_some()
+            Action::ToggleVisible(IndicatorKey::BuiltIn(kind)) => {
+                self.edit_built_ins(chart_id, |config| kind.toggle_visible(config))
             }
             Action::EmaPeriod(period) => {
-                let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id);
-                chart
-                    .map(|chart| chart.indicators.ema_period = *period)
-                    .is_some()
+                self.edit_built_ins(chart_id, |config| config.ema_period = *period)
             }
             Action::OpenIndicatorSettings => {
                 self.settings_state = ChartSettingsState::default();
@@ -460,7 +429,7 @@ impl ChartWorkspace {
                 false
             }
             Action::Select(kind) => {
-                self.select_indicator(chart_id, *kind);
+                self.select_indicator(chart_id, ui::chart::indicator_action::Kind::from(*kind));
                 false
             }
             Action::ConfigureOverlay(id, anchor) => {
@@ -658,7 +627,10 @@ impl ChartWorkspace {
             popover.set_saved_default(saved);
         }
         if self.script_popover.is_some() {
-            self.select_indicator(chart_id, Kind::Script(instance_id));
+            self.select_indicator(
+                chart_id,
+                ui::chart::indicator_action::Kind::Script(instance_id),
+            );
         }
     }
 
@@ -816,6 +788,33 @@ mod tests {
     use crate::workspace::test_support::empty_workspace;
     use degenview_market_core::DataSource;
     use std::collections::HashMap;
+
+    #[test]
+    fn hiding_a_built_in_and_changing_the_ema_period_are_undo_steps() {
+        use crate::ui::chart::indicator_action::Action;
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(7);
+        let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
+        let chart = workspace.add_chart_for(&btc, &ctx).chart_id;
+        let ema = IndicatorKey::BuiltIn(BuiltIn::Ema);
+        workspace.apply_indicator_action(chart, &Action::Add(BuiltIn::Ema));
+        let added = workspace.charts[0].indicators;
+        let steps = workspace.history.steps();
+
+        // The period it already has is no change, so no step.
+        workspace.apply_indicator_action(chart, &Action::EmaPeriod(added.ema_period));
+        assert_eq!(workspace.history.steps(), steps);
+
+        workspace.apply_indicator_action(chart, &Action::ToggleVisible(ema));
+        workspace.apply_indicator_action(chart, &Action::EmaPeriod(200));
+        assert_eq!(workspace.history.steps(), steps + 2);
+
+        workspace.undo(&ctx);
+        assert_eq!(workspace.charts[0].indicators.ema_period, added.ema_period);
+        assert!(BuiltIn::Ema.hidden(&workspace.charts[0].indicators));
+        workspace.undo(&ctx);
+        assert_eq!(workspace.charts[0].indicators, added);
+    }
 
     #[test]
     fn agent_script_changes_are_undoable_and_only_real_changes_take_a_step() {
