@@ -5909,6 +5909,8 @@ fn an_edited_value_reaches_inputs_inside_functions_and_loops() {
     session.evaluate(&bars(3)).unwrap();
     assert_eq!(value(&session, "a"), RuntimeValue::Int(9));
     assert_eq!(value(&session, "c"), RuntimeValue::Int(15));
+}
+
 #[test]
 fn arrays_and_volume_format_print_as_on_tradingview() {
     let session = run(
