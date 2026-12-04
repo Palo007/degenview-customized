@@ -128,6 +128,8 @@ pub(super) struct PaneSlot<'a> {
     pub collapsed: bool,
     pub maximized: bool,
     pub name: &'a str,
+    /// Where the script's tables stand in the pane.
+    pub tables: &'a [Rect],
 }
 
 /// What the live chart adds to a frame, in the places it adds it.
@@ -178,7 +180,8 @@ pub(super) trait Overlays {
     /// The indicator the pointer is on, once the frame knows (for the click that follows).
     fn indicator_hit(&mut self, _hit: Option<Kind>) {}
 
-    /// Last, over the whole plot: alert lines, trading markers, the navigation pill.
+    /// Last, over the whole plot: alert lines, trading markers, the navigation pill. `tables` are
+    /// where the scripts' tables stand on the plot.
     fn finish(
         &mut self,
         _data: &FrameData,
@@ -186,6 +189,7 @@ pub(super) trait Overlays {
         _view: &View,
         _overlays: &OverlayFrame,
         _events: &[PlacedEvent],
+        _tables: &[Rect],
     ) {
     }
 }
@@ -873,9 +877,10 @@ impl ChartCard {
             Vec::new()
         };
         overlays.after_drawings(layer, &surfaces, drawing, layout);
-        for (pine_layer, _) in &pine_layers {
-            pine_layer.draw_tables(&clipped);
-        }
+        let tables: Vec<Rect> = pine_layers
+            .iter()
+            .flat_map(|(pine_layer, _)| pine_layer.draw_tables(&clipped))
+            .collect();
         overlays.after_tables(&main_painter, data, layout, view);
         // Script tooltips: only looked for while the pointer is over the plot.
         let pointer = overlays.pointer();
@@ -966,6 +971,7 @@ impl ChartCard {
                     collapsed: spec.collapsed,
                     maximized: layout.maximized == Some(spec.id),
                     name: &name,
+                    tables: &[],
                 },
             );
         }
@@ -1001,8 +1007,9 @@ impl ChartCard {
             }
             // A strip (folded, or squeezed beside a maximized pane) has no room for a chart. A
             // script that still waits for its inputs has drawn nothing: not even a scale.
+            let mut pane_tables = Vec::new();
             if shows_values(*pane_rect) && self.pending_script(*id).is_none() {
-                let pane_tooltip = draw_script_pane(
+                let drawn = draw_script_pane(
                     painter,
                     *pane_rect,
                     plot,
@@ -1016,7 +1023,8 @@ impl ChartCard {
                     pointer,
                     self.pane_view(*id, tail),
                 );
-                tooltip = tooltip.or(pane_tooltip);
+                tooltip = tooltip.or(drawn.tooltip);
+                pane_tables = drawn.tables;
                 let pane_view = self.pane_view(*id, tail);
                 let pane_plot = super::scripts::pane_plot(plot, *pane_rect);
                 let (low, high) = pane_view.range(pine, shown.len());
@@ -1060,6 +1068,7 @@ impl ChartCard {
                         collapsed,
                         maximized,
                         name,
+                        tables: &pane_tables,
                     },
                 );
             }
@@ -1300,7 +1309,7 @@ impl ChartCard {
         }
 
         if main_visible {
-            overlays.finish(data, layout, view, &overlay_frame, &event_markers);
+            overlays.finish(data, layout, view, &overlay_frame, &event_markers, &tables);
         }
     }
 }
