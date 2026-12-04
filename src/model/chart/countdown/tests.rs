@@ -308,6 +308,7 @@ fn only_sources_with_utc_candles_count_down() {
             DataSource::Okx,
             DataSource::Kraken,
             DataSource::Bybit,
+            DataSource::Bitget,
             DataSource::Gate,
             DataSource::Mexc,
             DataSource::Bitvavo,

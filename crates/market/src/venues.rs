@@ -3,6 +3,7 @@
 use super::alpaca::Alpaca;
 use super::app_feed::AppFeed;
 use super::binance::Binance;
+use super::bitget::Bitget;
 use super::bitvavo::Bitvavo;
 use super::bybit::Bybit;
 use super::cmc::CoinMarketCap;
@@ -27,6 +28,7 @@ use degenview_market_core::exchange::Exchange;
 pub struct Venues {
     pub alpaca: Alpaca,
     pub binance: Binance,
+    pub bitget: Bitget,
     pub bitvavo: Bitvavo,
     pub bybit: Bybit,
     pub cmc: CoinMarketCap,
@@ -53,6 +55,7 @@ impl Venues {
         Self {
             alpaca: Alpaca::new(context),
             binance: Binance::new(context),
+            bitget: Bitget::new(context),
             bitvavo: Bitvavo::new(context),
             bybit: Bybit::new(context),
             cmc: CoinMarketCap::new(context),
@@ -95,6 +98,7 @@ impl Venues {
         match id {
             DataSource::Alpaca => &self.alpaca,
             DataSource::Binance | DataSource::BinanceUsdm => &self.binance,
+            DataSource::Bitget => &self.bitget,
             DataSource::Bitvavo => &self.bitvavo,
             DataSource::Bybit => &self.bybit,
             DataSource::CoinGecko => &self.coingecko,

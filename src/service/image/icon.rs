@@ -217,6 +217,7 @@ fn base_symbol(source: DataSource, symbol: &str) -> String {
         | DataSource::Okx
         | DataSource::Kraken
         | DataSource::Bybit
+        | DataSource::Bitget
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::Bitvavo

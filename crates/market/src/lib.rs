@@ -10,6 +10,7 @@
 mod alpaca;
 mod app_feed;
 mod binance;
+mod bitget;
 mod bitvavo;
 mod bybit;
 pub mod candles;

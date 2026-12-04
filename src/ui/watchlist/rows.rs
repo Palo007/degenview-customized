@@ -75,6 +75,7 @@ pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
         source @ (DataSource::Binance
         | DataSource::BinanceUsdm
         | DataSource::Bybit
+        | DataSource::Bitget
         | DataSource::Mexc) => source.base_asset(symbol),
         DataSource::Coinbase | DataSource::Okx | DataSource::Bitvavo => {
             symbol.split('-').next().unwrap_or(symbol).to_uppercase()
