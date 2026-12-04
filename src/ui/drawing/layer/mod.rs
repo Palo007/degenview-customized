@@ -44,6 +44,7 @@ use super::render::{
 };
 use crate::model::alert::LineTarget;
 use crate::model::drawings::pane::PaneRef;
+use crate::model::chart::viewport::zoom::Slots;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::{
     Anchor, Caps, CursorMode, Drawing, DrawingCommand, Geometry, MAX_POINTS, MagnetMode, Placement,
@@ -393,17 +394,41 @@ impl Projection<'_> {
         }
     }
 
-    /// The anchor on the bar whose slot holds `point`, at that bar's open (also before the first
-    /// bar and after the last), and whether the magnet took the price from the bar.
+    /// What the pointer at `point` points at: the anchor on the bar the crosshair's column
+    /// stands on, at that bar's open (also before the first bar and after the last), and whether
+    /// the magnet took the price from the bar. [`Self::anchor`] is for a screen point worked out
+    /// from a shape's own size, which belongs to no bar.
     pub(in crate::ui) fn bar_anchor(&self, point: Pos2, magnet: MagnetMode) -> (Anchor, bool) {
+        let column = self
+            .slots()
+            .middle_under(point.x, (self.plot.left(), self.plot.right()));
+        let point = Pos2::new(column, point.y);
         if let Some(snapped) = snap::snap(point, self, magnet) {
             return (snapped, true);
         }
         let anchor = Anchor {
-            time_ms: self.times.time_at(self.index_at(point.x).round()),
+            time_ms: self.bar_time(point.x),
             price: self.scale.price(point.y),
         };
         (anchor, false)
+    }
+
+    /// The open of the bar whose slot holds `x`, on screen or not.
+    pub(in crate::ui) fn bar_time(&self, x: f32) -> i64 {
+        self.times.time_at(self.index_at(x).round())
+    }
+
+    /// Whole bar slots from the one holding `from` to the one holding `to`.
+    fn slots_between(&self, from: f32, to: f32) -> f64 {
+        self.index_at(to).round() - self.index_at(from).round()
+    }
+
+    fn slots(&self) -> Slots {
+        Slots {
+            first: self.start as f64 - f64::from(self.lead),
+            left: f64::from(self.plot.left()),
+            width: f64::from(self.slot_width),
+        }
     }
 
     fn key(&self) -> ProjectionKey {
@@ -996,9 +1021,9 @@ impl DrawingLayer {
         self.claims_drag()
     }
 
-    /// The anchor a placed or dragged point lands on: snapped by the magnet (inverted while the
-    /// invert key is held) for every tool except the freehand ones, whose samples are the
-    /// pointer's own.
+    /// The anchor a placed or dragged point lands on: on the bar under the pointer, its price
+    /// snapped by the magnet (inverted while the invert key is held; Shift holds it off). The
+    /// freehand tools' samples are the pointer's own.
     fn anchor_for(
         tool: Tool,
         point: Pos2,
@@ -1006,8 +1031,15 @@ impl DrawingLayer {
         frame: &DrawingFrame,
         proj: &Projection,
     ) -> Anchor {
-        Self::magnet_anchor(tool, point, modifiers, frame, proj)
-            .unwrap_or_else(|| proj.anchor(point))
+        if tool.spec().placement == Placement::Freehand {
+            return proj.anchor(point);
+        }
+        let magnet = if modifiers.shift {
+            MagnetMode::Off
+        } else {
+            frame.magnet.inverted(modifiers.command)
+        };
+        proj.bar_anchor(point, magnet).0
     }
 
     /// The bar price the magnet pulls `point` to, or `None` when it stays put. The one rule
@@ -1023,7 +1055,8 @@ impl DrawingLayer {
         if freehand || modifiers.shift {
             return None;
         }
-        snap::snap(point, proj, frame.magnet.inverted(modifiers.command))
+        let (anchor, snapped) = proj.bar_anchor(point, frame.magnet.inverted(modifiers.command));
+        snapped.then_some(anchor)
     }
 
     /// Where the crosshair sits while a drawing tool is armed and the magnet takes the pointer:
@@ -1486,12 +1519,14 @@ impl DrawingLayer {
                     self.finish_open(draft, false, frame, proj);
                     return;
                 }
+                // A click on the first vertex lands on it, however wide the bar it stands on.
+                let landing = proj.point(Self::anchor_for(tool, point, modifiers, frame, proj));
                 let closes = matches!(tool.spec().placement, Placement::Open { closable: true })
                     && draft.placed.len() >= 3
-                    && draft
-                        .placed
-                        .first()
-                        .is_some_and(|first| proj.point(*first).distance(point) <= CLOSE_RADIUS);
+                    && draft.placed.first().is_some_and(|first| {
+                        let first = proj.point(*first);
+                        first.distance(point).min(first.distance(landing)) <= CLOSE_RADIUS
+                    });
                 if closes {
                     self.finish_open(draft, true, frame, proj);
                     return;
