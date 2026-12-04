@@ -160,8 +160,11 @@ unrevealed bars cannot be shown and nothing here steps replay.
 
 ## The crosshair
 
-The crosshair stays shared by every chart of the tab, but by **time**, not by position on the plot:
-the chart under the pointer reports the time at its slot position (`TimeAxis::time_at`), and every
+The crosshair stays shared by every chart of the tab, but by **time**, not by position on the plot,
+and by the bar, as TradingView's: every column stands in the **middle of a slot**, the pointer's own
+chart's too (`Slots::middle_under`: it jumps from bar to bar, through empty space as well, and a
+slot cut by the plot's edge past its middle gives way to its neighbour; only the horizontal line
+follows the pointer freely). The chart under the pointer reports the time at its slot position (`TimeAxis::time_at`), and every
 other chart draws its column where `TimeAxis::x_at` puts that time on its own bars, so charts of
 different zoom, margin, interval or session gaps point at the same instant. A chart whose time is
 off its screen draws no column. Price-based types (Renko, Kagi, ...) have no time: they neither

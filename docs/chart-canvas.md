@@ -99,7 +99,7 @@ opacity. Every row writes straight into the chart, which repaints at once.
 - **Crosshair.** Colour, opacity, thickness (1–4 pt) and style. The vertical line runs through the
   price chart and on through every pane; the horizontal line and price tag belong to the chart
   under the pointer. It is drawn above the series, the scripts and the drawings. Restyling does
-  not move it. (The crosshair follows the pointer freely; it does not snap to a bar.)
+  not move it. (The crosshair's vertical line stands in the middle of the bar slot under the pointer; only its horizontal line follows the pointer freely.)
 - **Status line.** The switches live on their own page: Chart values, Bar change values, and the
   legend's titles, inputs and values (see [Indicator legend](indicator-legend.md)).
 - **Extended-hours tint.** On/off (default on, `ChartCanvas::extended_tint`): three faint washes, as on
@@ -437,7 +437,8 @@ the chart and its layout (`PersistedChart::session`, `ChartConfig::session`), ne
 - No per-pane background, grid or scale text settings; one canvas serves every pane.
 - The time zone is System, UTC or a fixed offset, not TradingView's list of named cities, and the
   chart's zone is not shared with the exchange's.
-- The crosshair does not snap to bars or have TradingView's Magnet modes.
+- The crosshair has none of TradingView's Magnet modes: its horizontal line never snaps to a
+  bar's prices (a drawing tool's magnet is separate).
 - The watermark has no separate symbol/description/interval toggles or custom text.
 - Only solid/dashed/dotted line styles (TradingView's library has more).
 - Pine `chart.bg_color`/`fg_color` follow the app theme, not a custom backdrop.
