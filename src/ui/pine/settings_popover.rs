@@ -9,7 +9,7 @@ use crate::model::pine::defaults::ScriptDefault;
 use crate::model::pine::instance::{PineInstance, StoredInput};
 use crate::pine::compiler;
 use crate::pine::compiler::program::InputSchema;
-use crate::pine::inputs::color_links::{ColorLink, color_links};
+use crate::pine::inputs::color_links::{ColorLink, color_links, static_rows};
 use crate::pine::inputs::values::{self, InputValues};
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow};
 use crate::pine::syntax::token::Limits;
@@ -92,6 +92,14 @@ pub struct PineSettingsPopover {
     /// The colour inputs that colour the plots in `rows`: the Inputs page shows those plots'
     /// stroke controls beside the swatch, and their edits go to `style`.
     links: Vec<ColorLink>,
+    /// Every colour link the script has, before the match with `rows`: a script that had not
+    /// run when the popover opened gets its rows (and so its stroke controls) once it has.
+    all_links: Vec<ColorLink>,
+    /// The rows the Inputs page links colour inputs to: the run's, and for a linked plot the run
+    /// has not drawn (a hidden script never runs) a stand-in read off the source.
+    link_rows: Vec<StyleRow>,
+    /// The stand-ins: every linked plot, read off the source.
+    source_rows: Vec<StyleRow>,
     /// The script as it was when the popover opened: what Cancel puts back.
     original: PineInstance,
     /// The edits so far; each reaches the chart as a [`Preview`] as it is made.
@@ -131,13 +139,10 @@ impl PineSettingsPopover {
         };
         let mut values = instance.input_values();
         program.input_schema.type_values(&mut values);
-        let links = color_links(&program.statements, &program.input_schema)
-            .into_iter()
-            .filter(|link| {
-                rows.iter()
-                    .any(|row| row.kind == link.kind && row.output_id == link.output_id)
-            })
-            .collect();
+        let all_links = color_links(&program.statements, &program.input_schema);
+        let source_rows = static_rows(&program.statements, &all_links);
+        let link_rows = with_stand_ins(&rows, &source_rows);
+        let links = matched_links(&all_links, &link_rows);
         Self {
             chart_id,
             instance_id: instance.id,
@@ -146,6 +151,9 @@ impl PineSettingsPopover {
             schema: program.input_schema,
             rows,
             links,
+            all_links,
+            link_rows,
+            source_rows,
             original: instance.clone(),
             opened: values.clone(),
             previewed: values.clone(),
@@ -165,6 +173,22 @@ impl PineSettingsPopover {
     }
 
     /// Tells the Defaults menu whether the script has a saved default.
+    /// Whether the popover still waits for the script's first run to know its plots.
+    pub fn needs_rows(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// The plots of the script's run, once it has one: the Style page and the stroke controls
+    /// (line width) beside linked colour inputs appear.
+    pub fn set_rows(&mut self, rows: Vec<StyleRow>) {
+        if !self.rows.is_empty() || rows.is_empty() {
+            return;
+        }
+        self.link_rows = with_stand_ins(&rows, &self.source_rows);
+        self.links = matched_links(&self.all_links, &self.link_rows);
+        self.rows = rows;
+    }
+
     pub fn set_saved_default(&mut self, saved: Option<ScriptDefault>) {
         self.saved = saved;
     }
@@ -225,7 +249,7 @@ impl PineSettingsPopover {
         let id = Id::new(("pine-settings-popover", self.chart_id, self.instance_id));
         let mut outcome = Outcome::Open;
         let content_width = WIDTH - 2.0 * f32::from(PADDING) - 2.0;
-        let dismissed = popover::show(ctx, id, self.anchor, WIDTH, PADDING, true, |ui| {
+        let dismissed = popover::show_movable(ctx, id, self.anchor, WIDTH, PADDING, true, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.label(kit::text(
                 &self.title,
@@ -373,7 +397,7 @@ impl PineSettingsPopover {
             }
             Page::Inputs => {
                 let linked = inputs_form::Linked {
-                    rows: &self.rows,
+                    rows: &self.link_rows,
                     links: &self.links,
                     style: &self.style,
                 };
@@ -531,6 +555,33 @@ fn rebase<V: Clone + PartialEq>(
     }
     *draft = next;
     *opened = now;
+}
+
+
+/// `rows`, then each stand-in for a plot `rows` lacks.
+fn with_stand_ins(rows: &[StyleRow], stand_ins: &[StyleRow]) -> Vec<StyleRow> {
+    let mut out = rows.to_vec();
+    for row in stand_ins {
+        if !rows
+            .iter()
+            .any(|have| have.kind == row.kind && have.output_id == row.output_id)
+        {
+            out.push(row.clone());
+        }
+    }
+    out
+}
+
+/// The links whose plot is one of `rows`.
+fn matched_links(links: &[ColorLink], rows: &[StyleRow]) -> Vec<ColorLink> {
+    links
+        .iter()
+        .filter(|link| {
+            rows.iter()
+                .any(|row| row.kind == link.kind && row.output_id == link.output_id)
+        })
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -764,7 +815,7 @@ mod tests {
     }
 
     #[test]
-    fn a_colour_input_that_colours_a_plot_is_linked_only_to_plots_the_popover_lists() {
+    fn a_colour_input_that_colours_a_plot_is_linked_even_before_the_script_has_run() {
         let links = links_of(LINKED);
         assert_eq!(links.len(), 1);
         let plot = StyleRow {
@@ -773,8 +824,22 @@ mod tests {
         };
         let popover = PineSettingsPopover::open(1, &instance(LINKED), vec![plot], anchor());
         assert_eq!(popover.links, links);
-        let popover = PineSettingsPopover::open(1, &instance(LINKED), Vec::new(), anchor());
-        assert!(popover.links.is_empty());
+        // A hidden script never runs: its plot is read off the source, so the colour input still
+        // gets its line width, but there is no Style page.
+        let mut popover = PineSettingsPopover::open(1, &instance(LINKED), Vec::new(), anchor());
+        assert_eq!(popover.links, links);
+        assert_eq!(popover.link_rows.len(), 1);
+        assert_eq!(popover.link_rows[0].default_width, Some(1));
+        assert!(popover.needs_rows());
+        // Once it runs, the run's rows take over.
+        let ran = StyleRow {
+            output_id: links[0].output_id,
+            default_width: Some(4),
+            ..row()
+        };
+        popover.set_rows(vec![ran]);
+        assert_eq!(popover.link_rows.len(), 1);
+        assert_eq!(popover.link_rows[0].default_width, Some(4));
         assert!(links_of(REASSIGNED).is_empty());
     }
 

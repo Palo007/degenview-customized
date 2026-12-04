@@ -3,7 +3,7 @@ use super::client::{
     session_id,
 };
 use super::protocol::*;
-use super::search::{Cooldown, Listing, clean_text, parse_listings, search_url};
+use super::search::{Cooldown, Listing, clean_text, logo_url, parse_listings, search_url};
 use super::{NATIVE_RESOLUTIONS, fetch, kline, resolution};
 use crate::pine::time::trading_session::MarketSessions;
 use degenview_market::error::{ErrorKind, ProviderError};
@@ -1138,5 +1138,34 @@ fn live_search_finds_apple() {
     assert!(
         hits.iter().any(|h| h.full_symbol == "NASDAQ:AAPL"),
         "{hits:?}"
+    );
+}
+
+
+#[test]
+fn each_listing_carries_tradingview_artwork() {
+    let body = r#"{"symbols":[
+        {"symbol":"<em>BTCUSD.P</em>","type":"swap","prefix":"BYBIT","logo":{"style":"single","logoid":"crypto/XTVCBTC"},"base-currency-logoid":"crypto/XTVCBTC"},
+        {"symbol":"ETHBTC","type":"spot","prefix":"BINANCE","base-currency-logoid":"crypto/XTVCETH"},
+        {"symbol":"CL","type":"futures","prefix":"NYMEX","logoid":"crude-oil","contracts":[{"symbol":"CL1!"}]},
+        {"symbol":"NOLOGO","type":"stock","prefix":"NYSE"}
+    ]}"#;
+    let listings = parse_listings(body).unwrap();
+    let logos: Vec<_> = listings
+        .iter()
+        .map(|listing| (listing.full_symbol(), listing.logo.clone()))
+        .collect();
+    assert_eq!(
+        logos,
+        [
+            ("BYBIT:BTCUSD.P".to_owned(), Some("crypto/XTVCBTC".to_owned())),
+            ("BINANCE:ETHBTC".to_owned(), Some("crypto/XTVCETH".to_owned())),
+            ("NYMEX:CL1!".to_owned(), Some("crude-oil".to_owned())),
+            ("NYSE:NOLOGO".to_owned(), None),
+        ]
+    );
+    assert_eq!(
+        logo_url("crypto/XTVCBTC"),
+        "https://s3-symbol-logo.tradingview.com/crypto/XTVCBTC.svg"
     );
 }

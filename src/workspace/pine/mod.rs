@@ -654,6 +654,15 @@ impl ChartWorkspace {
             return;
         };
         popover.follow(applied);
+        if popover.needs_rows()
+            && let Some(rows) = self
+                .charts
+                .iter()
+                .find(|chart| chart.id == chart_id)
+                .and_then(|chart| chart.chart.pine_style_rows(instance_id))
+        {
+            popover.set_rows(rows);
+        }
         let outcome = popover.show(ctx);
         self.script_popover_outcome(popover, outcome, ctx);
     }

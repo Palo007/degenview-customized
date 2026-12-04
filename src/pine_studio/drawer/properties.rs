@@ -74,6 +74,45 @@ fn choice(mut d: InputDefinition, choices: &[(&str, &str)]) -> InputDefinition {
 
 /// The form's inputs. `base` is what the script declares (or the defaults), so a card shows the
 /// value in force until the user changes it.
+/// How many bars the preview loads: the first Property of a strategy, and of an indicator too.
+fn bars_definition() -> InputDefinition {
+    let mut d = definition(
+        BARS,
+        tr!("Bars"),
+        &tr!(
+            "How many bars of history to load and run on, at most {max}. A From date below loads back to that day instead.",
+            max = MAX_BARS
+        ),
+        tr!("History"),
+        ValueType::Int,
+        InputValue::Int(DEFAULT_BARS as i64),
+    );
+    d.min_value = Some(50.0);
+    d.max_value = Some(MAX_BARS as f64);
+    d
+}
+
+/// The Properties of an indicator: only the history the preview loads, as it has no backtest.
+/// The same values as a strategy's, so a script keeps them when it turns into the other kind.
+pub fn history_schema() -> InputSchema {
+    InputSchema {
+        inputs: vec![
+            bars_definition(),
+            definition(
+                FROM,
+                tr!("From"),
+                &tr!(
+                    "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count.",
+                    max = MAX_BARS
+                ),
+                tr!("History"),
+                ValueType::String,
+                InputValue::String(String::new()),
+            ),
+        ],
+    }
+}
+
 pub fn schema(base: &StrategySettings) -> InputSchema {
     let float = |id, title, tip, group, value: f64| {
         let mut d = definition(
@@ -99,22 +138,7 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
         d.min_value = Some(0.0);
         d
     };
-    let bars = {
-        let mut d = definition(
-            BARS,
-            tr!("Bars"),
-            &tr!(
-                "How many bars of history to load and run on, at most {max}. A From date below loads back to that day instead.",
-                max = MAX_BARS
-            ),
-            tr!("History"),
-            ValueType::Int,
-            InputValue::Int(DEFAULT_BARS as i64),
-        );
-        d.min_value = Some(50.0);
-        d.max_value = Some(MAX_BARS as f64);
-        d
-    };
+    let bars = bars_definition();
     let date = |id, title, tip| {
         definition(
             id,
@@ -273,14 +297,22 @@ pub fn chart_section(ui: &mut Ui, on: bool) -> Option<bool> {
 /// Draws the form. Returns the values after an edit (equal to the defaults removed), or None
 /// when nothing changed; the caller hands them to `set_property_values`.
 pub fn show(ui: &mut Ui, base: &StrategySettings, values: &InputValues) -> Option<InputValues> {
-    let schema = schema(base);
-    let edits = inputs::show_cards(ui, &schema, values);
+    show_schema(ui, &schema(base), values)
+}
+
+/// [`show`] for an indicator: the history alone.
+pub fn show_history(ui: &mut Ui, values: &InputValues) -> Option<InputValues> {
+    show_schema(ui, &history_schema(), values)
+}
+
+fn show_schema(ui: &mut Ui, schema: &InputSchema, values: &InputValues) -> Option<InputValues> {
+    let edits = inputs::show_cards(ui, schema, values);
     if edits.is_empty() {
         return None;
     }
     let mut next = values.clone();
     for edit in edits {
-        crate::pine::inputs::values::apply_edit(&mut next, &schema, edit);
+        crate::pine::inputs::values::apply_edit(&mut next, schema, edit);
     }
     (next != *values).then_some(next)
 }
@@ -290,6 +322,27 @@ mod tests {
     use super::*;
     use crate::pine::inputs::values::InputEdit;
     use crate::pine_studio::properties::to_properties;
+
+    #[test]
+    fn an_indicator_has_only_the_history_it_loads() {
+        let schema = history_schema();
+        let ids: Vec<&str> = schema
+            .inputs
+            .iter()
+            .map(|input| input.id.as_str())
+            .collect();
+        assert_eq!(ids, [BARS, FROM]);
+        let mut values = InputValues::new();
+        crate::pine::inputs::values::apply_edit(
+            &mut values,
+            &history_schema(),
+            InputEdit::Set(BARS.into(), InputValue::Int(3_000)),
+        );
+        assert_eq!(
+            crate::pine_studio::properties::History::of(&values).bars,
+            3_000
+        );
+    }
 
     #[test]
     fn the_form_shows_the_declared_values_and_saves_only_changes() {

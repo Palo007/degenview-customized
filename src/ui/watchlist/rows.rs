@@ -29,6 +29,23 @@ pub type QuoteLookup<'a> = &'a dyn Fn(&InstrumentId) -> Option<WatchlistQuote>;
 
 /// What a name gives up for the extended-hours dot after it.
 const MARKER_ROOM: f32 = 10.0;
+/// Space between a name and its contract chip, and inside the chip beside its text.
+const CHIP_GAP: f32 = 5.0;
+const CHIP_PADDING: f32 = 4.0;
+
+/// The chip a contract market carries: `PERP` for a perpetual (Binance's own `BTCUSDT.P`, Binance
+/// Futures, or a TradingView `BYBIT:BTCUSD.P`), `FUT` for a future; `None` for anything else.
+pub fn contract_mark(instrument: &InstrumentId) -> Option<&'static str> {
+    use degenview_market_core::exchange::Market;
+    use degenview_market_core::market::derivative::{self, Derivative};
+    if instrument.market() == Market::Perpetual {
+        return Some("PERP");
+    }
+    match derivative::of(instrument.source, &instrument.symbol)? {
+        Derivative::Perpetual => Some("PERP"),
+        Derivative::Future => Some("FUT"),
+    }
+}
 
 /// Strength of the hairline between two symbol rows: there to part them, not to be seen.
 const DIVIDER_ALPHA: u8 = 9;
@@ -392,13 +409,20 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
     let name_left = logo.right() + LOGO_GAP;
     let name_width = (name_right - name_left).max(24.0);
     let marker = quote.and_then(|quote| quote.extended);
+    // A perpetual or a future says so beside its name, as TradingView's chip does.
+    let contract = contract_mark(&item.instrument).map(|mark| {
+        kit::galley(ui, mark, size::SUBHEADLINE - 2.0, kit::SEMIBOLD, weak, name_width)
+    });
+    let contract_room = contract
+        .as_ref()
+        .map_or(0.0, |chip| chip.size().x + 2.0 * CHIP_PADDING + CHIP_GAP);
     let name = kit::galley(
         ui,
         &item.name,
         size::BODY + 1.0,
         kit::SEMIBOLD,
         text_color,
-        name_width - marker.map_or(0.0, |_| MARKER_ROOM),
+        (name_width - marker.map_or(0.0, |_| MARKER_ROOM) - contract_room).max(16.0),
     );
     // A pre or post market price stands beside this one: a dot in the session's colour by the
     // name, as TradingView marks a symbol. The details card gives the price.
@@ -414,6 +438,15 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
             2.5,
             theme::extended_session(extended.session).gamma_multiply(alpha),
         );
+    }
+    if let Some(chip) = contract {
+        let left = name_end + marker.map_or(0.0, |_| MARKER_ROOM) + CHIP_GAP;
+        let frame = Rect::from_min_size(
+            Pos2::new(left, name_middle - chip.size().y / 2.0 - 1.0),
+            chip.size() + Vec2::new(2.0 * CHIP_PADDING, 2.0),
+        );
+        painter.rect_filled(frame, 3.0, theme::ink(16).gamma_multiply(alpha));
+        painter.galley(frame.min + Vec2::new(CHIP_PADDING, 1.0), chip, weak);
     }
     if row.display.shows_description {
         let sub = kit::galley(
@@ -709,6 +742,17 @@ mod tests {
 
     fn item(source: DataSource, symbol: &str, name: &str, label: &str) -> WatchlistInstrument {
         WatchlistInstrument::new(InstrumentId::new(source, symbol), name, label)
+    }
+
+    #[test]
+    fn perpetuals_and_futures_carry_a_chip() {
+        let mark = |source, symbol| contract_mark(&InstrumentId::new(source, symbol));
+        assert_eq!(mark(DataSource::Binance, "BTCUSDT.P"), Some("PERP"));
+        assert_eq!(mark(DataSource::BinanceUsdm, "BTCUSDT"), Some("PERP"));
+        assert_eq!(mark(DataSource::TradingView, "BYBIT:BTCUSD.P"), Some("PERP"));
+        assert_eq!(mark(DataSource::TradingView, "CME:BTC1!"), Some("FUT"));
+        assert_eq!(mark(DataSource::Binance, "BTCUSDT"), None);
+        assert_eq!(mark(DataSource::TradingView, "NASDAQ:AAPL"), None);
     }
 
     #[test]

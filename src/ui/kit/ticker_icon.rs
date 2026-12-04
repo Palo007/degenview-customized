@@ -27,6 +27,8 @@ pub fn ticker_icon(ui: &Ui, rect: Rect, symbol: &str, source: DataSource) {
         | DataSource::Bitvavo
         | DataSource::CoinGecko => Some((DataSource::Binance, format!("{base}USDT"))),
         DataSource::Alpaca => Some((DataSource::Alpaca, base.clone())),
+        // TradingView's artwork is keyed by the whole `EXCHANGE:SYMBOL`.
+        DataSource::TradingView | DataSource::Yahoo => Some((source, symbol.to_owned())),
         _ => None,
     };
     if let Some((source, market)) = &lookup

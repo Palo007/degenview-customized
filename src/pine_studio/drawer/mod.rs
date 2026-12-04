@@ -730,16 +730,12 @@ pub fn report(
             trailing.as_ref().map(|(text, tint)| (text.as_str(), *tint)),
         );
     });
-    if strategy.is_none() && alerts.is_empty() {
-        intro::report(ui);
+    let Some(report) = strategy else {
+        indicator_report(ui, alerts, properties, &mut out);
         return out;
-    }
+    };
     chrome::scroll(ui, "script-report-scroll", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let Some(report) = strategy else {
-            alerts_card(ui, alerts);
-            return;
-        };
         let view_id = Id::new("script-report-view");
         let mut view = ui
             .data(|d| d.get_temp::<ReportView>(view_id))
@@ -816,6 +812,51 @@ pub fn report(
         }
     });
     out
+}
+
+/// The Report tab of a script with no backtest: its alerts (or how to read a report), and
+/// Properties with the history the preview loads, so an indicator can run on as many bars as a
+/// chart hands it.
+fn indicator_report(
+    ui: &mut Ui,
+    alerts: &[AlertEvent],
+    properties: &InputValues,
+    out: &mut ReportOutput,
+) {
+    let view_id = Id::new("script-report-view");
+    let mut view = ui
+        .data(|d| d.get_temp::<ReportView>(view_id))
+        .unwrap_or_default();
+    if view != ReportView::Properties {
+        view = ReportView::Overview;
+    }
+    let segments = [
+        kit::Segment::new(ReportView::Overview, tr!("Overview")),
+        kit::Segment::new(ReportView::Properties, tr!("Properties")),
+    ];
+    egui::Frame::new()
+        .inner_margin(egui::Margin {
+            left: chrome::MARGIN as i8,
+            right: chrome::MARGIN as i8,
+            top: 12,
+            bottom: 0,
+        })
+        .show(ui, |ui| {
+            if let Some(picked) = kit::segments(ui, view_id.with("switch"), &segments, view, true) {
+                view = picked;
+                ui.data_mut(|d| d.insert_temp(view_id, view));
+            }
+        });
+    match view {
+        ReportView::Properties => chrome::scroll(ui, "script-report-scroll", |ui| {
+            out.properties = properties::show_history(ui, properties);
+        }),
+        _ if alerts.is_empty() => intro::report(ui),
+        _ => chrome::scroll(ui, "script-report-scroll", |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            alerts_card(ui, alerts);
+        }),
+    }
 }
 
 /// The alerts the script raised, newest first, with how many were live.

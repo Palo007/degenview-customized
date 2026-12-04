@@ -23,6 +23,7 @@ use crate::service::discovery::coin_index;
 use degenview_market::venue::coins::CoinDirectory;
 use degenview_market_core::DataSource;
 use degenview_market_core::lock::lock;
+use degenview_market_core::market::derivative;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -66,7 +67,31 @@ fn cache() -> &'static Mutex<HashMap<String, Entry>> {
 }
 
 fn key(source: DataSource, ticker: &str) -> String {
-    format!("{}:{}", source.watchlist_slug(), ticker.to_lowercase())
+    // These markets now resolve to TradingView's artwork: the `2` leaves the misses stored before
+    // that behind, so they are asked again at once and not a day later.
+    let revision = match source {
+        DataSource::TradingView | DataSource::Yahoo | DataSource::Alpaca => "2",
+        _ => "",
+    };
+    format!("{}{revision}:{}", source.watchlist_slug(), ticker.to_lowercase())
+}
+
+/// Records artwork a provider handed over with a market (TradingView's search names each hit's
+/// logo), so the market draws it with no lookup of its own. A known artwork is kept.
+pub fn remember(source: DataSource, ticker: &str, url: &str) {
+    let cache_key = key(source, ticker);
+    let mut guard = lock(cache());
+    let entry = guard.entry(cache_key.clone()).or_default();
+    if !entry.seeded {
+        seed(entry, &cache_key, lookup::shared());
+    }
+    if entry.url.is_some() && !entry.revalidate {
+        return;
+    }
+    entry.url = Some(url.to_owned());
+    entry.revalidate = false;
+    entry.retry_after = None;
+    lookup::shared().put(URL_NAMESPACE, &cache_key, &Some(url));
 }
 
 /// Reads the persisted answer into a fresh entry, once.
@@ -214,11 +239,35 @@ fn resolve(source: DataSource, ticker: &str, base: &str) -> (Option<String>, boo
     if source.is_prediction_market() || source == DataSource::CoinMarketCap {
         return (None, false);
     }
-    if source == DataSource::Alpaca {
-        return (stock_icon(ticker), false);
-    }
     let mut symbol = base.to_owned();
     let mut failed = false;
+    // TradingView names every market's artwork; a crypto contract that it has none for shares
+    // its coin's.
+    if source == DataSource::TradingView {
+        match crate::service::tradingview_feed::logo_for(ticker) {
+            Ok(Some(url)) => return (Some(url), false),
+            Ok(None) => {}
+            Err(_) => failed = true,
+        }
+        match derivative::base_asset(ticker, None) {
+            Some(asset) => symbol = asset.to_lowercase(),
+            None => return (None, failed),
+        }
+    }
+    if matches!(source, DataSource::Alpaca | DataSource::Yahoo) {
+        if let Some(url) = stock_icon(ticker) {
+            return (Some(url), false);
+        }
+        match crate::service::tradingview_feed::stock_logo(ticker) {
+            Ok(Some(url)) => return (Some(url), false),
+            Ok(None) => {}
+            Err(_) => failed = true,
+        }
+        // A Yahoo ticker can be a coin (`BTC-USD`); a company is not looked for among coins.
+        if source == DataSource::Alpaca {
+            return (None, failed);
+        }
+    }
 
     // 1. Market snapshot: Binance/Coinbase base symbols and top-ranked coin ids.
     let (coins, coins_failed) = coin_index::load();

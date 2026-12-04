@@ -23987,3 +23987,24 @@ msgid ""
 msgstr ""
 "Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
 "Above 70 is conventionally overbought and below 30 oversold."
+
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Stopped on bar {bar} of {total} ({time})."
+msgstr "Остановлен на баре {bar} из {total} ({time})."
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Stopped on bar {bar} of {total}."
+msgstr "Остановлен на баре {bar} из {total}."
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart."
+msgstr "Pine Studio работает максимум на {max} барах. Укажите в нём дату «От» {date}, чтобы запустить его на тех же барах, что и этот график."
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart."
+msgstr "Pine Studio по умолчанию работает на последних {count} барах. Укажите в нём свойство «Бары» = {total}, чтобы запустить его на тех же барах, что и этот график."
+
+#: src/pine_studio/drawer/properties.rs
+msgid "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count."
+msgstr "История загружается до этого дня (UTC), не более {max} баров. Пусто — загружается число из «Бары»."

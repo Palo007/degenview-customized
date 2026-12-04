@@ -7030,6 +7030,7 @@ msgid "Financials unavailable"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
+#: src/ui/watchlist/sidebar/menus.rs
 msgid "Financials…"
 msgstr ""
 
@@ -7878,6 +7879,12 @@ msgstr ""
 
 #: src/ui/portfolio/cards/value_chart.rs
 msgid "History builds from transaction dates and market candles."
+msgstr ""
+
+#: src/pine_studio/drawer/properties.rs
+msgid ""
+"History loads back to this day (UTC), at most {max} bars. Empty loads the Bars"
+" count."
 msgstr ""
 
 #: src/pine_studio/debug/panel/lists.rs
@@ -9267,6 +9274,7 @@ msgid "Line {line}: unknown portfolio."
 msgstr ""
 
 #: src/ui/alert/script_list.rs
+#: src/ui/chart/indicator_strip.rs
 msgid "Line {line}: {message}"
 msgstr ""
 
@@ -12624,6 +12632,18 @@ msgstr ""
 msgid "Pine Studio"
 msgstr ""
 
+#: src/ui/chart/indicator_strip.rs
+msgid ""
+"Pine Studio runs on at most {max} bars. Set its From date to {date} to run on "
+"the same bars as this chart."
+msgstr ""
+
+#: src/ui/chart/indicator_strip.rs
+msgid ""
+"Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars "
+"property to {total} to run on the same bars as this chart."
+msgstr ""
+
 #: src/model/chart/context/mod.rs
 #: src/ui/chart/indicator_strip.rs
 #: src/ui/pine/logs_view/mod.rs
@@ -15023,6 +15043,7 @@ msgid "Script not loaded"
 msgstr ""
 
 #: src/ui/alert/script_list.rs
+#: src/ui/chart/indicator_strip.rs
 msgid "Script stopped with an error"
 msgstr ""
 
@@ -16499,6 +16520,14 @@ msgstr ""
 
 #: src/pine_studio/ai/mod.rs
 msgid "Stopped before it finished."
+msgstr ""
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Stopped on bar {bar} of {total} ({time})."
+msgstr ""
+
+#: src/ui/chart/indicator_strip.rs
+msgid "Stopped on bar {bar} of {total}."
 msgstr ""
 
 #: src/pine_studio/ai/mod.rs

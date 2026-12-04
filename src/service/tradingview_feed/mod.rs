@@ -146,10 +146,51 @@ pub fn fetch(
 
 /// The markets TradingView lists for `query`, best first.
 pub fn search(query: &str) -> Result<Vec<SearchResult>, ProviderError> {
-    Ok(search::search(query)?
-        .into_iter()
-        .map(|listing| search_result(&listing))
-        .collect())
+    let listings = search::search(query)?;
+    // Each hit brings its artwork: the picker and the watchlist draw it with no second request.
+    for listing in &listings {
+        if let Some(logoid) = &listing.logo {
+            crate::service::image::icon::remember(
+                SEARCH_SOURCE,
+                &listing.full_symbol(),
+                &search::logo_url(logoid),
+            );
+        }
+    }
+    Ok(listings.iter().map(search_result).collect())
+}
+
+/// TradingView's artwork for `full_symbol` (`BYBIT:BTCUSD.P`, `NYMEX:CL1!`): the hit that is
+/// that market, else the first hit on that exchange (a continuous future's family).
+pub fn logo_for(full_symbol: &str) -> Result<Option<String>, ProviderError> {
+    let listings = search::search(full_symbol)?;
+    let exchange = full_symbol.split_once(':').map_or("", |(exchange, _)| exchange);
+    let found = listings
+        .iter()
+        .find(|listing| listing.full_symbol().eq_ignore_ascii_case(full_symbol))
+        .or_else(|| {
+            listings
+                .iter()
+                .find(|listing| listing.exchange.eq_ignore_ascii_case(exchange))
+        });
+    Ok(found
+        .and_then(|listing| listing.logo.as_deref())
+        .map(search::logo_url))
+}
+
+/// TradingView's artwork for the stock or fund `ticker` (`AAPL`), when a listing has exactly
+/// that ticker.
+pub fn stock_logo(ticker: &str) -> Result<Option<String>, ProviderError> {
+    let ticker = ticker.trim();
+    if ticker.is_empty() || ticker.contains(':') {
+        return Ok(None);
+    }
+    Ok(search::search(ticker)?
+        .iter()
+        .filter(|listing| listing.symbol.eq_ignore_ascii_case(ticker))
+        .filter(|listing| matches!(listing.kind.as_str(), "stock" | "fund" | "dr" | "index"))
+        .find_map(|listing| listing.logo.as_deref())
+        .map(search::logo_url))
 }
 
 /// A hit as the picker shows it: `AAPL — Apple Inc.` for `NASDAQ:AAPL`.

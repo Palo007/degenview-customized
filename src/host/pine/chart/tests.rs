@@ -464,6 +464,17 @@ fn what_a_stopped_run_drew_stays_on_the_bars_it_ran_over() {
     let drawn = drawn_after_run(&mut runs, &chart, &instances);
 
     assert_eq!(runs.status(1).unwrap().output.bar_count, 5, "five bars ran");
+    assert_eq!(
+        runs.status(1).unwrap().failed_bar,
+        Some(FailedBar {
+            index: 5,
+            total: 30,
+            open_time_ms: Some(bars[5].open_time),
+            first_open_time_ms: Some(bars[0].open_time),
+            intraday: true,
+        }),
+        "it says the sixth bar stopped it"
+    );
     assert_eq!(drawn.bar_count, 30, "laid on all the chart's bars");
     assert_eq!(plotted(&drawn), [0, 1, 2, 3, 4]);
     assert_eq!(drawn.labels[0].x, 2);

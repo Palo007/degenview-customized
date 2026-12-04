@@ -4,7 +4,8 @@
 
 use crate::pine::compiler::is_named_constant;
 use crate::pine::compiler::program::{InputSchema, InputValue};
-use crate::pine::outputs::style_overrides::StyleKind;
+use crate::pine::outputs::LineStyle;
+use crate::pine::outputs::style_overrides::{StyleKind, StyleRow};
 use crate::pine::syntax::ast::{Argument, Expression, Literal, Statement};
 use crate::pine::syntax::traversal;
 use std::collections::HashSet;
@@ -111,6 +112,80 @@ fn collect(expression: &Expression, inputs: &HashSet<&str>, leaves: &mut Vec<Str
         }
         Expression::Literal(Literal::Color(_) | Literal::Na, _) => true,
         _ => false,
+    }
+}
+
+/// Stand-in style rows for the calls `links` point at, read off the source: what a linked colour
+/// input needs (title and line width) to show its stroke controls before, or without, a run that
+/// says what the script draws (a hidden script never runs).
+pub fn static_rows(statements: &[Statement], links: &[ColorLink]) -> Vec<StyleRow> {
+    let mut rows: Vec<StyleRow> = Vec::new();
+    for statement in statements {
+        let call = match statement {
+            Statement::Expression(call) => call,
+            Statement::Declaration { value, .. } => value,
+            _ => continue,
+        };
+        let Expression::Call {
+            name,
+            arguments,
+            site,
+            ..
+        } = call
+        else {
+            continue;
+        };
+        let (kind, fallback, line_style) = match name.as_str() {
+            "plot" => (StyleKind::Plot, "Plot", LineStyle::Solid),
+            "hline" => (StyleKind::Hline, "Hline", LineStyle::Dashed),
+            _ => continue,
+        };
+        if !links.iter().any(|link| link.kind == kind && link.output_id == *site)
+            || rows.iter().any(|row| row.kind == kind && row.output_id == *site)
+        {
+            continue;
+        }
+        let plot = kind == StyleKind::Plot;
+        rows.push(StyleRow {
+            kind,
+            output_id: *site,
+            title: title_argument(arguments).unwrap_or_else(|| fallback.to_owned()),
+            default_color: None,
+            default_width: Some(width_argument(arguments).unwrap_or(1)),
+            default_kind: None,
+            default_line_style: Some(line_style),
+            default_price_line: plot.then_some(false),
+            default_join: plot.then_some(false),
+        });
+    }
+    rows
+}
+
+/// The `title` argument when it is a string literal: the one named so, else the second positional.
+fn title_argument(arguments: &[Argument]) -> Option<String> {
+    let argument = arguments
+        .iter()
+        .find(|argument| argument.name.as_deref() == Some("title"))
+        .or_else(|| {
+            arguments
+                .iter()
+                .filter(|argument| argument.name.is_none())
+                .nth(1)
+        })?;
+    match &argument.value {
+        Expression::Literal(Literal::String(title), _) => Some(title.clone()),
+        _ => None,
+    }
+}
+
+/// The `linewidth` argument when it is a whole-number literal.
+fn width_argument(arguments: &[Argument]) -> Option<usize> {
+    let argument = arguments
+        .iter()
+        .find(|argument| argument.name.as_deref() == Some("linewidth"))?;
+    match &argument.value {
+        Expression::Literal(Literal::Int(width), _) => usize::try_from(*width).ok(),
+        _ => None,
     }
 }
 
@@ -231,6 +306,35 @@ mod tests {
                     .any(|row| row.kind == link.kind && row.output_id == link.output_id),
                 "{link:?} in {rows:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_script_that_has_not_run_still_has_rows_for_its_linked_plots() {
+        let source = format!(
+            "//@version=6\nindicator(\"t\")\n{INPUTS}plot(close, 'MA 1', up, linewidth = 3)\nplot(open, color = dn)\nhline(50, \"Mid\", color = up)\nplot(high, \"free\", color.blue)"
+        );
+        let program = compiler::compile(&source, Limits::default(), &NoLibraries);
+        assert!(program.is_valid(), "{:?}", program.diagnostics);
+        let links = color_links(&program.statements, &program.input_schema);
+        let rows = static_rows(&program.statements, &links);
+        let seen: Vec<_> = rows
+            .iter()
+            .map(|row| (row.kind, row.title.as_str(), row.default_width))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (StyleKind::Plot, "MA 1", Some(3)),
+                (StyleKind::Plot, "Plot", Some(1)),
+                (StyleKind::Hline, "Mid", Some(1)),
+            ]
+        );
+        let bars = bench::bars(30, bench::MINUTE_MS);
+        let session = bench::run_script(&source, &bars, false, |_| {});
+        let ran = crate::pine::outputs::style_overrides::style_rows(&session.output());
+        for row in &rows {
+            assert!(ran.iter().any(|r| r.kind == row.kind && r.output_id == row.output_id));
         }
     }
 }

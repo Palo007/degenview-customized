@@ -273,11 +273,25 @@ pub fn sniff_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// SVG text: `<svg` first, once a byte-order mark, an XML prolog, comments (TradingView's logos
+/// start with `<!-- by TradingView -->`) and an SVG doctype are skipped.
 fn is_svg(bytes: &[u8]) -> bool {
-    let head = &bytes[..bytes.len().min(512)];
+    let head = &bytes[..bytes.len().min(1024)];
     let text = String::from_utf8_lossy(head);
-    let text = text.trim_start_matches('\u{feff}').trim_start();
-    text.starts_with("<svg") || (text.starts_with("<?xml") && text.contains("<svg"))
+    let mut text = text.trim_start_matches('\u{feff}').trim_start();
+    loop {
+        let skip = if text.starts_with("<?xml") {
+            text.find("?>").map(|end| end + 2)
+        } else if text.starts_with("<!--") {
+            text.find("-->").map(|end| end + 3)
+        } else if text.len() >= 13 && text[..13].eq_ignore_ascii_case("<!DOCTYPE svg") {
+            text.find('>').map(|end| end + 1)
+        } else {
+            return text.starts_with("<svg");
+        };
+        let Some(skip) = skip else { return false };
+        text = text[skip..].trim_start();
+    }
 }
 
 #[cfg(test)]
@@ -549,6 +563,10 @@ mod tests {
         assert_eq!(sniff_mime(b"  <svg xmlns=\"x\"/>"), Some("image/svg+xml"));
         assert_eq!(
             sniff_mime(b"<?xml version=\"1.0\"?>\n<svg/>"),
+            Some("image/svg+xml")
+        );
+        assert_eq!(
+            sniff_mime(b"<!-- by TradingView --><svg width=\"18\"/>"),
             Some("image/svg+xml")
         );
         for rejected in [

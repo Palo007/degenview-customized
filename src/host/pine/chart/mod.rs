@@ -15,7 +15,7 @@ use crate::pine::logs::LogHistory;
 use crate::pine::outputs::rebase::BarMap;
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow, style_rows};
 use crate::pine::strategy::properties::StrategyProperties;
-use crate::pine::syntax::token::Diagnostic;
+use crate::pine::syntax::token::{Diagnostic, DiagnosticCategory};
 use crate::pine::time::bucket::seconds_of;
 use degenview_market_core::{Kline, Timeframe};
 use eframe::egui;
@@ -145,6 +145,37 @@ pub struct PineLogs<'a> {
 pub struct InstanceStatus<'a> {
     pub output: &'a VisualOutput,
     pub error: Option<&'a Diagnostic>,
+    /// Where a failure while running stopped the script; `None` for one that did not compile.
+    pub failed_bar: Option<FailedBar>,
+}
+
+/// The bar a failure while running stopped a script on, among the bars the chart handed it. A
+/// script that fails only far back in the history does not fail on the few bars Pine Studio
+/// runs it on, so the chart says where it was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FailedBar {
+    /// The bar the script failed on, from 0 for the first bar it was handed.
+    pub index: usize,
+    /// How many bars the script was handed.
+    pub total: usize,
+    pub open_time_ms: Option<i64>,
+    pub first_open_time_ms: Option<i64>,
+    /// The bars are shorter than a day, so the time of day says something.
+    pub intraday: bool,
+}
+
+impl FailedBar {
+    /// The failure of a run that got through `index` of `bars` before it stopped.
+    pub fn at(index: usize, bars: &[Kline]) -> Self {
+        let bar = bars.get(index).or(bars.last());
+        Self {
+            index,
+            total: bars.len(),
+            open_time_ms: bars.get(index).map(|bar| bar.open_time),
+            first_open_time_ms: bars.first().map(|bar| bar.open_time),
+            intraday: bar.is_some_and(|bar| bar.close_time - bar.open_time < 86_400_000),
+        }
+    }
 }
 
 /// An instance's run that has finished cleanly for the configuration it was started with.
@@ -219,6 +250,8 @@ struct Run {
     output: Option<Computed>,
     /// The runtime failure that stopped this run early.
     error: Option<Diagnostic>,
+    /// The bar [`Self::error`] stopped the run on, when it failed while running.
+    failed_bar: Option<FailedBar>,
     /// The last run that finished without a runtime failure: what stays on screen while a newer
     /// source fails to run.
     last_valid: Option<Computed>,
@@ -241,6 +274,7 @@ impl Run {
         self.output.as_ref().map(|computed| InstanceStatus {
             output: &computed.output,
             error: self.error.as_ref(),
+            failed_bar: self.failed_bar,
         })
     }
 
@@ -326,6 +360,10 @@ fn hand<'s>(slot: &'s mut Option<HandedBars>, bars: &[Kline]) -> &'s HandedBars 
 #[derive(Default)]
 pub struct ChartRuns {
     runs: HashMap<u64, Run>,
+    /// What hidden instances declared when they last ran, with the source they ran: a hidden
+    /// script has no run, but its settings still list its plots (and a colour input its line
+    /// width).
+    hidden: HashMap<u64, (String, Declared)>,
     /// Counts the runs this chart started, so each gets an epoch of its own: an instance id is
     /// reused once its script is removed, a run is never.
     epochs: u64,
@@ -353,7 +391,10 @@ impl ChartRuns {
     /// of the script, so it stays known while it runs again over other bars. `None` until the
     /// script has run.
     pub fn style_rows(&self, id: u64) -> Option<Vec<StyleRow>> {
-        Some(self.runs.get(&id)?.declared.as_ref()?.style_rows())
+        match self.runs.get(&id) {
+            Some(run) => Some(run.declared.as_ref()?.style_rows()),
+            None => Some(self.hidden.get(&id)?.1.style_rows()),
+        }
     }
 
     /// The messages an instance's script wrote with `log.*()` in its current run.
@@ -518,7 +559,22 @@ impl ChartRuns {
             .filter(|instance| instance.shows_on(chart.timeframe))
             .map(|instance| instance.id)
             .collect();
-        self.runs.retain(|id, _| visible_ids.contains(id));
+        let mut put_away = Vec::new();
+        self.runs.retain(|id, run| {
+            let keep = visible_ids.contains(id);
+            if !keep && let Some(declared) = run.declared.take() {
+                put_away.push((*id, (run.source.clone(), declared)));
+            }
+            keep
+        });
+        self.hidden.extend(put_away);
+        // An instance removed, shown again or given another script forgets what it declared.
+        self.hidden.retain(|id, (source, _)| {
+            !visible_ids.contains(id)
+                && instances
+                    .iter()
+                    .any(|instance| instance.id == *id && instance.source == *source)
+        });
         let mut outputs = Vec::new();
         for instance in instances.iter().filter(|i| i.shows_on(chart.timeframe)) {
             let configured = self.runs.get(&instance.id).is_some_and(|run| {
@@ -542,6 +598,19 @@ impl ChartRuns {
                     continue;
                 }
                 run.busy_since = None;
+                // The output covers the bars the script got through, so its length is the bar it
+                // failed on. A script that did not compile ran over none.
+                let failed_bar = result
+                    .error
+                    .as_ref()
+                    .filter(|error| {
+                        result.placement_known
+                            && matches!(
+                                error.category,
+                                DiagnosticCategory::Runtime | DiagnosticCategory::Resource
+                            )
+                    })
+                    .map(|_| FailedBar::at(result.output.bar_count, &run.requested_bars));
                 let computed = Computed {
                     output: Arc::new(result.output),
                     bars: Arc::clone(&run.requested_bars),
@@ -558,6 +627,7 @@ impl ChartRuns {
                 run.declared = compiled.then(|| Declared(Arc::clone(&shown.output)));
                 run.output = Some(shown);
                 run.error = result.error;
+                run.failed_bar = failed_bar;
                 run.styled_with = None;
             }
             // Only a script that reads the visible range depends on where the chart is scrolled:
@@ -643,6 +713,7 @@ impl ChartRuns {
                 styled_with: None,
                 output: last_valid.clone(),
                 error: None,
+                failed_bar: None,
                 last_valid,
                 busy_since: None,
             },

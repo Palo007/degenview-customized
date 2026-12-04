@@ -85,13 +85,42 @@ pub fn show_placed(
     consume_escape: bool,
     body: impl FnOnce(&mut Ui),
 ) -> bool {
+    shown(ctx, id, anchor, placement, width, padding, consume_escape, false, body)
+}
+
+/// [`show`] for a panel the user can drag by its background (its title, its margins) to anywhere
+/// in the window. Once moved it stays there, without its pointed edge, until it is shown again.
+pub fn show_movable(
+    ctx: &Context,
+    id: Id,
+    anchor: Rect,
+    width: f32,
+    padding: i8,
+    consume_escape: bool,
+    body: impl FnOnce(&mut Ui),
+) -> bool {
+    shown(ctx, id, anchor, Placement::Centered, width, padding, consume_escape, true, body)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn shown(
+    ctx: &Context,
+    id: Id,
+    anchor: Rect,
+    placement: Placement,
+    width: f32,
+    padding: i8,
+    consume_escape: bool,
+    movable: bool,
+    body: impl FnOnce(&mut Ui),
+) -> bool {
     let frame = ctx.cumulative_frame_nr();
     let key = shown_key(ctx);
     ctx.data_mut(|data| data.insert_temp(key, frame));
     // A menu or colour picker opened from inside is not "outside": its clicks and its Esc are its
     // own.
     let nested_open = egui::Popup::is_any_open(ctx);
-    let rect = panel(ctx, id, anchor, placement, width, padding, true, body);
+    let rect = panel(ctx, id, anchor, placement, width, padding, true, movable, body);
 
     let pressed_outside = !nested_open
         && ctx.input(|input| {
@@ -129,6 +158,7 @@ pub fn preview(
         width,
         padding,
         false,
+        false,
         body,
     );
 }
@@ -143,9 +173,23 @@ fn panel(
     width: f32,
     padding: i8,
     interactable: bool,
+    movable: bool,
     body: impl FnOnce(&mut Ui),
 ) -> Rect {
     let window = ctx.content_rect();
+    // An anchor that is not on screen (none was known) opens the panel in the window's middle,
+    // not in its corner.
+    let anchor = if anchor.is_finite() && window.intersects(anchor) {
+        anchor
+    } else {
+        Rect::from_center_size(pos2(window.center().x, window.top() + window.height() / 4.0), vec2(1.0, 1.0))
+    };
+    let moved_key = id.with("moved");
+    let moved: egui::Vec2 = if movable {
+        ctx.data(|data| data.get_temp(moved_key)).unwrap_or_default()
+    } else {
+        egui::Vec2::ZERO
+    };
     let last_height = ctx
         .data(|data| data.get_temp::<f32>(id.with("height")))
         .unwrap_or(320.0);
@@ -163,13 +207,28 @@ fn panel(
     let fill = kit::menu_fill();
     let border = Stroke::new(1.0, kit::primary(0.12));
 
+    let last_rect: Option<Rect> = ctx.data(|data| data.get_temp(id.with("rect")));
     let output = Area::new(id)
         .order(Order::Foreground)
-        .fixed_pos(pos2(left, y))
+        .fixed_pos(pos2(left, y) + moved)
         .pivot(pivot)
         .constrain(false)
         .interactable(interactable)
         .show(ctx, |ui| {
+            // The background takes the drag: claimed before the body, so every control drawn on
+            // top of it keeps its own clicks and drags.
+            if movable && let Some(last) = last_rect {
+                let handle = ui.interact(last, id.with("drag"), egui::Sense::drag());
+                if handle.hovered() || handle.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                }
+                if handle.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    let next = moved_within(window, last, moved, handle.drag_delta());
+                    ui.ctx().data_mut(|data| data.insert_temp(moved_key, next));
+                    ui.ctx().request_repaint();
+                }
+            }
             ui.set_width(width);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             if side == Side::Below {
@@ -193,14 +252,30 @@ fn panel(
             if side == Side::Above {
                 ui.add_space(ARROW_HEIGHT);
             }
-            paint_arrow(ui, panel.response.rect, side, arrow_x, fill, border);
+            // A panel dragged away points at nothing.
+            if moved == egui::Vec2::ZERO {
+                paint_arrow(ui, panel.response.rect, side, arrow_x, fill, border);
+            }
         });
 
     let rect = output.response.rect;
     ctx.data_mut(|data| {
         data.insert_temp(id.with("height"), rect.height() - ARROW_HEIGHT);
+        data.insert_temp(id.with("rect"), rect);
     });
     rect
+}
+
+/// The offset after dragging the panel at `rect` by `delta`, kept so that its top edge (where its
+/// title is) and a grip of its width stay inside `window`.
+fn moved_within(window: Rect, rect: Rect, moved: egui::Vec2, delta: egui::Vec2) -> egui::Vec2 {
+    const GRIP: f32 = 60.0;
+    let target = rect.min + delta;
+    let x = target
+        .x
+        .clamp(window.left() - rect.width() + GRIP, window.right() - GRIP);
+    let y = target.y.clamp(window.top(), (window.bottom() - GRIP).max(window.top()));
+    moved + (pos2(x, y) - rect.min)
 }
 
 /// Below the anchor when the panel fits there, else above it — whichever has more room if it
@@ -253,6 +328,20 @@ fn paint_arrow(ui: &Ui, panel: Rect, side: Side, x: f32, fill: Color32, border: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dragged_panel_follows_the_pointer_but_keeps_its_title_in_the_window() {
+        let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 800.0));
+        let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(400.0, 300.0));
+        let moved = moved_within(window, rect, vec2(5.0, 5.0), vec2(200.0, 150.0));
+        assert_eq!(moved, vec2(205.0, 155.0));
+        // Up past the top: the title stays reachable.
+        let up = moved_within(window, rect, egui::Vec2::ZERO, vec2(0.0, -500.0));
+        assert_eq!(up, vec2(0.0, -100.0));
+        // Far right: a grip stays inside.
+        let right = moved_within(window, rect, egui::Vec2::ZERO, vec2(5000.0, 0.0));
+        assert_eq!(right.x, 1000.0 - 60.0 - 100.0);
+    }
 
     #[test]
     fn asking_whether_a_popover_is_up_survives_repaint_requests_from_other_threads() {

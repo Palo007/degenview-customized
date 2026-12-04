@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const SEARCH_URL: &str = "https://symbol-search.tradingview.com/symbol_search/v3/";
+/// TradingView's own symbol artwork, the round logos its search and watchlists show.
+const LOGO_CDN: &str = "https://s3-symbol-logo.tradingview.com";
 /// How long every search stays quiet after TradingView answers 429.
 const COOLDOWN: Duration = Duration::from_secs(60);
 /// Hits kept of one search.
@@ -25,6 +27,13 @@ pub(crate) struct Listing {
     /// TradingView's `type`: `stock`, `crypto`, `futures`, `forex`, `index`, ...
     pub kind: String,
     pub currency: Option<String>,
+    /// TradingView's artwork for the market (`crypto/XTVCBTC`, `apple`), as [`logo_url`] serves it.
+    pub logo: Option<String>,
+}
+
+/// Where TradingView serves the artwork `logoid` names.
+pub(crate) fn logo_url(logoid: &str) -> String {
+    format!("{LOGO_CDN}/{logoid}.svg")
 }
 
 impl Listing {
@@ -200,6 +209,20 @@ fn text_of(row: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The artwork id of a row: the contract's own, else its family's. `logo.logoid` is what
+/// TradingView draws; `logoid` and `base-currency-logoid` are older names of the same.
+fn logo_of(family: &Value, contract: Option<&Value>) -> Option<String> {
+    let of = |row: &Value| {
+        row.pointer("/logo/logoid")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| text_of(row, "logoid"))
+            .or_else(|| text_of(row, "base-currency-logoid"))
+            .filter(|id| !id.trim().is_empty())
+    };
+    contract.and_then(of).or_else(|| of(family))
+}
+
 /// `{ "symbols": [...] }` into listings: futures families expand into their contracts, names are
 /// cleaned, rows with no usable exchange or symbol are dropped and `EXCHANGE:SYMBOL` is unique.
 pub(super) fn parse_listings(body: &str) -> Result<Vec<Listing>, ProviderError> {
@@ -254,6 +277,7 @@ pub(super) fn parse_listings(body: &str) -> Result<Vec<Listing>, ProviderError> 
                 description: clean_text(&description),
                 kind,
                 currency: field("currency_code"),
+                logo: logo_of(family, contract),
             };
             if seen.insert(listing.full_symbol()) {
                 out.push(listing);
