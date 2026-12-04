@@ -868,7 +868,7 @@ impl ChartCard {
         }
 
         let format = self.price_format();
-        let calendar = self.bar_calendar(data.chart_type, data.source);
+        let calendar = self.bar_calendar(data.chart_type, (data.symbol, data.source));
         let projection = view.projection(plot, bars, format, calendar, painter.ctx());
         let surfaces = surfaces::surfaces(
             view.projection(plot, bars, format, calendar, painter.ctx()),

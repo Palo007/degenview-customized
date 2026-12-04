@@ -375,7 +375,6 @@ pub fn fetch_klines_live_session(
         mode,
     )?;
     let bars = symbol
-        .listing()
         .plan(timeframe)
         .filter(|plan| {
             !plan.is_native()

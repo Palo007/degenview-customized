@@ -579,7 +579,7 @@ pub fn symbol_info(symbol_key: &str) -> SymbolInfo {
         currency: source.map_or_else(|| "USD".to_owned(), |source| source.price_currency(ticker)),
         kind: "crypto".to_owned(),
         base_currency: None,
-        grid: source.map_or(Grid::Utc, |source| source.grid()),
+        grid: source.map_or(Grid::Utc, |source| source.market_grid(ticker)),
         ..SymbolInfo::default()
     }
 }
