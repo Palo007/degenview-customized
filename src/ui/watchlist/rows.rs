@@ -47,6 +47,9 @@ pub fn contract_mark(instrument: &InstrumentId) -> Option<&'static str> {
     }
 }
 
+/// Between a name and the badge of a late market.
+const BADGE_GAP: f32 = 4.0;
+
 /// Strength of the hairline between two symbol rows: there to part them, not to be seen.
 const DIVIDER_ALPHA: u8 = 9;
 /// Space above and below a row's sparkline.
@@ -321,6 +324,12 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
         .instrument
         .source
         .quoted_decimals(&item.instrument.symbol);
+    // A late market is marked by its name, and says so under the pointer.
+    let delay = item
+        .instrument
+        .source
+        .data_delay(&item.instrument.symbol)
+        .filter(|_| item.card.is_none());
     let change_color =
         direction_color(direction, ui.visuals().weak_text_color()).gamma_multiply(alpha);
     // Two-line rows carry the change under the price, unless it has a column of its own.
@@ -385,15 +394,12 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                 (watchlist::quote::volume_text(quote, &currency), weak)
             }
             WatchlistColumn::Exchange => (item.instrument.source.display_name().to_owned(), weak),
-            WatchlistColumn::Status => (
-                quote
-                    .map_or(watchlist::quote::Freshness::Unavailable, |quote| {
-                        quote.freshness
-                    })
-                    .label()
-                    .to_owned(),
-                weak,
-            ),
+            WatchlistColumn::Status => {
+                let freshness = quote.map_or(watchlist::quote::Freshness::Unavailable, |quote| {
+                    quote.freshness
+                });
+                (freshness.label_for(delay).to_owned(), weak)
+            }
         };
         let galley = kit::digits(ui, &text, size::BODY, kit::REGULAR, color, column_width);
         painter.galley(
@@ -433,13 +439,14 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
     let contract_room = contract
         .as_ref()
         .map_or(0.0, |chip| chip.size().x + 2.0 * CHIP_PADDING + CHIP_GAP);
+    let delay_room = delay.map_or(0.0, |_| BADGE_GAP + kit::delay_badge_size(ui).x);
     let name = kit::galley(
         ui,
         &item.name,
         size::BODY + 1.0,
         kit::SEMIBOLD,
         text_color,
-        (name_width - marker.map_or(0.0, |_| MARKER_ROOM) - contract_room).max(16.0),
+        (name_width - marker.map_or(0.0, |_| MARKER_ROOM) - contract_room - delay_room).max(16.0),
     );
     // A pre or post market price stands beside this one: a dot in the session's colour by the
     // name, as TradingView marks a symbol. The details card gives the price.
@@ -456,14 +463,19 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
             theme::extended_session(extended.session).gamma_multiply(alpha),
         );
     }
+    let mut after = name_end + marker.map_or(0.0, |_| MARKER_ROOM);
     if let Some(chip) = contract {
-        let left = name_end + marker.map_or(0.0, |_| MARKER_ROOM) + CHIP_GAP;
+        let left = after + CHIP_GAP;
         let frame = Rect::from_min_size(
             Pos2::new(left, name_middle - chip.size().y / 2.0 - 1.0),
             chip.size() + Vec2::new(2.0 * CHIP_PADDING, 2.0),
         );
         painter.rect_filled(frame, 3.0, theme::ink(16).gamma_multiply(alpha));
         painter.galley(frame.min + Vec2::new(CHIP_PADDING, 1.0), chip, weak);
+        after = frame.right();
+    }
+    if delay.is_some() {
+        kit::paint_delay_badge(ui, &painter, after + BADGE_GAP, name_middle);
     }
     if row.display.shows_description {
         let sub = kit::galley(
@@ -495,6 +507,10 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                 item.instrument.source.watchlist_slug(),
                 item.instrument.symbol
             );
+            if let Some(delay) = delay {
+                text.push('\n');
+                text.push_str(&crate::model::labels::data_delay(delay));
+            }
             // Providers disagree on what a change is measured against, so say which.
             if let Some(extended) = quote.and_then(|quote| quote.extended) {
                 let (_, percent) = extended.change();

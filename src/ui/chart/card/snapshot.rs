@@ -303,6 +303,7 @@ impl ChartCard {
             }),
             countdown: input.countdown,
             extended: input.extended,
+            delay: self.shown_delay(),
         };
         let layout = self.frame_layout(&data, framing, rect, 0.0, painter, &style);
         let view = self
