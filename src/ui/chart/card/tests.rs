@@ -1,4 +1,3 @@
-use super::crosshair::flow_readout;
 use super::*;
 
 #[test]

@@ -479,37 +479,7 @@ fn the_readout_has_the_same_padding_above_its_first_row_and_below_its_last() {
 }
 
 #[test]
-fn the_card_is_the_only_box_in_the_plot_and_sits_under_the_legend() {
-    let mut chart = harness(&[("ETHUSDT", market(300, |n| 4_000.0 + n as f64))]);
-    chart.indicators.show_ema = true;
-    chart.crosshair = Some(crosshair_at(&chart, 0.5));
-    let (drawn, _) = chart.draw();
-    let box_fill = theme::chrome().gamma_multiply(0.94);
-    let boxes: Vec<Rect> = drawn
-        .rects
-        .iter()
-        .filter(|(_, fill)| *fill == box_fill)
-        .map(|(rect, _)| *rect)
-        .collect();
-    // The bar's values are in the header; the plot has no OHLC box over the card.
-    assert_eq!(boxes.len(), 1, "only the card: {boxes:?}");
-    assert!(
-        super::crosshair::readout_for_header(&chart.ctx, 1).is_some(),
-        "the values went to the header"
-    );
-    let legend = chart
-        .card
-        .legend_height(&chart.ctx, &chart.indicators, chart.source, 1);
-    assert!(legend > 0.0, "the EMA is listed");
-    assert!(
-        boxes[0].top() >= legend,
-        "the card at {} starts under the legend's {legend}",
-        boxes[0].top()
-    );
-}
-
-#[test]
-fn a_frozen_crosshair_keeps_the_header_values_and_the_card_but_draws_no_lines_or_tags() {
+fn a_frozen_crosshair_keeps_the_ohlc_box_and_the_card_but_draws_no_lines_or_tags() {
     let mut chart = harness(&[("ETHUSDT", market(300, |n| 4_000.0 + n as f64))]);
     let live = crosshair_at(&chart, 0.5);
     chart.crosshair = Some(live);

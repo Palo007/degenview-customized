@@ -36,16 +36,7 @@ Details: [chart types](../chart-types.md), [chart canvas](../chart-canvas.md),
   over the plot after the body in `workspace/grid.rs`, via `ChartCard::set_top_inset(HEADER_HEIGHT)`.
   `PriceScale.top`/`height` start below it (`view`'s `top_inset`): bars clear it by default, may be
   panned under. Plot, grid, clip and pointer areas are the whole card.
-- The values come from the body: `frame.rs` leaves them with `crosshair::remember_readout` (the bar
-  under the crosshair, else the newest in view; none when `ohlc_readout` is off or the cursor's
-  `caps.readout` is false) and the header reads `readout_for_header`. No OHLC box is painted in
-  the plot.
-- The indicator legend (`ui/chart/indicator_strip.rs`) sits under the header: one indicator a
-  row, newest script first; the hovered row shows its controls (show/hide, settings, remove); a
-  fold button under the rows hides them; rows that do not fit end in "+N more".
-  `ChartCard::legend_height` is 0 on CoinMarketCap. The compared-markets card sits under it
-  (`CrosshairBars::legend_bottom`).
-- Top-anchored items (compare card, replay pick tag and badge, logs-range tag,
+- Top-anchored items (values line, compare readouts, replay pick tag and badge, logs-range tag,
   paper-trading pills) use `ChartCard::below_header(plot)` or `top_inset`, never `plot.top()`.
   Vertical pan converts pixels via `scale.height`, not `plot.height()`.
 - Snapshot: no header, zero inset, `snapshot_size()` drops the strip; geometry is the plot below the

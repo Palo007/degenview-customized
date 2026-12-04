@@ -57,7 +57,6 @@ impl ChartCard {
         let title_block_width = (header_width - reserved).max(96.0);
         let title_content_width = title_block_width - 18.0;
         let show_replay_badge = replaying && header_width >= 430.0;
-        let readout = crosshair::readout_for_header(ui.ctx(), drag_id);
         // Where the price row ends, so the legend hangs under it and lines up with its text.
         let mut price_row: Option<Rect> = None;
         let session_badge = self
@@ -115,8 +114,7 @@ impl ChartCard {
                         let title_max_width = ((title_content_width
                             - 26.0
                             - if show_replay_badge { 72.0 } else { 0.0 }
-                            - if session_badge.is_some() { 104.0 } else { 0.0 })
-                            * if readout.is_some() { 0.5 } else { 1.0 })
+                            - if session_badge.is_some() { 104.0 } else { 0.0 }))
                         .max(20.0);
                         // The timeframe and exchange follow the name when both fit; the name
                         // alone otherwise, never a name cut short to make room for them.
@@ -486,65 +484,6 @@ fn pills_beside_star<R>(
         },
     )
     .inner
-}
-
-/// The bar's values after the title, `label value` pairs as far as the row has room: the last
-/// ones (volume, the market's own price) are the first to go on a narrow chart. The change needs
-/// no label, as on TradingView; the values tooltip keeps its `Chg`.
-fn readout_row(ui: &mut egui::Ui, readout: &crosshair::HeaderReadout, room: f32) {
-    /// The gap between two pairs, and between a label and its value.
-    const GAP: f32 = 12.0;
-    const LABEL_GAP: f32 = 3.0;
-    // The label is a touch larger and heavier than its figures, so `O` `H` `L` `C` read first.
-    let label_format = egui::TextFormat {
-        font_id: egui::FontId::proportional(12.0),
-        color: theme::text_secondary(),
-        coords: egui::epaint::text::VariationCoords::new([("wght", crate::ui::kit::SEMIBOLD)]),
-        ..Default::default()
-    };
-    let value_format = egui::TextFormat::simple(egui::FontId::monospace(11.5), readout.color);
-    let galleys: Vec<_> = readout
-        .items
-        .iter()
-        .map(|(label, value)| {
-            let mut job = egui::text::LayoutJob::default();
-            let labelled = label != "Chg";
-            if labelled {
-                job.append(label, 0.0, label_format.clone());
-            }
-            job.append(
-                value,
-                if labelled { LABEL_GAP } else { 0.0 },
-                value_format.clone(),
-            );
-            ui.painter().layout_job(job)
-        })
-        .collect();
-    let mut width = 0.0;
-    let mut shown = 0;
-    for galley in &galleys {
-        let next = width + if shown > 0 { GAP } else { 0.0 } + galley.size().x;
-        if next > room {
-            break;
-        }
-        width = next;
-        shown += 1;
-    }
-    if shown == 0 {
-        return;
-    }
-    let height = galleys
-        .iter()
-        .map(|galley| galley.size().y)
-        .fold(0.0, f32::max);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
-    let mut x = rect.left();
-    for galley in galleys.into_iter().take(shown) {
-        let advance = galley.size().x + GAP;
-        ui.painter()
-            .galley(Pos2::new(x, rect.top()), galley, readout.color);
-        x += advance;
-    }
 }
 
 /// "Pre-market" or "Post-market" beside a stock's name while its session is shut, with the icon in

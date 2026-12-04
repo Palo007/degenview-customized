@@ -122,18 +122,15 @@ opacity. Every row writes straight into the chart, which repaints at once.
   Replay), on a source with a candle stream, and while the close is ahead: a stale bar (closed
   market) hides it. It asks for a repaint once a second. At the plot's foot, where the longer label
   would cover the time axis, the line waits.
-- **OHLC values.** On/off for the box of values in the plot's top-left corner while the pointer is
-  over the chart (open, high, low, close, and volume, `Mkt`, constructed-bar and script-candle values
-  where they apply). On by default. Off hides the whole box; the crosshair lines, the price and time
-  tags and the ring on a line chart's bar stay. The switch is DegenView's own, not stated by the
-  TradingView pages cited above. Snapshots never contain the box (it belongs to the crosshair).
-- **Countdown to bar close.** On/off for the time the forming bar has left, a second row inside the
-  main series' last-price tag on the price axis ([the countdown](#countdown-to-bar-close) below).
-  Per chart, in the Scales section of this page and in the price axis' right-click menu. On by
-  default (TradingView's Supercharts default could not be established: its charting library's is
-  off, the chart the page was checked on had it on). Persisted in the canvas, so templates and
-  layouts carry it; a row with the setting on is written without the key, so a build that predates
-  it reads and writes the row unchanged.
+- **Chart values.** On/off for the values line under the header (`card/values_line.rs`): one row, as
+  TradingView's status line, with open, high, low, close and volume, `Mkt`, constructed-bar and
+  script-candle values where they apply. It names the bar under the crosshair (a linked chart's too),
+  or else the last bar, also while that is panned out of view. Under a cursor with no readout
+  (Demonstration, Eraser) it stays on the last bar. It never wraps: what does not fit is left out
+  from the end, a constructed bar's source candles first. On by default (`ohlc_readout`); the
+  crosshair itself does not depend on it. A pane maximized over the price chart hides it. Snapshots
+  contain it, naming the last bar. TradingView measures: 24px row, 13px text, a half-transparent
+  patch of the chart's background (probed 2026-12-04).
 - **Watermark.** Hidden, Symbol (market and timeframe, with the source) or Replay mode. Centred in
   the plot, sized to the plot (at most 72 pt, never above 70 % of its width or 24 % of its height
   for the title) and left out when it would be under 16 pt. It is painted behind everything the

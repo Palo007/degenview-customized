@@ -1110,6 +1110,7 @@ mod snapshot_select;
 pub(in crate::ui) mod surfaces;
 mod sync;
 mod table;
+mod values_line;
 mod values_tooltip;
 mod view;
 mod zoom_rect;

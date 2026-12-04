@@ -1187,8 +1187,9 @@ impl ChartCard {
         } else {
             0.0
         };
-        let below_header = self.below_header(plot).top();
-        let bars_info = CrosshairBars {
+        let legend_top = self.below_header(plot).top();
+        let show_volume = data.source.provides_volume();
+        let info = CrosshairBars {
             calendar,
             chart_type,
             synthetic: shown_synthetic,
@@ -1202,9 +1203,9 @@ impl ChartCard {
             tail,
             overlays: (&overlay_frame, view),
             legend_bottom: if legend_height > 0.0 {
-                below_header + legend_height
+                legend_top + legend_height
             } else {
-                below_header - 4.0
+                legend_top - 4.0
             },
             indicators: &series,
             indicator_config: &drawn_indicators,
@@ -1215,6 +1216,7 @@ impl ChartCard {
                 .collect(),
         };
         let mut named_bar = None;
+        let mut hovered_slot = None;
         if let Some((crosshair, x)) =
             live_crosshair
                 .as_ref()
@@ -1239,10 +1241,9 @@ impl ChartCard {
                 shown,
                 slot_width,
                 lead,
-                data.source.provides_volume(),
                 style,
                 main_visible,
-                &bars_info,
+                &info,
             );
             self.draw_pane_crosshair(
                 painter,
@@ -1254,24 +1255,68 @@ impl ChartCard {
                 &overlay_frame,
                 named_bar.map(|index| (index, x_for_index(index as i64))),
             );
+            hovered_slot = named_bar.map(|index| (crosshair, index));
         }
 
-        // The header's first row names the bar under the crosshair, or the newest one in view,
-        // as TradingView's does. A snapshot has no header to tell.
-        if decor.live {
-            let readout = (style.ohlc_readout && self.cursor.caps().readout)
-                .then(|| named_bar.or_else(|| shown.len().checked_sub(1)))
-                .flatten()
-                .and_then(|index| {
-                    self.header_readout(
-                        style,
-                        &bars_info,
-                        shown,
-                        index,
-                        data.source.provides_volume(),
-                    )
-                });
-            crosshair::remember_readout(painter.ctx(), decor.chart_id, readout);
+        // The values line names the bar under the crosshair, or else the last one. The header
+        // covers the plot's top, so it starts under that.
+        let below_header = Rect::from_min_max(
+            Pos2::new(
+                plot.left(),
+                (plot.top() + layout.top_inset).min(plot.bottom()),
+            ),
+            plot.max,
+        );
+        let mut status_bottom = below_header.top() - 4.0;
+        if style.ohlc_readout && main_visible {
+            let named = named_bar
+                .filter(|_| self.cursor.caps().readout)
+                .map(|index| view.start + index);
+            if let Some(global) = named.or_else(|| bars.len().checked_sub(1)) {
+                // All the bars, so the last one can be named while it is panned out of view.
+                let whole = CrosshairBars {
+                    synthetic: synthetic_bars,
+                    previous_close: None,
+                    shown_len: bars.len(),
+                    tail: 0,
+                    ..info.clone()
+                };
+                let previous = global.checked_sub(1).map(|before| bars[before].close);
+                let bottom = self.paint_values_line(
+                    &main_painter,
+                    below_header,
+                    style,
+                    &whole,
+                    (global, &bars[global], previous),
+                    show_volume,
+                );
+                status_bottom = status_bottom.max(bottom);
+            }
+        }
+        if let Some((crosshair, index)) = hovered_slot {
+            overlay_card::remember(
+                painter.ctx(),
+                decor.chart_id,
+                index,
+                info.legend_bottom.max(status_bottom),
+            );
+            if self.shows_values_tooltip()
+                && crosshair.owner_id == decor.chart_id
+                && !crosshair.frozen
+            {
+                let previous = match index.checked_sub(1) {
+                    Some(before) => Some(shown[before].close),
+                    None => info.previous_close,
+                };
+                self.draw_values_tooltip(
+                    painter,
+                    plot,
+                    style,
+                    &info,
+                    (index, &shown[index], previous),
+                    show_volume,
+                );
+            }
         }
         if let Some(crosshair) = live_crosshair.as_ref().or(decor.crosshair) {
             let plot_area = main_visible.then_some(plot);
