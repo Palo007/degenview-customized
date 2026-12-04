@@ -5,6 +5,7 @@
 //! *unknown*: callers read it as UTC (`timestamp()` gives `na`), and `ignored_features` warns about
 //! such a name wherever it appears as a string literal.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use jiff::Timestamp;
@@ -43,11 +44,17 @@ pub fn resolve(name: &str) -> Option<Zone> {
 /// zone a data source names can be kept as a `&'static str`. None for a name outside the table,
 /// fixed offsets included.
 pub fn canonical(name: &str) -> Option<&'static str> {
-    let name = name.trim();
-    ZONES
-        .iter()
-        .find(|(candidate, _, _)| candidate.eq_ignore_ascii_case(name))
-        .map(|&(candidate, _, _)| candidate)
+    static NAMES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
+        // Leaked once: the database hands out names it owns, and callers keep a `&'static str`.
+        ZONES
+            .available()
+            .map(|name| {
+                let spelling: &'static str = Box::leak(name.as_str().to_owned().into_boxed_str());
+                (spelling.to_ascii_lowercase(), spelling)
+            })
+            .collect()
+    });
+    NAMES.get(&name.trim().to_ascii_lowercase()).copied()
 }
 
 /// `UTC+3`, `GMT-05:30`, `utc - 5`: seconds east of UTC.
