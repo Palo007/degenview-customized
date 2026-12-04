@@ -100,6 +100,8 @@ opacity. Every row writes straight into the chart, which repaints at once.
   price chart and on through every pane; the horizontal line and price tag belong to the chart
   under the pointer. It is drawn above the series, the scripts and the drawings. Restyling does
   not move it. (The crosshair follows the pointer freely; it does not snap to a bar.)
+- **Status line.** The switches live on their own page: Chart values, Bar change values, and the
+  legend's titles, inputs and values (see [Indicator legend](indicator-legend.md)).
 - **Extended-hours tint.** On/off (default on, `ChartCanvas::extended_tint`): three faint washes, as on
   TradingView (`CanvasStyle::extended_tint`, an `ExtendedTint`): warm orange behind the bars that open
   in the pre-market, cool blue behind the after-hours and violet (156,39,176) behind the overnight

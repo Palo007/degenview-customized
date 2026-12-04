@@ -448,6 +448,7 @@ impl ChartWorkspace {
             explain_range: chart.is_market() && self.copilot.can_run(),
             scale_mode: chart.scale_mode,
             bar_countdown: appearance.canvas.bar_countdown,
+            status: appearance.canvas,
             bar_countdown_eligible: chart::countdown::eligible(
                 appearance.style.effective_type(chart.source),
                 chart.source,
@@ -815,6 +816,16 @@ impl ChartWorkspace {
             }
             Command::PaneResetScale(instance) => {
                 self.charts[index].chart.reset_pane_scale(instance)
+            }
+            Command::ToggleStatus(item) => {
+                let mut appearance = self.charts[index].chart.appearance();
+                appearance.canvas.toggle(item);
+                self.charts[index].chart.set_appearance(appearance);
+            }
+            Command::OpenStatusSettings => {
+                self.settings_state = ChartSettingsState::default();
+                self.settings_state.tab = chart_settings::Tab::StatusLine;
+                self.settings_chart = Some(chart_id);
             }
             Command::ToggleIndicator(key) => {
                 self.apply_indicator_action(chart_id, &Action::ToggleVisible(key));

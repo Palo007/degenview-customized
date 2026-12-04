@@ -289,6 +289,7 @@ fn tabs_have_titles() {
         [
             "Indicators",
             "Scripts",
+            "Status line",
             "Compare",
             "Appearance",
             "Canvas",

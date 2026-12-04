@@ -124,7 +124,7 @@ impl ChartCard {
                 at,
                 time_ms: None,
                 price: None,
-                target: Target::Indicator { key },
+                target: key.map_or(Target::StatusLine, |key| Target::Indicator { key }),
             });
         }
         if let Some(menu) = alert {
