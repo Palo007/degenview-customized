@@ -393,15 +393,6 @@ impl ChartCard {
         placed
     }
 
-    /// Whether a script's pane has nothing to draw: it waits for its inputs, or is hidden.
-    pub(super) fn pane_is_empty(&self, id: u64) -> bool {
-        self.pending_script(id).is_some()
-            || self
-                .instances
-                .iter()
-                .any(|instance| instance.id == id && !instance.visible)
-    }
-
     /// Applies a market pane's button: the edit goes to the workspace as an overlay command, which
     /// keeps the order and the fold in the overlay list, saved with the chart (and no undo step
     /// for the layout ones); maximizing is the card's, as for a script. Removal is undoable.
