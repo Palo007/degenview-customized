@@ -11,6 +11,7 @@ pub mod filing;
 pub mod ghost;
 pub mod groups;
 pub mod label;
+pub mod layers;
 pub mod layout;
 pub mod market;
 pub mod pane;
@@ -1684,7 +1685,7 @@ impl Drawing {
     pub fn format(&self) -> u32 {
         if self.pane().is_some() {
             PANE_FORMAT
-        } else if self.filing().is_some_and(|filing| !filing.is_empty()) {
+        } else if self.filing().is_some_and(|filing| filing.is_filed()) {
             FILED_FORMAT
         } else {
             MARKET_FORMAT

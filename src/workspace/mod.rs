@@ -6,6 +6,7 @@ use crate::model::alert::PriceAlert;
 use crate::model::chart::sync::SyncHub;
 use crate::model::drawings::ghost::Ghost;
 use crate::model::drawings::market::MarketDrawings;
+use crate::model::drawings::synced::SyncedDrawing;
 use crate::model::tab::link::LinkColor;
 use crate::model::tab::title::{MAX_CUSTOM_TITLE_CHARS, TabChart};
 use crate::model::watchlist::WatchlistInstrument;
@@ -198,6 +199,26 @@ pub struct PersistedWorkspace {
         deserialize_with = "UnsavedBase::lenient"
     )]
     pub unsaved: Option<UnsavedBase>,
+    /// What an unnamed tab shares "within the layout": there is no layout to hold it until the
+    /// first save. Device-local like the title.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "lenient_shared"
+    )]
+    pub shared: Vec<SyncedDrawing>,
+}
+
+/// A row this build cannot read costs that drawing, not the tab.
+fn lenient_shared<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<SyncedDrawing>, D::Error> {
+    let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(values
+        .into_iter()
+        .filter_map(|value| serde_json::from_value::<SyncedDrawing>(value).ok())
+        .filter(SyncedDrawing::is_sound)
+        .collect())
 }
 
 /// The saved state a tab's unsaved edits started from. Each part is absent when the tab has no
@@ -327,6 +348,8 @@ pub struct ChartWorkspace {
     go_to: go_to_date::GoToState,
     /// A range button's scroll, waiting for the new candles and the older pages it needs.
     range_jump: range::RangeJump,
+    /// The drawings this tab shares between charts.
+    shared: drawing::shared::SharedDrawings,
     /// The chart drag in progress over the grid: where it would land, and the new-column preview.
     grid_drag: ui::workspace::grid_drop::GridDrag,
     /// Choosing what a content tool places: the picture that waits, the sheet, the worker.
@@ -464,6 +487,7 @@ impl ChartWorkspace {
             layout: LayoutSession::default(),
             go_to: Default::default(),
             range_jump: Default::default(),
+            shared: Default::default(),
             grid_drag: ui::workspace::grid_drop::GridDrag::default(),
             content: drawing::content::ContentFlow::default(),
             tradingview: None,
@@ -523,6 +547,7 @@ impl ChartWorkspace {
             alerts_pane,
             positions_hidden,
             unsaved,
+            shared,
         } = saved;
 
         // The layout may have been deleted (here or on another Mac) since the tab was saved.
@@ -574,6 +599,8 @@ impl ChartWorkspace {
             workspace.focused = workspace.charts.first().map(|chart| chart.id);
         }
         workspace.restore_baseline(unsaved);
+        workspace.shared = drawing::shared::SharedDrawings::with_unsaved(shared);
+        workspace.follow_shared_drawings();
         workspace
     }
 
@@ -1298,6 +1325,7 @@ mod tests {
             alerts_pane: true,
             positions_hidden: true,
             unsaved: None,
+            shared: Vec::new(),
         };
         let encoded = serde_json::to_string(&saved).expect("serialize workspace");
         let decoded: PersistedWorkspace =
