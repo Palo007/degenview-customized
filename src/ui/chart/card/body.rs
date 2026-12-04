@@ -488,7 +488,7 @@ impl ChartCard {
 
 /// Where the pointer is on the chart, for the workspace's crosshair and the other charts'. The
 /// price plot and the panes under it share the time axis, so either gives a column; a script pane
-/// gives a level on its own scale. The time shared is that of the bar under the pointer. `time` is
+/// gives a level on its own scale. The time shared is the period of the bar under the pointer. `time` is
 /// the chart's time scale, given only when its slots are
 /// time (see [`ChartCard::takes_part_in_sync`]): the other charts find the pointer's column by it.
 /// Returns the open pane under the pointer (a market pane too) and the pointer's height, for the
@@ -524,7 +524,7 @@ pub(super) fn report_hover(
         let slots = view.geometry(plot, axis.len()).slots();
         // The slot the column stands on, which at an edge of the plot is not always the pointer's.
         let column = slots.middle_under(position.x, (plot.left(), plot.right()));
-        axis.bar_time(slots.at(column))
+        axis.bar_period(slots.at(column))
     });
     if on_plot {
         pointer.hover_level = Some(HoverLevel::Price(view.scale.price(position.y)));
