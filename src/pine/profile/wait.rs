@@ -52,4 +52,13 @@ impl SecurityDataProvider for WaitMeter {
     fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
         self.timed(|inner| inner.candles_over(key, chart))
     }
+
+    /// Not a fetch, so not a wait.
+    fn grid(&self, symbol: &str) -> Grid {
+        self.inner.grid(symbol)
+    }
+
+    fn data_delay_ms(&self, symbol: &str) -> i64 {
+        self.inner.data_delay_ms(symbol)
+    }
 }

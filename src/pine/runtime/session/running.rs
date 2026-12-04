@@ -68,13 +68,11 @@ impl Session {
         self.known_bars = self
             .keeps_known_bars
             .then(|| std::sync::Arc::new(bars.iter().chain(live).cloned().collect()));
-        self.history_end = bars.last().map(|bar| {
+        self.history_close = bars.last().map(|bar| {
             let end = self.bucket_end_of(bar.open_time);
-            match self.now_ms {
-                Some(now) if precedes_live_bar => end.max(self.symbol.market_time_ms(now)),
-                _ => end,
-            }
+            (end, self.now_ms.filter(|_| precedes_live_bar))
         });
+        self.history_end = self.history_end_for(self.symbol.data_delay_ms);
         self.bulk_replay = true;
         let mut failed_bar = 0;
         let result = self.replay_history(bars, bars.len(), precedes_live_bar, &mut failed_bar);
