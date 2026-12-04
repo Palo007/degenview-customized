@@ -7,9 +7,11 @@ use super::{DrawingFrame, DrawingLayer, Projection, Surfaces};
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::DrawingStyle;
+use crate::model::drawings::synced::Reach;
 use crate::model::fib;
 use crate::model::{Caps, Drawing, DrawingCommand, Geometry, MagnetMode, Tool};
 use crate::ui::drawing::geometry as geo;
+use crate::ui::drawing::sync;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{chart::series, kit, shortcut, theme};
 use eframe::egui::{
@@ -85,6 +87,8 @@ pub(super) enum Action {
     PasteStyle,
     ToggleLock,
     Hide,
+    /// How far to share it.
+    Share(Option<Reach>),
     Forward,
     Backward,
     ToFront,
@@ -902,6 +906,30 @@ impl DrawingLayer {
                 false,
                 Action::Hide,
             );
+            if drawings
+                .iter()
+                .all(|drawing| drawing.filing().is_some() && drawing.pane().is_none())
+            {
+                kit::menu_separator(ui);
+                for reach in sync::REACHES {
+                    let current = drawings
+                        .iter()
+                        .all(|drawing| drawing.filing().and_then(|filing| filing.reach) == reach);
+                    item(
+                        ui,
+                        if current {
+                            Icon::Check
+                        } else {
+                            sync::icon(reach)
+                        },
+                        sync::label(reach),
+                        None,
+                        true,
+                        false,
+                        Action::Share(reach),
+                    );
+                }
+            }
             kit::menu_separator(ui);
             item(
                 ui,
@@ -1063,8 +1091,7 @@ impl DrawingLayer {
             Action::Duplicate => {
                 let mut created = Vec::new();
                 for drawing in targets.iter().filter(|d| !d.is_ruler()) {
-                    let id = frame.next_id;
-                    frame.next_id += 1;
+                    let id = frame.copy_id(drawing.id());
                     frame
                         .commands
                         .push(DrawingCommand::Add(edit::duplicate(drawing, id, proj)));
@@ -1111,6 +1138,9 @@ impl DrawingLayer {
                     replace(frame, changed);
                 }
                 frame.select = Some(Vec::new());
+            }
+            Action::Share(reach) => {
+                frame.share_requested = Some((targets.iter().map(Drawing::id).collect(), reach));
             }
             Action::Forward | Action::Backward | Action::ToFront | Action::ToBack => {
                 let step = match action {

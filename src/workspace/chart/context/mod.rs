@@ -1353,6 +1353,7 @@ impl ChartWorkspace {
             }
         };
         let log = chart.scale_mode.is_logarithmic();
+        let first_own_id = chart.drawings.own_next_id();
         // A pane drawing goes to the instance with the same script key: the one it was drawn in
         // when that is still here, else the first in list order.
         let instances = chart.chart.pine_instances();
@@ -1367,14 +1368,13 @@ impl ChartWorkspace {
                 })
                 .map(|instance| instance.pane_ref())
         };
-        let (drawings, skipped) =
-            match clip.placed(log, chart.drawings.next_id(), pane_map, position) {
-                Ok(placed) => (placed.drawings, placed.skipped),
-                Err(error) => {
-                    self.say(error.to_string(), true);
-                    return;
-                }
-            };
+        let (drawings, skipped) = match clip.placed(log, first_own_id, pane_map, position) {
+            Ok(placed) => (placed.drawings, placed.skipped),
+            Err(error) => {
+                self.say(error.to_string(), true);
+                return;
+            }
+        };
         let ids: Vec<u64> = drawings.iter().map(Drawing::id).collect();
         let count = ids.len();
         if count == 0 {
@@ -1387,9 +1387,7 @@ impl ChartWorkspace {
             return;
         }
         let chart = &mut self.charts[index];
-        chart
-            .drawings
-            .reserve_ids(chart.drawings.next_id() + count as u64);
+        chart.drawings.reserve_ids(first_own_id + count as u64);
         let commands = drawings.into_iter().map(DrawingCommand::Add).collect();
         self.apply_drawing_commands(chart_id, commands);
         // A paste while drawings are hidden would vanish; show them again.
@@ -1854,6 +1852,7 @@ impl ChartWorkspace {
                     self.tools.deselect(id);
                 }
             }
+            TreeAction::Share(ids, reach) => self.share_drawings(chart_id, &ids, reach),
             TreeAction::DeleteDrawings(ids) => self.remove_drawings(chart_id, ids),
             // Nothing to group is not a refusal to explain.
             TreeAction::Group(items) if items.is_empty() => {}

@@ -17,6 +17,8 @@ use crate::model::chart::object_tree::{
 };
 use crate::model::drawings::groups::{Item, Place};
 use crate::model::drawings::layout::{self, Removal, Symbol};
+use crate::model::drawings::synced::Reach;
+use crate::ui::drawing::sync;
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
 use crate::ui::{accessibility, kit, theme};
@@ -121,6 +123,8 @@ pub enum TreeAction {
     ToggleShown(Key),
     SetShown(Vec<u64>, bool),
     SetLocked(Vec<u64>, bool),
+    /// Share the drawings this far, or not at all.
+    Share(Vec<u64>, Option<Reach>),
     Delete(Key),
     /// Delete these drawings, but for the locked ones.
     DeleteDrawings(Vec<u64>),
@@ -1099,7 +1103,21 @@ fn row_ui(
             });
         }
     }
-    let right = rect.right() - INSET - 6.0 - reserved as f32 * (BUTTON + 2.0);
+    let mut right = rect.right() - INSET - 6.0 - reserved as f32 * (BUTTON + 2.0);
+    // A shared drawing is marked, before the buttons.
+    if row.reach.is_some() && !renaming {
+        let slot = button_slot(rect, reserved);
+        let marker = ui.interact(slot, response.id.with("sync"), Sense::hover());
+        let tip = sync::label(row.reach);
+        accessibility::label(marker, tip).on_hover_text(tip);
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(slot.center(), vec2(12.0, 12.0)),
+            sync::icon(row.reach),
+            theme::text_tertiary(),
+        );
+        right -= BUTTON + 2.0;
+    }
 
     // A group's chevron sits in the gutter before its folder, so folders line up with the
     // drawings beside them.
@@ -1465,6 +1483,26 @@ fn menu_entries(row: &Row, view: &View) -> Vec<Vec<Entry>> {
         });
     }
     groups.push(make);
+    let reaches: Vec<Option<Reach>> = drawings().map(|row| row.reach).collect();
+    // A drawing in an indicator pane cannot be shared.
+    let shareable = !drawings().any(|row| row.pane);
+    groups.extend(shareable.then(|| {
+        sync::REACHES
+            .into_iter()
+            .map(|reach| {
+                let current = reaches.iter().all(|now| *now == reach);
+                Entry::new(
+                    if current {
+                        Icon::Check
+                    } else {
+                        sync::icon(reach)
+                    },
+                    sync::label(reach),
+                    TreeAction::Share(ids.clone(), reach),
+                )
+            })
+            .collect()
+    }));
     groups.push(vec![
         Entry::new(
             if locked {
@@ -1512,7 +1550,9 @@ fn row_menu(
     let groups = menu_entries(row, view);
     // A drawing can be filed under a group the menu lists, or taken out of the one it is in.
     let filing = match row.key {
-        Key::Drawing(id) if row.members.len() == 1 && readable(row) => Some(Filing::of(id, row, view)),
+        Key::Drawing(id) if row.members.len() == 1 && readable(row) => {
+            Some(Filing::of(id, row, view))
+        }
         _ => None,
     };
     let mut labels: Vec<(&str, Option<&str>)> = groups
@@ -1571,10 +1611,13 @@ impl Filing {
         let parent = position
             .zip(row.depth.checked_sub(1))
             .and_then(|(at, depth)| {
-                view.rows[..at].iter().rev().find_map(|other| match other.key {
-                    Key::Group(group) if other.depth == depth => Some(group),
-                    _ => None,
-                })
+                view.rows[..at]
+                    .iter()
+                    .rev()
+                    .find_map(|other| match other.key {
+                        Key::Group(group) if other.depth == depth => Some(group),
+                        _ => None,
+                    })
             });
         let groups = view
             .rows

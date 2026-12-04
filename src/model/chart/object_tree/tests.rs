@@ -535,7 +535,9 @@ fn the_filter_keeps_matches_and_drops_empty_sections() {
 
 fn pane_line(id: u64, instance: u64, key: &str) -> Drawing {
     let mut drawing = line(id);
-    drawing.set_pane(Some(crate::model::drawings::pane::PaneRef::new(instance, key)));
+    drawing.set_pane(Some(crate::model::drawings::pane::PaneRef::new(
+        instance, key,
+    )));
     drawing
 }
 
@@ -559,10 +561,16 @@ fn a_pane_drawing_names_its_indicator_and_an_orphan_says_so() {
     ];
     let scripts = [rsi.clone()];
     let all = rows(&inputs(&config, &scripts, &drawings), "");
-    assert!(!detail_of(&all, 1).contains("In RSI"), "a main drawing is unchanged");
+    assert!(
+        !detail_of(&all, 1).contains("In RSI"),
+        "a main drawing is unchanged"
+    );
     assert!(detail_of(&all, 2).ends_with("In RSI"));
     let orphan = "Its indicator is not on the chart";
-    assert!(detail_of(&all, 3).ends_with(orphan), "same id, another script");
+    assert!(
+        detail_of(&all, 3).ends_with(orphan),
+        "same id, another script"
+    );
     assert!(detail_of(&all, 4).ends_with(orphan), "no such instance");
 
     rsi.pane.collapsed = true;

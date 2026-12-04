@@ -15,6 +15,7 @@ fn row(key: Key, label: &str, shown: Option<bool>, locked: Option<bool>) -> Row 
         shown,
         locked,
         tool: None,
+        reach: None,
         count: 0,
         depth: 0,
         height: u8::from(matches!(key, Key::Group(_))),
@@ -815,11 +816,13 @@ fn the_toolbar_and_menu_offer_what_a_row_is_about() {
             .map(|group| group.into_iter().map(|e| e.label).collect::<Vec<_>>())
             .collect::<Vec<_>>()
     };
+    let sync = vec!["No sync", "Sync in layout", "Sync globally"];
     // One group: as TradingView's, with no clone or copy.
     assert_eq!(
         words(&rows[2], &[4, 3]),
         [
             vec!["Create a group of drawings", "Rename"],
+            sync.clone(),
             vec!["Lock", "Hide", "Delete"],
         ]
     );
@@ -828,6 +831,7 @@ fn the_toolbar_and_menu_offer_what_a_row_is_about() {
         words(&rows[1], &[5, 2]),
         [
             vec!["Create a group of drawings", "Duplicate", "Copy"],
+            sync,
             vec!["Lock", "Hide", "Delete"],
         ]
     );
@@ -1172,7 +1176,6 @@ fn a_touch_long_press_picks_a_row_up_and_letting_go_drops_it() {
     assert_eq!(rig.actions, [above(8, 7)]);
     assert_eq!(rig.state.dragging, None);
 }
-
 
 // MARK: Manage layout drawings
 
