@@ -21,6 +21,11 @@
    - Use `Request::get(url)` with any needed `headers`, `retry`, `max_body_bytes`, `paced` and
      `statuses` settings, then `http.fetch(venue, &request)`. A single pace constant feeds
      `INFO.pace` (worker lane) and each paced request (limiter). Requests without it are unpaced.
+     A pace either spaces every request (`Pace::spaces_requests`: one worker, charts and failed
+     fetches asked less often) or is a budget a minute (`Pace::Alpaca`: requests go at once while
+     there is room, a lane of several workers, the usual refresh cadence). The alerts fetch
+     `request.security` on the UI thread, so a request that can be asked there must not wait
+     long.
    - For sockets, supply `venue::socket::Session` (URL, subscriptions and `Keepalive`) and parse
      `Frame`s. App feeds open sockets via `service::net::ws::run` (proxy and reconnect). Each venue
      capability attempts once. A prerequisite lookup that fails (e.g. Bybit's liquidation
