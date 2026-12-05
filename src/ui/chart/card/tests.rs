@@ -367,6 +367,20 @@ fn header_change_uses_visible_closes_after_pan_and_zoom() {
 }
 
 #[test]
+fn the_header_change_of_several_outcomes_is_the_leaders() {
+    let mut card = ChartCard::default();
+    let line = |label: &str, closes: [f64; 2]| SeriesLine {
+        label: label.into(),
+        color: egui::Color32::WHITE,
+        candles: vec![point(0, closes[0]), point(1, closes[1])],
+    };
+    card.set_series(vec![line("A", [0.5, 0.2]), line("B", [0.4, 0.8])]);
+    let first = [point(0, 0.5), point(1, 0.2)];
+    let (_, percent) = card.header_move(&first).expect("a move");
+    assert!((percent - 100.0).abs() < 1e-9, "B rose from 0.4 to 0.8, not A's fall");
+}
+
+#[test]
 fn the_header_change_reads_in_price_and_percent() {
     let candles = [
         candle(80.0, 100.0),

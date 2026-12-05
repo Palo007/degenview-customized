@@ -26,7 +26,7 @@ impl ChartCard {
         let currency = source.price_currency(symbol);
         // The body sets the card's own copy; the header is drawn from the market it is given.
         let places = source.quoted_decimals(symbol);
-        let price_change = self.visible_move(candles);
+        let price_change = self.header_move(candles);
         // The change sits beside the price now, so the right end holds the star and little else.
         let paper_price = if self.paper.trading_enabled && self.paper.prefs.buy_sell_buttons {
             candles

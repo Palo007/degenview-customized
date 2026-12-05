@@ -730,6 +730,24 @@ impl ChartCard {
         self.visible_move(candles).map(|(_, percent)| percent)
     }
 
+    /// The change the header prints: on a chart of several outcomes that of the leading one,
+    /// whose probability the header names beside it, else of `candles`.
+    pub(super) fn header_move(&self, candles: &[Kline]) -> Option<(f64, f64)> {
+        let leader = self
+            .series
+            .iter()
+            .filter_map(|line| {
+                let shown = self.series_points(line).count();
+                let last = line.candles.get(shown.checked_sub(1)?)?;
+                Some((&line.candles[..shown], last.close))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        match leader {
+            Some((points, _)) => self.visible_move(points),
+            None => self.visible_move(candles),
+        }
+    }
+
     /// The change across the candles on screen as (price, percent).
     pub fn visible_move(&self, candles: &[Kline]) -> Option<(f64, f64)> {
         visible_price_move(
