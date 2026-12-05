@@ -5,7 +5,7 @@
 
 use super::venues;
 use crate::service::discovery::rank::settle;
-use crate::service::fetch_klines;
+use crate::service::{fetch_candles, fetch_klines};
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::venue::candles::{CandleRequest, CandleSource, TAIL_LIMIT};
 use degenview_market::venue::search::{SearchResult, SymbolSearch};
@@ -941,5 +941,61 @@ fn live_yahoo_cuts_vix_on_its_own_day() {
                 candle.close
             );
         }
+    }
+}
+
+/// `^VIX`'s days load from any start, a weekend's included: Yahoo itself answers a 500 for a window
+/// that opens on 2024-03-10, the Sunday US daylight saving time began.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_serves_vix_days() {
+    let newest = fetch_klines(DataSource::Yahoo, "^VIX", Timeframe::DAY_1, 500).expect("candles");
+    // A few short of 500: Yahoo sends rows on holidays, which the index's grid leaves out.
+    assert!(newest.len() > 480, "{}", newest.len());
+    // 2024-03-10 10:00 UTC to 2024-03-20.
+    let (start, end) = (1_710_064_800_000, 1_710_892_800_000);
+    let spring = fetch_candles(&CandleRequest::between(
+        &symbol(DataSource::Yahoo, "^VIX"),
+        Timeframe::DAY_1,
+        start,
+        end,
+        100,
+    ))
+    .expect("candles");
+    // The Monday after it to the Tuesday of the week after.
+    assert_eq!(spring.len(), 7, "{spring:?}");
+}
+
+/// Yahoo's quotes are as late as `DataSource::data_delay` declares: a declared delay covers what
+/// is measured (a price alert allows that and a minute), and a market declared current is. Run it
+/// in New York hours; a failure means Yahoo changed a market's delay.
+#[test]
+#[ignore = "needs the network and an open US session"]
+fn live_yahoo_quotes_are_as_late_as_declared() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let symbols = [
+        "^RUT", "^NYA", "^OEX", "^MID", "^VIX", "^GSPC", "^NDX", "^DJI", "AAPL",
+    ];
+    let requests: Vec<_> = symbols
+        .iter()
+        .map(|symbol| QuoteRequest::plain(DataSource::Yahoo, symbol))
+        .collect();
+    let fetched = venues()
+        .yahoo
+        .fetch_quotes(Market::Spot, &requests)
+        .expect("quotes");
+    let now = crate::clock::now_ms();
+    for symbol in symbols {
+        let at = fetched.outcome.quotes[symbol].timestamp_ms.expect("a time");
+        let age = (now - at) / 1000;
+        let delay = DataSource::Yahoo
+            .data_delay(symbol)
+            .map_or(0, |delay| delay.as_secs() as i64);
+        println!("{symbol:6} age {age:4} s, declared {delay} s");
+        assert!(
+            (delay - 60..delay + 60).contains(&age),
+            "{symbol}: {age} s old"
+        );
     }
 }
