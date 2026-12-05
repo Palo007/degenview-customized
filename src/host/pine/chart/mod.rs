@@ -8,6 +8,7 @@
 mod tests;
 mod worker;
 
+use super::SeriesHold;
 use crate::model::chart::synthetic::Construction;
 use crate::model::pine::instance::{PineInstance, StoredInput, VisualOrder};
 use crate::pine::compiler::program::{ChartTheme, SymbolInfo, VisualOutput};
@@ -232,6 +233,9 @@ struct Run {
     /// The strategy overrides the run was built with; a change starts a new run.
     strategy: StrategyProperties,
     worker: PineWorker,
+    /// The `request.*` series the worker's run reads, and until its first result those of the
+    /// run it replaced. Dropped with the run, which releases them.
+    held_series: SeriesHold,
     requested: Option<RunRevision>,
     /// The bars of that request: what the next result is computed over.
     requested_bars: Arc<Vec<Kline>>,
@@ -590,6 +594,7 @@ impl ChartRuns {
                 continue;
             };
             while let Ok(result) = run.worker.results.try_recv() {
+                run.held_series.settle();
                 let mut batch = result.logs;
                 if self.logging_paused.contains(&instance.id) {
                     batch.events.retain(|event| !event.realtime);
@@ -682,6 +687,10 @@ impl ChartRuns {
             .as_ref()
             .filter(|run| run.series == chart.series)
             .and_then(|run| run.last_valid.clone());
+        let held_series = previous
+            .as_ref()
+            .map(|run| run.held_series.succeeding())
+            .unwrap_or_default();
         let declared = previous.and_then(|run| run.declared);
         let worker = PineWorker::new(
             WorkerConfig {
@@ -692,6 +701,7 @@ impl ChartRuns {
                 bar_seconds: chart.series.bar_seconds,
                 timeframe_seconds: chart.series.timeframe.map(seconds_of),
                 strategy: chart.strategy.clone(),
+                series: held_series.clone(),
             },
             repaint.clone(),
         );
@@ -704,6 +714,7 @@ impl ChartRuns {
                 theme: chart.theme,
                 strategy: chart.strategy.clone(),
                 worker,
+                held_series,
                 requested: None,
                 requested_bars: Arc::default(),
                 generation: 0,
@@ -725,6 +736,12 @@ impl ChartRuns {
     /// else a new copy and fingerprint. Comparing is a cheaper pass over the series than hashing.
     fn handed_bars(&mut self, bars: &[Kline]) -> &HandedBars {
         hand(&mut self.handed, bars)
+    }
+
+    /// What keeps the series instance `id`'s run reads.
+    #[cfg(test)]
+    pub(crate) fn held_series_for_tests(&self, id: u64) -> Option<SeriesHold> {
+        self.runs.get(&id).map(|run| run.held_series.clone())
     }
 
     /// Which request instance `id`'s run is on.

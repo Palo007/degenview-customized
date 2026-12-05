@@ -496,6 +496,9 @@ impl PineSubscriptionHost {
                 inputs: subscription.inputs.clone(),
                 chart: chart.clone(),
             };
+            // The run being replaced lives until the new one has run, so the new one finds the
+            // `request.*` series it held.
+            let mut _replaced = None;
             if self
                 .running
                 .get(&subscription.id)
@@ -508,7 +511,7 @@ impl PineSubscriptionHost {
                     None,
                     Limits::default(),
                     &LibraryRegistry,
-                    Some(Box::new(KlineSecurityDataProvider)),
+                    Some(Box::new(KlineSecurityDataProvider::default())),
                     None,
                 )
                 .map(ExecutionController::with_alert_mode)
@@ -532,7 +535,8 @@ impl PineSubscriptionHost {
                     Some(seconds) => controller.with_bar_seconds(seconds),
                     None => controller,
                 });
-                self.running
+                _replaced = self
+                    .running
                     .insert(subscription.id, Running { key, controller });
             }
             let Some(controller) = self

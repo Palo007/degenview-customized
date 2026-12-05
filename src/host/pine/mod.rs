@@ -28,14 +28,19 @@ use degenview_market_core::market::bucket::{FoldPlan, Grid};
 use degenview_market_core::market::history::STRATEGY_BARS_MAX;
 use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use security_cache::SeriesCache;
+pub use security_cache::SeriesHold;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::time::Duration;
 
 /// Fetches `request.security` series through the REST kline service, so a script can read a symbol
 /// the chart does not carry. `candles` is blocking: it asks the source synchronously for what
-/// [`SeriesCache`] does not hold, and the session keeps the answer.
-pub struct KlineSecurityDataProvider;
+/// [`SeriesCache`] does not hold, and the session keeps the answer. The series it reads stay in
+/// the cache as long as its [`SeriesHold`] lives.
+#[derive(Default)]
+pub struct KlineSecurityDataProvider {
+    hold: SeriesHold,
+}
 
 /// How long an intrabar fetch waits before asking again after a failure that may pass (a busy
 /// provider, a dropped connection); the script waits for it, so the wait is short.
@@ -44,12 +49,16 @@ const INTRABAR_RETRY_DELAYS: [Duration; 2] =
 static SECURITY_CACHE: LazyLock<SeriesCache> = LazyLock::new(SeriesCache::default);
 
 impl KlineSecurityDataProvider {
+    pub fn holding(hold: SeriesHold) -> Self {
+        Self { hold }
+    }
+
     /// The series `key` asks for, as far as the chart reaches: held from the last ask and extended,
     /// or fetched. A ticker construction is applied to the whole of it.
-    fn serve(key: &SecurityKey, chart: Option<ChartSpan>) -> Option<Vec<Kline>> {
+    fn serve(&self, key: &SecurityKey, chart: Option<ChartSpan>) -> Option<Vec<Kline>> {
         let (plain, modifier) = ticker::split(&key.symbol);
         let settle_ms = resolve_symbol(plain).and_then(|(source, _)| source.settle_delay_ms());
-        let candles = SECURITY_CACHE.candles(
+        let candles = SECURITY_CACHE.held_by(&self.hold).candles(
             key,
             chart,
             settle_ms,
@@ -256,11 +265,11 @@ impl SecurityDataProvider for KlineSecurityDataProvider {
     }
 
     fn candles(&self, key: &SecurityKey) -> Option<Vec<Kline>> {
-        Self::serve(key, None)
+        self.serve(key, None)
     }
 
     fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
-        Self::serve(key, Some(chart))
+        self.serve(key, Some(chart))
     }
 }
 
@@ -355,24 +364,27 @@ fn source_for_slug(slug: &str) -> Option<DataSource> {
 /// runtime failure that stopped the run early, if any: the output is whatever the script had drawn
 /// up to that bar, and empty for a script with syntax/type errors. `import`s resolve against the
 /// Pine Studio's library scripts.
+#[cfg(test)]
 pub fn run_script_checked(
     source: &str,
     bars: &[Kline],
     symbol: &SymbolInfo,
     inputs: &HashMap<String, InputValue>,
 ) -> (VisualOutput, Option<Diagnostic>) {
-    run_script_checked_in_range(source, bars, symbol, inputs, None)
+    let hold = SeriesHold::default();
+    run_holding(source, bars, symbol, inputs, None, hold)
 }
 
-/// `run_script_checked` with the chart's first and last visible bar opening times. Scripts that
-/// read `chart.left_visible_bar_time` or `chart.right_visible_bar_time` are rerun when this range
-/// changes by the chart host.
-pub fn run_script_checked_in_range(
+/// The run itself, reading `request.*` series through `hold`. `visible_range` is the chart's first
+/// and last visible bar opening times; the chart host reruns a script that reads
+/// `chart.left_visible_bar_time` or `chart.right_visible_bar_time` when it changes.
+fn run_holding(
     source: &str,
     bars: &[Kline],
     symbol: &SymbolInfo,
     inputs: &HashMap<String, InputValue>,
     visible_range: Option<(i64, i64)>,
+    hold: SeriesHold,
 ) -> (VisualOutput, Option<Diagnostic>) {
     run_script_with(source, bars, symbol, inputs, visible_range, None)
 }
@@ -429,7 +441,7 @@ pub(crate) fn run_compiled(
         Limits::default(),
         None,
         symbol.clone(),
-        Some(Box::new(KlineSecurityDataProvider)),
+        Some(Box::new(KlineSecurityDataProvider::holding(hold))),
         visible_range,
     );
     if let Some(properties) = properties {
@@ -718,12 +730,13 @@ mod tests {
 
     #[test]
     fn checked_run_exposes_the_chart_visible_range() {
-        let (output, failure) = run_script_checked_in_range(
+        let (output, failure) = run_holding(
             "//@version=6\nindicator(\"Visible\")\nplot(chart.left_visible_bar_time)\nplot(chart.right_visible_bar_time)",
             &bars(),
             &SymbolInfo::default(),
             &HashMap::new(),
             Some((3_600_000, 10_800_000)),
+            SeriesHold::default(),
         );
 
         assert!(failure.is_none());
@@ -843,7 +856,7 @@ mod grid_tests {
 
     #[test]
     fn the_provider_says_which_grid_a_symbols_market_cuts() {
-        let provider = KlineSecurityDataProvider;
+        let provider = KlineSecurityDataProvider::default();
         assert_eq!(provider.grid("ALPACA:AAPL"), Grid::UsEquities);
         assert_eq!(provider.grid("BINANCE:BTCUSDT"), Grid::Utc);
         assert_eq!(provider.grid("COINBASE:ETH-USD"), Grid::Utc);
