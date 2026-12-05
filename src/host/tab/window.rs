@@ -145,11 +145,15 @@ struct State {
     frames: FrameMemory,
     /// Windows that open maximized: the first one when the last run ended maximized.
     open_maximized: Vec<WindowId>,
+    /// Windows that open fullscreen: the first one when the last run ended fullscreen.
+    open_fullscreen: Vec<WindowId>,
     /// The last frame each window had while not maximized, minimized or fullscreen: outer
     /// top-left and inner size.
     normal_frame: HashMap<WindowId, (Pos2, Vec2)>,
     /// Whether each window is maximized now.
     maximized: HashMap<WindowId, bool>,
+    /// Whether each window is fullscreen now.
+    fullscreen: HashMap<WindowId, bool>,
 }
 
 impl State {
@@ -168,6 +172,10 @@ impl State {
         self.normal_frame
             .retain(|id, _| windows.window(*id).is_some());
         self.maximized.retain(|id, _| windows.window(*id).is_some());
+        self.fullscreen
+            .retain(|id, _| windows.window(*id).is_some());
+        self.open_fullscreen
+            .retain(|id| windows.window(*id).is_some());
         self.open_maximized
             .retain(|id| windows.window(*id).is_some());
         if self
@@ -271,6 +279,23 @@ impl TabWindowHost {
         self.lock().open_maximized.contains(&window)
     }
 
+    /// Makes every window open now come up fullscreen (the last run ended that way).
+    pub fn open_fullscreen(&self) {
+        let mut state = self.lock();
+        let ids: Vec<WindowId> = state.windows.windows().iter().map(|w| w.id).collect();
+        state.open_fullscreen = ids;
+    }
+
+    /// Whether `window` is created fullscreen.
+    pub fn opens_fullscreen(&self, window: WindowId) -> bool {
+        self.lock().open_fullscreen.contains(&window)
+    }
+
+    /// What a window reports each frame: whether it is fullscreen.
+    pub fn note_fullscreen(&self, window: WindowId, fullscreen: bool) {
+        self.lock().fullscreen.insert(window, fullscreen);
+    }
+
     /// What a window reports each frame: whether it is maximized.
     pub fn note_maximized(&self, window: WindowId, maximized: bool) {
         self.lock().maximized.insert(window, maximized);
@@ -294,7 +319,12 @@ impl TabWindowHost {
             .get(&window)
             .copied()
             .unwrap_or_else(|| state.open_maximized.contains(&window));
-        Some(SavedWindow::new(maximized, position, size))
+        let fullscreen = state
+            .fullscreen
+            .get(&window)
+            .copied()
+            .unwrap_or_else(|| state.open_fullscreen.contains(&window));
+        Some(SavedWindow::new(maximized, position, size).with_fullscreen(fullscreen))
     }
 
     pub fn window(&self, id: WindowId) -> Option<TabWindow> {
@@ -916,6 +946,21 @@ mod tests {
         host.open_maximized();
         assert!(host.opens_maximized(window));
         assert!(host.main_frame().unwrap().maximized);
+    }
+
+    #[test]
+    fn fullscreen_is_saved_before_and_after_the_window_reports() {
+        let host = TabWindowHost::restore([1], Placement::default());
+        let window = host.focused_window().unwrap();
+        assert!(!host.opens_fullscreen(window));
+        assert!(!host.main_frame().unwrap().fullscreen);
+        host.open_fullscreen();
+        assert!(host.opens_fullscreen(window));
+        assert!(host.main_frame().unwrap().fullscreen);
+        host.note_fullscreen(window, false);
+        assert!(!host.main_frame().unwrap().fullscreen);
+        host.note_fullscreen(window, true);
+        assert!(host.main_frame().unwrap().fullscreen);
     }
 
     #[test]

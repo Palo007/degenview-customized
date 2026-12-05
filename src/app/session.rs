@@ -219,8 +219,13 @@ impl DegenViewApp {
     pub(super) fn save_session(&mut self) {
         self.session
             .save(&self.store, persisted_session(&self.tabs));
-        self.session
-            .save_window(&self.store, self.tabs.windows().main_frame());
+        self.session.save_window(
+            &self.store,
+            self.tabs
+                .windows()
+                .main_frame()
+                .map(|frame| frame.on_displays(saved_window::display_fingerprint())),
+        );
     }
 }
 

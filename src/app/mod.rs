@@ -439,9 +439,13 @@ impl DegenViewApp {
         let saved_window = (!cfg!(target_os = "macos"))
             .then(|| lock(&store).setting::<SavedWindow>(saved_window::KEY))
             .flatten()
-            .and_then(|saved| Some((saved.placement()?, saved.maximized)));
+            .and_then(|saved| {
+                let area = saved_window::main_work_area(creation.egui_ctx.pixels_per_point());
+                let placement = saved.placement_on(saved_window::display_fingerprint(), area)?;
+                Some((placement, saved.maximized, saved.fullscreen))
+            });
         let first_window = saved_window
-            .map(|(placement, _)| placement)
+            .map(|(placement, ..)| placement)
             .unwrap_or_else(|| {
                 Placement::for_work_area(native_bridge::main_work_area().map(
                     |[x, y, width, height]| {
@@ -450,8 +454,11 @@ impl DegenViewApp {
                 ))
             });
         let tabs = TabState::restore(slots, next_id, first_window, tab_title_host, tab_link_host);
-        if saved_window.is_some_and(|(_, maximized)| maximized) {
+        if saved_window.is_some_and(|(_, maximized, _)| maximized) {
             tabs.windows().open_maximized();
+        }
+        if saved_window.is_some_and(|(.., fullscreen)| fullscreen) {
+            tabs.windows().open_fullscreen();
         }
         let sec_contact = lock(&store)
             .setting::<String>(crate::service::fundamentals::CONTACT_KEY)

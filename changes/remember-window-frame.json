@@ -1,0 +1,13 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "DegenView reopens full screen if it was closed full screen, and opens centered on your main screen when the monitors changed since last time.",
+      "de": "DegenView öffnet im Vollbild, wenn es im Vollbild geschlossen wurde, und zentriert auf dem Hauptbildschirm, wenn sich die Monitore seit dem letzten Mal geändert haben.",
+      "es": "DegenView se abre a pantalla completa si se cerró así, y centrada en la pantalla principal si los monitores cambiaron desde la última vez.",
+      "ru": "DegenView открывается на весь экран, если был закрыт так, и по центру главного экрана, если мониторы изменились с прошлого раза.",
+      "zh": "如果上次是全屏关闭，DegenView 会以全屏打开；如果显示器自上次起发生变化，则在主屏幕居中打开。"
+    }
+  }
+]

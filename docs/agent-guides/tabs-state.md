@@ -128,8 +128,12 @@
   size) are saved in the `window.main` setting (`host::tab::saved_window`) on the ten-second session
   save and on quit, and a Windows/Linux launch opens with it (`with_maximized`, else that frame;
   a corner outside a plausible screen range is dropped and the OS places it, because those
-  platforms have no screen lookup to clamp against). macOS keeps the work-area rule above. Other
-  windows' frames are not saved.
+  platforms have no screen lookup to clamp against). Fullscreen is saved too (`fullscreen`, opens
+  with `with_fullscreen`). On Windows the frame also carries `displays`, a fingerprint of the
+  screens (`GetSystemMetrics`: monitor count, primary size, virtual screen); when it differs from the
+  current one the position is ignored and the saved size, cut to the main screen's work area,
+  opens centered there (maximized/fullscreen kept). 0 = unknown (older values, Linux): position
+  trusted as before. macOS keeps the work-area rule above. Other windows' frames are not saved.
 - Sleep/display changes: macOS moves/clamps windows when displays drop out and does not restore
   them all. `model::tab::window_frames::FrameMemory` saves each window's frame per display
   arrangement (`native_bridge::screen_layout`, macOS only; empty elsewhere = off), only once the
