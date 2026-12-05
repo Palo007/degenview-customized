@@ -17,6 +17,25 @@ pub(crate) fn category(market: Market) -> &'static str {
     }
 }
 
+/// Whether `pair` (a Bybit symbol without the `.P`) on `market` is an inverse perpetual: coin
+/// margined, quoted in USD (`BTCUSD`), where the linear ones are quoted in USDT or USDC. Contract
+/// sizes there are dollars, and the candle and ticker turnover is the base coin.
+pub(crate) fn is_inverse(market: Market, pair: &str) -> bool {
+    market == Market::Perpetual && pair.to_uppercase().ends_with("USD")
+}
+
+/// `category` for the one market `pair` names: a perpetual quoted in USD is `inverse`.
+pub(crate) fn category_of(market: Market, pair: &str) -> &'static str {
+    if is_inverse(market, pair) {
+        INVERSE
+    } else {
+        category(market)
+    }
+}
+
+/// Bybit's category of its coin margined perpetuals.
+pub(crate) const INVERSE: &str = "inverse";
+
 /// The listing of one of Bybit's markets: whose failures a request for it reports.
 pub(crate) fn listing(market: Market) -> Listing {
     Listing::new(DataSource::Bybit, market)
@@ -68,6 +87,16 @@ pub(crate) fn result_of(market: Market, body: &str) -> Result<Value, ProviderErr
 mod tests {
     use super::*;
     use crate::ports::http;
+
+    #[test]
+    fn a_perpetual_quoted_in_usd_is_inverse_and_the_rest_keep_their_category() {
+        assert_eq!(category_of(Market::Perpetual, "BTCUSD"), "inverse");
+        assert_eq!(category_of(Market::Perpetual, "ethusd"), "inverse");
+        assert_eq!(category_of(Market::Perpetual, "BTCUSDT"), "linear");
+        assert_eq!(category_of(Market::Perpetual, "BTCPERP"), "linear");
+        assert_eq!(category_of(Market::Spot, "BTCUSDT"), "spot");
+        assert_eq!(category_of(Market::Spot, "BTCUSD"), "spot");
+    }
 
     #[test]
     fn a_refusal_is_bybits_message_and_the_limits_are_rate_limits() {

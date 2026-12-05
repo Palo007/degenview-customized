@@ -38,7 +38,7 @@ fn session(products: &[VenueSymbol]) -> Session {
 fn parse_tick(text: &str) -> Option<StreamTick> {
     let value: Value = serde_json::from_str(text).ok()?;
     value.get("topic")?.as_str()?.strip_prefix("tickers.")?;
-    let (product_id, mut quote) = ticker(value.get("data")?)?;
+    let (product_id, mut quote) = ticker(value.get("data")?, false)?;
     quote.timestamp_ms = value.get("ts").and_then(Value::as_i64);
     Some(StreamTick {
         source: DataSource::Bybit,

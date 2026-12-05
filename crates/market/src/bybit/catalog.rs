@@ -1,6 +1,6 @@
 //! Bybit's lists of trading markets, one per market kind, and the search over them.
 
-use super::wire::{category, listing, result_of};
+use super::wire::{INVERSE, category, listing, result_of};
 use super::{BASE_URL, Bybit};
 use crate::catalog::search::{self, ListedMarket};
 use crate::error::ProviderError;
@@ -41,22 +41,28 @@ impl ListedMarket for Pair {
     }
 }
 
-/// The most pages of a market list followed: each list (509 spot, 950 linear) fits one page of
-/// 1,000.
+/// The most pages of a market list followed: each list (509 spot, 950 linear, about 20 inverse)
+/// fits one page of 1,000.
 const CATALOG_PAGES: usize = 10;
 
 impl Bybit {
     fn download_pairs(&self, market: Market) -> Result<Vec<Pair>, ProviderError> {
+        let categories: &[&str] = match market {
+            Market::Spot => &[category(Market::Spot)],
+            Market::Perpetual => &[category(Market::Perpetual), INVERSE],
+        };
         let mut pairs = Vec::new();
-        let mut cursor = String::new();
-        for _ in 0..CATALOG_PAGES {
-            let category = category(market);
-            let url = format!("{BASE_URL}/instruments-info?category={category}&limit=1000{cursor}");
-            let (page, next) = parse_pairs(market, &self.get(market, &url)?)?;
-            pairs.extend(page);
-            match next {
-                Some(next) => cursor = format!("&cursor={next}"),
-                None => break,
+        for category in categories {
+            let mut cursor = String::new();
+            for _ in 0..CATALOG_PAGES {
+                let url =
+                    format!("{BASE_URL}/instruments-info?category={category}&limit=1000{cursor}");
+                let (page, next) = parse_pairs(market, &self.get(market, &url)?)?;
+                pairs.extend(page);
+                match next {
+                    Some(next) => cursor = format!("&cursor={next}"),
+                    None => break,
+                }
             }
         }
         Ok(pairs)
@@ -64,16 +70,19 @@ impl Bybit {
 }
 
 /// A perpetual with a name the app can write. The linear list also holds dated futures, and the
-/// USDC perpetuals Bybit calls `BTCPERP`, which the app would read as another market.
+/// USDC perpetuals Bybit calls `BTCPERP`, which the app would read as another market; the inverse
+/// list holds dated futures (`BTCUSDH26`) beside its perpetuals (`BTCUSD`).
 fn is_nameable_perpetual(row: &Value) -> bool {
-    row.get("contractType").and_then(Value::as_str) == Some("LinearPerpetual")
-        && row
-            .get("symbol")
-            .and_then(Value::as_str)
-            .is_some_and(|pair| {
-                let symbol = join_market(pair, Market::Perpetual);
-                InstrumentId::new(DataSource::Bybit, symbol.as_str()).canonical_symbol() == symbol
-            })
+    matches!(
+        row.get("contractType").and_then(Value::as_str),
+        Some("LinearPerpetual" | "InversePerpetual")
+    ) && row
+        .get("symbol")
+        .and_then(Value::as_str)
+        .is_some_and(|pair| {
+            let symbol = join_market(pair, Market::Perpetual);
+            InstrumentId::new(DataSource::Bybit, symbol.as_str()).canonical_symbol() == symbol
+        })
 }
 
 /// The trading markets of a page of `market`'s list and the cursor of the next one, if there is
@@ -184,6 +193,8 @@ mod tests {
             r#"{"retCode":0,"result":{"nextPageCursor":"","list":[
                 {"symbol":"SOLUSDT","baseCoin":"SOL","quoteCoin":"USDT","status":"Trading","contractType":"LinearPerpetual"}]}}"#,
         );
+        rig.http
+            .on("instruments-info?category=inverse&limit=1000", NO_INVERSE);
         let bybit = venue(&rig);
         let found = bybit.search_tickers("btc").expect("hits").hits;
         assert_eq!(
@@ -193,11 +204,11 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["BTCUSDT", "ETHBTC"]
         );
-        assert_eq!(rig.http.urls().len(), 3);
+        assert_eq!(rig.http.urls().len(), 4);
         // A second search, and one after a relaunch, are answered from what was kept.
         bybit.search_tickers("eth").expect("hits");
         venue(&rig).search_tickers("eth").expect("hits");
-        assert_eq!(rig.http.urls().len(), 3);
+        assert_eq!(rig.http.urls().len(), 4);
     }
 
     #[test]
@@ -233,6 +244,8 @@ mod tests {
                 {"symbol":"BTCPERP","baseCoin":"BTC","quoteCoin":"USDC","status":"Trading","contractType":"LinearPerpetual"},
                 {"symbol":"BTCUSDT-26DEC26","baseCoin":"BTC","quoteCoin":"USDT","status":"Trading","contractType":"LinearFutures"}]}}"#,
         );
+        rig.http
+            .on("instruments-info?category=inverse&limit=1000", NO_INVERSE);
         let found = venue(&rig).search_tickers("btc").expect("hits").hits;
         let symbols: Vec<&str> = found.iter().map(|hit| hit.symbol.as_str()).collect();
         assert_eq!(symbols, ["BTCUSDT", "BTCUSDT.P"]);
@@ -241,6 +254,37 @@ mod tests {
         let suffixed = venue(&rig).search_tickers("btcusdt.p").expect("hits").hits;
         assert_eq!(suffixed.len(), 1);
         assert_eq!(suffixed[0].symbol, "BTCUSDT.P");
+    }
+
+    const NO_INVERSE: &str = r#"{"retCode":0,"result":{"list":[]}}"#;
+
+    #[test]
+    fn inverse_perpetuals_are_listed_with_the_suffix_and_dated_futures_are_not() {
+        let rig = Rig::new();
+        rig.http.on(
+            "instruments-info?category=spot&limit=1000",
+            r#"{"retCode":0,"result":{"list":[
+                {"symbol":"BTCUSDT","baseCoin":"BTC","quoteCoin":"USDT","status":"Trading"}]}}"#,
+        );
+        rig.http.on(
+            "instruments-info?category=linear&limit=1000",
+            r#"{"retCode":0,"result":{"list":[
+                {"symbol":"BTCUSDT","baseCoin":"BTC","quoteCoin":"USDT","status":"Trading","contractType":"LinearPerpetual"}]}}"#,
+        );
+        rig.http.on(
+            "instruments-info?category=inverse&limit=1000",
+            r#"{"retCode":0,"result":{"list":[
+                {"symbol":"BTCUSD","baseCoin":"BTC","quoteCoin":"USD","status":"Trading","contractType":"InversePerpetual"},
+                {"symbol":"BTCUSDM26","baseCoin":"BTC","quoteCoin":"USD","status":"Trading","contractType":"InverseFutures"}]}}"#,
+        );
+        let found = venue(&rig).search_tickers("btcusd").expect("hits").hits;
+        let symbols: Vec<&str> = found.iter().map(|hit| hit.symbol.as_str()).collect();
+        assert!(symbols.contains(&"BTCUSD.P") && symbols.contains(&"BTCUSDT.P"));
+        assert!(!symbols.iter().any(|symbol| symbol.contains("BTCUSDM26")));
+        let inverse = found.iter().find(|hit| hit.symbol == "BTCUSD.P").unwrap();
+        assert_eq!(inverse.market(), Market::Perpetual);
+        assert_eq!(inverse.base_asset(), "BTC");
+        assert_eq!(inverse.quote.as_deref(), Some("USD"));
     }
 
     #[test]
@@ -253,6 +297,8 @@ mod tests {
             r#"{"retCode":0,"result":{"list":[
                 {"symbol":"BTCUSDT","baseCoin":"BTC","quoteCoin":"USDT","status":"Trading","contractType":"LinearPerpetual"}]}}"#,
         );
+        rig.http
+            .on("instruments-info?category=inverse&limit=1000", NO_INVERSE);
         let found = venue(&rig).search_tickers("BTCUSDT.P").expect("hits").hits;
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].symbol, "BTCUSDT.P");

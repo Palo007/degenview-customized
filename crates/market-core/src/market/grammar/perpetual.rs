@@ -77,6 +77,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_inverse_perpetual_stays_quoted_in_usd() {
+        let grammar = Grammar;
+        assert_eq!(grammar.id("btcusd.p"), "BTCUSD.P");
+        assert_eq!(grammar.id("BTC-USD.P"), "BTCUSD.P");
+        assert_eq!(grammar.market("BTCUSD.P"), Market::Perpetual);
+        assert_eq!(grammar.base_asset("BTCUSD.P"), "BTC");
+        assert_eq!(grammar.quote_asset("BTCUSD.P").as_deref(), Some("USD"));
+        assert_eq!(grammar.id("BTC.P"), "BTCUSDT.P");
+        assert_eq!(split_market("BTCUSD.P"), ("BTCUSD", Market::Perpetual));
+    }
+
+    #[test]
     fn the_suffix_names_the_perpetual_and_round_trips() {
         for (symbol, pair, market) in [
             ("BTCUSDT", "BTCUSDT", Market::Spot),

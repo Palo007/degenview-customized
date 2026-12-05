@@ -1,0 +1,13 @@
+[
+  {
+    "kind": "new",
+    "rank": 7,
+    "text": {
+      "en": "Bybit inverse perpetuals (coin-margined) can be charted too, written BTCUSD.P, with every timeframe, live candles, watchlist prices and an order book. Volume is shown in the base coin, like the other markets.",
+      "de": "Auch Bybit-Inverse-Perpetuals (in Coin abgesichert) lassen sich im Chart anzeigen, geschrieben BTCUSD.P, mit allen Zeitrahmen, Live-Kerzen, Watchlist-Kursen und Orderbuch. Das Volumen wird wie bei den anderen Märkten in der Basiswährung angezeigt.",
+      "es": "Los perpetuos inversos de Bybit (margen en la propia moneda) también se pueden graficar, escritos BTCUSD.P, con todos los marcos temporales, velas en vivo, precios en las listas de seguimiento y libro de órdenes. El volumen se muestra en la moneda base, como en los demás mercados.",
+      "ru": "Теперь можно открывать и инверсные бессрочные контракты Bybit (маржа в монете), записываются как BTCUSD.P: со всеми таймфреймами, живыми свечами, ценами в списках наблюдения и стаканом. Объём показывается в базовой монете, как на других рынках.",
+      "zh": "现在也可以查看 Bybit 反向永续合约（币本位）图表，写作 BTCUSD.P，支持所有时间周期、实时 K 线、自选列表价格和订单簿。成交量与其他市场一样以基础币种显示。"
+    }
+  }
+]

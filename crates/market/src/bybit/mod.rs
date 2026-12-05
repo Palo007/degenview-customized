@@ -1,5 +1,5 @@
-//! Bybit spot and linear perpetuals. Public v5 endpoints, no key. A symbol says which market
-//! (`degenview_market_core::market::grammar::perpetual`), and `wire::category` how Bybit names it.
+//! Bybit spot, linear and inverse (coin margined, `BTCUSD.P`) perpetuals. Public v5 endpoints, no key. A symbol says which market
+//! (`degenview_market_core::market::grammar::perpetual`), and `wire::category_of` how Bybit names it.
 //!
 //! Its concerns are beside this file: `klines` (candles), `catalog` (its market list and the
 //! search over it), `wire` (the envelope every answer comes in and what its statuses mean),
@@ -42,7 +42,7 @@ pub struct Bybit {
     clock: Arc<dyn Clock>,
     /// Every spot market that is trading, downloaded at most once a day.
     spot_catalog: Catalog<Pair>,
-    /// Every linear perpetual that is trading.
+    /// Every linear and inverse perpetual that is trading.
     perpetual_catalog: Catalog<Pair>,
 }
 
@@ -54,7 +54,7 @@ impl Bybit {
             spot_catalog: Catalog::new(Listing::spot(DataSource::Bybit), "catalog_bybit", context),
             perpetual_catalog: Catalog::new(
                 Listing::BYBIT_PERPETUAL,
-                "catalog_bybit_linear",
+                "catalog_bybit_perpetual",
                 context,
             ),
         }

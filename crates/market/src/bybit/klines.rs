@@ -3,7 +3,7 @@
 //! `/market/kline` answers up to 1,000 rows newest first, `[start ms, open, high, low, close,
 //! volume, turnover]`, and pages back with an `end` cursor.
 
-use super::wire::{category, listing, result_of};
+use super::wire::{category_of, is_inverse, listing, result_of};
 use super::{BASE_URL, Bybit};
 use crate::error::ProviderError;
 use crate::kline_endpoint::{self, KlineEndpoint};
@@ -76,7 +76,8 @@ impl Bybit {
         let (pair, market) = split_market(id);
         let interval =
             interval(base).ok_or_else(|| ProviderError::unsupported(listing(market), base))?;
-        let category = category(market);
+        let category = category_of(market, pair);
+        let inverse = is_inverse(market, pair);
         let pair = encode_component(pair);
         let mut url = format!(
             "{BASE_URL}/kline?category={category}&symbol={pair}&interval={interval}&limit={limit}"
@@ -84,26 +85,37 @@ impl Bybit {
         if let Some(end_ms) = end_ms {
             url.push_str(&format!("&end={end_ms}"));
         }
-        parse_candles(market, &self.get(market, &url)?, base)
+        parse_candles(market, inverse, &self.get(market, &url)?, base)
     }
 }
 
-/// Candles of length `base`, oldest first.
-fn parse_candles(market: Market, body: &str, base: Timeframe) -> Result<Vec<Kline>, ProviderError> {
+/// Candles of length `base`, oldest first. An inverse market's volume is in contracts (dollars)
+/// and its turnover is the base coin, which is what every other market's volume is.
+fn parse_candles(
+    market: Market,
+    inverse: bool,
+    body: &str,
+    base: Timeframe,
+) -> Result<Vec<Kline>, ProviderError> {
     let result = result_of(market, body)?;
     let mut candles = result
         .get("list")
         .and_then(Value::as_array)
         .ok_or_else(|| ProviderError::malformed(listing(market), "expected a candle list"))?
         .iter()
-        .map(|row| parse_row(listing(market), row, base))
+        .map(|row| parse_row(listing(market), inverse, row, base))
         .collect::<Result<Vec<_>, _>>()?;
     candles.sort_by_key(|candle| candle.open_time);
     Ok(candles)
 }
 
 /// One kline of a push (`start`, `open`, …) is the same row as an object: see `candle_stream.rs`.
-fn parse_row(venue: Listing, row: &Value, base: Timeframe) -> Result<Kline, ProviderError> {
+fn parse_row(
+    venue: Listing,
+    inverse: bool,
+    row: &Value,
+    base: Timeframe,
+) -> Result<Kline, ProviderError> {
     let text = |index: usize| -> Result<&str, ProviderError> {
         row.get(index)
             .and_then(Value::as_str)
@@ -124,7 +136,7 @@ fn parse_row(venue: Listing, row: &Value, base: Timeframe) -> Result<Kline, Prov
         high: number(2)?,
         low: number(3)?,
         close: number(4)?,
-        volume: number(5)?,
+        volume: number(if inverse { 6 } else { 5 })?,
     })
 }
 
@@ -210,7 +222,8 @@ mod tests {
 
     #[test]
     fn rows_come_newest_first_and_leave_oldest_first_with_the_close_of_their_bucket() {
-        let candles = parse_candles(Market::Spot, ROWS, Timeframe::HOUR_1).expect("valid response");
+        let candles =
+            parse_candles(Market::Spot, false, ROWS, Timeframe::HOUR_1).expect("valid response");
         assert_eq!(candles.len(), 2);
         assert_eq!(
             candles[0],
@@ -231,10 +244,11 @@ mod tests {
     fn a_row_that_is_not_numbers_is_malformed() {
         let bad_field =
             r#"{"retCode":0,"result":{"list":[["1700000000000","x","1","1","1","1","1"]]}}"#;
-        assert!(parse_candles(Market::Spot, bad_field, Timeframe::HOUR_1).is_err());
+        assert!(parse_candles(Market::Spot, false, bad_field, Timeframe::HOUR_1).is_err());
         assert!(
             parse_candles(
                 Market::Spot,
+                false,
                 r#"{"retCode":0,"result":{}}"#,
                 Timeframe::HOUR_1
             )
@@ -246,7 +260,8 @@ mod tests {
     fn a_month_closes_when_the_next_calendar_month_opens() {
         // 2026-02-01 00:00 UTC.
         let row = serde_json::json!(["1769904000000", "1", "2", "0.5", "1.5", "3", "4"]);
-        let candle = parse_row(listing(Market::Spot), &row, Timeframe::MONTH_1).expect("row");
+        let candle =
+            parse_row(listing(Market::Spot), false, &row, Timeframe::MONTH_1).expect("row");
         assert_eq!(candle.close_time, 1_772_323_200_000 - 1);
     }
 
@@ -305,6 +320,27 @@ mod tests {
         assert_eq!(candles.len(), 1_500);
         assert_eq!(candles[0].open_time, end - 1_500 * MINUTE);
         assert_eq!(candles[1_499].open_time, end - MINUTE);
+    }
+
+    #[test]
+    fn an_inverse_perpetual_is_asked_of_the_inverse_category_and_its_volume_is_the_turnover() {
+        let rig = Rig::new();
+        rig.http.on("/kline?", ROWS);
+        let candles = venue(&rig)
+            .fetch_candles(&CandleRequest::latest(
+                &symbol("BTCUSD.P"),
+                Timeframe::HOUR_1,
+                2,
+            ))
+            .expect("candles");
+        assert_eq!(
+            rig.http.urls(),
+            [
+                "https://api.bybit.com/v5/market/kline?category=inverse&symbol=BTCUSD&interval=60&limit=2"
+            ]
+        );
+        // Rows are [start, open, high, low, close, volume (contracts), turnover (base coin)].
+        assert_eq!((candles[0].volume, candles[1].volume), (450.0, 60.0));
     }
 
     #[test]

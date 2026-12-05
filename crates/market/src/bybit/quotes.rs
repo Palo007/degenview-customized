@@ -2,7 +2,7 @@
 //! market of a category in one request, and the requested ones are kept; those a list lacks do
 //! not exist.
 
-use super::wire::{STATUSES, category, listing, result_of};
+use super::wire::{INVERSE, STATUSES, category, is_inverse, listing, result_of};
 use super::{BASE_URL, Bybit};
 use crate::error::ProviderError;
 use crate::ports::http::{Request, Retry};
@@ -25,21 +25,44 @@ impl QuoteSource for Bybit {
         market: Market,
         requests: &[QuoteRequest],
     ) -> Result<Fetched, ProviderError> {
-        // The caller owns backoff: a refused round is not asked again.
-        let url = format!("{BASE_URL}/tickers?category={}", category(market));
-        let body = self.http.fetch(
-            listing(market),
-            &Request::get(&url).retry(Retry::Never).statuses(STATUSES),
-        )?;
-        parse(market, &body, requests).map(Fetched::from)
+        // The caller owns backoff: a refused round is not asked again. A perpetual's list is
+        // two (linear and inverse), and each is asked for only when a market of it is.
+        let wants = |inverse: bool| {
+            requests.iter().any(|request| {
+                is_inverse(market, split_market(request.symbol.as_str()).0) == inverse
+            })
+        };
+        let lists: Vec<bool> = match market {
+            Market::Spot => vec![false],
+            Market::Perpetual => [false, true]
+                .into_iter()
+                .filter(|inverse| wants(*inverse))
+                .collect(),
+        };
+        let mut outcome = Outcome::default();
+        for inverse in lists {
+            let category = if inverse { INVERSE } else { category(market) };
+            let url = format!("{BASE_URL}/tickers?category={category}");
+            let body = self.http.fetch(
+                listing(market),
+                &Request::get(&url).retry(Retry::Never).statuses(STATUSES),
+            )?;
+            let answer = parse(market, inverse, &body, requests)?;
+            outcome.quotes.extend(answer.quotes);
+            outcome.rejected.extend(answer.rejected);
+            outcome.complete |= answer.complete;
+        }
+        Ok(Fetched::from(outcome))
     }
 }
 
 /// One Bybit ticker (`/market/tickers` and the spot `tickers` topic carry the same fields): the
 /// market and its price, with the change measured against the price 24 hours ago
 /// (`prevPrice24h`) and the turnover (`turnover24h`, in the quote currency) as the volume of a
-/// dollar-quoted pair, the units traded (`volume24h`) otherwise.
-pub(super) fn ticker(ticker: &Value) -> Option<(String, SourceQuote)> {
+/// dollar-quoted pair, the units traded (`volume24h`) otherwise. An inverse perpetual is
+/// dollar-quoted but its `turnover24h` is in the base coin, and `volume24h` in contracts
+/// (dollars), so there the turnover is the volume in units.
+pub(super) fn ticker(ticker: &Value, inverse: bool) -> Option<(String, SourceQuote)> {
     let id = ticker.get("symbol")?.as_str()?.to_uppercase();
     let price = number(ticker.get("lastPrice")).filter(|price| *price > 0.0)?;
     let mut quote = SourceQuote {
@@ -48,7 +71,10 @@ pub(super) fn ticker(ticker: &Value) -> Option<(String, SourceQuote)> {
         ..SourceQuote::default()
     };
     let dollar_quoted = DOLLAR_QUOTES.iter().any(|quote| id.ends_with(quote));
-    if let (true, Some(turnover)) = (dollar_quoted, number(ticker.get("turnover24h"))) {
+    if let (true, Some(turnover)) = (inverse, number(ticker.get("turnover24h"))) {
+        quote.volume_24h = Some(turnover);
+        quote.volume_kind = Some(VolumeKind::Base);
+    } else if let (true, Some(turnover)) = (dollar_quoted, number(ticker.get("turnover24h"))) {
         quote.volume_24h = Some(turnover);
         quote.volume_kind = Some(VolumeKind::QuoteCurrency);
     } else if let Some(units) = number(ticker.get("volume24h")) {
@@ -60,7 +86,12 @@ pub(super) fn ticker(ticker: &Value) -> Option<(String, SourceQuote)> {
 
 /// `/market/tickers`: every market of `market`'s category in one answer; the requested ones are
 /// kept, and those a list that holds anything lacks are refused by name.
-fn parse(market: Market, body: &str, requests: &[QuoteRequest]) -> Result<Outcome, ProviderError> {
+fn parse(
+    market: Market,
+    inverse: bool,
+    body: &str,
+    requests: &[QuoteRequest],
+) -> Result<Outcome, ProviderError> {
     let result = result_of(market, body)?;
     let rows = result
         .get("list")
@@ -70,7 +101,8 @@ fn parse(market: Market, body: &str, requests: &[QuoteRequest]) -> Result<Outcom
         .iter()
         .filter_map(|row| Some(row.get("symbol")?.as_str()?.to_uppercase()))
         .collect();
-    let tickers: HashMap<String, SourceQuote> = rows.iter().filter_map(ticker).collect();
+    let tickers: HashMap<String, SourceQuote> =
+        rows.iter().filter_map(|row| ticker(row, inverse)).collect();
     let mut outcome = Outcome {
         // An empty list says nothing about any market.
         complete: !listed.is_empty(),
@@ -79,6 +111,9 @@ fn parse(market: Market, body: &str, requests: &[QuoteRequest]) -> Result<Outcom
     for request in requests {
         let symbol = request.symbol.as_str();
         let pair = split_market(symbol).0;
+        if is_inverse(market, pair) != inverse {
+            continue;
+        }
         if let Some(quote) = tickers.get(pair) {
             outcome.quotes.insert(symbol.to_owned(), *quote);
         } else if outcome.complete && !listed.contains(pair) {
@@ -105,6 +140,7 @@ mod tests {
         ]},"time":1}"#;
         let outcome = parse(
             Market::Spot,
+            false,
             body,
             &[
                 QuoteRequest::plain(degenview_market_core::DataSource::Bybit, "BTCUSDT"),
@@ -146,6 +182,7 @@ mod tests {
         let refused = |code: i64| {
             parse(
                 Market::Spot,
+                false,
                 &format!(r#"{{"retCode":{code},"retMsg":"No"}}"#),
                 &[],
             )
@@ -158,8 +195,8 @@ mod tests {
             refused(10_001),
             ProviderError::refused(DataSource::Bybit, "No")
         );
-        assert!(parse(Market::Spot, "not json", &[]).is_err());
-        assert!(parse(Market::Spot, r#"{"retCode":0}"#, &[]).is_err());
+        assert!(parse(Market::Spot, false, "not json", &[]).is_err());
+        assert!(parse(Market::Spot, false, r#"{"retCode":0}"#, &[]).is_err());
     }
 
     const TICKERS: &str = r#"{"retCode":0,"result":{"list":[{"symbol":"BTCUSDT","lastPrice":"64298.1","prevPrice24h":"64675.6","volume24h":"1","turnover24h":"2"}]}}"#;
@@ -211,9 +248,36 @@ mod tests {
     }
 
     #[test]
+    fn an_inverse_perpetual_is_priced_from_the_inverse_list_with_the_base_coin_as_volume() {
+        let rig = Rig::new();
+        rig.http.on(
+            "/tickers?category=inverse",
+            r#"{"retCode":0,"result":{"list":[{"symbol":"BTCUSD","lastPrice":"64298.5","prevPrice24h":"64000","volume24h":"90000000","turnover24h":"1400.5"}]}}"#,
+        );
+        let outcome = Bybit::new(&rig.context())
+            .fetch_quotes(
+                Market::Perpetual,
+                &[QuoteRequest::plain(DataSource::Bybit, "BTCUSD.P")],
+            )
+            .expect("priced")
+            .outcome;
+        let quote = outcome.quotes["BTCUSD.P"];
+        assert_eq!(quote.price, 64_298.5);
+        assert_eq!(quote.volume_24h, Some(1400.5));
+        assert_eq!(quote.volume_kind, Some(VolumeKind::Base));
+        assert!(outcome.rejected.is_empty());
+        // Only the inverse list was asked for.
+        assert_eq!(
+            rig.http.urls(),
+            ["https://api.bybit.com/v5/market/tickers?category=inverse"]
+        );
+    }
+
+    #[test]
     fn an_empty_list_refuses_no_market() {
         let outcome = parse(
             Market::Perpetual,
+            false,
             r#"{"retCode":0,"result":{"list":[]}}"#,
             &[QuoteRequest::plain(DataSource::Bybit, "BTCUSDT.P")],
         )
