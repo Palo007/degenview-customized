@@ -141,7 +141,9 @@ impl PineWorker {
                         request.visible_range,
                         Limits::default(),
                         &LibraryRegistry,
-                        Some(Box::new(KlineSecurityDataProvider::holding(config.series))),
+                        Some(Box::new(KlineSecurityDataProvider::holding(
+                            config.series.clone(),
+                        ))),
                         Some(Arc::clone(&cancellation)),
                     ) {
                         Ok(controller) => {
@@ -158,7 +160,11 @@ impl PineWorker {
                                 None => controller,
                             }))
                         }
-                        Err(error) => WorkerEngine::Failed(error),
+                        Err(error) => {
+                            // A script that does not compile reads nothing.
+                            config.series.settle();
+                            WorkerEngine::Failed(error)
+                        }
                     },
                     engine => engine,
                 };

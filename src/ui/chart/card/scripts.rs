@@ -86,6 +86,7 @@ impl ChartCard {
         if self.maximized_pane == Some(PaneKey::Script(id)) {
             self.maximized_pane = None;
         }
+        self.forget_absent_declarations();
     }
 
     /// Makes the change a person or an agent asked for. Returns whether any script differs.

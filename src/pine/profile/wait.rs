@@ -52,4 +52,12 @@ impl SecurityDataProvider for WaitMeter {
     fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
         self.timed(|inner| inner.candles_over(key, chart))
     }
+
+    fn replay_started(&self) {
+        self.inner.replay_started();
+    }
+
+    fn replay_finished(&self) {
+        self.inner.replay_finished();
+    }
 }
