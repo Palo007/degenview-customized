@@ -303,9 +303,10 @@ fn force_overlay_is_recorded_on_every_drawing_that_takes_it() {
     assert!(state.boxes[&box_id].force_overlay);
     assert!(!state.boxes[&plain_box_id].force_overlay);
 
-    let grid = || vec![arg(Int(0)), arg(Int(1)), arg(Int(1))];
-    let table = run(&mut state, "table.new", &with(grid(), forced())).unwrap();
-    let plain_table = run(&mut state, "table.new", &grid()).unwrap();
+    // One table lives at a position, so each is put at its own.
+    let grid = |position: &str| vec![arg(Str(position.into())), arg(Int(1)), arg(Int(1))];
+    let table = run(&mut state, "table.new", &with(grid("top_left"), forced())).unwrap();
+    let plain_table = run(&mut state, "table.new", &grid("top_right")).unwrap();
     let (RuntimeValue::Ref(_, table_id), RuntimeValue::Ref(_, plain_table_id)) =
         (table, plain_table)
     else {
@@ -358,7 +359,7 @@ fn force_overlay_binds_by_position_and_in_the_point_forms() {
         &mut state,
         "table.new",
         &[
-            arg(Int(0)),
+            arg(Str("top_right".into())),
             arg(Int(1)),
             arg(Int(1)),
             arg(Na),
