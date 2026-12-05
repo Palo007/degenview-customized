@@ -5,6 +5,7 @@ use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::viewport::SavedViewport;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::overlay::OverlayList;
+use crate::model::pine::bundled;
 use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::{ChartAppearance, IndicatorConfig, SessionMode};
@@ -92,9 +93,30 @@ impl PersistedChart {
             .unwrap_or_else(|| PriceScaleMode::from_log_flag(self.log_scale))
     }
 
-    /// The chart's scripts.
-    pub fn instances(&self) -> Vec<PineInstance> {
-        self.pine_instances.clone()
+    /// The indicators and scripts a chart opened from this row holds, with what older builds
+    /// wrote brought up to date: none on a source that takes none, and a layout saved while RSI
+    /// was the bundled Pine indicator opens with the native RSI again (the instance is taken out
+    /// of the scripts, and its eye is kept as `hide_rsi`).
+    pub fn opened_studies(&self) -> (IndicatorConfig, Vec<PineInstance>) {
+        if !self.source.takes_indicators() {
+            return (IndicatorConfig::default(), Vec::new());
+        }
+        let mut indicators = self.indicators;
+        let mut scripts = self.pine_instances.clone();
+        let script_id = format!("{}rsi", bundled::SCRIPT_ID_PREFIX);
+        let mut found = None;
+        scripts.retain(|instance| {
+            let is_rsi = instance.script_id.as_deref() == Some(script_id.as_str());
+            if is_rsi {
+                found = Some(found.unwrap_or(false) || !instance.visible);
+            }
+            !is_rsi
+        });
+        if let Some(hidden) = found {
+            indicators.show_rsi = true;
+            indicators.hide_rsi = hidden;
+        }
+        (indicators, scripts)
     }
 }
 

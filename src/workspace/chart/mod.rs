@@ -16,8 +16,6 @@ use crate::host::portfolio::card::CardRuntime;
 use crate::model::chart::countdown::{Countdown, CountdownInput};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::overlay::OverlayList;
-use crate::model::pine::bundled;
-use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{IndicatorConfig, SessionMode};
@@ -150,22 +148,6 @@ impl Fetched {
             sessions: None,
         })
     }
-}
-
-/// A layout saved while RSI was the bundled Pine indicator holds it as a script instance. It is
-/// the native RSI again: the instance is taken out of `instances` and `Some(hidden)` says whether
-/// its eye was off.
-fn take_bundled_rsi(instances: &mut Vec<PineInstance>) -> Option<bool> {
-    let script_id = format!("{}rsi", bundled::SCRIPT_ID_PREFIX);
-    let mut found = None;
-    instances.retain(|instance| {
-        let is_rsi = instance.script_id.as_deref() == Some(script_id.as_str());
-        if is_rsi {
-            found = Some(found.unwrap_or(false) || !instance.visible);
-        }
-        !is_rsi
-    });
-    found
 }
 
 impl Chart {
@@ -439,8 +421,7 @@ impl Chart {
         timeframe: Timeframe,
         ctx: &egui::Context,
     ) -> Self {
-        let mut instances = saved.instances();
-        let bundled_rsi = take_bundled_rsi(&mut instances);
+        let (indicators, instances) = saved.opened_studies();
         let scale_mode = saved.price_scale_mode();
         let session = saved.session;
         let mut chart = Self::blank(saved.id, saved.symbol, saved.source);
@@ -461,16 +442,7 @@ impl Chart {
         chart.chart.set_legend_collapsed(saved.legend_collapsed);
         chart.chart.set_visible_candles(saved.candle_count as usize);
         chart.chart.restore_viewport(saved.viewport);
-        chart.indicators = saved.indicators;
-        if let Some(hidden) = bundled_rsi {
-            chart.indicators.show_rsi = true;
-            chart.indicators.hide_rsi = hidden;
-        }
-        if !chart.source.takes_indicators() {
-            // A layout saved before these charts stopped taking indicators.
-            chart.indicators = IndicatorConfig::default();
-            chart.chart.set_pine_instances(Vec::new());
-        }
+        chart.indicators = indicators;
         chart.set_stored_drawings(saved.drawings);
         chart
     }
