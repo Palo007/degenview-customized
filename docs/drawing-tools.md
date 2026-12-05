@@ -255,6 +255,13 @@ Esc, switching tool, losing window focus, or the card going unseen (another tab)
 without a command, so a cancelled drawing is never an undo entry. A press and release within two
 pixels of each other makes no shape. Only the primary button draws and pans.
 
+A draft holds the pointer only while a press is held on the plot (`Gesture::holds_press`, which is
+what `claims_drag` asks). Between two clicks the price axis, the time axis and the script panes are
+dragged as ever and the draft stays. A drag begun off the plot is the chart's even when it ends on
+the plot: it places no point. Measured on TradingView (web, signed in, 2026-12-05): with a trend
+line half placed, both axes scale and the line stays half placed. **Different here:** there a drag
+of the plot also pans while it sets the second point; here the draft's drag does not pan.
+
 Selection hit-tests the real geometry: strokes, arrow glyphs, curves, and the interior of filled
 shapes. A selected drawing's handles win over everything beneath them. Ctrl-click (⌘-click on a
 Mac) builds a selection (Ctrl/⌘-drag from empty plot draws a box that adds every shown drawing with an anchor inside it; Esc cancels), which moves, locks, hides, duplicates and deletes together as one step.

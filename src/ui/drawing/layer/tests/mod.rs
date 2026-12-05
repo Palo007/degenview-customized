@@ -441,6 +441,11 @@ impl Rig {
         rig
     }
 
+    /// A drawing is being placed.
+    fn drafting(&self) -> bool {
+        matches!(self.layer.gesture, Some(Gesture::Draft(_)))
+    }
+
     fn with_tool(tool: Tool) -> Self {
         let mut rig = Self::new();
         rig.tool = tool;
@@ -836,9 +841,10 @@ fn the_legacy_tools_still_place_as_before() {
     for tool in [Tool::TrendLine, Tool::FibRetracement, Tool::Ruler] {
         let mut rig = Rig::with_tool(tool);
         rig.click(POINTS[0]);
+        assert!(rig.drafting(), "{tool:?} waits for its second click");
         assert!(
-            rig.layer.claims_drag(),
-            "{tool:?} waits for its second click"
+            !rig.layer.claims_drag(),
+            "{tool:?}: and holds nothing meanwhile"
         );
         rig.click(POINTS[1]);
         assert_eq!(rig.drawings.len(), 1, "{tool:?}");
@@ -888,7 +894,7 @@ fn a_two_point_shape_can_also_be_dragged_out() {
             0,
             "{tool:?} is not done after two anchors"
         );
-        assert!(rig.layer.claims_drag());
+        assert!(rig.drafting());
         rig.click(POINTS[1]);
         assert_eq!(rig.drawings.len(), 1, "{tool:?}");
         assert_eq!(rig.undo_steps, 1);
@@ -910,7 +916,7 @@ fn escape_cancels_an_unfinished_drawing_without_an_undo_entry() {
         }
         let mut rig = Rig::with_tool(tool);
         rig.click(POINTS[0]);
-        assert!(rig.layer.claims_drag(), "{tool:?} is waiting");
+        assert!(rig.drafting(), "{tool:?} is waiting");
         rig.move_to(POINTS[1]);
         rig.key(Key::Escape);
         assert!(rig.layer.gesture.is_none(), "{tool:?}");
@@ -925,7 +931,7 @@ fn escape_cancels_an_unfinished_drawing_without_an_undo_entry() {
 fn switching_tools_abandons_the_draft() {
     let mut rig = Rig::with_tool(Tool::Rectangle);
     rig.click(POINTS[0]);
-    assert!(rig.layer.claims_drag());
+    assert!(rig.drafting());
     rig.tool = Tool::Triangle;
     rig.move_to(POINTS[1]);
     assert!(rig.layer.gesture.is_none());
@@ -938,7 +944,7 @@ fn switching_tools_abandons_the_draft() {
 fn losing_focus_or_the_card_being_unseen_abandons_the_gesture() {
     let mut rig = Rig::with_tool(Tool::Arc);
     rig.click(POINTS[0]);
-    assert!(rig.layer.claims_drag());
+    assert!(rig.drafting());
     rig.focused = false;
     rig.frame(Vec::new());
     assert!(rig.layer.gesture.is_none(), "focus loss");
@@ -946,7 +952,7 @@ fn losing_focus_or_the_card_being_unseen_abandons_the_gesture() {
     rig.settle();
 
     rig.click(POINTS[0]);
-    assert!(rig.layer.claims_drag());
+    assert!(rig.drafting());
     // Frames pass without this card running (another tab is showing).
     for _ in 0..3 {
         let _ = rig.ctx.run_ui(RawInput::default(), |_| {});
@@ -1009,7 +1015,7 @@ fn keep_drawing_on_starts_another_ruler_at_the_next_press() {
     rig.click(POINTS[1]);
     rig.click(POINTS[2]);
     assert_eq!(rig.tool, Tool::Ruler);
-    assert!(rig.layer.claims_drag(), "the click began a measurement");
+    assert!(rig.drafting(), "the click began a measurement");
 }
 
 #[test]
@@ -1667,7 +1673,7 @@ fn a_barely_moved_two_point_press_is_a_click_not_a_collapsed_shape() {
     let mut rig = Rig::with_tool(Tool::Rectangle);
     rig.drag(POINTS[0], POINTS[0] + vec2(1.0, 0.0));
     assert!(rig.drawings.is_empty());
-    assert!(rig.layer.claims_drag(), "it waits for the second click");
+    assert!(rig.drafting(), "it waits for the second click");
     // A second click on the same spot makes no rectangle and abandons the draft.
     rig.click(POINTS[0]);
     assert!(rig.drawings.is_empty());
