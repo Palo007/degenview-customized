@@ -19,7 +19,6 @@ pub enum DataSource {
     DexScreener,
     Alpaca,
     Oanda,
-    Tiingo,
     Polymarket,
     Kalshi,
     CoinMarketCap,
@@ -27,6 +26,9 @@ pub enum DataSource {
     Yahoo,
     /// Binance's USDⓈ-M perpetual futures (`fapi.binance.com`).
     BinanceUsdm,
+    /// Tiingo's forex, metals and index CFDs, kept after the fork's own sources so the saved
+    /// switches of every earlier source keep their bit.
+    Tiingo,
 }
 
 #[cfg(not(any(test, feature = "per-thread-mask")))]
@@ -160,13 +162,13 @@ impl DataSource {
         DataSource::DexScreener,
         DataSource::Alpaca,
         DataSource::Oanda,
-        DataSource::Tiingo,
         DataSource::Polymarket,
         DataSource::Kalshi,
         DataSource::CoinMarketCap,
         DataSource::TradingView,
         DataSource::Yahoo,
         DataSource::BinanceUsdm,
+        DataSource::Tiingo,
     ];
 
     /// The source a `watchlist_slug` names, in any case.
@@ -309,7 +311,7 @@ mod tests {
     #[test]
     fn every_source_is_listed_once_and_starts_enabled() {
         let unique: std::collections::HashSet<_> = DataSource::ALL.into_iter().collect();
-        assert_eq!(unique.len(), 18);
+        assert_eq!(unique.len(), 19);
         assert!(DataSource::ALL.into_iter().all(DataSource::is_enabled));
         assert!(DataSource::disabled().is_empty());
     }
@@ -323,6 +325,7 @@ mod tests {
             source
         );
         assert_eq!(source as u32, 17);
+        assert_eq!(DataSource::Tiingo as u32, 18);
         assert_eq!(DataSource::Yahoo as u32, 16);
         assert_eq!(source.display_name(), "Binance Futures");
         assert_eq!(source.watchlist_slug(), "BINANCEUSDM");
@@ -355,7 +358,7 @@ mod tests {
         DataSource::set_disabled(&[DataSource::Yahoo]);
         assert_eq!(DataSource::disabled(), [DataSource::Yahoo]);
         DataSource::set_disabled(&DataSource::ALL);
-        assert_eq!(DataSource::disabled().len(), 18);
+        assert_eq!(DataSource::disabled().len(), 19);
     }
     #[test]
     fn a_pair_the_exchange_spells_out_has_a_quote_and_nothing_else_does() {

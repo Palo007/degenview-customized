@@ -62,8 +62,8 @@ fn a_time_range_of_candles_is_asked_of_twelve_venues() {
             DexScreener,
             Alpaca,
             Oanda,
-            Tiingo,
-            Yahoo
+            Yahoo,
+            Tiingo
         ]
     );
 }
@@ -156,12 +156,10 @@ fn each_venue_carries_as_many_markets_a_request_as_its_api_takes() {
         (DexScreener, Some(30)),
         (Alpaca, Some(200)),
         (Oanda, Some(100)),
-        (Tiingo, Some(100)),
         (Polymarket, Some(100)),
         (Kalshi, Some(100)),
         (CoinMarketCap, None),
-    ];
-    // The fork's own sources (TradingView, Yahoo, Binance Futures) follow the venues listed here.
+    ];    // The fork's own sources (TradingView, Yahoo, Binance Futures) follow the venues listed here.
     assert_eq!(
         expected.map(|(source, _)| source).as_slice(),
         &DataSource::ALL[..15]

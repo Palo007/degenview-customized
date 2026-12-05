@@ -23,7 +23,7 @@ pub const GROUPS: [(&str, &[DataSource]); 5] = [
             DataSource::Bitvavo,
         ],
     ),
-    ("Forex", &[DataSource::Oanda]),
+    ("Forex", &[DataSource::Tiingo, DataSource::Oanda]),
     (
         "Stocks",
         &[

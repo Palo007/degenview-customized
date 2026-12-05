@@ -5,7 +5,7 @@ use super::history::{CATCH_UP_RETRY, Filled, HISTORY_START_MS, WINDOW_DAYS, seri
 use crate::error::ErrorKind;
 use crate::ports::archive::{CandleArchive, Coverage};
 use crate::ports::fakes::Rig;
-use crate::ports::http::{Answer, Http, Request};
+use crate::ports::http::{Http, Request};
 use crate::ports::ledger::RequestLedger;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
@@ -695,10 +695,6 @@ impl Http for SlowHttp {
         let _ = self.asked.try_send(());
         std::thread::sleep(std::time::Duration::from_millis(100));
         self.inner.get(request)
-    }
-
-    fn get_raw(&self, request: &Request<'_>) -> Result<Answer, crate::ports::http::Error> {
-        self.inner.get_raw(request)
     }
 }
 

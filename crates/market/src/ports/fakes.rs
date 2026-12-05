@@ -7,7 +7,7 @@ use super::clock::Clock;
 use super::context::MarketContext;
 use super::credentials::Credentials;
 use super::diagnostics::Diagnostics;
-use super::http::{Answer, Error, Http, Pace, Request, Retry};
+use super::http::{Error, Http, Pace, Request, Retry};
 use super::ledger::RequestLedger;
 use crate::catalog::registry::Registry;
 use degenview_market_core::lock::lock;
