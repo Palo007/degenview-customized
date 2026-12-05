@@ -10,7 +10,7 @@ use super::wire::{MARKET_STATUSES, data_of, endpoint, listing};
 use super::{BASE_URL, Bitget};
 use crate::error::ProviderError;
 use crate::kline_endpoint::{self, KlineEndpoint};
-use crate::paging::Paging;
+use crate::paging::{HistoryStart, Paging};
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use degenview_market_core::exchange::Market;
@@ -26,6 +26,7 @@ const PAGING: Paging = Paging {
     page: 200,
     max_candles: 24_000,
     pause: Duration::from_millis(50),
+    history_start: HistoryStart::ShortPage,
 };
 
 /// Bitget's name for a candle length it serves, as its socket channels and the perpetuals'
