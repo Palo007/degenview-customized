@@ -124,6 +124,8 @@ pub(crate) struct FrameCaches {
     pine_defaults: ChangeCached<PineDefaults>,
     /// The alerts pane's filters, sort and columns, which the pane reads every frame.
     alert_pane_prefs: ChangeCached<AlertPanePrefs>,
+    /// Whether the blank tab's animation is paused, which that page reads every frame.
+    new_tab_animation_paused: ChangeCached<bool>,
 }
 
 impl Store {
@@ -216,6 +218,13 @@ impl Store {
         self.frame_caches
             .default_chart_template
             .get(self.change_stamp(), || self.default_chart_template())
+    }
+
+    /// `new_tab_animation_paused`, read again only after a write.
+    pub fn new_tab_animation_paused_cached(&self) -> Arc<bool> {
+        self.frame_caches
+            .new_tab_animation_paused
+            .get(self.change_stamp(), || self.new_tab_animation_paused())
     }
 
     /// How many of `event_id`'s webhook deliveries arrived, of how many were attempted; `None`

@@ -313,6 +313,7 @@ mod tests {
             recents: &recents,
             layouts: &layouts,
             trends: &HashMap::new(),
+            animation_paused: false,
         })
     }
 

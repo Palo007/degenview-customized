@@ -23,6 +23,7 @@ pub mod frame_cache;
 pub mod identity;
 pub mod language;
 pub mod mcp;
+pub mod new_tab;
 pub mod paper;
 pub mod pine;
 pub mod pine_defaults;
