@@ -555,7 +555,9 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   intrabars by `calc_bars_count` (the fetch's extra base candles seed a ticker construction); more
   than one request of the venue reaches (`CandleSource::request_reach`, in its base candles), and
   older candles at all where that is not one number (None: Kraken's newest 720, Tiingo, the
-  venues that serve no range); and a source that cannot serve older candles by themselves. A new
+  venues that serve no range); a chart that none of the held candles open in (a thin market gives a chart with nothing finer in
+  its span its own newest candles instead, so only a fetch can answer the next one); and a source
+  that cannot serve older candles by themselves. A new
   venue adds nothing to be safe: the default never puts two requests together.
 - A candle folded from finer ones holds what the ask's end let in. One the chart's end cuts
   through (a bar replay stopped inside it, another chart ending earlier) is not answered from a
