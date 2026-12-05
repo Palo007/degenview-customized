@@ -22,7 +22,11 @@ mod tests;
 pub use apply::{ScriptToApply, instance_inputs, script_to_apply};
 pub use edit::{MAX_EDIT_CHARS, is_revision, save_script, update_draft};
 pub use inputs::{InputArgs, script_inputs};
-pub use scripts::{compile_script, diagnostic_info, get_script, list_scripts, script_status};
+#[cfg(test)]
+pub use scripts::list_scripts;
+pub use scripts::{
+    OpenScripts, compile_script, diagnostic_info, get_script, list_scripts_with, script_status,
+};
 
 use crate::mcp::bridge::McpError;
 use crate::mcp::confirm::{Confirm, Gate, Operation};

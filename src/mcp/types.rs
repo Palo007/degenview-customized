@@ -310,6 +310,13 @@ pub struct PineScriptInfo {
     /// SHA-256 of the saved source.
     pub source_hash: String,
     pub last_compile: Option<PineCompileSummary>,
+    /// Whether a Pine Studio editor has this script open now.
+    #[serde(default)]
+    pub open_in_studio: bool,
+    /// Whether it is the script the user is looking at (the open script of the focused Pine
+    /// Studio tab).
+    #[serde(default)]
+    pub focused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]

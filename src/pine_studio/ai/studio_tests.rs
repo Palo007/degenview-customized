@@ -338,6 +338,7 @@ fn sending_without_a_key_explains_instead_of_sending() {
         rig.manager.ai.queue,
         [ai::Queued {
             text: "make it red".to_owned(),
+            images: Vec::new(),
             mode: Mode::Ask
         }]
     );
@@ -1673,10 +1674,12 @@ fn queued_messages_go_in_order_and_keep_their_mode() {
     q.rig.manager.ai.queue = vec![
         ai::Queued {
             text: "one".to_owned(),
+            images: Vec::new(),
             mode: Mode::Ask,
         },
         ai::Queued {
             text: "two".to_owned(),
+            images: Vec::new(),
             mode: Mode::Plan,
         },
     ];
@@ -1975,6 +1978,7 @@ fn a_long_context_compacts_before_the_next_message_is_sent() {
     let open = summariser(&mut rig, Some(Ok("Gist.")));
     rig.manager.ai.queue = vec![ai::Queued {
         text: "next".to_owned(),
+        images: Vec::new(),
         mode: Mode::Ask,
     }];
     rig.frame();
@@ -2012,6 +2016,7 @@ fn a_failed_summary_changes_nothing_and_holds_the_queue() {
     open.store(true, std::sync::atomic::Ordering::Relaxed);
     rig.manager.ai.queue = vec![ai::Queued {
         text: "next".to_owned(),
+        images: Vec::new(),
         mode: Mode::Ask,
     }];
     frames_until(&mut rig, |rig| {
@@ -2034,6 +2039,7 @@ fn a_locate_failure_holds_the_queue() {
     rig.manager.ai.usage = heavy_usage();
     rig.manager.ai.queue = vec![ai::Queued {
         text: "next".to_owned(),
+        images: Vec::new(),
         mode: Mode::Ask,
     }];
     rig.frame();
@@ -2057,6 +2063,7 @@ fn stop_cancels_the_summary() {
     summariser(&mut rig, None);
     rig.manager.ai.queue = vec![ai::Queued {
         text: "next".to_owned(),
+        images: Vec::new(),
         mode: Mode::Ask,
     }];
     rig.frame();

@@ -235,6 +235,44 @@ fn lists_scripts_with_type_draft_and_compile_state_and_no_paths() {
 }
 
 #[test]
+fn the_list_marks_the_open_and_the_focused_script() {
+    let (mut store, root) = temp_store("list-open");
+    let src = "//@version=6\nindicator(\"P\")\nplot(close)\n";
+    let a = create(&mut store, "A", ScriptType::Indicator, src);
+    let b = create(&mut store, "B", ScriptType::Indicator, src);
+    let c = create(&mut store, "C", ScriptType::Indicator, src);
+    let open = OpenScripts {
+        open: vec![a.id.clone()],
+        focused: Some(b.id.clone()),
+    };
+    let listed = list_scripts_with(&mut store, &open).unwrap();
+    let flags = |id: &str| {
+        let info = listed.scripts.iter().find(|s| s.script_id == id).unwrap();
+        (info.open_in_studio, info.focused)
+    };
+    assert_eq!(flags(&a.id), (true, false));
+    assert_eq!(flags(&b.id), (true, true));
+    assert_eq!(flags(&c.id), (false, false));
+    let none = list_scripts(&mut store).unwrap();
+    assert!(none.scripts.iter().all(|s| !s.open_in_studio && !s.focused));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn the_open_scripts_the_app_publishes_are_what_the_list_reads() {
+    let shared = crate::mcp::state::McpShared::new();
+    assert_eq!(shared.open_scripts(), OpenScripts::default());
+    let open = OpenScripts {
+        open: vec!["a".into(), "b".into()],
+        focused: Some("b".into()),
+    };
+    shared.publish_open_scripts(open.clone());
+    assert_eq!(shared.open_scripts(), open);
+    shared.publish_open_scripts(OpenScripts::default());
+    assert_eq!(shared.open_scripts(), OpenScripts::default());
+}
+
+#[test]
 fn saved_and_draft_are_never_substituted_for_each_other() {
     let (mut store, root) = temp_store("versions");
     let script = create(

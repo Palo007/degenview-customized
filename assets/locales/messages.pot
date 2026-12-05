@@ -1001,6 +1001,9 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
 msgid "Add your free Alpaca API keys to search and chart US stocks."
+msgstr ""
+
+#: src/ui/chart/symbol_picker/notice.rs
 msgid ""
 "Add your free Tiingo API key to search and chart forex, metals and index CFDs."
 msgstr ""
@@ -1941,6 +1944,10 @@ msgstr[1] ""
 
 #: src/model/drawings/style.rs
 msgid "Atom"
+msgstr ""
+
+#: src/ui/kit/chat/attach.rs
+msgid "Attach image"
 msgstr ""
 
 #: src/ui/settings/mcp/security.rs
@@ -3226,6 +3233,10 @@ msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Charts that already use it keep their look."
+msgstr ""
+
+#: src/ui/tradingview/preview/cards.rs
+msgid "Charts whose interval can’t be kept open on:"
 msgstr ""
 
 #: src/ui/trade/tables.rs
@@ -7924,13 +7935,14 @@ msgstr ""
 msgid "History builds from transaction dates and market candles."
 msgstr ""
 
+#: src/ui/settings/tiingo.rs
+msgid "History is kept on this computer"
+msgstr ""
+
 #: src/pine_studio/drawer/properties.rs
 msgid ""
 "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars"
 " count."
-#: src/ui/settings/api_keys.rs
-#: src/ui/settings/tiingo.rs
-msgid "History is kept on this computer"
 msgstr ""
 
 #: src/pine_studio/debug/panel/lists.rs
@@ -8191,6 +8203,10 @@ msgstr ""
 
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Image hosting with your own API key"
+msgstr ""
+
+#: src/pine_studio/ai/panel.rs
+msgid "Image not found"
 msgstr ""
 
 #: src/ui/drawing/layer/draw.rs
@@ -9514,14 +9530,6 @@ msgstr ""
 msgid "Loading history"
 msgstr ""
 
-#: src/ui/chart/card/body.rs
-msgid "Loading older candles for the replay…"
-msgstr ""
-
-#: src/ui/chart/card/body.rs
-msgid "No {timeframe} candles this far back"
-msgstr ""
-
 #: src/ui/broker/panel.rs
 msgid "Loading history…"
 msgstr ""
@@ -9544,6 +9552,10 @@ msgstr ""
 
 #: src/pine_studio/ai/panel.rs
 msgid "Loading models…"
+msgstr ""
+
+#: src/ui/chart/card/body.rs
+msgid "Loading older candles for the replay…"
 msgstr ""
 
 #: src/ui/portfolio/overview/hero.rs
@@ -11202,6 +11214,10 @@ msgstr ""
 msgid "No working orders"
 msgstr ""
 
+#: src/ui/chart/card/body.rs
+msgid "No {timeframe} candles this far back"
+msgstr ""
+
 #: src/ui/fundamentals/labels.rs
 msgid "Non-current assets"
 msgstr ""
@@ -11241,12 +11257,6 @@ msgstr ""
 msgid "Not Now"
 msgstr ""
 
-#: src/model/watchlist/text.rs
-msgid ""
-"Not a {exchange} symbol like BTCUSDT or BTCUSDT.P (dated futures aren't "
-"supported)"
-msgstr ""
-
 #: src/ui/pine/logs_view/mod.rs
 msgid "Not a regular expression this search can read."
 msgstr ""
@@ -11255,6 +11265,12 @@ msgstr ""
 msgid ""
 "Not a session. Write it as 0930-1600, with days after a colon "
 "(0930-1600:23456) or 24x7."
+msgstr ""
+
+#: src/model/watchlist/text.rs
+msgid ""
+"Not a {exchange} symbol like BTCUSDT or BTCUSDT.P (dated futures aren't "
+"supported)"
 msgstr ""
 
 #: src/ui/settings/brokers.rs
@@ -11672,6 +11688,10 @@ msgstr ""
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Off shows them only while the position is selected."
+msgstr ""
+
+#: src/ui/workspace/link_charts.rs
+msgid "Off, the timeframe you pick applies to the selected chart only."
 msgstr ""
 
 #: src/platform.rs
@@ -13930,6 +13950,10 @@ msgstr ""
 
 #: src/ui/webhook/editor.rs
 msgid "Remove header"
+msgstr ""
+
+#: src/ui/kit/chat/attach.rs
+msgid "Remove image"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
@@ -16818,10 +16842,6 @@ msgstr ""
 msgid "Sync horizontal position"
 msgstr ""
 
-#: src/ui/workspace/link_charts.rs
-msgid "Sync timeframe"
-msgstr ""
-
 #: src/ui/settings/sync.rs
 msgid ""
 "Sync is off. Everything on this Mac is still here, and your other Macs will "
@@ -16832,16 +16852,16 @@ msgstr ""
 msgid "Sync this tab’s charts with other tabs."
 msgstr ""
 
+#: src/ui/workspace/link_charts.rs
+msgid "Sync timeframe"
+msgstr ""
+
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync what"
 msgstr ""
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync zoom level"
-msgstr ""
-
-#: src/ui/workspace/link_charts.rs
-msgid "Off, the timeframe you pick applies to the selected chart only."
 msgstr ""
 
 #: src/ui/settings/sync.rs
@@ -17070,6 +17090,7 @@ msgid "That chart was closed, so nothing was changed."
 msgstr ""
 
 #: src/service/annotation/ingest.rs
+#: src/service/attachment.rs
 msgid "That file is empty."
 msgstr ""
 
@@ -17151,6 +17172,8 @@ msgid "That picture could not be made small enough to keep."
 msgstr ""
 
 #: src/service/annotation/ingest.rs
+#: src/service/attachment.rs
+#: src/ui/kit/chat/attach.rs
 msgid "That picture could not be read."
 msgstr ""
 
@@ -17158,8 +17181,20 @@ msgstr ""
 msgid "That picture is over 10 MB. Choose a smaller one."
 msgstr ""
 
+#: src/service/attachment.rs
+msgid "That picture is over 20 MB. Choose a smaller one."
+msgstr ""
+
+#: src/service/attachment.rs
+msgid "That picture is still over 5 MB after shrinking."
+msgstr ""
+
 #: src/service/annotation/ingest.rs
 msgid "That picture is too large (over 8192 pixels a side)."
+msgstr ""
+
+#: src/service/attachment.rs
+msgid "That picture is too large."
 msgstr ""
 
 #: src/pine_studio/open_script.rs
@@ -17896,6 +17931,10 @@ msgstr ""
 msgid "The picture could not be read."
 msgstr ""
 
+#: src/pine_studio/ai/host.rs
+msgid "The picture could not be saved, so the message was not sent."
+msgstr ""
+
 #: src/workspace/drawing/content.rs
 msgid "The picture could not be saved: {error}"
 msgstr ""
@@ -18237,14 +18276,6 @@ msgstr ""
 
 #: src/model/chart/snapshot/studio.rs
 msgid "The whole chart that has the focus"
-msgstr ""
-
-#: src/ui/tradingview/preview/cards.rs
-msgid "Charts whose interval can’t be kept open on:"
-msgstr ""
-
-#: src/ui/tradingview/words.rs
-msgid "{source} has no {interval} candles"
 msgstr ""
 
 #: src/ui/tradingview/words.rs
@@ -18850,6 +18881,10 @@ msgstr ""
 
 #: src/pine_studio/drawer/simulation.rs
 msgid "Too many closed trades to reshuffle here"
+msgstr ""
+
+#: src/ui/kit/chat/attach.rs
+msgid "Too many images for one message."
 msgstr ""
 
 #: src/model/chart/snapshot/mod.rs
@@ -19514,6 +19549,10 @@ msgstr ""
 
 #: src/host/tradingview/mod.rs
 msgid "Use Market"
+msgstr ""
+
+#: src/service/attachment.rs
+msgid "Use PNG or JPEG."
 msgstr ""
 
 #: src/ui/settings/sync.rs
@@ -22886,6 +22925,10 @@ msgstr ""
 msgid "{source} can't chart {timeframe}"
 msgstr ""
 
+#: src/ui/tradingview/words.rs
+msgid "{source} has no {interval} candles"
+msgstr ""
+
 #: src/ui/chart/card/mod.rs
 msgid "{source} rate limit reached · showing the last result"
 msgstr ""
@@ -23023,7 +23066,6 @@ msgid ""
 msgstr ""
 
 #: src/ui/chart/card/frame.rs
-#: src/ui/chart/card/mod.rs
 msgid "{timeframe} · {source}"
 msgstr ""
 

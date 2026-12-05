@@ -10,6 +10,7 @@ pub mod bar;
 mod button;
 mod card;
 mod chat;
+pub use chat::attach::{self, Tray, thumbnail};
 pub mod color_picker;
 pub mod column_chart;
 pub use color_picker::{StrokeEdit, StrokeLook, stroke_well};

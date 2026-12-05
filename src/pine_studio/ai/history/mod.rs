@@ -34,6 +34,9 @@ const MAX_TOTAL_CHARS: usize = 1_000_000;
 pub enum Stored {
     User {
         text: String,
+        /// Pictures sent with it; the bytes are files on disk. Old chats have none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<crate::model::attachment::AttachmentRef>,
     },
     Assistant {
         text: String,
@@ -52,14 +55,14 @@ pub enum Stored {
 impl Stored {
     fn text(&self) -> &str {
         match self {
-            Self::User { text } | Self::Assistant { text, .. } | Self::Summary { text } => text,
+            Self::User { text, .. } | Self::Assistant { text, .. } | Self::Summary { text } => text,
             Self::Interrupted { .. } => "",
         }
     }
 
     fn text_mut(&mut self) -> Option<&mut String> {
         match self {
-            Self::User { text } | Self::Assistant { text, .. } | Self::Summary { text } => {
+            Self::User { text, .. } | Self::Assistant { text, .. } | Self::Summary { text } => {
                 Some(text)
             }
             Self::Interrupted { .. } => None,
@@ -70,7 +73,14 @@ impl Stored {
 impl From<&Turn> for Stored {
     fn from(turn: &Turn) -> Self {
         match turn {
-            Turn::User(text) => Self::User { text: text.clone() },
+            Turn::User(text) => Self::User {
+                text: text.clone(),
+                images: Vec::new(),
+            },
+            Turn::UserWith { text, images } => Self::User {
+                text: text.clone(),
+                images: images.clone(),
+            },
             Turn::Assistant { text, mode } => Self::Assistant {
                 text: text.clone(),
                 mode: *mode,
@@ -84,7 +94,8 @@ impl From<&Turn> for Stored {
 impl From<Stored> for Turn {
     fn from(stored: Stored) -> Self {
         match stored {
-            Stored::User { text } => Self::User(text),
+            Stored::User { text, images } if images.is_empty() => Self::User(text),
+            Stored::User { text, images } => Self::UserWith { text, images },
             Stored::Assistant { text, mode } => Self::Assistant { text, mode },
             Stored::Interrupted { mode } => Self::Interrupted { mode },
             Stored::Summary { text } => Self::Summary(text),
@@ -209,7 +220,7 @@ impl Library {
                 .turns
                 .iter()
                 .find_map(|turn| match turn {
-                    Stored::User { text } => local_title(text),
+                    Stored::User { text, .. } => local_title(text),
                     _ => None,
                 })
                 .unwrap_or_else(|| DEFAULT_TITLE.to_owned());
@@ -373,7 +384,10 @@ impl Library {
             let Some(pending) = chat.pending.take() else {
                 continue;
             };
-            chat.turns.push(Stored::User { text: pending.text });
+            chat.turns.push(Stored::User {
+                text: pending.text,
+                images: Vec::new(),
+            });
             chat.turns.push(Stored::Interrupted { mode: pending.mode });
             chat.updated_ms = chat.updated_ms.max(pending.started_ms);
             changed = true;

@@ -151,6 +151,52 @@ pub struct ChatMessage {
     pub tool_calls: Vec<ToolCall>,
     /// The answers a user message carries to the calls before it (before its text).
     pub tool_results: Vec<ToolResult>,
+    /// Images a user message carries (before its text). Empty for every other message.
+    pub images: Vec<crate::model::attachment::Attachment>,
+}
+
+/// How many of the latest user messages keep their images on the wire.
+pub const IMAGE_TURNS: usize = 2;
+
+/// The messages with images only on the last `IMAGE_TURNS` user messages. An older user message
+/// loses its images and names them in its text instead (`[image: name]`).
+pub fn limit_images(messages: &[ChatMessage]) -> Vec<ChatMessage> {
+    let users = messages.iter().filter(|m| m.role == Role::User).count();
+    let mut seen = 0;
+    messages
+        .iter()
+        .map(|message| {
+            let mut message = message.clone();
+            if message.role == Role::User {
+                seen += 1;
+                if users - seen >= IMAGE_TURNS && !message.images.is_empty() {
+                    for image in std::mem::take(&mut message.images) {
+                        if !message.content.is_empty() {
+                            message.content.push('\n');
+                        }
+                        message.content.push_str(&image.placeholder());
+                    }
+                }
+            }
+            message
+        })
+        .collect()
+}
+
+/// A tiny image (bytes 1, 2, 3) for tests.
+#[cfg(test)]
+pub fn sample_image(name: &str) -> crate::model::attachment::Attachment {
+    use crate::model::attachment::{Attachment, AttachmentRef};
+    Attachment {
+        meta: AttachmentRef {
+            id: format!("id-{name}"),
+            media_type: "image/png".to_owned(),
+            name: name.to_owned(),
+            width: 1,
+            height: 1,
+        },
+        bytes: std::sync::Arc::from(vec![1u8, 2, 3]),
+    }
 }
 
 impl ChatMessage {
@@ -160,6 +206,7 @@ impl ChatMessage {
             content: content.into(),
             tool_calls: Vec::new(),
             tool_results: Vec::new(),
+            images: Vec::new(),
         }
     }
 
@@ -169,6 +216,18 @@ impl ChatMessage {
             content: content.into(),
             tool_calls: Vec::new(),
             tool_results: Vec::new(),
+            images: Vec::new(),
+        }
+    }
+
+    /// A user message with images.
+    pub fn user_with(
+        content: impl Into<String>,
+        images: Vec<crate::model::attachment::Attachment>,
+    ) -> Self {
+        Self {
+            images,
+            ..Self::user(content)
         }
     }
 
@@ -1329,5 +1388,40 @@ mod tests {
         let keys: std::collections::HashSet<_> =
             ProviderKind::ALL.iter().map(|kind| kind.key()).collect();
         assert_eq!(keys.len(), ProviderKind::ALL.len());
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_last_two_user_messages_keep_their_images() {
+        let messages = vec![
+            ChatMessage::user_with("one", vec![sample_image("a.png")]),
+            ChatMessage::assistant("ok"),
+            ChatMessage::user_with("two", vec![sample_image("b.png")]),
+            ChatMessage::user_with("", vec![sample_image("c.png")]),
+            ChatMessage::user_with("four", vec![sample_image("d.png")]),
+        ];
+        let out = limit_images(&messages);
+        assert!(out[0].images.is_empty());
+        assert_eq!(out[0].content, "one\n[image: a.png]");
+        assert!(out[2].images.is_empty());
+        assert_eq!(out[2].content, "two\n[image: b.png]");
+        assert_eq!(out[3].images.len(), 1);
+        assert_eq!(out[3].content, "");
+        assert_eq!(out[4].images.len(), 1);
+        assert_eq!(out[1], messages[1]);
+    }
+
+    #[test]
+    fn an_older_image_only_message_becomes_just_its_placeholder() {
+        let messages = vec![
+            ChatMessage::user_with("", vec![sample_image("a.png")]),
+            ChatMessage::user("b"),
+            ChatMessage::user("c"),
+        ];
+        assert_eq!(limit_images(&messages)[0].content, "[image: a.png]");
     }
 }

@@ -182,6 +182,11 @@ impl PineStudio {
         }
     }
 
+    /// The id of the script open in the editor, if one is.
+    pub(crate) fn open_id(&self) -> Option<&str> {
+        self.open.as_ref().map(|open| open.id.as_str())
+    }
+
     /// The text in the editor if `id` is the open script: what the person sees, which can be ahead
     /// of anything on disk.
     pub(crate) fn open_text(&self, id: &str) -> Option<String> {

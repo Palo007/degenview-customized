@@ -71,6 +71,11 @@ pub fn fingerprint(messages: &[Message]) -> u64 {
         feed(message.content.as_bytes());
         feed(&[0xff]);
     }
+    // The text names an image by its file name only; the picture itself counts too.
+    for image in messages.iter().flat_map(Message::images) {
+        feed(image.id.as_bytes());
+        feed(&[0xfe]);
+    }
     hash
 }
 

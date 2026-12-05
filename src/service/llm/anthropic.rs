@@ -2,14 +2,19 @@
 //! `HttpProvider` does the I/O.
 
 use super::sse::Event;
-use super::{ChatMessage, ChatRequest, Decoder, LlmError, Role, Step, ToolCall, WireRequest};
+use super::{
+    ChatMessage, ChatRequest, Decoder, LlmError, Role, Step, ToolCall, WireRequest, limit_images,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const VERSION: &str = "2023-06-01";
 
 pub fn build(base_url: &str, api_key: &str, request: &ChatRequest) -> WireRequest {
-    let messages: Vec<Value> = request.messages.iter().map(message).collect();
+    let messages: Vec<Value> = limit_images(&request.messages)
+        .iter()
+        .map(message)
+        .collect();
     let mut body = json!({
         "model": request.model,
         "max_tokens": request.max_tokens,
@@ -44,24 +49,22 @@ fn message(message: &ChatMessage) -> Value {
         Role::User => "user",
         Role::Assistant => "assistant",
     };
-    if message.tool_calls.is_empty() && message.tool_results.is_empty() {
+    if message.tool_calls.is_empty() && message.tool_results.is_empty() && message.images.is_empty()
+    {
         return json!({"role": role, "content": message.content});
     }
-    let mut blocks: Vec<Value> = message
-        .tool_results
-        .iter()
-        .map(|result| {
-            let mut block = json!({
-                "type": "tool_result",
-                "tool_use_id": result.id,
-                "content": result.content,
-            });
-            if result.is_error {
-                block["is_error"] = Value::Bool(true);
-            }
-            block
-        })
-        .collect();
+    let mut blocks: Vec<Value> = message.images.iter().map(image_block).collect();
+    blocks.extend(message.tool_results.iter().map(|result| {
+        let mut block = json!({
+            "type": "tool_result",
+            "tool_use_id": result.id,
+            "content": result.content,
+        });
+        if result.is_error {
+            block["is_error"] = Value::Bool(true);
+        }
+        block
+    }));
     if !message.content.is_empty() {
         blocks.push(json!({"type": "text", "text": message.content}));
     }
@@ -69,6 +72,15 @@ fn message(message: &ChatMessage) -> Value {
         |call| json!({"type": "tool_use", "id": call.id, "name": call.name, "input": call.input}),
     ));
     json!({"role": role, "content": blocks})
+}
+
+/// An image as a content block.
+pub fn image_block(image: &crate::model::attachment::Attachment) -> Value {
+    json!({"type": "image", "source": {
+        "type": "base64",
+        "media_type": image.meta.media_type,
+        "data": image.base64(),
+    }})
 }
 
 pub fn models_request(base_url: &str, api_key: &str) -> WireRequest {
@@ -195,6 +207,28 @@ mod tests {
             name: None,
             data: data.to_owned(),
         })
+    }
+
+    #[test]
+    fn a_user_message_with_an_image_sends_the_image_block_before_the_text() {
+        let request = ChatRequest {
+            model: "m".to_owned(),
+            system: "sys".to_owned(),
+            messages: vec![ChatMessage::user_with(
+                "look",
+                vec![crate::service::llm::sample_image("a.png")],
+            )],
+            max_tokens: 50,
+            tools: Vec::new(),
+        };
+        let body: Value = serde_json::from_slice(&build("https://x", "k", &request).body).unwrap();
+        assert_eq!(
+            body["messages"][0],
+            json!({"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AQID"}},
+                {"type": "text", "text": "look"},
+            ]})
+        );
     }
 
     #[test]

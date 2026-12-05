@@ -707,3 +707,98 @@ fn only_the_latest_marker_counts() {
     assert_eq!(messages.len(), 1);
     assert!(messages[0].content.ends_with("second"));
 }
+
+// Images in the request: pictures for the last two messages that have them, words for the rest.
+
+fn picture(name: &str) -> crate::model::attachment::AttachmentRef {
+    crate::model::attachment::AttachmentRef {
+        id: format!("id-{name}"),
+        media_type: "image/png".into(),
+        name: name.into(),
+        width: 2,
+        height: 2,
+    }
+}
+
+fn found(
+    image: &crate::model::attachment::AttachmentRef,
+) -> std::io::Result<crate::model::attachment::Attachment> {
+    if image.name.starts_with("gone") {
+        return Err(std::io::ErrorKind::NotFound.into());
+    }
+    Ok(crate::model::attachment::Attachment {
+        meta: image.clone(),
+        bytes: Arc::from(vec![1u8, 2, 3]),
+    })
+}
+
+fn chat_with_pictures(names: &[(&str, &str)]) -> Transcript {
+    let mut transcript = Transcript::default();
+    for (at, (text, name)) in names.iter().enumerate() {
+        let images = if name.is_empty() {
+            Vec::new()
+        } else {
+            vec![picture(name)]
+        };
+        transcript.push_user_images(text, None, images, at as i64 * 10);
+        transcript.apply(AgentEvent::RunStarted, at as i64 * 10 + 1);
+        transcript.apply(AgentEvent::TextStart, at as i64 * 10 + 1);
+        transcript.apply(AgentEvent::TextDelta("ok".into()), at as i64 * 10 + 1);
+        transcript.apply(AgentEvent::TextEnd, at as i64 * 10 + 1);
+        transcript.apply(AgentEvent::RunFinished, at as i64 * 10 + 2);
+    }
+    transcript
+}
+
+#[test]
+fn only_the_last_two_messages_with_images_send_the_pictures() {
+    let transcript = chat_with_pictures(&[("a", "one.png"), ("b", "two.png"), ("c", "three.png")]);
+    let messages = replay_with(transcript.messages(), Some(&found));
+    let users: Vec<_> = messages
+        .iter()
+        .filter(|m| m.role == crate::service::llm::Role::User)
+        .collect();
+    assert_eq!(users.len(), 3);
+    assert!(users[0].images.is_empty());
+    assert_eq!(users[0].content, "a\n\n[image: one.png]");
+    assert_eq!(users[1].images.len(), 1);
+    assert_eq!(users[1].content, "b");
+    assert_eq!(users[2].images.len(), 1);
+    assert_eq!(users[2].images[0].meta.name, "three.png");
+}
+
+#[test]
+fn an_image_only_message_is_sent_and_a_missing_file_becomes_words() {
+    let transcript = chat_with_pictures(&[("", "shot.png"), ("", "gone.png")]);
+    let messages = replay_with(transcript.messages(), Some(&found));
+    let users: Vec<_> = messages
+        .iter()
+        .filter(|m| m.role == crate::service::llm::Role::User)
+        .collect();
+    assert_eq!(users.len(), 2);
+    assert_eq!(users[0].images.len(), 1);
+    assert_eq!(users[0].content, "");
+    assert!(users[1].images.is_empty());
+    assert_eq!(users[1].content, "[image: gone.png \u{2014} file missing]");
+}
+
+#[test]
+fn without_a_loader_every_image_is_words_and_counts_for_the_resume_check() {
+    let one = chat_with_pictures(&[("a", "one.png")]);
+    let other = chat_with_pictures(&[("a", "other.png")]);
+    let plain = replay(one.messages());
+    assert_eq!(plain[0].content, "a\n\n[image: one.png]");
+    assert!(plain[0].images.is_empty());
+    assert_ne!(
+        super::resume::fingerprint(one.messages()),
+        super::resume::fingerprint(other.messages())
+    );
+    let mut renamed = chat_with_pictures(&[("a", "one.png")]);
+    let mut same_name = picture("one.png");
+    same_name.id = "different".into();
+    renamed.push_user_images("b", None, vec![same_name], 99);
+    assert_ne!(
+        super::resume::fingerprint(renamed.messages()),
+        super::resume::fingerprint(one.messages())
+    );
+}

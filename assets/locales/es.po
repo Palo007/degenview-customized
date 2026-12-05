@@ -22416,3 +22416,40 @@ msgstr "Pine Studio se ejecuta en las últimas {count} barras salvo que se indiq
 #: src/pine_studio/drawer/properties.rs
 msgid "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count."
 msgstr "El historial se carga hasta este día (UTC), como máximo {max} barras. Vacío carga el número de «Barras»."
+
+
+#: src/ui/kit/chat/attach.rs
+msgid "Attach image"
+msgstr "Adjuntar imagen"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Image not found"
+msgstr "Imagen no encontrada"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Remove image"
+msgstr "Quitar imagen"
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is over 20 MB. Choose a smaller one."
+msgstr "La imagen supera los 20 MB. Elige una más pequeña."
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is still over 5 MB after shrinking."
+msgstr "La imagen sigue superando los 5 MB tras reducirla."
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is too large."
+msgstr "La imagen es demasiado grande."
+
+#: src/ui/kit/chat/attach.rs
+msgid "The picture could not be saved, so the message was not sent."
+msgstr "No se pudo guardar la imagen, así que el mensaje no se envió."
+
+#: src/ui/kit/chat/attach.rs
+msgid "Too many images for one message."
+msgstr "Demasiadas imágenes para un mensaje."
+
+#: src/ui/kit/chat/attach.rs
+msgid "Use PNG or JPEG."
+msgstr "Usa PNG o JPEG."

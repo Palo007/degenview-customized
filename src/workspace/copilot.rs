@@ -16,11 +16,13 @@ use crate::host::copilot::{
 use crate::mcp::state::McpShared;
 use crate::model::analysis::FeatureBar;
 use crate::model::analysis::range::{RangeSource, summarize_range};
+use crate::model::attachment::AttachmentRef;
 use crate::model::copilot::commands;
 use crate::model::copilot::{
     COMPACT_SYSTEM, CliSession, Command, DEFAULT_TITLE, Effort, ModelOption, Pick, RangeBinding,
     Role, SessionSummary, Step, Transcript, parse_command,
 };
+use crate::service::attachment;
 use crate::service::llm::LlmError;
 use crate::service::llm::backend::{AgentBackend, Replies};
 use crate::service::llm::claude_code::models::{self, ModelChoice};
@@ -32,6 +34,7 @@ use crate::ui::chart::ai_band::{AiRunBand, MAX_LINES};
 use crate::ui::copilot::{
     Action, Approval, Choice, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, Notice, Picker, View, tool_label,
 };
+use crate::ui::kit::Tray;
 use degenview_market_core::lock::lock;
 use eframe::egui;
 use eframe::egui::containers::panel::PanelState;
@@ -88,12 +91,17 @@ pub struct CopilotPane {
     width: f32,
     transcript: Transcript,
     draft: String,
+    /// The images attached to the draft, which go with the next message.
+    tray: Tray,
     run: Option<Run>,
     /// A summary being written for a compaction. Never together with `run`.
     compaction: Option<Compaction>,
     /// Messages sent while a request or a compaction ran, oldest first. Saved with the tab, but
     /// after a restart they wait for Send: nothing is sent by itself.
     queue: Vec<String>,
+    /// The images of each queued message, in step with `queue` (see [Self::queue_sync]). They
+    /// are saved files; only their references wait here, and a restart forgets them.
+    queue_images: Vec<Vec<AttachmentRef>>,
     /// The chat to reopen, from the saved tab, until the first frame with the store reads it.
     restore: Option<String>,
     /// The work that was running ended well: the next queued message may go.
@@ -158,9 +166,11 @@ impl CopilotPane {
             width: clamped(saved.width),
             transcript: Transcript::default(),
             draft: String::new(),
+            tray: Tray::default(),
             run: None,
             compaction: None,
             queue: saved.queue,
+            queue_images: Vec::new(),
             restore: saved.session,
             #[cfg(test)]
             test_backend: None,
@@ -257,8 +267,10 @@ impl CopilotPane {
             return;
         };
         let queue = std::mem::take(&mut self.queue);
+        let images = std::mem::take(&mut self.queue_images);
         self.open_session(&id, store);
         self.queue = queue;
+        self.queue_images = images;
     }
 
     /// Takes the outcome of a summary job: the marker goes in, or an error is shown and nothing
@@ -303,6 +315,7 @@ impl CopilotPane {
             self.run = None;
             self.compaction = None;
             self.queue.clear();
+            self.queue_images.clear();
             self.transcript.clear();
         }
     }
@@ -339,7 +352,7 @@ impl CopilotPane {
                 .iter()
                 .rev()
                 .find(|message| message.role == role)
-                .map(|message| message.text())
+                .map(|message| message.text_with_images())
                 .unwrap_or_default()
         };
         let (user, reply) = (said(Role::User), said(Role::Assistant));
@@ -484,11 +497,67 @@ impl CopilotPane {
             }
             _ => {}
         }
+        let images = match self.save_tray() {
+            Ok(images) => images,
+            Err(message) => {
+                self.notice = Some(Notice::Info(message));
+                return;
+            }
+        };
         self.draft.clear();
-        if !text.is_empty() {
-            self.queue.push(text);
+        if !text.is_empty() || !images.is_empty() {
+            self.enqueue(text, images);
         }
         self.pump(ctx, store, context);
+    }
+
+    /// Keeps `queue_images` as long as `queue`: a queue that came back from a restart has no
+    /// images.
+    fn queue_sync(&mut self) {
+        self.queue_images.resize_with(self.queue.len(), Vec::new);
+    }
+
+    fn enqueue(&mut self, text: String, images: Vec<AttachmentRef>) {
+        self.queue_sync();
+        self.queue.push(text);
+        self.queue_images.push(images);
+    }
+
+    /// Puts a message back at the front of the queue.
+    fn requeue(&mut self, text: String, images: Vec<AttachmentRef>) {
+        self.queue_sync();
+        self.queue.insert(0, text);
+        self.queue_images.insert(0, images);
+    }
+
+    /// Takes the queued message at `index` out of the queue.
+    fn dequeue(&mut self, index: usize) {
+        self.queue_sync();
+        if index < self.queue.len() {
+            self.queue.remove(index);
+            self.queue_images.remove(index);
+        }
+    }
+
+    /// Writes the tray's images to the images folder and returns their references. When one
+    /// cannot be written the images go back to the tray, and the message says why.
+    fn save_tray(&mut self) -> Result<Vec<AttachmentRef>, String> {
+        let items = self.tray.take();
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(dir) = attachment::dir() else {
+            self.tray.restore(items);
+            return Err("There is no folder to keep the images in.".to_owned());
+        };
+        for item in &items {
+            if let Err(error) = attachment::store(&dir, item) {
+                let message = format!("Could not save the image {}: {error}", item.meta.name);
+                self.tray.restore(items);
+                return Err(message);
+            }
+        }
+        Ok(items.into_iter().map(|item| item.meta).collect())
     }
 
     /// Starts the oldest queued message when nothing is running: "/compact" compacts, any other
@@ -499,9 +568,11 @@ impl CopilotPane {
         if self.busy() || self.queue.is_empty() {
             return;
         }
+        self.queue_sync();
         let front = self.queue[0].clone();
+        let images = self.queue_images[0].clone();
         if parse_command(&front) == Some(Command::Compact) {
-            self.queue.remove(0);
+            self.dequeue(0);
             self.compact(ctx, store);
             return;
         }
@@ -511,18 +582,23 @@ impl CopilotPane {
         }
         // A task command: its visible line is the message, its task rides along hidden.
         let sent = match commands::build(&front, self.command_env(store)) {
-            Some(Ok(built)) => {
-                self.send_with(ctx, built.visible, Some(built.hidden), store, context)
-            }
+            Some(Ok(built)) => self.send_with(
+                ctx,
+                built.visible,
+                Some(built.hidden),
+                images,
+                store,
+                context,
+            ),
             Some(Err(error)) => {
-                self.queue.remove(0);
+                self.dequeue(0);
                 self.notice = Some(Notice::Info(error.message()));
                 return;
             }
-            None => self.send(ctx, front, store, context),
+            None => self.send_with(ctx, front, None, images, store, context),
         };
         if sent {
-            self.queue.remove(0);
+            self.dequeue(0);
         }
     }
 
@@ -563,19 +639,10 @@ impl CopilotPane {
         }
     }
 
-    /// Sends `text` to Claude Code, as the next message of the conversation. The settings are
-    /// read now, once. `context` is the chart in front of the user. False when it did not go.
-    fn send(
-        &mut self,
-        ctx: &egui::Context,
-        text: String,
-        store: &SharedStore,
-        context: &ChartContext,
-    ) -> bool {
-        self.send_with(ctx, text, None, store, context)
-    }
-
-    /// [Self::send], with what the app tells the model besides `text` (never shown). A first
+    /// Sends `text` and the saved `images` to Claude Code, as the next message of the
+    /// conversation, with what the app tells the model besides `text` (never shown). The settings
+    /// are read now, once. `context` is the chart in front of the user. False when it did not go.
+    /// A first
     /// message of an "Explain range" chat creates its saved session under that chat's name, bound
     /// to the range.
     fn send_with(
@@ -583,10 +650,11 @@ impl CopilotPane {
         ctx: &egui::Context,
         text: String,
         hidden: Option<String>,
+        images: Vec<AttachmentRef>,
         store: &SharedStore,
         context: &ChartContext,
     ) -> bool {
-        if self.busy() || text.trim().is_empty() {
+        if self.busy() || (text.trim().is_empty() && images.is_empty()) {
             return false;
         }
         let effort = {
@@ -611,7 +679,8 @@ impl CopilotPane {
             }
         };
         self.notice = None;
-        self.transcript.push_user_with(&text, hidden, now_ms());
+        self.transcript
+            .push_user_images(&text, hidden, images, now_ms());
         let started = self.session.is_none();
         if started {
             let id = planned.clone();
@@ -699,6 +768,7 @@ impl CopilotPane {
         self.allowed.clear();
         self.compaction = None;
         self.queue.clear();
+        self.queue_images.clear();
         self.session = None;
         self.current = None;
         self.pick = Pick::default();
@@ -732,7 +802,14 @@ impl CopilotPane {
         }
         self.leave();
         self.explain = Some((start.title, start.binding));
-        let sent = self.send_with(ctx, start.visible, Some(start.hidden), store, context);
+        let sent = self.send_with(
+            ctx,
+            start.visible,
+            Some(start.hidden),
+            Vec::new(),
+            store,
+            context,
+        );
         if !sent {
             self.explain = None;
         }
@@ -826,10 +903,11 @@ impl CopilotPane {
     ) {
         self.notice = None;
         let hidden = self.transcript.last_user_hidden();
+        let images = self.transcript.last_user_images();
         if let Some(text) = self.transcript.retract_last_turn()
-            && !self.send_with(ctx, text.clone(), hidden, store, context)
+            && !self.send_with(ctx, text.clone(), hidden, images.clone(), store, context)
         {
-            self.queue.insert(0, text);
+            self.requeue(text, images);
         }
     }
 
@@ -899,9 +977,7 @@ impl CopilotPane {
                 Action::SetModel(model) => self.set_model(model, store),
                 Action::SetEffort(effort) => self.set_effort(effort, store),
                 Action::Unqueue(index) => {
-                    if index < self.queue.len() {
-                        self.queue.remove(index);
-                    }
+                    self.dequeue(index);
                 }
                 Action::NewChat => self.new_chat(),
                 Action::OpenSession(id) => self.open_session(&id, store),
@@ -1147,7 +1223,7 @@ impl ChartWorkspace {
                     now_ms: now,
                     has_run_log: copilot.run_log_path().is_some(),
                 };
-                crate::ui::copilot::show(ui, &mut copilot.draft, &view)
+                crate::ui::copilot::show(ui, &mut copilot.draft, &mut copilot.tray, &view)
             });
         copilot.open = open;
         let Some(shown) = shown else {
@@ -2093,7 +2169,10 @@ mod tests {
             view: PendingView {
                 id,
                 client_name: "Chart co-pilot".into(),
-                summary: Summary::new(crate::model::mcp::operation::Operation::AddChart, "on a chart"),
+                summary: Summary::new(
+                    crate::model::mcp::operation::Operation::AddChart,
+                    "on a chart",
+                ),
                 expires_in: Duration::from_secs(60),
             },
             published: Instant::now(),

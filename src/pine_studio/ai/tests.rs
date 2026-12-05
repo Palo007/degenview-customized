@@ -867,3 +867,103 @@ fn only_edit_requests_can_be_auto_applied() {
     assistant.finish(finished, &|_| Vec::new());
     assert!(!assistant.auto_requested);
 }
+
+fn picture(name: &str) -> crate::model::attachment::Attachment {
+    use crate::model::attachment::{Attachment, AttachmentRef};
+    Attachment {
+        meta: AttachmentRef {
+            id: crate::model::encoding::sha256_hex(name.as_bytes()),
+            media_type: "image/png".to_owned(),
+            name: name.to_owned(),
+            width: 2,
+            height: 2,
+        },
+        bytes: Arc::from(name.as_bytes().to_vec()),
+    }
+}
+
+fn exchange_with(images: &[&str], text: &str) -> [Turn; 2] {
+    [
+        Turn::UserWith {
+            text: text.to_owned(),
+            images: images.iter().map(|name| picture(name).meta).collect(),
+        },
+        Turn::Assistant {
+            text: "ok".to_owned(),
+            mode: Mode::Ask,
+        },
+    ]
+}
+
+#[test]
+fn a_turn_with_images_survives_saving_and_an_old_chat_still_loads() {
+    use super::history::Stored;
+    let turn = exchange_with(&["a.png"], "look")[0].clone();
+    let json = serde_json::to_string(&Stored::from(&turn)).unwrap();
+    let back: Stored = serde_json::from_str(&json).unwrap();
+    assert_eq!(Turn::from(back), turn);
+    let old: Stored = serde_json::from_str(r#"{"role":"user","text":"hi"}"#).unwrap();
+    assert_eq!(Turn::from(old), Turn::User("hi".to_owned()));
+    let plain = serde_json::to_string(&Stored::from(&Turn::User("hi".into()))).unwrap();
+    assert!(!plain.contains("images"), "a text turn is saved as before");
+}
+
+#[test]
+fn rewinding_gives_back_the_text_and_the_images_of_the_message() {
+    let dir = std::env::temp_dir().join(format!("degen-ai-rewind-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let shot = picture("chart.png");
+    crate::service::attachment::store(&dir, &shot).unwrap();
+    let mut assistant = Assistant::default();
+    assistant
+        .turns
+        .extend(exchange_with(&["chart.png", "gone.png"], "what is this"));
+    let (text, images) = assistant.rewind_with_images(Some(&dir)).unwrap();
+    assert_eq!(text, "what is this");
+    assert_eq!(images, vec![shot], "the one whose file is gone is left out");
+    assert!(assistant.turns.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_the_last_two_user_messages_with_images_carry_their_bytes() {
+    let mut history = Vec::new();
+    for name in ["one.png", "two.png", "three.png"] {
+        history.extend(exchange_with(&[name], name));
+    }
+    let load = |reference: &crate::model::attachment::AttachmentRef| Some(picture(&reference.name));
+    let new = [picture("four.png")];
+    let messages = prompt::build_messages_with(&history, "src", "and this?", &[], &new, &load);
+    let with_bytes: Vec<usize> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| !m.images.is_empty())
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(with_bytes.len(), 2, "the new message and the one before it");
+    assert_eq!(with_bytes.last().copied(), Some(messages.len() - 1));
+    let named: Vec<&str> = messages
+        .iter()
+        .filter(|m| m.images.is_empty() && m.content.contains("[image: "))
+        .map(|m| m.content.as_str())
+        .collect();
+    assert!(named.iter().any(|c| c.contains("[image: one.png]")));
+    assert!(named.iter().any(|c| c.contains("[image: two.png]")));
+}
+
+#[test]
+fn an_older_image_that_cannot_be_read_is_named_in_the_text() {
+    let history = exchange_with(&["lost.png"], "see");
+    let messages = prompt::build_messages_with(&history, "src", "next", &[], &[], &|_| None);
+    assert!(messages[0].images.is_empty());
+    assert_eq!(messages[0].content, "see\n[image: lost.png]");
+}
+
+#[test]
+fn a_message_of_only_images_is_sent_with_a_request() {
+    let new = [picture("shot.png")];
+    let messages = prompt::build_messages_with(&[], "src", "", &[], &new, &|_| None);
+    let last = messages.last().unwrap();
+    assert_eq!(last.images.len(), 1);
+    assert!(last.content.contains(prompt::IMAGE_ONLY_REQUEST));
+}

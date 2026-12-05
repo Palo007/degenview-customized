@@ -292,3 +292,65 @@ fn an_ordinary_chat_saves_no_range_and_no_hidden_text() {
     assert!(!json.contains("hidden"), "{json}");
     assert_eq!(library.get("a").unwrap().range, None);
 }
+
+fn photo(name: &str) -> crate::model::attachment::AttachmentRef {
+    crate::model::attachment::AttachmentRef {
+        id: format!("id-{name}"),
+        media_type: "image/png".into(),
+        name: name.into(),
+        width: 4,
+        height: 3,
+    }
+}
+
+#[test]
+fn a_chat_saved_before_images_still_loads() {
+    let old = serde_json::to_string(&exchange("q", "a")).unwrap();
+    assert!(!old.contains("Image"));
+    let back: Vec<Message> = serde_json::from_str(&old).unwrap();
+    assert_eq!(back.len(), 2);
+    assert!(back.iter().all(|message| message.images().is_empty()));
+}
+
+#[test]
+fn an_image_part_survives_saving_and_loading() {
+    let mut transcript = Transcript::default();
+    transcript.push_user_images("look", None, vec![photo("a.png"), photo("b.png")], 1);
+    let json = serde_json::to_string(transcript.messages()).unwrap();
+    let back: Vec<Message> = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, transcript.messages());
+    let message = &back[0];
+    assert!(matches!(message.parts[0], Part::Image { .. }));
+    assert!(matches!(message.parts[1], Part::Image { .. }));
+    assert!(matches!(message.parts[2], Part::Text { .. }));
+    assert_eq!(message.text(), "look");
+    assert_eq!(
+        message.text_with_images(),
+        "look\n\n[image: a.png]\n\n[image: b.png]"
+    );
+    let mut restored = Transcript::restore(back, 9);
+    restored.push_user("next", 10);
+    let ids: Vec<u64> = restored
+        .messages()
+        .iter()
+        .flat_map(|message| message.parts.iter())
+        .map(|part| match part {
+            Part::Text { id, .. } | Part::Image { id, .. } => *id,
+            _ => 0,
+        })
+        .collect();
+    let mut unique = ids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(ids.len(), unique.len(), "ids stay unique after a restore");
+}
+
+#[test]
+fn an_image_only_message_keeps_no_empty_text_part() {
+    let mut transcript = Transcript::default();
+    transcript.push_user_images("", None, vec![photo("a.png")], 1);
+    let message = &transcript.messages()[0];
+    assert_eq!(message.parts.len(), 1);
+    assert_eq!(message.text_with_images(), "[image: a.png]");
+    assert_eq!(transcript.last_user_images(), vec![photo("a.png")]);
+}

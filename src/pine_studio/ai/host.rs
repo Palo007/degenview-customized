@@ -12,7 +12,7 @@ use super::prompt::{self, IMPLEMENT_MESSAGE, MAX_SOURCE_CHARS, Mode, Turn};
 use super::resume;
 use super::review::Review;
 use super::review_view::{self, ReviewAction};
-use super::tools::ToolBox;
+use super::tools::{SavedScript, ToolBox};
 use super::{Notice, Queued, auto_apply_check};
 use crate::clock::now_ms;
 use crate::host::copilot::compact::Compaction;
@@ -264,9 +264,10 @@ impl PineStudio {
             PanelAction::AnswerAsk(request_id, reply) => self.ai.answer(&request_id, reply),
             PanelAction::DismissNotice => self.ai.notice = None,
             PanelAction::Retry => {
-                if let Some(text) = self.ai.rewind_last() {
+                let dir = crate::service::attachment::dir();
+                if let Some((text, images)) = self.ai.rewind_with_images(dir.as_deref()) {
                     self.ai_save_chat();
-                    self.ai_send_or_keep(ctx, text);
+                    self.ai_send_or_keep(ctx, text, images);
                 }
             }
             PanelAction::EditLast => {
@@ -319,7 +320,7 @@ impl PineStudio {
             PanelAction::ApprovePlan => {
                 // The plan is in the conversation, so the next request carries it.
                 if self.ai.plan.take().is_some() && self.ai.set_mode(Mode::Edit) {
-                    self.ai_send_or_keep(ctx, IMPLEMENT_MESSAGE.to_owned());
+                    self.ai_send_or_keep(ctx, IMPLEMENT_MESSAGE.to_owned(), Vec::new());
                 }
             }
             PanelAction::RevisePlan => {
@@ -331,7 +332,7 @@ impl PineStudio {
             PanelAction::DiscardPlan => self.ai.plan = None,
             PanelAction::Implement => {
                 if self.ai.can_implement() && self.ai.set_mode(Mode::Edit) {
-                    self.ai_send_or_keep(ctx, IMPLEMENT_MESSAGE.to_owned());
+                    self.ai_send_or_keep(ctx, IMPLEMENT_MESSAGE.to_owned(), Vec::new());
                 }
             }
             PanelAction::OpenSettings => self.actions.push(PineStudioAction::OpenAiSettings),
@@ -473,9 +474,12 @@ impl PineStudio {
     /// cleaned up when it cannot), an API chat takes the cleaned first question at once. Only a
     /// chat that still has the default title is named, and a name the person chose always wins.
     fn ai_name_chat(&mut self, ctx: &egui::Context, exe: Option<PathBuf>) {
-        let (Some(id), [Turn::User(user), Turn::Assistant { text: reply, .. }]) =
+        let (Some(id), [first, Turn::Assistant { text: reply, .. }]) =
             (self.ai.chat_id.clone(), self.ai.turns.as_slice())
         else {
+            return;
+        };
+        let (Turn::User(user) | Turn::UserWith { text: user, .. }) = first else {
             return;
         };
         let unnamed = store::load(&self.shared, &id)
@@ -542,7 +546,7 @@ impl PineStudio {
     /// once when nothing runs), and an empty box goes on with a queue that Stop or an error held.
     fn ai_submit(&mut self, ctx: &egui::Context) {
         let text = self.ai.input.trim().to_owned();
-        if text.is_empty() {
+        if text.is_empty() && self.ai.tray.is_empty() {
             if self.ai.queue_held && !self.ai.queue.is_empty() {
                 self.ai.queue_held = false;
                 self.ai_pump(ctx);
@@ -584,9 +588,26 @@ impl PineStudio {
             }
             None => {}
         }
+        // Pictures go to disk first: the chat keeps them as files, and a failure sends nothing.
+        if !self.ai.tray.is_empty() {
+            let stored = crate::service::attachment::dir().is_some_and(|dir| {
+                self.ai
+                    .tray
+                    .items
+                    .iter()
+                    .all(|image| crate::service::attachment::store(&dir, image).is_ok())
+            });
+            if !stored {
+                self.ai.notice = Some(Notice::error(tr!(
+                    "The picture could not be saved, so the message was not sent."
+                )));
+                return;
+            }
+        }
+        let images = self.ai.tray.take();
         self.ai.input.clear();
         let mode = self.ai.mode;
-        self.ai.queue.push(Queued { text, mode });
+        self.ai.queue.push(Queued { text, images, mode });
         self.ai.queue_held = false;
         self.ai_pump(ctx);
     }
@@ -618,7 +639,7 @@ impl PineStudio {
         }
         let front = self.ai.queue.remove(0);
         self.ai.set_mode(front.mode);
-        if !self.ai_send_text(ctx, front.text.clone()) {
+        if !self.ai_send_text(ctx, front.text.clone(), &front.images) {
             self.ai.queue.insert(0, front);
             self.ai.queue_held = true;
         }
@@ -713,23 +734,59 @@ impl PineStudio {
 
     /// Sends `text` at once (Ask again, Implement, an approved plan); when it cannot start, it goes
     /// back in the box.
-    fn ai_send_or_keep(&mut self, ctx: &egui::Context, text: String) {
-        if !self.ai_send_text(ctx, text.clone()) && self.ai.input.trim().is_empty() {
+    fn ai_send_or_keep(
+        &mut self,
+        ctx: &egui::Context,
+        text: String,
+        images: Vec<crate::model::attachment::Attachment>,
+    ) {
+        if !self.ai_send_text(ctx, text.clone(), &images) && self.ai.input.trim().is_empty() {
             self.ai.input = text;
+            if self.ai.tray.is_empty() {
+                self.ai.tray.restore(images);
+            }
         }
+    }
+
+    /// The saved scripts the assistant may read, as saved. A script over 200 KB is left out.
+    fn saved_scripts_for_tools(&mut self, open_id: &str) -> Vec<SavedScript> {
+        const MAX_SAVED_BYTES: usize = 200 * 1024;
+        let Some(store) = self.script_store.as_mut() else {
+            return Vec::new();
+        };
+        let Ok(scripts) = store.all_scripts() else {
+            return Vec::new();
+        };
+        scripts
+            .into_iter()
+            .filter(|script| script.source.len() <= MAX_SAVED_BYTES)
+            .map(|script| SavedScript {
+                open: script.id == open_id,
+                kind: script.script_type.display_name().to_owned(),
+                id: script.id,
+                name: script.name,
+                source: script.source,
+            })
+            .collect()
     }
 
     /// Sends `typed` with the open script and says whether a request started. Nothing in the
     /// editor changes. Where the text goes when it did not start is the caller's to decide.
-    fn ai_send_text(&mut self, ctx: &egui::Context, typed: String) -> bool {
+    fn ai_send_text(
+        &mut self,
+        ctx: &egui::Context,
+        typed: String,
+        images: &[crate::model::attachment::Attachment],
+    ) -> bool {
         let Some(open) = self.open.as_ref() else {
             return false;
         };
         let typed = typed.trim().to_owned();
-        if typed.is_empty() || self.ai.is_busy() {
+        if (typed.is_empty() && images.is_empty()) || self.ai.is_busy() {
             return false;
         }
         let source = open.editor.source.clone();
+        let open_id = open.id.clone();
         if source.chars().count() > MAX_SOURCE_CHARS {
             self.ai.notice = Some(Notice::error(tr!(
                 "This script is too long to send to the assistant."
@@ -752,11 +809,26 @@ impl PineStudio {
         let feed = self
             .preview
             .debug_feed(crate::clock::now_ms(), theme::is_light());
+        // Taken here, on the UI thread: the worker never touches the store.
+        let library = self.saved_scripts_for_tools(&open_id);
         let tools = ToolBox::new(mode, &source, diagnostics_of)
+            .with_library(library)
             .with_bars(feed)
             .with_properties(self.preview.strategy_properties())
             .with_history(self.preview.history_link());
-        let mut messages = prompt::build_messages(&self.ai.turns, &source, &typed, &diagnostics);
+        let dir = crate::service::attachment::dir();
+        let load = |reference: &crate::model::attachment::AttachmentRef| {
+            dir.as_deref()
+                .and_then(|dir| crate::service::attachment::load(dir, reference).ok())
+        };
+        let mut messages = prompt::build_messages_with(
+            &self.ai.turns,
+            &source,
+            &typed,
+            &diagnostics,
+            images,
+            &load,
+        );
         let repaint = ctx.clone();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint.request_repaint());
         match self.ai.prefs.pine_backend {
@@ -784,6 +856,7 @@ impl PineStudio {
                     fallback_system: (!prompt::is_long(&source))
                         .then(|| prompt::system_prompt(mode)),
                 };
+                self.ai.outgoing = images.to_vec();
                 self.ai
                     .start_agent(provider, request, Some(setup), typed, source, mode, wake);
                 self.ai_note_request(chat_id, &sent, mode);
@@ -801,8 +874,13 @@ impl PineStudio {
                     &source,
                 );
                 if resumed.as_ref().is_some_and(|resumed| resumed.unchanged) {
-                    messages.pop();
-                    messages.push(ChatMessage::user(prompt::unchanged_turn(&typed)));
+                    let kept = messages.pop().map(|last| last.images).unwrap_or_default();
+                    let asked = if typed.is_empty() && !kept.is_empty() {
+                        prompt::IMAGE_ONLY_REQUEST
+                    } else {
+                        typed.as_str()
+                    };
+                    messages.push(ChatMessage::user_with(prompt::unchanged_turn(asked), kept));
                 }
                 let turn = AgentTurn {
                     model: model.clone(),
@@ -813,6 +891,7 @@ impl PineStudio {
                 };
                 match self.ai_cli_job(turn, effort, tools, &chat_id) {
                     Ok((job, exe)) => {
+                        self.ai.outgoing = images.to_vec();
                         self.ai
                             .start_cli(job, exe, model, typed, source, mode, wake);
                         self.ai_note_request(chat_id, &sent, mode);

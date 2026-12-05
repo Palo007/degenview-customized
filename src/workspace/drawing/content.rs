@@ -330,6 +330,10 @@ impl ChartWorkspace {
 
     /// Pictures dropped on the window.
     fn take_drops(&mut self, ctx: &egui::Context) {
+        // A drop on a chat composer is an attachment, not a picture for the chart.
+        if crate::ui::kit::attach::pointer_over_drop_area(ctx) {
+            return;
+        }
         let dropped = ctx.input(|input| input.raw.dropped_files.clone());
         let Some(file) = dropped.into_iter().next() else {
             return;

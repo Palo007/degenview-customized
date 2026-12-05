@@ -8,6 +8,7 @@ use super::prompt::{self, Mode, Turn};
 use super::{Assistant, Entry, Notice, Proposal, ToolStep};
 use crate::clock::now_ms;
 use crate::i18n::{tr, tr_c, tr_n};
+use crate::model::attachment::{Attachment, AttachmentRef};
 use crate::model::copilot::{
     COMPACT_COMMAND, Effort, ModelOption, NEW_COMMAND, Reply, SlashCommand, is_exact_command,
 };
@@ -15,6 +16,7 @@ use crate::pine_studio::editor::diff_view;
 use crate::service::llm::ProviderKind;
 use crate::service::llm::prefs::{PINE_AUTO_MODEL, PineBackend};
 use crate::ui::icons::{self, Icon};
+use crate::ui::kit::attach;
 use crate::ui::kit::bar;
 use crate::ui::kit::error_notice::{self, ErrorEvent, ErrorNotice};
 use crate::ui::kit::loading::LoadingIndicator;
@@ -219,6 +221,9 @@ pub fn show(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, script_name: &str) -
     let mut input_ui =
         ui.new_child(egui::UiBuilder::new().max_rect(input.shrink2(vec2(12.0, 6.0))));
     composer(&mut input_ui, ai, setup, &mut actions);
+    // Files dropped on the panel and pictures pasted into the box join the tray.
+    let composer_focused = ui.memory(|memory| memory.has_focus(Id::new("ai-input")));
+    ai.tray.intake(ui.ctx(), full, composer_focused);
     actions
 }
 
@@ -579,10 +584,15 @@ fn transcript(
             let can_implement = ai.can_implement();
             for (index, turn) in ai.turns.iter().enumerate() {
                 match turn {
-                    Turn::User(text) => {
+                    Turn::User(_) | Turn::UserWith { .. } => {
                         // The last message can be changed and sent again once it has an answer.
                         let editable = !busy && index + 2 == count;
-                        if user_message(ui, text, editable) {
+                        let (text, images) = match turn {
+                            Turn::UserWith { text, images } => (text.as_str(), images.as_slice()),
+                            Turn::User(text) => (text.as_str(), &[][..]),
+                            _ => continue,
+                        };
+                        if user_message(ui, text, images, editable) {
                             actions.push(PanelAction::EditLast);
                         }
                     }
@@ -612,7 +622,12 @@ fn transcript(
                 }
             }
             if let Some(request) = ai.pending_request() {
-                user_message(ui, request, false);
+                let images: Vec<AttachmentRef> = ai
+                    .pending_images()
+                    .iter()
+                    .map(|image| image.meta.clone())
+                    .collect();
+                user_message(ui, request, &images, false);
             }
             if ai.is_running() {
                 working(ui, ai, Id::new("ai-streaming"), true);
@@ -640,7 +655,14 @@ fn transcript(
             // waiting for a change or plan to be answered.
             let waiting = ai.queue_held || !ai.is_busy();
             for (index, item) in ai.queue.iter().enumerate() {
-                if kit::queued_bubble(ui, &item.text, waiting) {
+                let mut shown = item.text.clone();
+                for image in &item.images {
+                    if !shown.is_empty() {
+                        shown.push('\n');
+                    }
+                    shown.push_str(&image.placeholder());
+                }
+                if kit::queued_bubble(ui, &shown, waiting) {
                     actions.push(PanelAction::Unqueue(index));
                 }
             }
@@ -760,11 +782,45 @@ fn suggestion(ui: &mut Ui, text: &str) -> bool {
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
 }
-/// What the user sent, as a bubble on the right. Returns whether Edit was pressed.
-fn user_message(ui: &mut Ui, text: &str, editable: bool) -> bool {
+/// A sent image read from disk, kept for the session by id. None when its file is gone.
+fn sent_image(ui: &Ui, reference: &AttachmentRef) -> Option<Attachment> {
+    let key = Id::new(("ai-sent-image", reference.id.as_str()));
+    if let Some(found) = ui.data(|data| data.get_temp::<Option<Attachment>>(key)) {
+        return found;
+    }
+    let loaded = crate::service::attachment::dir()
+        .and_then(|dir| crate::service::attachment::load(&dir, reference).ok());
+    ui.data_mut(|data| data.insert_temp(key, loaded.clone()));
+    loaded
+}
+
+/// What the user sent, as a bubble on the right, its pictures above the words. Returns whether
+/// Edit was pressed.
+fn user_message(ui: &mut Ui, text: &str, images: &[AttachmentRef], editable: bool) -> bool {
     let mut edit = false;
     ui.with_layout(Layout::top_down(Align::Max), |ui| {
-        kit::user_bubble(ui, text);
+        if !images.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                for reference in images {
+                    match sent_image(ui, reference) {
+                        Some(image) => {
+                            attach::thumbnail(ui, &image, 96.0);
+                        }
+                        None => {
+                            ui.label(kit::text(
+                                tr!("Image not found"),
+                                kit::size::CAPTION,
+                                kit::REGULAR,
+                                theme::text_tertiary(),
+                            ));
+                        }
+                    }
+                }
+            });
+        }
+        if !text.trim().is_empty() {
+            kit::user_bubble(ui, text);
+        }
         if editable
             && icons::button(
                 ui,
@@ -1307,7 +1363,9 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
     // While a reply runs the message is queued; with an empty box, Send goes on with a queue that
     // was left waiting after a Stop or an error.
     let sendable = setup.problem.is_none()
+        && !ai.tray.busy()
         && (!ai.input.trim().is_empty()
+            || !ai.tray.is_empty()
             || (!ai.is_busy() && ai.queue_held && !ai.queue.is_empty()));
     // Enter sends; Shift+Enter adds a line. With the pop-up open and a half-typed command, Enter
     // completes the highlighted one instead.
@@ -1336,6 +1394,7 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
         .inner_margin(Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ai.tray.chips(ui);
             egui::ScrollArea::vertical()
                 .id_salt("ai-input-scroll")
                 .max_height(44.0)
@@ -1396,6 +1455,8 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                     {
                         actions.push(PanelAction::Stop);
                     }
+                    // Left of Send: attach a picture.
+                    ai.tray.button(ui, true);
             }
             let mut left_rect = row;
             left_rect.max.x = (right.min_rect().left() - 8.0).max(row.min.x);
@@ -1607,11 +1668,13 @@ mod tests {
             queue: vec![
                 Queued {
                     text: "and a plot".to_owned(),
+                    images: Vec::new(),
                     mode: Mode::Edit,
                 },
                 Queued {
                     text: "then an alert for the cross, with a long enough text to wrap onto a second line"
                         .to_owned(),
+                    images: Vec::new(),
                     mode: Mode::Ask,
                 },
             ],
@@ -1639,6 +1702,7 @@ mod tests {
                 cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 base: String::new(),
                 typed: "pick one".to_owned(),
+                images: Vec::new(),
                 mode: Mode::Ask,
                 draft: None,
                 auto: false,

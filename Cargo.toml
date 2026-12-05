@@ -135,6 +135,11 @@ degenview-market.workspace = true
 degenview-fundamentals = { version = "=0.1.1", default-features = false }
 
 # Secret storage on Linux (docs/flatpak.md): the Secret Service, or the Secret portal in a Flatpak.
+# The system clipboard's picture (`native_bridge::clipboard_picture`). Already in the tree through
+# egui-winit, with the same feature: no new crate.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 oo7 = "0.7"
 # The XDG file chooser portal, which a Flatpak has no other way to reach a file through. No GTK:

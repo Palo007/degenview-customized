@@ -384,6 +384,18 @@ than two bars, or the card going unseen puts the mode down without starting anyt
   something). After a failed run it shows "Failed · Retry" (gray, underlined), which sends the same turn again. The band goes away when the run ends. State lives in the pane (`CopilotPane::band`, built
   every frame) and on the card; nothing here is saved, and no worker touches a workspace.
 
+## Images
+
+- Attach pictures to a message with the paperclip, by drag-and-drop or with Ctrl+V. Up to 4 per message.
+- Each is scaled so its long side is at most 1568 px, and a file over 5 MB is refused.
+- Images are saved on this computer in `<data dir>/attachments` and are not synced.
+- In a long chat only the newest images are sent in full; older ones go as `[image: name]`.
+
+## Other saved scripts
+
+- The main co-pilot reaches the Pine library through the MCP tools (`degenview_list_pine_scripts`, `degenview_get_pine_script`, `degenview_update_pine_script`). `open_in_studio` and `focused` in the list say which script the user has open and is looking at; "my script" means the focused one. The prompt (`PINE`) tells it how to reuse logic from script X in script Y: read both, write Y's draft, compile, say what changed, ask to save, and never change X.
+- The Pine Studio assistant gets read-only tools for the other saved scripts: `list_saved_scripts`, `read_saved_script` and `find_in_saved_script`. It changes only the open script.
+
 ## Ideas, not built
 
 Two ideas for `/elliott` that need the owner's yes before anyone builds them. First, save the scenarios with the run and show a status badge on each in the pane (alive, confirmed or invalidated), updated when price crosses its invalidation level or its date passes. Second, a `/elliott-review` command that opens an old run's folder and its saved scenarios, checks them against what price did since and says which count held, with the numbers from the tools.
@@ -391,7 +403,7 @@ Two ideas for `/elliott` that need the owner's yes before anyone builds them. Fi
 ## Not done
 
 - The view block carries facts about the chart, not data: the model reads candles, features and
-  drawings through tools. No snapshot images and no feature tables in the prompt.
+  drawings through tools. No snapshot images of the chart and no feature tables in the prompt (pictures the user attaches are a separate thing: see Images).
   The `AgentEvent` enum grows when a backend needs more (tool progress, steps).
 - Compaction: the summary is not streamed into the pane (a spinner row shows meanwhile); no "compacted" usage figure until the next turn finishes; no way yet to un-compact or edit a summary.
 - Usage: no per-step refresh while a run is active (the row updates when a turn ends), and the banner is not saved or shown after a restart.

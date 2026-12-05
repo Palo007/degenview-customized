@@ -1,6 +1,7 @@
 //! Pieces of a chat transcript that the Pine Studio assistant and the chart co-pilot share.
 
 mod ask;
+pub mod attach;
 mod chats;
 mod slash;
 mod usage;

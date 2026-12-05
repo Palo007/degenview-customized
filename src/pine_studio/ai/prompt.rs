@@ -8,6 +8,7 @@
 
 use super::outline;
 use crate::i18n::tr;
+use crate::model::attachment::{Attachment, AttachmentRef};
 use crate::model::copilot::SUMMARY_PREFIX;
 use crate::pine::compiler::symbol_catalog;
 use crate::pine::syntax::token::Diagnostic;
@@ -71,6 +72,11 @@ pub const IMPLEMENT_MESSAGE: &str = "Implement the plan above. Make exactly thos
 pub enum Turn {
     /// What the user typed.
     User(String),
+    /// What the user typed, with pictures. The bytes are files on disk.
+    UserWith {
+        text: String,
+        images: Vec<AttachmentRef>,
+    },
     /// The model's whole reply, code block included, and the mode the request was made in.
     Assistant { text: String, mode: Mode },
     /// The app closed before the reply to the message above finished.
@@ -87,6 +93,10 @@ pub const PINE_COMPACT_SYSTEM: &str = "You write a compact, factual summary of a
 fn replayed(turn: &Turn) -> Option<ChatMessage> {
     Some(match turn {
         Turn::User(text) => ChatMessage::user(text.clone()),
+        // Named here; `build_messages_with` puts the bytes in the last few.
+        Turn::UserWith { text, images } => {
+            ChatMessage::user(with_placeholders(text, &images.iter().collect::<Vec<_>>()))
+        }
         Turn::Assistant {
             text,
             mode: Mode::Edit,
@@ -224,6 +234,10 @@ fine when it makes the point clearer.\n\
 - Write plain Markdown: short paragraphs, lists, and `code` for names.\n\n",
         ),
     };
+    prompt.push_str(
+        "To reuse code from another saved script, call `list_saved_scripts` and `read_saved_script`, then \
+edit the open script; the other scripts are read-only, so never claim to have changed one.\n\n",
+    );
     push_reference(&mut prompt);
     prompt
 }
@@ -317,11 +331,44 @@ pub fn unchanged_turn(request: &str) -> String {
 
 /// The messages for the next request: recent turns as typed, with earlier scripts left out, then
 /// the current script and the new request.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn build_messages(
     history: &[Turn],
     source: &str,
     request: &str,
     diagnostics: &[Diagnostic],
+) -> Vec<ChatMessage> {
+    build_messages_with(history, source, request, diagnostics, &[], &|_| None)
+}
+
+/// How many user messages with pictures go out with their bytes; older ones are named in text.
+pub const IMAGE_TURNS: usize = 2;
+
+/// What the model is asked when a message is only pictures.
+pub const IMAGE_ONLY_REQUEST: &str = "See the attached image.";
+
+/// `text` with `[image: name]` after it for each of `refs`.
+fn with_placeholders(text: &str, refs: &[&AttachmentRef]) -> String {
+    let mut out = text.to_owned();
+    for reference in refs {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&reference.placeholder());
+    }
+    out
+}
+
+/// Like `build_messages`, with the new message's `images`. The last [`IMAGE_TURNS`] user messages
+/// that have pictures (the new one first) carry their bytes, read through `load`; a picture that
+/// is older, or that `load` cannot give, is named in the text instead. Never bytes in history.
+pub fn build_messages_with(
+    history: &[Turn],
+    source: &str,
+    request: &str,
+    diagnostics: &[Diagnostic],
+    images: &[Attachment],
+    load: &dyn Fn(&AttachmentRef) -> Option<Attachment>,
 ) -> Vec<ChatMessage> {
     // After a compaction the model reads its summary, then only the turns that came after it.
     let summary = history
@@ -337,20 +384,70 @@ pub fn build_messages(
         None => (None, history),
     };
     let start = replay.len().saturating_sub(HISTORY_TURNS);
-    let mut messages: Vec<ChatMessage> = replay[start..].iter().filter_map(replayed).collect();
+    // Each message with the pictures its turn had.
+    let mut rows: Vec<(ChatMessage, Vec<AttachmentRef>)> = replay[start..]
+        .iter()
+        .filter_map(|turn| {
+            let refs = match turn {
+                Turn::UserWith { images, .. } => images.clone(),
+                _ => Vec::new(),
+            };
+            replayed(turn).map(|message| (message, refs))
+        })
+        .collect();
     // Providers want the conversation to open with the user and to alternate.
-    while messages
+    while rows
         .first()
-        .is_some_and(|m| m.role == crate::service::llm::Role::Assistant)
+        .is_some_and(|(m, _)| m.role == crate::service::llm::Role::Assistant)
     {
-        messages.remove(0);
+        rows.remove(0);
     }
-    messages.push(ChatMessage::user(user_turn(source, request, diagnostics)));
+    let mut budget = IMAGE_TURNS.saturating_sub(usize::from(!images.is_empty()));
+    for (message, refs) in rows.iter_mut().rev() {
+        if refs.is_empty() {
+            continue;
+        }
+        if budget == 0 {
+            break;
+        }
+        budget -= 1;
+        let loaded: Vec<Option<Attachment>> = refs.iter().map(load).collect();
+        let missing: Vec<&AttachmentRef> = refs
+            .iter()
+            .zip(&loaded)
+            .filter_map(|(r, found)| found.is_none().then_some(r))
+            .collect();
+        let text = history_text(&message.content, refs);
+        message.images = loaded.into_iter().flatten().collect();
+        let mut content = with_placeholders(&text, &missing);
+        if content.is_empty() {
+            // Only pictures: the names stay so the text is never empty.
+            content = with_placeholders("", &refs.iter().collect::<Vec<_>>());
+        }
+        message.content = content;
+    }
+    let mut messages: Vec<ChatMessage> = rows.into_iter().map(|(message, _)| message).collect();
+    let request = if request.trim().is_empty() && !images.is_empty() {
+        IMAGE_ONLY_REQUEST
+    } else {
+        request
+    };
+    messages.push(ChatMessage::user_with(
+        user_turn(source, request, diagnostics),
+        images.to_vec(),
+    ));
     // The conversation opens with a user message, the new request when nothing else is left.
     if let (Some(summary), Some(first)) = (summary, messages.first_mut()) {
         first.content = format!("{SUMMARY_PREFIX}\n{summary}\n\n{}", first.content);
     }
     messages
+}
+
+/// The text a turn had before `replayed` added the names of its pictures.
+fn history_text(replayed: &str, refs: &[AttachmentRef]) -> String {
+    let names = with_placeholders("", &refs.iter().collect::<Vec<_>>());
+    let text = replayed.strip_suffix(names.as_str()).unwrap_or(replayed);
+    text.strip_suffix('\n').unwrap_or(text).to_owned()
 }
 
 /// A reply split into what the model said and the script it gave.

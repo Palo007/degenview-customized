@@ -30,11 +30,11 @@ pub(in crate::pine_studio) mod studio_tests;
 pub(in crate::pine_studio) mod tools;
 
 use super::editor::diff::DiffSnapshot;
+use crate::clock::now_ms;
 use crate::host::copilot::compact::Compaction;
 use crate::i18n::{tr, tr_n};
 use crate::mcp::state::McpShared;
 use crate::model::copilot::{LimitNotice, Pick, Question, Reply, UsageTotals, model_title};
-use crate::clock::now_ms;
 use crate::model::pine::script::ScriptId;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use crate::service::llm::backend::Replies;
@@ -190,6 +190,8 @@ impl Work {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Queued {
     pub text: String,
+    /// Images that go with it; already stored on disk.
+    pub images: Vec<crate::model::attachment::Attachment>,
     pub mode: Mode,
 }
 
@@ -207,6 +209,8 @@ struct Run {
     cancel: Arc<AtomicBool>,
     base: String,
     typed: String,
+    /// The images sent with `typed`.
+    images: Vec<crate::model::attachment::Attachment>,
     mode: Mode,
     /// The assistant's working copy, if it has tools; read when the request is stopped.
     draft: Option<Draft>,
@@ -229,6 +233,7 @@ pub struct Finished {
     result: Result<Ended, LlmError>,
     base: String,
     typed: String,
+    images: Vec<crate::model::attachment::Attachment>,
     mode: Mode,
     draft: Option<Draft>,
     auto: bool,
@@ -246,6 +251,10 @@ pub struct Assistant {
     pub mode: Mode,
     /// The message being typed.
     pub input: String,
+    /// The images waiting to go with it.
+    pub tray: crate::ui::kit::Tray,
+    /// The images of the request about to start: `begin` takes them into the request in flight.
+    pub outgoing: Vec<crate::model::attachment::Attachment>,
     /// The reply so far, while one streams.
     pub streaming: String,
     /// The tools the latest request called, and what the model said between them.
@@ -353,6 +362,11 @@ impl Assistant {
         self.run.as_ref().map(|run| run.typed.as_str())
     }
 
+    /// The images of that message.
+    pub fn pending_images(&self) -> &[crate::model::attachment::Attachment] {
+        self.run.as_ref().map_or(&[], |run| run.images.as_slice())
+    }
+
     /// Starts a new conversation about another script: the old one is forgotten, any request
     /// stops, and the mode goes back to Ask. The typed message stays.
     pub fn reset(&mut self, script_id: Option<ScriptId>) {
@@ -405,11 +419,17 @@ impl Assistant {
 
     /// Gives a message that was not answered back to the person: to the box when it is empty, else
     /// to the front of the queue, and the queue waits for Send either way.
-    fn put_back(&mut self, text: String, mode: Mode) {
-        if self.input.trim().is_empty() {
+    fn put_back(
+        &mut self,
+        text: String,
+        images: Vec<crate::model::attachment::Attachment>,
+        mode: Mode,
+    ) {
+        if self.input.trim().is_empty() && self.tray.is_empty() {
             self.input = text;
+            self.tray.restore(images);
         } else {
-            self.queue.insert(0, Queued { text, mode });
+            self.queue.insert(0, Queued { text, images, mode });
         }
         self.queue_held = true;
     }
@@ -428,25 +448,48 @@ impl Assistant {
     /// reply and any proposal over it are dropped, and the mode returns to the one it was made in.
     /// Only the last exchange, and never while a request runs.
     pub fn rewind_last(&mut self) -> Option<String> {
+        let dir = crate::service::attachment::dir();
+        let (text, images) = self.rewind_with_images(dir.as_deref())?;
+        if !images.is_empty() {
+            self.tray.restore(images);
+        }
+        Some(text)
+    }
+
+    /// Like `rewind_last`, but the images of the message are returned (read from `dir`; one that
+    /// is gone is left out) and not put in the tray.
+    pub fn rewind_with_images(
+        &mut self,
+        dir: Option<&std::path::Path>,
+    ) -> Option<(String, Vec<crate::model::attachment::Attachment>)> {
         if self.is_busy() {
             return None;
         }
         let at = match self.turns.as_slice() {
             [
                 ..,
-                Turn::User(_),
+                Turn::User(_) | Turn::UserWith { .. },
                 Turn::Assistant { .. } | Turn::Interrupted { .. },
             ] => self.turns.len() - 2,
-            [.., Turn::User(_)] => self.turns.len() - 1,
+            [.., Turn::User(_) | Turn::UserWith { .. }] => self.turns.len() - 1,
             _ => return None,
         };
         let mode = match self.turns.last() {
             Some(Turn::Assistant { mode, .. } | Turn::Interrupted { mode }) => *mode,
             _ => self.mode,
         };
-        let Turn::User(text) = self.turns[at].clone() else {
-            return None;
+        let (text, refs) = match self.turns[at].clone() {
+            Turn::User(text) => (text, Vec::new()),
+            Turn::UserWith { text, images } => (text, images),
+            _ => return None,
         };
+        let images: Vec<crate::model::attachment::Attachment> = dir
+            .map(|dir| {
+                refs.iter()
+                    .filter_map(|reference| crate::service::attachment::load(dir, reference).ok())
+                    .collect()
+            })
+            .unwrap_or_default();
         self.turns.truncate(at);
         self.cli_chat = None;
         self.steps.clear();
@@ -456,7 +499,7 @@ impl Assistant {
         self.review = None;
         self.notice = None;
         self.mode = mode;
-        Some(text)
+        Some((text, images))
     }
 
     /// Starts asking `provider` for the models its key can use.
@@ -589,6 +632,7 @@ impl Assistant {
         + Send
         + 'static,
     ) {
+        let images = std::mem::take(&mut self.outgoing);
         let (sender, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
@@ -629,6 +673,7 @@ impl Assistant {
             cancel,
             base,
             typed,
+            images,
             mode,
             draft,
             auto: self.prefs.auto_apply,
@@ -650,7 +695,7 @@ impl Assistant {
         if let Some(run) = self.run.take() {
             run.cancel.store(true, Ordering::Relaxed);
             self.cli_chat = None;
-            self.put_back(run.typed.clone(), run.mode);
+            self.put_back(run.typed.clone(), run.images.clone(), run.mode);
             self.streaming.clear();
             if let Some(work) = self.work.as_mut() {
                 work.ended_ms = Some(now_ms());
@@ -789,6 +834,7 @@ impl Assistant {
             result,
             base: run.base.clone(),
             typed: run.typed.clone(),
+            images: run.images.clone(),
             mode: run.mode,
             draft: run.draft.clone(),
             auto: run.auto,
@@ -804,6 +850,7 @@ impl Assistant {
             result,
             base,
             typed,
+            images,
             mode,
             draft,
             auto,
@@ -823,7 +870,7 @@ impl Assistant {
         self.cli_chat = None;
         match result {
             Err(LlmError::Cancelled) => {
-                self.put_back(typed, mode);
+                self.put_back(typed, images, mode);
                 self.notice = Some(Notice::info(tr!("Stopped.")));
                 if let Some(script) = drafted {
                     let note = tr!("Stopped before it finished.").to_owned();
@@ -832,7 +879,7 @@ impl Assistant {
             }
             Err(error) => {
                 // The message goes back so the user can send it again.
-                self.put_back(typed, mode);
+                self.put_back(typed, images, mode);
                 self.notice = Some(Notice::from_error(&error));
                 if let Some(script) = drafted {
                     let note = tr!("Incomplete: the request failed before it finished.").to_owned();
@@ -847,7 +894,14 @@ impl Assistant {
                         None => tr!("(No reply.)").to_owned(),
                     };
                 }
-                self.turns.push(Turn::User(typed));
+                self.turns.push(if images.is_empty() {
+                    Turn::User(typed)
+                } else {
+                    Turn::UserWith {
+                        text: typed,
+                        images: images.iter().map(|image| image.meta.clone()).collect(),
+                    }
+                });
                 self.turns.push(Turn::Assistant {
                     text: text.clone(),
                     mode,

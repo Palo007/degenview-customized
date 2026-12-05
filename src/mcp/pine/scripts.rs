@@ -46,7 +46,35 @@ fn compile_state(status: CompileStatus) -> CompileState {
     }
 }
 
+/// Which scripts the Pine Studio editors have open, for the list's `open_in_studio` and
+/// `focused` flags. The default is "none open".
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OpenScripts {
+    /// Ids of the scripts open in any Pine Studio editor.
+    pub open: Vec<String>,
+    /// The id of the script the user is looking at, if one is.
+    pub focused: Option<String>,
+}
+
+impl OpenScripts {
+    fn is_open(&self, id: &str) -> bool {
+        self.open.iter().any(|open| open == id) || self.is_focused(id)
+    }
+
+    fn is_focused(&self, id: &str) -> bool {
+        self.focused.as_deref() == Some(id)
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn list_scripts(store: &mut ScriptStore) -> Result<PineScriptsResult, McpError> {
+    list_scripts_with(store, &OpenScripts::default())
+}
+
+pub fn list_scripts_with(
+    store: &mut ScriptStore,
+    open: &OpenScripts,
+) -> Result<PineScriptsResult, McpError> {
     let scripts = store.all_scripts().map_err(store_error)?;
     let total = scripts.len();
     let infos = scripts
@@ -72,6 +100,8 @@ pub fn list_scripts(store: &mut ScriptStore) -> Result<PineScriptsResult, McpErr
                         compiled_at: iso8601(record.compiled_at_ms),
                     }),
                 source_hash: hash,
+                open_in_studio: open.is_open(&script.id),
+                focused: open.is_focused(&script.id),
             }
         })
         .collect();

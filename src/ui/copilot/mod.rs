@@ -7,6 +7,7 @@ use crate::model::copilot::{Effort, ModelOption, Pick, Reply, SessionSummary, Tr
 use crate::service::llm::LlmError;
 use crate::service::llm::report::ErrorReport;
 use crate::ui::icons::Icon;
+use crate::ui::kit::Tray;
 use crate::ui::{icons, kit, theme};
 use eframe::egui::{self, Align, Layout, Sense, Ui, vec2};
 
@@ -24,6 +25,8 @@ pub const DEFAULT_WIDTH: f32 = 400.0;
 
 const HEADER_HEIGHT: f32 = 38.0;
 const COMPOSER_HEIGHT: f32 = 132.0;
+/// What the box grows by while images wait in it.
+const ATTACHED_HEIGHT: f32 = 44.0;
 
 /// Something the pane has to tell the user instead of a reply.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -131,13 +134,19 @@ pub enum Action {
 }
 
 /// Draws the pane into the space `ui` has.
-pub fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>) -> Vec<Action> {
+pub fn show(ui: &mut Ui, draft: &mut String, tray: &mut Tray, view: &View<'_>) -> Vec<Action> {
     let mut actions = Vec::new();
     let full = ui.available_rect_before_wrap();
     ui.allocate_rect(full, Sense::hover());
     ui.painter().rect_filled(full, 0.0, theme::background());
     let header = egui::Rect::from_min_size(full.min, vec2(full.width(), HEADER_HEIGHT));
-    let input_top = (full.bottom() - COMPOSER_HEIGHT).max(header.bottom());
+    // The chips row, and the line of a refused image, make the box taller.
+    let attached = if tray.is_empty() && tray.error.is_none() {
+        0.0
+    } else {
+        ATTACHED_HEIGHT
+    };
+    let input_top = (full.bottom() - COMPOSER_HEIGHT - attached).max(header.bottom());
     let input = egui::Rect::from_min_max(egui::pos2(full.left(), input_top), full.right_bottom());
 
     header_bar(
@@ -191,7 +200,7 @@ pub fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>) -> Vec<Action> {
 
     let mut input_ui =
         ui.new_child(egui::UiBuilder::new().max_rect(input.shrink2(vec2(12.0, 6.0))));
-    composer::show(&mut input_ui, draft, view, &mut actions);
+    composer::show(&mut input_ui, draft, tray, full, view, &mut actions);
     actions
 }
 

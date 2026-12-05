@@ -5,6 +5,7 @@
 //! reasoning stream as deltas, a tool call arrives whole, and its result is matched to it by
 //! call id, never by position, so parallel calls cannot swap results.
 
+use crate::model::attachment::AttachmentRef;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -132,6 +133,12 @@ pub enum Part {
         #[serde(default)]
         ended_ms: Option<i64>,
     },
+    /// An image the user attached to a message. The bytes live in a file on disk (never synced),
+    /// named by the reference; a chat from another machine shows "Image not found".
+    Image {
+        id: u64,
+        image: AttachmentRef,
+    },
     /// A compaction marker: everything before it is replaced, for the model, by `summary`. Only
     /// in a message of its own ([Message::compaction]).
     Compaction {
@@ -245,6 +252,29 @@ impl Message {
             })
             .collect();
         texts.join("\n\n")
+    }
+
+    /// The images attached to this message, in order.
+    pub fn images(&self) -> Vec<&AttachmentRef> {
+        self.parts
+            .iter()
+            .filter_map(|part| match part {
+                Part::Image { image, .. } => Some(image),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// [Self::text] with each image named as `[image: name]` after it: for the title and the
+    /// summary, which never get bytes.
+    pub fn text_with_images(&self) -> String {
+        let mut pieces = Vec::new();
+        let text = self.text();
+        if !text.is_empty() {
+            pieces.push(text);
+        }
+        pieces.extend(self.images().iter().map(|image| image.placeholder()));
+        pieces.join("\n\n")
     }
 
     /// What a running message is doing when it has nothing else to show: the last paragraph of
@@ -426,6 +456,7 @@ impl Transcript {
                 | Part::Tool { id, .. }
                 | Part::Helper { id, .. }
                 | Part::Compaction { id, .. }
+                | Part::Image { id, .. }
                 | Part::Ask { id, .. }) = part;
                 next_id = next_id.max(*id);
             }
@@ -482,22 +513,53 @@ impl Transcript {
     }
 
     /// Adds what the user sent, with what the app adds for the model alone.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn push_user_with(&mut self, text: &str, hidden: Option<String>, now_ms: i64) {
+        self.push_user_images(text, hidden, Vec::new(), now_ms);
+    }
+
+    /// [Self::push_user_with], with images: their parts come before the text, which is left out
+    /// when it is empty and there are images.
+    pub fn push_user_images(
+        &mut self,
+        text: &str,
+        hidden: Option<String>,
+        images: Vec<AttachmentRef>,
+        now_ms: i64,
+    ) {
         let id = self.mint();
-        let part = Part::Text {
-            id: self.mint(),
-            text: text.to_owned(),
-        };
+        let mut parts = Vec::new();
+        for image in images {
+            parts.push(Part::Image {
+                id: self.mint(),
+                image,
+            });
+        }
+        if !text.trim().is_empty() || parts.is_empty() {
+            parts.push(Part::Text {
+                id: self.mint(),
+                text: text.to_owned(),
+            });
+        }
         self.messages.push(Message {
             id,
             role: Role::User,
-            parts: vec![part],
+            parts,
             created_ms: now_ms,
             completed_ms: Some(now_ms),
             status: Status::Done,
             model: None,
             hidden,
         });
+    }
+
+    /// The images of the user's latest message.
+    pub fn last_user_images(&self) -> Vec<AttachmentRef> {
+        self.messages
+            .iter()
+            .rfind(|message| message.role == Role::User)
+            .map(|message| message.images().into_iter().cloned().collect())
+            .unwrap_or_default()
     }
 
     /// What the app added for the model to the user's latest message, if anything.
@@ -549,6 +611,7 @@ impl Transcript {
                 Part::Reasoning { .. }
                 | Part::Compaction { .. }
                 | Part::Ask { .. }
+                | Part::Image { .. }
                 | Part::Tool { .. } => None,
             })
             .take(max)

@@ -6,13 +6,24 @@ use crate::model::copilot::{
     Effort, ModelOption, SLASH_COMMANDS, is_exact_command, main_models, model_label,
 };
 use crate::ui::icons::{self, Icon};
+use crate::ui::kit::Tray;
 use crate::ui::{kit, theme};
 use eframe::egui::{self, Align, FontId, Id, Layout, Margin, Rect, Sense, Ui, pos2, vec2};
 
 const INPUT_ID: &str = "copilot-input";
-pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &mut Vec<Action>) {
+pub(super) fn show(
+    ui: &mut Ui,
+    draft: &mut String,
+    tray: &mut Tray,
+    panel: Rect,
+    view: &View<'_>,
+    actions: &mut Vec<Action>,
+) {
     let running = view.running;
     let id = Id::new(INPUT_ID);
+    // Dropped files and a pasted image join the tray; the whole panel takes drops.
+    let in_box = ui.memory(|m| m.has_focus(id));
+    tray.intake(ui.ctx(), panel, in_box);
     // The pop-up's keys are taken before the text box can see them.
     let mut slash = kit::slash_keys(ui, draft, id, &SLASH_COMMANDS);
     // Enter sends; Shift+Enter adds a line. With the pop-up open and a half-typed command, Enter
@@ -24,7 +35,7 @@ pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &m
                 slash = None;
             }
             _ => {
-                if can_send(draft, view) {
+                if can_send(draft, tray, view) {
                     actions.push(Action::Send(draft.trim().to_owned()));
                 }
             }
@@ -32,7 +43,7 @@ pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &m
     }
     // While a request runs the message is queued; with an empty box, Send goes on with a queue
     // that was left waiting after a Stop or an error.
-    let sendable = can_send(draft, view);
+    let sendable = can_send(draft, tray, view);
     let focused = ui.memory(|m| m.has_focus(id));
     let frame = egui::Frame::new()
         .fill(theme::with_alpha(theme::editor_background(), 0.7))
@@ -48,6 +59,7 @@ pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &m
         .inner_margin(Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            tray.chips(ui);
             egui::ScrollArea::vertical()
                 .id_salt("copilot-input-scroll")
                 .max_height(44.0)
@@ -87,6 +99,7 @@ pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &m
                     if running && kit::sheet_button(ui, "Stop", false, true).clicked() {
                         actions.push(Action::Stop);
                     }
+                    tray.button(ui, true);
                 });
             });
         });
@@ -110,8 +123,13 @@ pub(super) fn show(ui: &mut Ui, draft: &mut String, view: &View<'_>, actions: &m
     );
 }
 
-fn can_send(draft: &str, view: &View<'_>) -> bool {
-    !draft.trim().is_empty() || (!view.running && !view.queue.is_empty())
+/// Text or images can go; not while an image is still being read. With an empty box and tray,
+/// Send goes on with a queue that was left waiting.
+fn can_send(draft: &str, tray: &Tray, view: &View<'_>) -> bool {
+    if tray.busy() {
+        return false;
+    }
+    !draft.trim().is_empty() || !tray.is_empty() || (!view.running && !view.queue.is_empty())
 }
 
 /// The model and effort buttons at the left of the bottom bar. Both are for a chat that is not

@@ -794,8 +794,13 @@ fn the_strip_gives_way_to_an_update_mark_only_while_there_is_one() {
         coverage: Default::default(),
     })));
     assert_eq!(quiet, none);
-    assert!(available.right() < none.right() - 40.0, "{available:?}");
-    assert_eq!(available.left(), none.left());
+    if SHOW_UPDATE_MARK {
+        assert!(available.right() < none.right() - 40.0, "{available:?}");
+        assert_eq!(available.left(), none.left());
+    } else {
+        // Fork: the mark is hidden, so the strip never gives way to it.
+        assert_eq!(available, none);
+    }
 }
 
 #[test]

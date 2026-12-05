@@ -215,7 +215,7 @@ fn parse_instance_id(raw: &str) -> Result<u64, CallToolResult> {
 impl DegenViewMcp {
     #[tool(
         name = "degenview_list_pine_scripts",
-        description = "List the Pine scripts in DegenView's Pine Studio: id, name, type (indicator, strategy, library), whether an unsaved draft exists, and the last compile status. No file paths are returned.",
+        description = "List the Pine scripts in DegenView's Pine Studio: id, name, type (indicator, strategy, library), whether an unsaved draft exists, and the last compile status. open_in_studio says a Pine Studio editor has the script open; focused says it is the script the user is looking at (\"my script\", \"this script\"). No file paths are returned.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -227,8 +227,9 @@ impl DegenViewMcp {
         &self,
         Caller(client): Caller,
     ) -> Result<Json<PineScriptsResult>, CallToolResult> {
-        self.pine_job(&client, Permission::PineScriptsList, |store| {
-            pine::list_scripts(store)
+        let open = self.shared.open_scripts();
+        self.pine_job(&client, Permission::PineScriptsList, move |store| {
+            pine::list_scripts_with(store, &open)
         })
         .await
         .map(Json)

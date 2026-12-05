@@ -24116,3 +24116,40 @@ msgstr "Pine Studio по умолчанию работает на последн
 #: src/pine_studio/drawer/properties.rs
 msgid "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count."
 msgstr "История загружается до этого дня (UTC), не более {max} баров. Пусто — загружается число из «Бары»."
+
+
+#: src/ui/kit/chat/attach.rs
+msgid "Attach image"
+msgstr "Прикрепить изображение"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Image not found"
+msgstr "Изображение не найдено"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Remove image"
+msgstr "Удалить изображение"
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is over 20 MB. Choose a smaller one."
+msgstr "Изображение больше 20 МБ. Выберите изображение поменьше."
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is still over 5 MB after shrinking."
+msgstr "Даже после уменьшения изображение больше 5 МБ."
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is too large."
+msgstr "Изображение слишком большое."
+
+#: src/ui/kit/chat/attach.rs
+msgid "The picture could not be saved, so the message was not sent."
+msgstr "Не удалось сохранить изображение, поэтому сообщение не отправлено."
+
+#: src/ui/kit/chat/attach.rs
+msgid "Too many images for one message."
+msgstr "Слишком много изображений для одного сообщения."
+
+#: src/ui/kit/chat/attach.rs
+msgid "Use PNG or JPEG."
+msgstr "Используйте PNG или JPEG."

@@ -313,9 +313,9 @@ fn the_lines_written_match_what_the_cli_was_captured_reading() {
         .collect();
     let parse = |line: String| serde_json::from_str::<Value>(&line).unwrap();
     assert_eq!(
-        parse(protocol::user_message(&[
+        parse(protocol::user_message(&[protocol::UserBlock::Text(
             "Write twelve sentences about candlestick charts, one per line.".to_owned()
-        ])),
+        )])),
         captured[1]
     );
     assert_eq!(parse(protocol::interrupt("int1")), captured[2]);
@@ -367,13 +367,15 @@ fn earlier_messages_are_replayed_as_text_and_the_last_is_its_own_block() {
     assert_eq!(
         blocks,
         [
-            "Conversation so far:\n\nHuman: What is RSI?\n\nAssistant: A momentum oscillator.\n\nHuman:",
-            "And MACD?"
+            text(
+                "Conversation so far:\n\nHuman: What is RSI?\n\nAssistant: A momentum oscillator.\n\nHuman:"
+            ),
+            text("And MACD?")
         ]
     );
     assert_eq!(
         history::user_blocks(&[ChatMessage::user("Hi")]).unwrap(),
-        ["Hi"]
+        [text("Hi")]
     );
     assert_eq!(history::user_blocks(&[]), None);
     let ends_with_assistant =
@@ -381,9 +383,41 @@ fn earlier_messages_are_replayed_as_text_and_the_last_is_its_own_block() {
     assert_eq!(
         ends_with_assistant,
         [
-            "Conversation so far:\n\nHuman: Hi\n\nAssistant: Hello\n\nHuman:",
-            "Continue from the conversation above."
+            text("Conversation so far:\n\nHuman: Hi\n\nAssistant: Hello\n\nHuman:"),
+            text("Continue from the conversation above.")
         ]
+    );
+}
+
+fn text(value: &str) -> protocol::UserBlock {
+    protocol::UserBlock::Text(value.to_owned())
+}
+
+#[test]
+fn an_image_only_last_message_is_an_image_block_and_no_empty_text_block() {
+    let image = crate::service::llm::sample_image("a.png");
+    let blocks = history::user_blocks(&[
+        ChatMessage::user_with("older", vec![crate::service::llm::sample_image("old.png")]),
+        ChatMessage::assistant("seen"),
+        ChatMessage::user_with("", vec![image.clone()]),
+    ])
+    .unwrap();
+    assert_eq!(
+        blocks,
+        [
+            text(
+                "Conversation so far:\n\nHuman: older\n[image: old.png]\n\nAssistant: seen\n\nHuman:"
+            ),
+            protocol::UserBlock::Image(image.clone()),
+        ]
+    );
+    let line: Value = serde_json::from_str(&protocol::user_message(&[protocol::UserBlock::Image(
+        image,
+    )]))
+    .unwrap();
+    assert_eq!(
+        line["message"]["content"],
+        json!([{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AQID"}}])
     );
 }
 
@@ -936,10 +970,12 @@ fn a_continued_turn_adds_the_resume_flag_last() {
 fn a_continued_turn_sends_only_the_last_message() {
     let turn = resume_turn(Some("abc"));
     let resumed = history::user_blocks(sent(&turn.messages, true)).unwrap();
-    assert_eq!(resumed, ["What was the code word?"]);
+    assert_eq!(resumed, [text("What was the code word?")]);
     let replayed = history::user_blocks(sent(&turn.messages, false)).unwrap();
     assert_eq!(replayed.len(), 2);
-    assert!(replayed[0].contains("Remember the code word zebra."));
+    assert!(
+        matches!(&replayed[0], protocol::UserBlock::Text(t) if t.contains("Remember the code word zebra."))
+    );
 }
 
 #[test]

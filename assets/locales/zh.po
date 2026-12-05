@@ -22217,3 +22217,40 @@ msgstr "除非另行设置，Pine Studio 只运行最近 {count} 根K线。将�
 #: src/pine_studio/drawer/properties.rs
 msgid "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count."
 msgstr "历史数据加载到这一天（UTC），最多 {max} 根K线。留空则按“美国线”数量加载。"
+
+
+#: src/ui/kit/chat/attach.rs
+msgid "Attach image"
+msgstr "附加图片"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Image not found"
+msgstr "未找到图片"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Remove image"
+msgstr "移除图片"
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is over 20 MB. Choose a smaller one."
+msgstr "图片超过 20 MB。请选择更小的图片。"
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is still over 5 MB after shrinking."
+msgstr "缩小后图片仍超过 5 MB。"
+
+#: src/ui/kit/chat/attach.rs
+msgid "That picture is too large."
+msgstr "图片太大。"
+
+#: src/ui/kit/chat/attach.rs
+msgid "The picture could not be saved, so the message was not sent."
+msgstr "无法保存图片，因此消息未发送。"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Too many images for one message."
+msgstr "一条消息中的图片过多。"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Use PNG or JPEG."
+msgstr "请使用 PNG 或 JPEG。"

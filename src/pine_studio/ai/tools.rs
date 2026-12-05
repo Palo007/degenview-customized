@@ -136,7 +136,7 @@ struct Tool {
     kind: Kind,
 }
 
-const TOOLS: [Tool; 11] = [
+const TOOLS: [Tool; 14] = [
     Tool {
         name: "read_script",
         kind: Kind::Read,
@@ -147,6 +147,18 @@ const TOOLS: [Tool; 11] = [
     },
     Tool {
         name: "find_in_script",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "list_saved_scripts",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "read_saved_script",
+        kind: Kind::Read,
+    },
+    Tool {
+        name: "find_in_saved_script",
         kind: Kind::Read,
     },
     Tool {
@@ -191,6 +203,18 @@ fn allowed(tool: &Tool, mode: Mode) -> bool {
     }
 }
 
+/// A script of the library as it was saved, for the tools that read other scripts. A copy taken
+/// when the request is sent, so the worker never touches the store.
+#[derive(Clone, Debug)]
+pub struct SavedScript {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub source: String,
+    /// The script the request is about. Its saved text may differ from the draft.
+    pub open: bool,
+}
+
 /// The tools of one request, and the draft they work on.
 #[derive(Clone)]
 pub struct ToolBox {
@@ -201,6 +225,8 @@ pub struct ToolBox {
     backtest: Arc<BacktestTool>,
     /// The stored runs of the open script; none in tests, the gallery and with no script.
     history: Option<HistoryLink>,
+    /// The saved scripts, read-only; none in tests and the gallery.
+    library: Arc<Vec<SavedScript>>,
 }
 
 impl ToolBox {
@@ -212,7 +238,14 @@ impl ToolBox {
             profile: Arc::new(ProfileTool::new(None)),
             backtest: Arc::new(BacktestTool::new(None)),
             history: None,
+            library: Arc::new(Vec::new()),
         }
+    }
+
+    /// Lets the saved-script tools read these scripts, as saved. They never change one.
+    pub fn with_library(mut self, scripts: Vec<SavedScript>) -> Self {
+        self.library = Arc::new(scripts);
+        self
     }
 
     /// Lets `run_history` read the open script's stored runs.
@@ -266,6 +299,15 @@ impl ToolBox {
                 Some(query) => format!("Searching for {}", shortened(query)),
                 None => "Searching the script".to_owned(),
             },
+            "list_saved_scripts" => "Listing the saved scripts".to_owned(),
+            "read_saved_script" => match string_arg(&call.input, "script") {
+                Some(script) => format!("Reading {}", shortened(script)),
+                None => "Reading a saved script".to_owned(),
+            },
+            "find_in_saved_script" => match string_arg(&call.input, "query") {
+                Some(query) => format!("Searching a saved script for {}", shortened(query)),
+                None => "Searching a saved script".to_owned(),
+            },
             "compile" => tr!("Compiling the draft").to_owned(),
             "profile" => tr!("Profiling the draft").to_owned(),
             "backtest" => "Backtesting the draft".to_owned(),
@@ -317,6 +359,9 @@ impl ToolBox {
             "read_script" => self.read(&call.input),
             "outline_script" => self.outline_draft(),
             "find_in_script" => self.find(&call.input),
+            "list_saved_scripts" => self.list_saved(),
+            "read_saved_script" => self.read_saved(&call.input),
+            "find_in_saved_script" => self.find_saved(&call.input),
             "compile" => self.compile_draft(),
             "profile" => self.profile_draft(cancel),
             "backtest" => self.backtest_draft(&call.input, cancel),
@@ -371,6 +416,186 @@ impl ToolBox {
         } else {
             tr!("Read lines {start}–{end}", start = start, end = end)
         };
+        Outcome::ok(out, summary)
+    }
+
+    /// The saved scripts, one line each, the open one marked.
+    fn list_saved(&self) -> Outcome {
+        if self.library.is_empty() {
+            return Outcome::ok(
+                "There are no saved scripts to read.".to_owned(),
+                "Listed the saved scripts \u{b7} none".to_owned(),
+            );
+        }
+        let mut out = format!("{} saved scripts:\n", self.library.len());
+        for script in self.library.iter() {
+            out.push_str(&format!(
+                "- id {} \u{b7} {} \u{b7} {} \u{b7} {} lines{}\n",
+                script.id,
+                script.name,
+                script.kind,
+                script.source.lines().count(),
+                if script.open { " (open)" } else { "" }
+            ));
+        }
+        out.push_str("Saved text only; the open script's unsaved changes are in the draft.\n");
+        Outcome::ok(
+            out,
+            format!("Listed the saved scripts \u{b7} {}", self.library.len()),
+        )
+    }
+
+    /// The saved script a call names, by id or by exact name, or the error to give the model.
+    #[allow(clippy::result_large_err)] // The error is the tool's answer, built once per call.
+    fn saved_by(&self, input: &Value) -> Result<&SavedScript, Outcome> {
+        let Some(wanted) = string_arg(input, "script").map(str::trim) else {
+            return Err(Outcome::error(
+                "`script` is needed: the id or the exact name of a saved script. Call `list_saved_scripts`.",
+            ));
+        };
+        if let Some(script) = self.library.iter().find(|script| script.id == wanted) {
+            return Ok(script);
+        }
+        let named: Vec<&SavedScript> = self
+            .library
+            .iter()
+            .filter(|script| script.name == wanted)
+            .collect();
+        match named.as_slice() {
+            [one] => Ok(one),
+            [] => {
+                let names: Vec<String> = self
+                    .library
+                    .iter()
+                    .map(|script| format!("`{}`", script.name))
+                    .collect();
+                Err(Outcome::error(format!(
+                    "No saved script has the id or name `{wanted}`. Saved scripts: {}.",
+                    if names.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        names.join(", ")
+                    }
+                )))
+            }
+            many => {
+                let ids: Vec<&str> = many.iter().map(|script| script.id.as_str()).collect();
+                Err(Outcome::error(format!(
+                    "{} saved scripts are named `{wanted}`. Use one of their ids: {}.",
+                    many.len(),
+                    ids.join(", ")
+                )))
+            }
+        }
+    }
+
+    /// Lines of a saved script, numbered like `read_script`.
+    fn read_saved(&self, input: &Value) -> Outcome {
+        let script = match self.saved_by(input) {
+            Ok(script) => script,
+            Err(outcome) => return outcome,
+        };
+        let text = normalize(&script.source);
+        let lines: Vec<&str> = text.lines().collect();
+        let total = lines.len();
+        if total == 0 {
+            return Outcome::ok(
+                format!("The saved script `{}` is empty.", script.name),
+                format!("Read {} \u{b7} empty", shortened(&script.name)),
+            );
+        }
+        let start = line_arg(input, "start").unwrap_or(1);
+        if start == 0 || start > total {
+            return Outcome::error(format!(
+                "Line {start} is outside `{}`, which has {total} lines.",
+                script.name
+            ));
+        }
+        let limit = start + MAX_READ_LINES - 1;
+        let end = line_arg(input, "end")
+            .unwrap_or(total)
+            .min(total)
+            .min(limit);
+        if end < start {
+            return Outcome::error(format!("`end` ({end}) is before `start` ({start})."));
+        }
+        let mut out = format!(
+            "Lines {start}\u{2013}{end} of {total} of the saved script `{}` (read-only, as saved):\n",
+            script.name
+        );
+        for (index, line) in lines[start - 1..end].iter().enumerate() {
+            out.push_str(&format!("{}: {line}\n", start + index));
+        }
+        if end < total && line_arg(input, "end").is_none_or(|asked| asked > end) {
+            out.push_str(&format!(
+                "(Stopped at line {end}; call again with `start` {} for more.)\n",
+                end + 1
+            ));
+        }
+        Outcome::ok(
+            out,
+            format!(
+                "Read {} \u{b7} lines {start}\u{2013}{end}",
+                shortened(&script.name)
+            ),
+        )
+    }
+
+    /// The lines of a saved script that hold `query`.
+    fn find_saved(&self, input: &Value) -> Outcome {
+        let script = match self.saved_by(input) {
+            Ok(script) => script,
+            Err(outcome) => return outcome,
+        };
+        let Some(query) = string_arg(input, "query") else {
+            return Outcome::error("`find_in_saved_script` needs `query`, a string.");
+        };
+        if query.is_empty() || query.contains('\n') {
+            return Outcome::error("`query` must be some text on a single line.");
+        }
+        let shown = line_arg(input, "max")
+            .unwrap_or(DEFAULT_FIND_LINES)
+            .clamp(1, MAX_FIND_LINES);
+        let text = normalize(&script.source);
+        let found: Vec<(usize, &str)> = text
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.contains(query))
+            .map(|(index, line)| (index + 1, line))
+            .collect();
+        let summary = format!(
+            "Searched {} for {} \u{b7} {} match{}",
+            shortened(&script.name),
+            shortened(query),
+            found.len(),
+            if found.len() == 1 { "" } else { "es" }
+        );
+        if found.is_empty() {
+            return Outcome::ok(
+                format!(
+                    "No line of the saved script `{}` contains `{query}`.",
+                    script.name
+                ),
+                summary,
+            );
+        }
+        let mut out = format!(
+            "{} line{} of the saved script `{}` contain `{query}`:\n",
+            found.len(),
+            if found.len() == 1 { "" } else { "s" },
+            script.name
+        );
+        for (number, line) in found.iter().take(shown) {
+            out.push_str(&format!(
+                "{number}: {}\n",
+                shortened_to(line.trim_end(), MAX_FOUND_LINE_CHARS)
+            ));
+        }
+        if found.len() > shown {
+            out.push_str(&format!(
+                "(Showing the first {shown}; narrow the query, or pass a larger `max` up to {MAX_FIND_LINES}.)\n"
+            ));
+        }
         Outcome::ok(out, summary)
     }
 
@@ -784,6 +1009,32 @@ numbers and how many lines match in all. Use it to find where a name is defined 
                 "max": {"type": "integer", "description": "Most lines to list. Default 40, at most 80."},
             }, "required": ["query"]}),
         ),
+        "list_saved_scripts" => (
+            "Lists the user's saved scripts: id, name, type and line count, the open script marked \
+\"(open)\". Read-only, and only the saved text: never another script's unsaved draft. To change a \
+script the user must open it; you can only change the draft of the open script. Takes no arguments.",
+            json!({"type": "object", "properties": {}}),
+        ),
+        "read_saved_script" => (
+            "Reads lines of another saved script, with line numbers, to reuse its code. Read-only, and \
+only the saved text: never another script's unsaved draft. You cannot change it; to change a script \
+the user must open it. With no `start` it reads from line 1 (at most 400 lines at a time).",
+            json!({"type": "object", "properties": {
+                "script": {"type": "string", "description": "The id or the exact name of a saved script."},
+                "start": {"type": "integer", "description": "First line, counting from 1."},
+                "end": {"type": "integer", "description": "Last line, inclusive."},
+            }, "required": ["script"]}),
+        ),
+        "find_in_saved_script" => (
+            "Lists the lines of another saved script that contain some text (exact, case-sensitive), \
+with their line numbers. Read-only, and only the saved text: never another script's unsaved draft. \
+You cannot change it; to change a script the user must open it.",
+            json!({"type": "object", "properties": {
+                "script": {"type": "string", "description": "The id or the exact name of a saved script."},
+                "query": {"type": "string", "description": "The text to look for, on one line."},
+                "max": {"type": "integer", "description": "Most lines to list. Default 40, at most 80."},
+            }, "required": ["script", "query"]}),
+        ),
         "compile" => (
             "Compiles the draft and lists its errors and warnings. Takes no arguments.",
             json!({"type": "object", "properties": {}}),
@@ -956,6 +1207,90 @@ mod tests {
         ToolBox::new(Mode::Edit, SCRIPT, clean)
     }
 
+    fn library_box(mode: Mode) -> ToolBox {
+        let saved = |id: &str, name: &str, source: &str, open: bool| SavedScript {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind: "Indicator".to_owned(),
+            source: source.to_owned(),
+            open,
+        };
+        ToolBox::new(mode, SCRIPT, clean).with_library(vec![
+            saved("id-a", "Alpha", "one\ntwo\nthree\n", true),
+            saved("id-b", "Beta", "len = 14\nplot(close)\n", false),
+            saved("id-c", "Twin", "first\n", false),
+            saved("id-d", "Twin", "second\n", false),
+        ])
+    }
+
+    #[test]
+    fn the_list_of_saved_scripts_marks_the_open_one() {
+        let out = library_box(Mode::Ask).run_for_test(&call("list_saved_scripts", json!({})));
+        assert!(!out.is_error, "{}", out.content);
+        assert!(
+            out.content
+                .contains("id-a \u{b7} Alpha \u{b7} Indicator \u{b7} 3 lines (open)")
+        );
+        assert!(
+            out.content
+                .contains("id-b \u{b7} Beta \u{b7} Indicator \u{b7} 2 lines\n")
+        );
+    }
+
+    #[test]
+    fn a_saved_script_is_read_by_name_and_by_id() {
+        let tools = library_box(Mode::Ask);
+        for wanted in ["Beta", "id-b"] {
+            let out = tools.run_for_test(&call("read_saved_script", json!({"script": wanted})));
+            assert!(!out.is_error, "{}", out.content);
+            assert!(out.content.contains("2: plot(close)"), "{}", out.content);
+        }
+    }
+
+    #[test]
+    fn a_name_two_scripts_share_is_an_error_that_lists_their_ids() {
+        let tools = library_box(Mode::Ask);
+        let out = tools.run_for_test(&call("read_saved_script", json!({"script": "Twin"})));
+        assert!(out.is_error);
+        assert!(out.content.contains("id-c") && out.content.contains("id-d"));
+        let out = tools.run_for_test(&call("read_saved_script", json!({"script": "Nope"})));
+        assert!(out.is_error);
+        assert!(out.content.contains("`Alpha`") && out.content.contains("`Beta`"));
+    }
+
+    #[test]
+    fn a_range_of_a_saved_script_can_be_read_and_searched() {
+        let tools = library_box(Mode::Ask);
+        let out = tools.run_for_test(&call(
+            "read_saved_script",
+            json!({"script": "Alpha", "start": 2, "end": 3}),
+        ));
+        assert!(out.content.contains("2: two") && out.content.contains("3: three"));
+        assert!(!out.content.contains("1: one"));
+        let out = tools.run_for_test(&call(
+            "find_in_saved_script",
+            json!({"script": "id-b", "query": "close"}),
+        ));
+        assert!(out.content.contains("2: plot(close)"), "{}", out.content);
+    }
+
+    #[test]
+    fn every_mode_has_the_saved_script_tools() {
+        for mode in [Mode::Ask, Mode::Plan, Mode::Edit] {
+            let tools = library_box(mode);
+            let names: Vec<String> = tools.specs().into_iter().map(|spec| spec.name).collect();
+            for name in [
+                "list_saved_scripts",
+                "read_saved_script",
+                "find_in_saved_script",
+            ] {
+                assert!(names.contains(&name.to_owned()), "{mode:?} {name}");
+            }
+            let out = tools.run_for_test(&call("list_saved_scripts", json!({})));
+            assert!(!out.is_error, "{mode:?}");
+        }
+    }
+
     #[test]
     fn ask_has_the_reading_tools_and_edit_adds_the_writing_ones() {
         let names = |mode| {
@@ -969,6 +1304,9 @@ mod tests {
             "read_script",
             "outline_script",
             "find_in_script",
+            "list_saved_scripts",
+            "read_saved_script",
+            "find_in_saved_script",
             "compile",
             "profile",
             "backtest",
@@ -1267,9 +1605,14 @@ mod tests {
         assert!(outcome.content.contains("not valid JSON"));
         let unknown = tools.run_for_test(&call("run_the_markets", json!({})));
         assert!(unknown.is_error);
-        assert!(unknown.content.contains(
-            "read_script, outline_script, find_in_script, compile, profile, backtest, optimize, run_history, edit_script"
-        ));
+        for name in [
+            "read_script",
+            "edit_script",
+            "list_saved_scripts",
+            "read_saved_script",
+        ] {
+            assert!(unknown.content.contains(name), "{}", unknown.content);
+        }
     }
 
     #[test]

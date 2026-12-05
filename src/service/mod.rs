@@ -1,6 +1,7 @@
 pub mod alert;
 pub mod annotation;
 pub mod archive;
+pub mod attachment;
 pub mod cache;
 pub mod depth;
 pub mod discovery;

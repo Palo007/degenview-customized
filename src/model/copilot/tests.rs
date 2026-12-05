@@ -442,7 +442,8 @@ fn part_ids_are_unique() {
             | Part::Tool { id, .. }
             | Part::Helper { id, .. }
             | Part::Compaction { id, .. }
-            | Part::Ask { id, .. } => *id,
+            | Part::Ask { id, .. }
+            | Part::Image { id, .. } => *id,
         })
         .collect();
     let count = ids.len();

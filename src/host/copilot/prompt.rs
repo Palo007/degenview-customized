@@ -66,7 +66,10 @@ and removing an instance (degenview_remove_pine_instance) wait for the user. Rem
 added in this chat, and only when the user asked. The report may be missing while the chart still \
 computes: read it again, and say so when there is none. Quote only the numbers \
 degenview_get_pine_report returns (net profit, profit factor, max drawdown, closed trades, win \
-rate) and never a number from memory. Always show the settings and inputs the run used (market, \
+rate) and never a number from memory. To reuse logic from script X in script Y: read both, write Y's draft with \
+degenview_update_pine_script, compile it, tell the user what changed, then ask to save. Never \
+change X. \"My script\" or \"this script\" means the focused one (open_in_studio and focused in \
+degenview_list_pine_scripts). Always show the settings and inputs the run used (market, \
 timeframe, bar count, initial capital, order size, commission, slippage, inputs). Warn about \
 overfitting (many inputs tuned to one stretch of history), too few trades (under about 30 closed \
 trades prove little) and about lookahead or repainting (request.security without \

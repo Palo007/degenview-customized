@@ -890,11 +890,13 @@ fn gallery_of_the_chat_features() {
             scene.rig.manager.ai.queue = vec![
                 super::Queued {
                     text: "and plot the average".to_owned(),
+                    images: Vec::new(),
                     mode: Mode::Edit,
                 },
                 super::Queued {
                     text: "then add an alert for the cross, with a message that says which side it crossed from"
                         .to_owned(),
+                    images: Vec::new(),
                     mode: Mode::Edit,
                 },
             ];

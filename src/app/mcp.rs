@@ -172,6 +172,7 @@ impl DegenViewApp {
         if requests.len() == REQUESTS_PER_FRAME {
             ctx.request_repaint();
         }
+        self.publish_open_scripts(&shared);
         for request in requests {
             let client_id = request.client_id.clone();
             request.run(&shared, |command, origin| {
@@ -184,6 +185,23 @@ impl DegenViewApp {
             self.announce_questions(ctx, &fresh);
         }
         self.show_ghosts();
+    }
+
+    /// Tells the MCP server which scripts the Pine Studio editors have open, and which one the
+    /// user is looking at (the open script of the focused tab), for the script list.
+    fn publish_open_scripts(&self, shared: &McpShared) {
+        let focused_tab = self.tabs.focused_tab();
+        let mut open = crate::mcp::pine::OpenScripts::default();
+        self.tabs.find_in_pine_studios(|studio| {
+            if let Some(id) = studio.open_id() {
+                if studio.id() == focused_tab {
+                    open.focused = Some(id.to_owned());
+                }
+                open.open.push(id.to_owned());
+            }
+            None::<()>
+        });
+        shared.publish_open_scripts(open);
     }
 
     /// Puts what the open questions would draw on the charts they name, and takes it off when

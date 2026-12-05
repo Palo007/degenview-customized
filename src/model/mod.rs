@@ -1,6 +1,7 @@
 pub mod alert;
 pub mod analysis;
 pub mod annotation;
+pub mod attachment;
 pub mod broker;
 pub mod changelog;
 pub mod chart;

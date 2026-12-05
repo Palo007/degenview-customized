@@ -169,6 +169,9 @@ pub struct McpShared {
     /// Whether the listener is the private one that only serves the co-pilot's credentials (the
     /// user's own server is off). The user's clients are refused on it like unknown tokens.
     sessions_only: AtomicBool,
+    /// Which scripts the Pine Studio editors have open, published by the app each frame. The
+    /// script list reads it off the app thread.
+    open_scripts: Mutex<crate::mcp::pine::OpenScripts>,
 }
 
 impl McpShared {
@@ -200,6 +203,7 @@ impl McpShared {
             approvals: Default::default(),
             bind_loopback: AtomicBool::new(true),
             sessions_only: AtomicBool::new(false),
+            open_scripts: Mutex::new(Default::default()),
         })
     }
 
@@ -475,6 +479,19 @@ impl McpShared {
         let owner = self.next_quote_owner.fetch_add(1, Ordering::AcqRel);
         access.coordinator.set_demand(owner, instruments, true);
         QuoteLease { access, owner }
+    }
+
+    /// Records which scripts the editors have open. Does nothing when it is what is held.
+    pub fn publish_open_scripts(&self, open: crate::mcp::pine::OpenScripts) {
+        let mut held = lock(&self.open_scripts);
+        if *held != open {
+            *held = open;
+        }
+    }
+
+    /// The scripts the editors had open at the last frame.
+    pub fn open_scripts(&self) -> crate::mcp::pine::OpenScripts {
+        lock(&self.open_scripts).clone()
     }
 
     pub fn script_store(&self) -> Option<ScriptStore> {

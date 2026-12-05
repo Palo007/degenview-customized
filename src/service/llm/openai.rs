@@ -2,7 +2,9 @@
 //! Groq, ...) copy. Request building and stream decoding are pure; `HttpProvider` does the I/O.
 
 use super::sse::Event;
-use super::{ChatMessage, ChatRequest, Decoder, LlmError, Role, Step, ToolCall, WireRequest};
+use super::{
+    ChatMessage, ChatRequest, Decoder, LlmError, Role, Step, ToolCall, WireRequest, limit_images,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -20,7 +22,7 @@ pub fn build(
     request: &ChatRequest,
 ) -> WireRequest {
     let mut messages = vec![json!({"role": "system", "content": request.system})];
-    for message in &request.messages {
+    for message in &limit_images(&request.messages) {
         push_message(&mut messages, message);
     }
     let limit_field = match flavor {
@@ -75,6 +77,18 @@ fn push_message(out: &mut Vec<Value>, message: &ChatMessage) {
         Role::User => "user",
         Role::Assistant => "assistant",
     };
+    if message.tool_calls.is_empty() && !message.images.is_empty() {
+        let mut parts = Vec::new();
+        if !message.content.is_empty() {
+            parts.push(json!({"type": "text", "text": message.content}));
+        }
+        for image in &message.images {
+            let url = format!("data:{};base64,{}", image.meta.media_type, image.base64());
+            parts.push(json!({"type": "image_url", "image_url": {"url": url}}));
+        }
+        out.push(json!({"role": role, "content": parts}));
+        return;
+    }
     if message.tool_calls.is_empty() {
         out.push(json!({"role": role, "content": message.content}));
         return;
@@ -233,6 +247,24 @@ mod tests {
             name: None,
             data: data.to_owned(),
         })
+    }
+
+    #[test]
+    fn a_user_message_with_an_image_sends_text_then_an_image_url() {
+        let mut request = request();
+        request.messages = vec![ChatMessage::user_with(
+            "look",
+            vec![crate::service::llm::sample_image("a.png")],
+        )];
+        let wire = build(Flavor::OpenAi, "https://x", Some("k"), &request);
+        let body: Value = serde_json::from_slice(&wire.body).unwrap();
+        assert_eq!(
+            body["messages"][1],
+            json!({"role": "user", "content": [
+                {"type": "text", "text": "look"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AQID"}},
+            ]})
+        );
     }
 
     #[test]

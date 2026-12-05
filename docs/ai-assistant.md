@@ -483,6 +483,10 @@ summary (counts, whether it compiles, up to three changes) with **Review changes
   window.
 - **Saved chats**: see "Chats in the Pine panel" below.
 
+### Other saved scripts and images
+
+The assistant has read-only tools for the other saved scripts: `list_saved_scripts`, `read_saved_script` and `find_in_saved_script`. It changes only the open script. A message can carry pictures (paperclip, drag-and-drop, Ctrl+V; up to 4, long side 1568 px, 5 MB each, saved in `<data dir>/attachments`, not synced). See `docs/copilot.md`, "Images".
+
 ## Chats in the Pine panel
 
 The Pine Studio assistant keeps several chats per script, as the chart co-pilot does per tab

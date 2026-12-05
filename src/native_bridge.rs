@@ -1104,6 +1104,30 @@ pub fn primary_button_down() -> Option<bool> {
     Some(unsafe { GetAsyncKeyState(VK_LBUTTON) } < 0)
 }
 
+/// Whether the paste keys (Ctrl+V or Shift+Insert) are held right now. The windowing layer
+/// turns those keys into a paste event only when the clipboard holds text, so a screenshot on
+/// the clipboard gives the app no event at all; this asks Windows directly.
+#[cfg(windows)]
+pub fn paste_keys_down() -> bool {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetAsyncKeyState(key: i32) -> i16;
+    }
+    const VK_SHIFT: i32 = 0x10;
+    const VK_CONTROL: i32 = 0x11;
+    const VK_INSERT: i32 = 0x2D;
+    const VK_V: i32 = 0x56;
+    // SAFETY: a plain query of global key state. The top bit means "down now".
+    let down = |key| unsafe { GetAsyncKeyState(key) } < 0;
+    (down(VK_CONTROL) && down(VK_V)) || (down(VK_SHIFT) && down(VK_INSERT))
+}
+
+/// Elsewhere the paste key is read from egui's own key events.
+#[cfg(not(windows))]
+pub fn paste_keys_down() -> bool {
+    false
+}
+
 #[cfg(target_os = "linux")]
 pub fn primary_button_down() -> Option<bool> {
     x11_pointer(1.0).map(|(_, down)| down)
@@ -1177,7 +1201,19 @@ pub fn clipboard_picture() -> Option<Vec<u8>> {
 
 #[cfg(not(target_os = "macos"))]
 pub fn clipboard_picture() -> Option<Vec<u8>> {
-    None
+    let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
+    png_from_rgba(image.width, image.height, image.bytes.into_owned())
+}
+
+/// RGBA pixels (as the clipboard gives them) as PNG bytes. `None` when the sizes do not fit.
+#[cfg(not(target_os = "macos"))]
+fn png_from_rgba(width: usize, height: usize, rgba: Vec<u8>) -> Option<Vec<u8>> {
+    let image = image::RgbaImage::from_raw(width.try_into().ok()?, height.try_into().ok()?, rgba)?;
+    let mut out = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .ok()?;
+    Some(out)
 }
 
 #[cfg(target_os = "macos")]
@@ -1420,5 +1456,23 @@ mod menu_title_tests {
             let title = menu_titles::item("terminate:").unwrap_or_default();
             assert!(title.contains("DegenView"), "{title}");
         });
+    }
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod clipboard_picture_tests {
+    use super::*;
+
+    #[test]
+    fn clipboard_pixels_become_a_png_of_the_same_size() {
+        let png = png_from_rgba(2, 3, vec![255; 2 * 3 * 4]).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        let decoded = image::load_from_memory(&png).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (2, 3));
+    }
+
+    #[test]
+    fn clipboard_pixels_of_the_wrong_length_give_nothing() {
+        assert!(png_from_rgba(2, 3, vec![0; 5]).is_none());
     }
 }

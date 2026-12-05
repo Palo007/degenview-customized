@@ -12,7 +12,7 @@ pub fn point(turns: &[Turn]) -> Option<usize> {
     let kinds: Vec<TurnKind> = turns
         .iter()
         .map(|turn| match turn {
-            Turn::User(_) => TurnKind::User,
+            Turn::User(_) | Turn::UserWith { .. } => TurnKind::User,
             Turn::Assistant { .. } | Turn::Interrupted { .. } => TurnKind::Reply,
             Turn::Summary(_) => TurnKind::Marker,
         })

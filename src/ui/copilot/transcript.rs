@@ -3,6 +3,7 @@
 
 use super::pine_cards;
 use super::{Action, Approval, Choice, Notice, View};
+use crate::model::attachment::Attachment;
 use crate::model::copilot::pine;
 use crate::model::copilot::usage::format_tokens;
 use crate::model::copilot::{Message, Part, Role, Status, ToolState, model_title};
@@ -34,7 +35,11 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<Action>) {
                 match message.role {
                     Role::User => {
                         ui.with_layout(Layout::top_down(Align::Max), |ui| {
-                            kit::user_bubble(ui, &message.text());
+                            images_row(ui, message);
+                            let text = message.text();
+                            if !text.is_empty() || message.images().is_empty() {
+                                kit::user_bubble(ui, &text);
+                            }
                         });
                     }
                     Role::Assistant => assistant(ui, message, view.now_ms, actions),
@@ -61,7 +66,12 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<Action>) {
                 thinking_row(ui, "Summarising the earlier messages");
             }
             for (index, text) in view.queue.iter().enumerate() {
-                if kit::queued_bubble(ui, text, !view.running) {
+                let shown = if text.is_empty() {
+                    "[image]"
+                } else {
+                    text.as_str()
+                };
+                if kit::queued_bubble(ui, shown, !view.running) {
                     actions.push(Action::Unqueue(index));
                 }
             }
@@ -142,6 +152,50 @@ pub(super) fn sentence(action: &str) -> String {
     chars.next().map_or_else(String::new, |first| {
         first.to_lowercase().chain(chars).collect()
     })
+}
+
+/// The side of a thumbnail in a sent message.
+const THUMB: f32 = 96.0;
+
+/// The images of a user message as thumbnails, above its bubble. A file that is gone (or was
+/// never on this machine) is a small grey box. Each image is read once and kept for the frames
+/// after, so the disk is not touched while drawing.
+fn images_row(ui: &mut Ui, message: &Message) {
+    let images = message.images();
+    if images.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        for image in images {
+            let key = Id::new(("copilot-image", &image.id));
+            let cached: Option<Option<Attachment>> = ui.ctx().data(|d| d.get_temp(key));
+            let loaded = cached.unwrap_or_else(|| {
+                let found = crate::service::attachment::dir()
+                    .and_then(|dir| crate::service::attachment::load(&dir, image).ok());
+                ui.ctx().data_mut(|d| d.insert_temp(key, found.clone()));
+                found
+            });
+            match loaded {
+                Some(attachment) => {
+                    kit::thumbnail(ui, &attachment, THUMB);
+                }
+                None => missing_image(ui),
+            }
+        }
+    });
+}
+
+fn missing_image(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(THUMB * 0.75, THUMB * 0.5), Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 6.0, theme::with_alpha(theme::text_tertiary(), 0.18));
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "Image not found",
+        egui::FontId::proportional(kit::size::CAPTION),
+        theme::text_tertiary(),
+    );
 }
 
 fn assistant(ui: &mut Ui, message: &Message, now_ms: i64, actions: &mut Vec<Action>) {
@@ -241,7 +295,9 @@ fn working_block(ui: &mut Ui, id: Id, message: &Message, now_ms: i64) {
                         ..
                     } => tool_card(ui, Id::new(("copilot-tool", *part_id)), name, input, state),
                     Part::Helper { .. } => helper_card(ui, part, trace, now_ms),
-                    Part::Compaction { .. } | Part::Ask { reply: None, .. } => {}
+                    Part::Compaction { .. }
+                    | Part::Image { .. }
+                    | Part::Ask { reply: None, .. } => {}
                     Part::Ask {
                         questions,
                         reply: Some(reply),

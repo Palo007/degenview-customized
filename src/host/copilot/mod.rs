@@ -4,6 +4,7 @@
 
 use crate::mcp::session::SessionOptions;
 use crate::mcp::state::McpShared;
+use crate::model::attachment::{Attachment, AttachmentRef};
 use crate::model::copilot::{
     AgentEvent, Message, Part, Reply, Role, SUMMARY_PREFIX, Status, Transcript,
 };
@@ -245,12 +246,34 @@ pub fn turn(transcript: &Transcript, model: String, context: Option<&ChartContex
 /// failed answers are left out, and neighbours of one role are joined, as providers want turns to
 /// alternate.
 pub fn chat_messages(transcript: &Transcript) -> Vec<ChatMessage> {
-    replay(transcript.messages())
+    replay_with(transcript.messages(), Some(&load_from_disk))
 }
+
+/// Reads a saved image back from the images folder.
+fn load_from_disk(image: &AttachmentRef) -> std::io::Result<Attachment> {
+    let dir = crate::service::attachment::dir()
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
+    crate::service::attachment::load(&dir, image)
+}
+
+/// How many of the latest user messages with images still send the pictures; older ones are
+/// named in words.
+pub const IMAGE_MESSAGES: usize = 2;
+
+/// Loads the bytes of a saved image.
+pub type ImageLoader<'a> = &'a dyn Fn(&AttachmentRef) -> std::io::Result<Attachment>;
 
 /// What the model is told of `all`. Everything up to the latest compaction marker is replaced by
 /// its summary, a message of its own; the rest is replayed as it was said.
 pub fn replay(all: &[Message]) -> Vec<ChatMessage> {
+    replay_with(all, None)
+}
+
+/// [replay], with the images of the last [IMAGE_MESSAGES] user messages that have any loaded by
+/// `load`. Every other image, and one that cannot be read, is a line of text: `[image: name]`
+/// (`[image: name — file missing]` for a missing file). Without `load` all are text, which is
+/// what the summary, the title and the resume check read.
+pub fn replay_with(all: &[Message], load: Option<ImageLoader<'_>>) -> Vec<ChatMessage> {
     let mut messages: Vec<ChatMessage> = Vec::new();
     let mut fixed = 0;
     let mut rest = all;
@@ -267,14 +290,39 @@ pub fn replay(all: &[Message]) -> Vec<ChatMessage> {
         }
         rest = &all[marker + 1..];
     }
-    for message in rest {
+    // The positions in `all` of the user messages whose images are sent as pictures.
+    let carries: Vec<usize> = all
+        .iter()
+        .enumerate()
+        .skip(all.len() - rest.len())
+        .filter(|(_, message)| message.role == Role::User && !message.images().is_empty())
+        .map(|(at, _)| at)
+        .rev()
+        .take(IMAGE_MESSAGES)
+        .collect();
+    for (at, message) in all.iter().enumerate().skip(all.len() - rest.len()) {
         if matches!(message.status, Status::Failed(_) | Status::Running)
             && message.role == Role::Assistant
         {
             continue;
         }
         let mut text = said(message.parts.as_slice());
-        if text.is_empty() {
+        let mut images = Vec::new();
+        for image in message.images() {
+            let sent = load
+                .filter(|_| carries.contains(&at))
+                .map(|load| load(image));
+            match sent {
+                Some(Ok(found)) => images.push(found),
+                Some(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+                    let name = image.placeholder();
+                    let name = name.trim_end_matches(']');
+                    push_line(&mut text, &format!("{name} \u{2014} file missing]"));
+                }
+                _ => push_line(&mut text, &image.placeholder()),
+            }
+        }
+        if text.is_empty() && images.is_empty() {
             continue;
         }
         if let Some(hidden) = message
@@ -292,16 +340,27 @@ pub fn replay(all: &[Message]) -> Vec<ChatMessage> {
         let mergeable = messages.len() > fixed;
         match messages.last_mut() {
             Some(last) if last.role == role && mergeable => {
-                last.content.push_str("\n\n");
+                if !last.content.is_empty() && !text.is_empty() {
+                    last.content.push_str("\n\n");
+                }
                 last.content.push_str(&text);
+                last.images.extend(images);
             }
             _ => messages.push(match role {
-                crate::service::llm::Role::User => ChatMessage::user(text),
+                crate::service::llm::Role::User => ChatMessage::user_with(text, images),
                 crate::service::llm::Role::Assistant => ChatMessage::assistant(text),
             }),
         }
     }
     messages
+}
+
+/// Adds `line` to `text` as a paragraph of its own.
+fn push_line(text: &mut String, line: &str) {
+    if !text.is_empty() {
+        text.push_str("\n\n");
+    }
+    text.push_str(line);
 }
 
 fn said(parts: &[Part]) -> String {

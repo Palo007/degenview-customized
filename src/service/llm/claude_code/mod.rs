@@ -228,7 +228,7 @@ impl ClaudeCodeBackend {
     fn converse(
         &self,
         turn: &AgentTurn,
-        blocks: &[String],
+        blocks: &[protocol::UserBlock],
         plan: &helpers::Plan,
         cancel: &AtomicBool,
         emit: &mut dyn FnMut(AgentEvent),

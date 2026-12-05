@@ -35,7 +35,7 @@ fn run_frame(
 ) -> (Vec<Action>, egui::FullOutput) {
     let mut actions = Vec::new();
     let output = screen.run(events, |ui| {
-        actions = show(ui, draft, view);
+        actions = show(ui, draft, &mut crate::ui::kit::Tray::default(), view);
     });
     (actions, output)
 }

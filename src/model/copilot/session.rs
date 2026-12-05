@@ -93,6 +93,7 @@ impl Session {
             .map(|part| match part {
                 Part::Text { text, .. } | Part::Reasoning { text, .. } => text.chars().count(),
                 Part::Compaction { summary, .. } => summary.chars().count(),
+                Part::Image { image, .. } => image.name.chars().count(),
                 Part::Ask { questions, .. } => questions
                     .iter()
                     .map(|question| question.question.chars().count())
@@ -367,7 +368,7 @@ fn cap_part(part: &mut Part) {
     match part {
         Part::Text { text, .. } | Part::Reasoning { text, .. } => cut(text, MAX_TEXT_CHARS),
         Part::Compaction { summary, .. } => cut(summary, MAX_TEXT_CHARS),
-        Part::Ask { .. } => {}
+        Part::Ask { .. } | Part::Image { .. } => {}
         Part::Helper {
             task,
             report,

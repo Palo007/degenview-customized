@@ -5,6 +5,9 @@
 use super::chrome::{self, Control};
 use super::tab_link_menu;
 use super::update_indicator;
+
+/// Fork: the owner updates the fork by hand, so the tab strip shows no update mark.
+const SHOW_UPDATE_MARK: bool = false;
 use crate::host::update::UpdateView;
 use crate::i18n::tr;
 use crate::model::tab;
@@ -228,7 +231,10 @@ impl TabBar<'_> {
         });
         // The settings button and the update mark sit left of the window buttons, and the tabs
         // end before them.
-        let update = update_indicator::layout(ui, self.update);
+        // Fork: updates are done by hand in the fork, so the update mark is not shown.
+        let update = SHOW_UPDATE_MARK
+            .then(|| update_indicator::layout(ui, self.update))
+            .flatten();
         let controls_left = full.right() - chrome::trailing_inset();
         let links_left = controls_left - LINKS_WIDTH;
         let settings_left = links_left - settings_button_width();

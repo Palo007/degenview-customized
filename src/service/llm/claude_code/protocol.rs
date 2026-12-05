@@ -217,11 +217,21 @@ pub fn initialize(request_id: &str, system: &str) -> String {
     }))
 }
 
-/// One user message made of text blocks.
-pub fn user_message(blocks: &[String]) -> String {
+/// One block of the user message the CLI is sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UserBlock {
+    Text(String),
+    Image(crate::model::attachment::Attachment),
+}
+
+/// One user message made of text and image blocks.
+pub fn user_message(blocks: &[UserBlock]) -> String {
     let content: Vec<Value> = blocks
         .iter()
-        .map(|text| json!({"type": "text", "text": text}))
+        .map(|block| match block {
+            UserBlock::Text(text) => json!({"type": "text", "text": text}),
+            UserBlock::Image(image) => super::super::anthropic::image_block(image),
+        })
         .collect();
     line(&json!({
         "type": "user",
