@@ -111,9 +111,9 @@ and its `{ASSET}-EUR` market on Bitvavo.
 
 The DOM: the focused chart's market on **its own exchange**, as the exchange's book and trades.
 Read-only: nothing here places an order. The books are the spot markets of **Binance**, **Bybit** and
-**Bitvavo**, the **perpetual** of a Binance Futures chart (Binance USDⓈ-M, `BTCUSDT.P`) and the **Bybit
-perpetual** (`BTCUSDT.P`); any other chart shows "No order book". `market_of(source, symbol)` decides, from the
-`InstrumentId`.
+**Bitvavo** and the **perpetual** of a Binance Futures chart (Binance USDⓈ-M, `BTCUSDT.P`); any other
+chart shows "No order book". `market_of(source, symbol)` decides, from the `InstrumentId`. A **Bybit perpetual**
+(`BTCUSDT.P`) has a book too.
 
 Bitvavo has an order book and a taker flow but no liquidations: it is a spot exchange.
 
