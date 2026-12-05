@@ -14,6 +14,13 @@ See [iCloud Sync](../icloud-sync.md) and [Tabs and state](tabs-state.md) for fea
 
 - **Derived state is read leniently.** What the app worked out about the person's data (the portfolio's unpriced marks, which say what to ask a venue again, and the days its history is stale from) is not the person's data: read it per entry with `Store::setting_entries` and decode each, so an entry this version cannot read costs that entry and never blocks a load. The reader stands in an entry that says only "rebuild this" (from the portfolio's first transaction, when the entry does not even say where its stretch began); a setting that is no map stands in for each portfolio that has stored points (a stale day, from the first transaction, so the history is asked for again). A derived entry that stays unreadable must never read as "nothing to do". What the person entered stays strict.
 - **iCloud classification.** Classify every document table and `setting` key in `sync::record::policy`; unclassified data is local-only. Write via `replace_documents` / `set_setting`, which atomically queue sync uploads; never bypass with raw SQL. See [iCloud Sync](../icloud-sync.md).
+- **Transactions.** A write of more than one statement goes through `Store::in_transaction`, never
+  a hand-written `BEGIN` or `SAVEPOINT`. It takes the write lock before reading: a transaction that
+  reads and only then writes is refused with `database is locked` at once when another process (the
+  background alert service) is writing, whatever the busy timeout.
+- **A write can wait on the UI thread.** It waits up to the 5 s busy timeout for another connection.
+  The app's own writers hold the lock for milliseconds (measured on a 4 MB store on macOS: every
+  snapshot save under 7 ms), so the long wait needs a hung process or an outside tool.
 - **Cross-Mac IDs.** Portfolio and paper-trading IDs use per-Mac counters tagged per database (`sync::record::ids`). Engines must mint IDs below `2^24` (`model::ids::LEGACY_LIMIT`). Persist through `save_portfolio_ledger` / `save_paper_trading` or their hosts. `PaperHost` must never fill another Mac's orders until the user takes ownership.
 - **Per-frame reads.** Use `store::frame_cache` accessors (`ChangeCached` or `ChangeCachedMap`).
   `ChangeStamp` combines `total_changes` and `PRAGMA data_version` to catch all writers,
