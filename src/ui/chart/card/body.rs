@@ -165,7 +165,7 @@ impl ChartCard {
         viewport: &ChartViewport,
         outputs: &[frame::Placed],
         line: bool,
-        bars: usize,
+        (bars, chart_type): (&[Kline], ChartType),
         reserved: Option<usize>,
     ) -> OverlayExtent {
         if line {
@@ -181,15 +181,15 @@ impl ChartCard {
         let margin = usize::from(self.appearance.canvas.margins.sanitized().right);
         let future_bars = overlay_future_bars(overlays());
         let window = chart::canvas::visible_window_of(
-            bars,
+            bars.len(),
             horizontal.visible,
             horizontal.right_offset,
             reserved.unwrap_or(margin.max(future_bars)),
-            self.bar_widths.as_deref(),
+            self.weigh(bars, chart_type).as_deref(),
         );
         overlay_extent(
             overlays(),
-            VisibleBars::from_window(window, bars),
+            VisibleBars::from_window(window, bars.len()),
             future_bars,
         )
     }
@@ -198,7 +198,7 @@ impl ChartCard {
         &mut self,
         outputs: &[frame::Placed],
         line: bool,
-        bars: usize,
+        bars: (&[Kline], ChartType),
     ) {
         self.script_extent = self.extent_of(&self.viewport, outputs, line, bars, None);
     }
@@ -376,7 +376,7 @@ impl ChartCard {
                 .map(|view| PriceRange::new(view.scale.minimum, view.scale.maximum)),
             total: bars.len(),
             slot_width: self.slot_width(self.framing(), plot),
-            widths: self.bar_widths.clone(),
+            widths: self.weigh(bars, data.chart_type),
             reserved: self.framing().reserved,
             scale_height: view
                 .as_ref()
@@ -434,7 +434,7 @@ impl ChartCard {
     pub(super) fn apply_overlay_results(
         &mut self,
         results: OverlayResults,
-        bars: usize,
+        bars: BarAxis,
     ) -> Option<u64> {
         let OverlayResults {
             pane_actions,
@@ -688,7 +688,6 @@ impl ChartCard {
             .as_ref()
             .map_or(candles, |built| built.klines.as_slice());
         self.keep_view_on_its_bars(bars);
-        self.bar_widths = self.weigh(bars, chart_type);
         self.begin_sync_frame();
         let series = self.pine_series(symbol, source, self.timeframe, candles);
         let placed = self.pine_outputs(ui.ctx(), series, bars, candles);
@@ -701,7 +700,7 @@ impl ChartCard {
             indicators,
             &outputs,
         );
-        self.refresh_script_extent(&outputs, line, bars.len());
+        self.refresh_script_extent(&outputs, line, (bars, chart_type));
         let data = frame::FrameData {
             symbol,
             source,
@@ -890,6 +889,8 @@ impl ChartCard {
             let now = ui.input(|input| input.time);
             self.paint_demonstration(&painter, plot, &projection, now);
         }
+        let widths = self.weigh(bars, data.chart_type);
+        let axis = self.bar_axis(bars.len(), widths.as_deref());
         let removed = self.apply_overlay_results(
             OverlayResults {
                 pane_actions,
@@ -906,7 +907,7 @@ impl ChartCard {
                 flip_value_labels,
                 events,
             },
-            bars.len(),
+            axis,
         );
         // A pane's close button asks the workspace to remove its script, with its drawings.
         pointer.overlay_action = pointer
