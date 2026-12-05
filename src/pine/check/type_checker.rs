@@ -236,6 +236,7 @@ impl TypeChecker {
         self.blanks.clear();
         self.bool_arguments.clear();
         self.request_blanks.clear();
+        self.bool_arguments.clear();
         self.gives = Blank::Na;
         self.last = Inferred::Unknown;
         self.current = None;
