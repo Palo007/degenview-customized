@@ -426,6 +426,22 @@ fn the_countdown_of_the_last_regular_bar_ends_at_the_bell() {
 }
 
 #[test]
+fn a_biquote_share_or_index_has_no_countdown_and_its_currencies_and_coins_do() {
+    for (symbol, counts) in [
+        ("AAPL", false),
+        ("US500", false),
+        ("EURUSD", true),
+        ("BTCUSD", true),
+    ] {
+        assert_eq!(
+            eligible(ChartType::Candles, DataSource::Biquote, symbol),
+            counts,
+            "{symbol}"
+        );
+    }
+}
+
+#[test]
 fn the_axis_is_measured_with_the_widest_text_of_each_form() {
     assert_eq!(widest_texts(Timeframe::MINUTE_5), ["59:59"]);
     assert_eq!(widest_texts(Timeframe::HOUR_1), ["59:59"]);

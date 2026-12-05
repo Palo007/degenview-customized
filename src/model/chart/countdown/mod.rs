@@ -31,7 +31,7 @@ const STALE_AFTER_REFRESHES: i64 = 3;
 /// trusted for this market (a stamp the provider rounds to a second is not a disagreement).
 const CLOSE_TOLERANCE_MS: i64 = SECOND_MS;
 
-/// Whether a chart of `chart_type` on `source` has bars that close on a clock. A price-based type
+/// Whether a chart of `chart_type` of `symbol` on `source` has bars that close on a clock. A price-based type
 /// (Renko, Kagi, Line Break, Point & Figure, Range) closes a bar when the price has moved, which
 /// no countdown can promise. Heikin Ashi has one bar per source candle and counts down with it.
 /// A source whose candles are not real-time bars has no countdown either (see

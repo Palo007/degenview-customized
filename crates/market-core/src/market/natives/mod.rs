@@ -8,6 +8,7 @@
 use super::bucket::{FoldPlan, Grid};
 use super::samples;
 use super::source::DataSource;
+use crate::market::grammar::biquote;
 use crate::market::index::IndexHours;
 use crate::{TimeUnit, Timeframe};
 
@@ -391,7 +392,8 @@ impl DataSource {
         (!self.is_line_chart() && !shuts).then(|| self.market_grid(symbol))
     }
 
-    /// Whether the source's bars close on the UTC clock, which a countdown to a bar's close needs.
+    /// Whether the bars of `symbol` close on the UTC clock, which a countdown to a bar's close
+    /// needs.
     /// Not a source without candles of its own (CoinGecko's are cut from price samples that come
     /// minutes late, the rest draw lines), and not a stock's (Alpaca, TradingView, Yahoo): its bars follow a session with
     /// holidays that nothing here knows, so a countdown would run through a closed market.
@@ -411,7 +413,12 @@ impl DataSource {
     /// forex trading day and whose hours are known ([`Self::trades_at`]), so the count stops where
     /// the market shuts.
     pub fn counts_down_bars_of(self, symbol: &str) -> bool {
-        self.counts_down_bars() || self.contract(symbol).is_some()
+        // The shares and indices biquote lists follow a session that nothing here knows.
+        let session = matches!(
+            self.biquote_class(symbol),
+            Some(biquote::Class::Stock | biquote::Class::Index)
+        );
+        !session && (self.counts_down_bars() || self.contract(symbol).is_some())
     }
 
     /// Whether the market `symbol` names trades at `t_ms`, where its hours are known: a Yahoo

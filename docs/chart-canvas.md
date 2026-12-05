@@ -315,7 +315,8 @@ hovered label or cell after the tables are drawn (see the Pine guide), and a sna
   Kagi, Line Break, Point & Figure, Range: `ChartType::is_time_based`; Heikin Ashi counts down with
   its candle); the market has no clock-cut bars (`DataSource::counts_down_bars_of`: not line charts,
   CoinGecko, nor Alpaca, whose bars follow a US session with holidays that nothing models: a
-  countdown would run through a closed market; a TradingView market whose sessions say 24x7, as a
+  countdown would run through a closed market, nor the shares and indices biquote quotes, for the
+  same reason; a TradingView market whose sessions say 24x7, as a
   crypto pair's do, counts down: `MarketSessions::is_round_the_clock`; a Yahoo future or currency
   pair is the exception, its hours being known); the market is shut (`DataSource::trades_at`: a pair
   from Friday 17:00 to Sunday 17:00 New York, a future that and its daily hour from 17:00 to 18:00, no
