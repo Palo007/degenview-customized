@@ -23,9 +23,9 @@
      `INFO.pace` (worker lane) and each paced request (limiter). Requests without it are unpaced.
      A pace either spaces every request (`Pace::spaces_requests`: one worker, charts and failed
      fetches asked less often) or is a budget a minute (`Pace::Alpaca`: requests go at once while
-     there is room, a lane of several workers, the usual refresh cadence). The alerts fetch
-     `request.security` on the UI thread, so a request that can be asked there must not wait
-     long.
+     there is room, a lane of several workers, the usual refresh cadence). Only that lane's workers
+     wait for a budget (`work_queue::may_wait_for_budget`): the alerts fetch `request.security` on
+     the UI thread and chart scripts on the general workers, where a request is counted and goes.
    - For sockets, supply `venue::socket::Session` (URL, subscriptions and `Keepalive`) and parse
      `Frame`s. App feeds open sockets via `service::net::ws::run` (proxy and reconnect). Each venue
      capability attempts once. A prerequisite lookup that fails (e.g. Bybit's liquidation
