@@ -202,7 +202,7 @@ fn picker_card(
 /// "Default order size": the size a quick order from the chart uses on a market where none was
 /// used before. The text is kept while it is typed; only a size that can be ordered is applied.
 fn size_card(ui: &mut Ui, size: &mut f64) {
-    let id = eframe::egui::Id::new("trading-default-order-size");
+    let id = eframe::egui::Id::unique("trading-default-order-size");
     let mut text: String = ui
         .data(|data| data.get_temp(id))
         .unwrap_or_else(|| crate::trading::prefs::compact_size(*size).replace(['K', 'M'], ""));
@@ -241,7 +241,7 @@ fn size_card(ui: &mut Ui, size: &mut f64) {
 /// "Replay starting balance": what Bar Replay's own paper account starts with (USD). Applied as it
 /// is typed and used at the next replay start or reset; the text is kept while it is typed.
 fn replay_balance_card(ui: &mut Ui, balance: &mut f64) {
-    let id = eframe::egui::Id::new("trading-replay-balance");
+    let id = eframe::egui::Id::unique("trading-replay-balance");
     let mut text: String = ui
         .data(|data| data.get_temp(id))
         .unwrap_or_else(|| format!("{balance}"));

@@ -45,7 +45,7 @@ impl ChartWorkspace {
         let title = format!("Remove {}?", names.join(", "));
         let result = crate::ui::kit::confirm(
             ctx,
-            egui::Id::new("arrange-removes-charts"),
+            egui::Id::unique("arrange-removes-charts"),
             &crate::ui::kit::Confirm {
                 icon: crate::ui::icons::Icon::Trash,
                 title: &title,

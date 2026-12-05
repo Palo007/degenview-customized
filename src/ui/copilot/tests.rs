@@ -185,7 +185,7 @@ fn enter_sends_the_draft_and_shift_enter_does_not() {
     run_frame(&mut screen, &mut draft, &view, Vec::new());
     screen
         .ctx
-        .memory_mut(|memory| memory.request_focus(egui::Id::new("copilot-input")));
+        .memory_mut(|memory| memory.request_focus(egui::Id::unique("copilot-input")));
     run_frame(&mut screen, &mut draft, &view, Vec::new());
     let (actions, _) = run_frame(
         &mut screen,
@@ -455,19 +455,19 @@ fn gallery_of_the_copilot() {
             let mut draft = scene.draft.to_owned();
             if scene.open_helper {
                 for message in scene.transcript.messages() {
-                    let trace = egui::Id::new(("copilot-message", message.id))
+                    let trace = egui::Id::unique(("copilot-message", message.id))
                         .with(("trace-open", message.is_running()));
                     screen.ctx.data_mut(|data| data.insert_temp(trace, true));
                     for part in &message.parts {
                         if let crate::model::copilot::Part::Helper { id, .. } = part {
-                            let open = egui::Id::new(("copilot-helper", *id)).with("open");
+                            let open = egui::Id::unique(("copilot-helper", *id)).with("open");
                             screen.ctx.data_mut(|data| data.insert_temp(open, true));
                         }
                     }
                 }
             }
             if let Some(part) = scene.open_tool {
-                let open = egui::Id::new(("copilot-tool", part)).with("open");
+                let open = egui::Id::unique(("copilot-tool", part)).with("open");
                 screen.ctx.data_mut(|data| data.insert_temp(open, true));
             }
             let view = View {
@@ -636,7 +636,7 @@ fn typed(text: &str) -> (Screen, String, Transcript) {
     run_frame(&mut screen, &mut draft, &view, Vec::new());
     screen
         .ctx
-        .memory_mut(|memory| memory.request_focus(egui::Id::new("copilot-input")));
+        .memory_mut(|memory| memory.request_focus(egui::Id::unique("copilot-input")));
     run_frame(&mut screen, &mut draft, &view, Vec::new());
     (screen, draft, transcript)
 }
@@ -694,7 +694,7 @@ fn a_slash_that_matches_nothing_does_not_trap_enter() {
 fn click_chip(screen: &mut Screen, draft: &mut String, view: &View<'_>, name: &str) -> bool {
     let rect = screen
         .ctx
-        .data(|data| data.get_temp::<egui::Rect>(egui::Id::new(("copilot-chip", name))));
+        .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("copilot-chip", name))));
     let Some(rect) = rect else {
         return false;
     };
@@ -754,7 +754,7 @@ fn gallery_of_the_usage_popover() {
         }
         let rect = screen
             .ctx
-            .data(|data| data.get_temp::<egui::Rect>(egui::Id::new("copilot-usage-row")))
+            .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique("copilot-usage-row")))
             .expect("the usage row was drawn");
         let pos = rect.center();
         let button = |pressed| egui::Event::PointerButton {
@@ -816,7 +816,7 @@ fn the_effort_button_is_hidden_for_a_model_that_takes_none() {
     let chip = |name: &str| {
         screen
             .ctx
-            .data(|data| data.get_temp::<egui::Rect>(egui::Id::new(("copilot-chip", name))))
+            .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("copilot-chip", name))))
     };
     assert!(chip("model").is_some());
     assert!(chip("effort").is_none());
@@ -882,7 +882,7 @@ fn gallery_of_the_composer() {
             if text.starts_with('/') {
                 screen
                     .ctx
-                    .memory_mut(|memory| memory.request_focus(egui::Id::new("copilot-input")));
+                    .memory_mut(|memory| memory.request_focus(egui::Id::unique("copilot-input")));
             }
             if let Some(menu) = menu {
                 click_chip(&mut screen, &mut draft, &view, menu);
@@ -1058,7 +1058,7 @@ fn other_takes_the_users_own_words() {
         "an empty Other is no answer"
     );
     screen.ctx.memory_mut(|memory| {
-        memory.request_focus(egui::Id::new(("copilot-ask-other", id, 0usize)))
+        memory.request_focus(egui::Id::unique(("copilot-ask-other", id, 0usize)))
     });
     let mut draft = String::new();
     let view = empty_view(&transcript, true);
@@ -1367,7 +1367,7 @@ fn gallery_of_the_pine_work() {
             let mut screen = Screen::new(egui::vec2(WIDTH, 900.0));
             theme::apply(&screen.ctx, app_theme);
             for message in transcript.messages() {
-                let trace = egui::Id::new(("copilot-message", message.id))
+                let trace = egui::Id::unique(("copilot-message", message.id))
                     .with(("trace-open", message.is_running()));
                 screen.ctx.data_mut(|data| data.insert_temp(trace, true));
             }

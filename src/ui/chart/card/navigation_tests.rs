@@ -667,6 +667,7 @@ fn the_wheel_zooms_and_a_sideways_swipe_scrolls() {
         delta: Vec2::new(0.0, 40.0),
         phase: egui::TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     }]);
     rig.frames(&[]);
     assert_ne!(rig.card.viewport.horizontal.visible, DEFAULT_VISIBLE);
@@ -676,6 +677,7 @@ fn the_wheel_zooms_and_a_sideways_swipe_scrolls() {
         delta: Vec2::new(60.0, 3.0),
         phase: egui::TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     }]);
     rig.frames(&[]);
     assert!(rig.offset() > 0.0, "swiping right shows older bars");
@@ -696,6 +698,7 @@ impl Rig {
             delta,
             phase: egui::TouchPhase::Move,
             modifiers,
+            source: egui::MouseWheelSource::Unknown,
         }]);
         self.frames(&[]);
     }
@@ -878,6 +881,7 @@ fn a_slow_scroll_adds_up_instead_of_rounding_away() {
             delta: Vec2::new(0.0, 2.0),
             phase: egui::TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         }]);
     }
     assert!(rig.card.viewport.horizontal.visible < DEFAULT_VISIBLE - 7);
@@ -1291,6 +1295,7 @@ fn the_eraser_holds_the_drag_so_the_chart_never_pans_but_the_axes_and_wheel_stil
             delta: Vec2::new(0.0, 60.0),
             modifiers: Modifiers::NONE,
             phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
         },
     ]);
     rig.frames(&[]);
@@ -1958,6 +1963,7 @@ mod select_portion {
                 delta,
                 phase: egui::TouchPhase::Move,
                 modifiers: Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             }]);
             rig.frames(&[]);
         }

@@ -810,7 +810,7 @@ impl ChartWorkspace {
         self.show_broker_dialogs(&ctx);
         self.sync_context_panels();
         if !chart_only && self.context.tree_chart.is_some() {
-            egui::Panel::right(egui::Id::new(("object_tree", self.id)))
+            egui::Panel::right(egui::Id::unique(("object_tree", self.id)))
                 .resizable(true)
                 .default_size(280.0)
                 .min_size(220.0)
@@ -823,7 +823,7 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_tree_panel(ui));
         }
         if !chart_only && self.context.stats_chart.is_some() {
-            egui::Panel::right(egui::Id::new(("session_stats", self.id)))
+            egui::Panel::right(egui::Id::unique(("session_stats", self.id)))
                 .resizable(true)
                 .default_size(340.0)
                 .min_size(280.0)
@@ -836,7 +836,7 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_stats_panel(ui));
         }
         if !chart_only && self.context.logs.chart.is_some() {
-            egui::Panel::right(egui::Id::new(("pine_logs", self.id)))
+            egui::Panel::right(egui::Id::unique(("pine_logs", self.id)))
                 .resizable(true)
                 .default_size(320.0)
                 .min_size(240.0)
@@ -852,7 +852,7 @@ impl ChartWorkspace {
             actions.extend(self.show_copilot_panel(ui, &ctx));
         }
         if self.context.table_chart.is_some() {
-            egui::Panel::bottom(egui::Id::new(("chart_table", self.id)))
+            egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
                 .resizable(true)
                 .default_size(260.0)
                 .min_size(150.0)

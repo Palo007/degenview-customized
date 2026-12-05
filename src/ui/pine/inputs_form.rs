@@ -139,7 +139,7 @@ fn linked_control(
                 &overrides,
                 &style,
                 ColorSource::Input(*rgba),
-                Id::new(("linked-input", &input.id)),
+                Id::unique(("linked-input", &input.id)),
                 sizes,
             )
         })

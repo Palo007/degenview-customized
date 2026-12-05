@@ -60,10 +60,10 @@ pub fn chats_title(ui: &mut Ui, menu: &ChatsMenu<'_>) -> ChatsTitle {
     let prefix = menu.prefix;
     let rename_id = menu
         .current
-        .map(|current| egui::Id::new((format!("{prefix}-rename"), &current.id)));
+        .map(|current| egui::Id::unique((format!("{prefix}-rename"), &current.id)));
     let edit_id = menu
         .current
-        .map(|current| egui::Id::new((format!("{prefix}-rename-edit"), &current.id)));
+        .map(|current| egui::Id::unique((format!("{prefix}-rename-edit"), &current.id)));
     let renaming = rename_id.and_then(|id| ui.data(|data| data.get_temp::<String>(id)));
     let mut action = None;
     if let (Some(mut text), Some(rename_id), Some(edit_id)) = (renaming, rename_id, edit_id) {
@@ -105,7 +105,7 @@ pub fn chats_title(ui: &mut Ui, menu: &ChatsMenu<'_>) -> ChatsTitle {
     );
     // Where the chevron is, for the gallery to click it.
     ui.data_mut(|data| {
-        data.insert_temp(Id::new(format!("{prefix}-chats-chevron")), chevron.rect);
+        data.insert_temp(Id::unique(format!("{prefix}-chats-chevron")), chevron.rect);
     });
     chats_menu(ui, &chevron, menu, rename_id.zip(edit_id), &mut action);
     ChatsTitle {

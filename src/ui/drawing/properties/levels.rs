@@ -84,7 +84,7 @@ impl DrawingProperties {
             ),
         ] {
             if let Some(picked) = kit::prop_row(ui, title, Some(hint), |ui| {
-                number_field(ui, Id::new(id), f64::from(*value), 0.1, -max..=max, 2)
+                number_field(ui, Id::unique(id), f64::from(*value), 0.1, -max..=max, 2)
             }) {
                 *value = picked as f32;
             }
@@ -207,7 +207,7 @@ fn line_cards_with_ratio(ui: &mut Ui, id: (&'static str, usize), level: &mut Lev
     if let Some(ratio) = kit::prop_row(ui, tr!("Ratio"), None, |ui| {
         number_field(
             ui,
-            Id::new(("drawing-level-ratio", id)),
+            Id::unique(("drawing-level-ratio", id)),
             f64::from(level.ratio),
             0.05,
             -max..=max,
@@ -216,7 +216,7 @@ fn line_cards_with_ratio(ui: &mut Ui, id: (&'static str, usize), level: &mut Lev
     }) {
         level.ratio = ratio as f32;
     }
-    thickness_and_style(ui, Id::new(("drawing-level-width", id)), &mut level.line);
+    thickness_and_style(ui, Id::unique(("drawing-level-width", id)), &mut level.line);
 }
 
 /// The cards of a line with its own look: shown or not with its colour, then thickness and style.
@@ -229,7 +229,7 @@ fn line_cards(ui: &mut Ui, id: &'static str, line: &mut MiddleLine) {
         &mut line.enabled,
     );
     if line.enabled {
-        thickness_and_style(ui, Id::new(("drawing-line-width", id)), line);
+        thickness_and_style(ui, Id::unique(("drawing-line-width", id)), line);
     }
 }
 

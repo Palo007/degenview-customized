@@ -193,7 +193,7 @@ fn the_panel_draws_in_every_state_at_a_small_size() {
     ask_in(&mut rig, Mode::Ask, MockProvider::text(&["Another."]));
     rig.frame();
     assert_eq!(rig.manager.ai.chats.chats.len(), 2);
-    let renaming = egui::Id::new(("ai-rename", rig.manager.ai.chat_id.clone().unwrap()));
+    let renaming = egui::Id::unique(("ai-rename", rig.manager.ai.chat_id.clone().unwrap()));
     rig.ctx
         .data_mut(|d| d.insert_temp(renaming, "Half a na".to_owned()));
     rig.frame();
@@ -1244,7 +1244,7 @@ fn the_usage_row_shows_only_after_a_claude_code_turn() {
     use crate::model::copilot::{ModelUsage, TurnUsage};
     let mut rig = Rig::new("ai-usage-row");
     open_panel(&mut rig);
-    let row = egui::Id::new("ai-usage-row");
+    let row = egui::Id::unique("ai-usage-row");
     ask_in(&mut rig, Mode::Ask, MockProvider::text(&["An answer."]));
     rig.frame();
     let seen = |rig: &Rig| rig.ctx.data(|d| d.get_temp::<egui::Rect>(row));
@@ -2257,7 +2257,7 @@ fn the_effort_chip_is_hidden_for_haiku_and_on_the_api_path() {
     open_panel(&mut rig);
     let chip = |rig: &Rig| {
         rig.ctx
-            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("ai-effort-chip")))
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("ai-effort-chip")))
     };
     // The API path has no effort.
     assert!(!rig.manager.ai_setup().effort_applies);
@@ -2269,13 +2269,13 @@ fn the_effort_chip_is_hidden_for_haiku_and_on_the_api_path() {
     assert!(rig.manager.ai_setup().effort_applies);
     assert!(chip(&rig).is_some(), "Auto takes an effort");
     rig.ctx
-        .data_mut(|d| d.remove::<egui::Rect>(egui::Id::new("ai-effort-chip")));
+        .data_mut(|d| d.remove::<egui::Rect>(egui::Id::unique("ai-effort-chip")));
     rig.manager
         .cmds
         .push(Cmd::Ai(PanelAction::SetClaudeModel("haiku".into())));
     rig.frame();
     rig.ctx
-        .data_mut(|d| d.remove::<egui::Rect>(egui::Id::new("ai-effort-chip")));
+        .data_mut(|d| d.remove::<egui::Rect>(egui::Id::unique("ai-effort-chip")));
     rig.frame();
     assert!(!rig.manager.ai_setup().effort_applies);
     assert!(chip(&rig).is_none(), "Haiku has no effort chip");
@@ -2421,7 +2421,7 @@ fn approving_with_no_plan_waiting_does_nothing() {
 
 fn transcript_at_end(rig: &Rig) -> bool {
     rig.ctx
-        .data(|data| data.get_temp(egui::Id::new("ai-transcript-at-end")))
+        .data(|data| data.get_temp(egui::Id::unique("ai-transcript-at-end")))
         .expect("the transcript was drawn")
 }
 

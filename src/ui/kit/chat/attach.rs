@@ -122,7 +122,7 @@ impl Tray {
         if over_area && ctx.input(|input| !input.raw.hovered_files.is_empty()) {
             ctx.layer_painter(LayerId::new(
                 Order::Foreground,
-                Id::new("attach_drop_outline"),
+                Id::unique("attach_drop_outline"),
             ))
             .rect_stroke(
                 area,
@@ -285,7 +285,7 @@ fn fitted(width: u32, height: u32, side: f32) -> Vec2 {
 
 /// The picture as a texture, uploaded once per attachment and kept in egui's memory.
 fn texture(ctx: &Context, attachment: &Attachment) -> Option<TextureHandle> {
-    let id = Id::new(("attach_texture", &attachment.meta.id));
+    let id = Id::unique(("attach_texture", &attachment.meta.id));
     if let Some(handle) = ctx.data(|data| data.get_temp::<TextureHandle>(id)) {
         return Some(handle);
     }
@@ -303,7 +303,7 @@ fn texture(ctx: &Context, attachment: &Attachment) -> Option<TextureHandle> {
 /// a composer alone whatever order the two run in.
 fn remember_drop_area(ctx: &Context, area: Rect) {
     let pass = ctx.cumulative_pass_nr();
-    let id = Id::new("attach_drop_areas");
+    let id = Id::unique("attach_drop_areas");
     ctx.data_mut(|data| {
         let areas: &mut Vec<(u64, Rect)> = data.get_temp_mut_or_default(id);
         areas.retain(|(seen, _)| seen + 1 >= pass);
@@ -319,7 +319,7 @@ pub fn pointer_over_drop_area(ctx: &Context) -> bool {
         return false;
     };
     ctx.data(|data| {
-        data.get_temp::<Vec<(u64, Rect)>>(Id::new("attach_drop_areas"))
+        data.get_temp::<Vec<(u64, Rect)>>(Id::unique("attach_drop_areas"))
             .is_some_and(|areas| {
                 areas
                     .iter()
@@ -359,7 +359,7 @@ pub fn thumbnail(ui: &mut Ui, attachment: &Attachment, max_side: f32) -> Respons
     let response = response
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text(&attachment.meta.name);
-    let open = Id::new("attach_viewer_open");
+    let open = Id::unique("attach_viewer_open");
     if response.clicked() {
         ctx.data_mut(|data| data.insert_temp(open, attachment.meta.id.clone()));
     }
@@ -375,7 +375,7 @@ pub fn thumbnail(ui: &mut Ui, attachment: &Attachment, max_side: f32) -> Respons
 /// Esc closes it.
 fn viewer(ctx: &Context, attachment: &Attachment) {
     // The same picture can be on screen twice (tray and transcript): draw the view once a pass.
-    let drawn = Id::new("attach_viewer_pass");
+    let drawn = Id::unique("attach_viewer_pass");
     let pass = ctx.cumulative_pass_nr();
     if ctx.data(|data| data.get_temp::<u64>(drawn)) == Some(pass) {
         return;
@@ -384,7 +384,7 @@ fn viewer(ctx: &Context, attachment: &Attachment) {
 
     let screen = ctx.content_rect();
     let mut close = ctx.input(|input| input.key_pressed(Key::Escape));
-    egui::Area::new(Id::new("attach_viewer_area"))
+    egui::Area::new(Id::unique("attach_viewer_area"))
         .order(Order::Foreground)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
@@ -417,7 +417,7 @@ fn viewer(ctx: &Context, attachment: &Attachment) {
             close |= response.clicked();
         });
     if close {
-        ctx.data_mut(|data| data.remove::<String>(Id::new("attach_viewer_open")));
+        ctx.data_mut(|data| data.remove::<String>(Id::unique("attach_viewer_open")));
     }
 }
 

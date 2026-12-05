@@ -886,7 +886,7 @@ mod tests {
                 last = Some(screen.run(Vec::new(), |ui| {
                     show(
                         ui.ctx(),
-                        Id::new("pane-menu"),
+                        Id::unique("pane-menu"),
                         pos2(20.0, 20.0),
                         &entries,
                         &mut state,
@@ -930,7 +930,7 @@ mod tests {
             last = Some(screen.run(Vec::new(), |ui| {
                 show(
                     ui.ctx(),
-                    Id::new("plus-menu"),
+                    Id::unique("plus-menu"),
                     pos2(20.0, 20.0),
                     &entries,
                     &mut state,

@@ -259,7 +259,7 @@ impl Harness {
                 let mut text = String::new();
                 let field = ui.put(
                     Rect::from_min_size(Pos2::ZERO, vec2(8.0, 8.0)),
-                    egui::TextEdit::singleline(&mut text).id(egui::Id::new("probe-field")),
+                    egui::TextEdit::singleline(&mut text).id(egui::Id::unique("probe-field")),
                 );
                 field.request_focus();
             }

@@ -222,7 +222,7 @@ pub fn show(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, script_name: &str) -
         ui.new_child(egui::UiBuilder::new().max_rect(input.shrink2(vec2(12.0, 6.0))));
     composer(&mut input_ui, ai, setup, &mut actions);
     // Files dropped on the panel and pictures pasted into the box join the tray.
-    let composer_focused = ui.memory(|memory| memory.has_focus(Id::new("ai-input")));
+    let composer_focused = ui.memory(|memory| memory.has_focus(Id::unique("ai-input")));
     ai.tray.intake(ui.ctx(), full, composer_focused);
     actions
 }
@@ -388,7 +388,7 @@ fn model_chip(ui: &mut Ui, label: &str, widest: f32, id: &str, tip: &str) -> egu
     let size = vec2(galley.size().x + 30.0, 22.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     // Where the chip is, for the gallery to click it.
-    ui.data_mut(|data| data.insert_temp(Id::new(id), rect));
+    ui.data_mut(|data| data.insert_temp(Id::unique(id), rect));
     let response = response
         .on_hover_text(tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -468,7 +468,7 @@ fn api_models(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<
         .show(ui, |ui| {
             let field = kit::search_field(
                 ui,
-                Id::new("ai-model-filter"),
+                Id::unique("ai-model-filter"),
                 &mut ai.model_filter,
                 tr!("Filter, or type a model name"),
                 inner,
@@ -602,10 +602,10 @@ fn transcript(
                         }
                     }
                     Turn::Summary(text) => {
-                        kit::summary_divider(ui, Id::new(("ai-compaction", index)), text);
+                        kit::summary_divider(ui, Id::unique(("ai-compaction", index)), text);
                     }
                     Turn::Assistant { text, mode } => {
-                        let id = Id::new(("ai-turn", index));
+                        let id = Id::unique(("ai-turn", index));
                         if index + 1 == count && !busy {
                             working(ui, ai, id, false);
                         }
@@ -630,11 +630,11 @@ fn transcript(
                 user_message(ui, request, &images, false);
             }
             if ai.is_running() {
-                working(ui, ai, Id::new("ai-streaming"), true);
+                working(ui, ai, Id::unique("ai-streaming"), true);
                 open_questions(ui, ai, actions);
                 // The header's indicator already says it works until there is text to show.
                 if !ai.streaming.trim().is_empty() {
-                    assistant_message(ui, Id::new("ai-streaming"), &ai.streaming, ai.mode, false);
+                    assistant_message(ui, Id::unique("ai-streaming"), &ai.streaming, ai.mode, false);
                 }
             }
             if let Some(plan) = &ai.plan {
@@ -672,8 +672,9 @@ fn transcript(
             }
         });
     // For the tests: whether the end of the conversation is what is on screen.
-    let at_end = output.state.offset.y + output.inner_rect.height() >= output.content_size.y - 1.0;
-    ui.data_mut(|data| data.insert_temp(Id::new("ai-transcript-at-end"), at_end));
+    let at_end =
+        output.state.clamped_offset().y + output.inner_rect.height() >= output.content_size.y - 1.0;
+    ui.data_mut(|data| data.insert_temp(Id::unique("ai-transcript-at-end"), at_end));
 }
 /// What to do before the first request, with the button under the text so it never crowds it.
 fn setup_card(ui: &mut Ui, problem: &str) -> bool {
@@ -784,7 +785,7 @@ fn suggestion(ui: &mut Ui, text: &str) -> bool {
 }
 /// A sent image read from disk, kept for the session by id. None when its file is gone.
 fn sent_image(ui: &Ui, reference: &AttachmentRef) -> Option<Attachment> {
-    let key = Id::new(("ai-sent-image", reference.id.as_str()));
+    let key = Id::unique(("ai-sent-image", reference.id.as_str()));
     if let Some(found) = ui.data(|data| data.get_temp::<Option<Attachment>>(key)) {
         return found;
     }
@@ -934,7 +935,7 @@ fn open_questions(ui: &mut Ui, ai: &Assistant, actions: &mut Vec<PanelAction>) {
         else {
             continue;
         };
-        let part_id = Id::new(("ai-ask", request_id)).value();
+        let part_id = Id::unique(("ai-ask", request_id)).value();
         if let Some(reply) = kit::ask_card(ui, "ai", part_id, questions) {
             actions.push(PanelAction::AnswerAsk(request_id.clone(), reply));
         }
@@ -1356,7 +1357,7 @@ fn compile_summary(proposal: &Proposal) -> (String, Color32) {
 }
 
 fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<PanelAction>) {
-    let id = Id::new("ai-input");
+    let id = Id::unique("ai-input");
     let commands = commands(setup.backend);
     // The pop-up's keys are taken before the text box can see them.
     let mut slash = kit::slash_keys(ui, &mut ai.input, id, commands);
@@ -1474,7 +1475,7 @@ fn composer(ui: &mut Ui, ai: &mut Assistant, setup: &Setup, actions: &mut Vec<Pa
                 ui.add_enabled_ui(!locked, |ui| {
                     kit::segmented(
                         ui,
-                        Id::new("ai-mode"),
+                        Id::unique("ai-mode"),
                         &[
                             (Mode::Ask, Mode::Ask.title()),
                             (Mode::Plan, Mode::Plan.title()),
@@ -1617,7 +1618,7 @@ mod tests {
         screen_with(&mut ai, &setup, &mut screen, Vec::new());
         screen
             .ctx
-            .memory_mut(|memory| memory.request_focus(Id::new("ai-input")));
+            .memory_mut(|memory| memory.request_focus(Id::unique("ai-input")));
         screen_with(&mut ai, &setup, &mut screen, Vec::new());
         (screen, ai, setup)
     }
@@ -1737,7 +1738,7 @@ mod tests {
         for _ in 0..3 {
             screen_with(&mut ai, &setup, &mut screen, Vec::new());
         }
-        let part_id = Id::new(("ai-ask", "q1")).value();
+        let part_id = Id::unique(("ai-ask", "q1")).value();
         let rect = screen
             .ctx
             .data(|data| data.get_temp::<egui::Rect>(kit::ask_rect_id("ai", part_id, "RSI")))

@@ -119,7 +119,7 @@ impl VolumeSettingsDialog {
     }
 
     pub fn show(&mut self, ctx: &Context) -> Outcome {
-        let id = Id::new(("volume-settings-dialog", self.chart_id));
+        let id = Id::unique(("volume-settings-dialog", self.chart_id));
         let request = Cell::new(None);
         let has_saved = self.saved.is_some();
         let mut draft = self.draft;

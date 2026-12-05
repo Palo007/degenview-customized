@@ -116,7 +116,7 @@ fn controls(ui: &mut Ui, state: &mut TreeState) {
         if state.old {
             label(ui, "Older than");
             let mut age = state.age_days();
-            kit::segmented(ui, Id::new("object-tree-age"), &AGE_OPTIONS, &mut age);
+            kit::segmented(ui, Id::unique("object-tree-age"), &AGE_OPTIONS, &mut age);
             state.age = age;
             label(ui, "days");
         } else {
@@ -124,7 +124,7 @@ fn controls(ui: &mut Ui, state: &mut TreeState) {
             let mut sort = state.sort;
             kit::segmented(
                 ui,
-                Id::new("object-tree-sort"),
+                Id::unique("object-tree-sort"),
                 &[
                     (layout::Sort::Name, "Name"),
                     (layout::Sort::Modified, "Last modified"),
@@ -310,7 +310,7 @@ fn entry_row(ui: &mut Ui, state: &mut TreeState, symbol: &Symbol, entry: &Entry)
             )
         });
     let name_right = if over {
-        let id = Id::new(("layout-entry", &symbol.market, entry.chart, entry.id));
+        let id = Id::unique(("layout-entry", &symbol.market, entry.chart, entry.id));
         let button = ui.interact(slot, id, Sense::click());
         let button = accessibility::label(button, "Remove drawing").on_hover_text("Remove drawing");
         paint_trash(ui, slot, button.hovered());
@@ -358,7 +358,7 @@ struct Right {
 fn trash_or_count(ui: &mut Ui, rect: Rect, over: bool, count: usize, tip: &str) -> Right {
     let slot = button_slot(rect, 0);
     if over {
-        let id = ui.id().with(("layout-symbol", rect.top() as i32));
+        let id = ui.scope_id().with(("layout-symbol", rect.top() as i32));
         let button = ui.interact(slot, id, Sense::click());
         let button = accessibility::label(button, tip).on_hover_text(tip);
         paint_trash(ui, slot, button.hovered());
@@ -467,7 +467,7 @@ fn confirm_removal(
         message: &message,
         destructive: "Remove",
     };
-    match kit::confirm(ui.ctx(), Id::new("object-tree-remove-layout"), &spec) {
+    match kit::confirm(ui.ctx(), Id::unique("object-tree-remove-layout"), &spec) {
         Some(ConfirmOutcome::Confirmed) => {
             actions.push(TreeAction::Remove(removal));
             state.removing = None;

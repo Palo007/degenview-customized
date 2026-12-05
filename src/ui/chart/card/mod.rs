@@ -1119,7 +1119,7 @@ pub fn supports_alerts(source: DataSource) -> bool {
 /// arrow keys are the cell's then.
 pub fn table_cell_selected(ctx: &egui::Context) -> bool {
     ctx.data(|data| {
-        data.get_temp::<bool>(egui::Id::new(crate::ui::drawing::layer::TABLE_CELL_FLAG))
+        data.get_temp::<bool>(egui::Id::unique(crate::ui::drawing::layer::TABLE_CELL_FLAG))
             .unwrap_or(false)
     })
 }
@@ -1128,7 +1128,7 @@ pub fn table_cell_selected(ctx: &egui::Context) -> bool {
 /// is, the keyboard's Copy, Cut and Paste are the cell's and the workspace leaves them alone.
 pub fn take_table_cell_selected(ctx: &egui::Context) -> bool {
     ctx.data_mut(|data| {
-        data.remove_temp::<bool>(egui::Id::new(crate::ui::drawing::layer::TABLE_CELL_FLAG))
+        data.remove_temp::<bool>(egui::Id::unique(crate::ui::drawing::layer::TABLE_CELL_FLAG))
             .unwrap_or(false)
     })
 }

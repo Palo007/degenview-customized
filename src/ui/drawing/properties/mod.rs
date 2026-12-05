@@ -281,7 +281,7 @@ impl DrawingProperties {
         self.width = {
             let measure = egui::Ui::new(
                 ctx.clone(),
-                Id::new("drawing-properties-measure"),
+                Id::unique("drawing-properties-measure"),
                 egui::UiBuilder::new()
                     .layer_id(egui::LayerId::background())
                     .max_rect(ctx.content_rect()),
@@ -296,7 +296,7 @@ impl DrawingProperties {
         state.page_height = self.page_height;
         state.fresh = self.fresh;
         let mut rename = std::mem::take(&mut self.rename);
-        let id = Id::new(("drawing-properties", self.draft.id()));
+        let id = Id::unique(("drawing-properties", self.draft.id()));
         let width = self.width;
         let has_style = self.draft.style().is_some();
         let action = {
@@ -343,7 +343,7 @@ impl DrawingProperties {
     }
 
     fn time_id(&self, index: usize) -> Id {
-        Id::new(("drawing-time", self.draft.id(), index))
+        Id::unique(("drawing-time", self.draft.id(), index))
     }
 
     fn calendar_open(&self, ctx: &Context) -> bool {

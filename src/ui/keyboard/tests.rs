@@ -92,7 +92,7 @@ fn gallery_of_the_shortcuts_sheet() {
             } else {
                 egui::ThemePreference::Dark
             });
-            let id = Id::new("shortcuts-gallery");
+            let id = Id::unique("shortcuts-gallery");
             screen.ctx.data_mut(|data| {
                 data.insert_temp(
                     id,

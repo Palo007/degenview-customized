@@ -39,7 +39,7 @@ impl ChartWorkspace {
             egui::pos2(grid.right() - INSET - BUTTON, grid.top() + INSET),
             egui::Vec2::splat(BUTTON),
         );
-        let id = egui::Id::new(("chart-only-exit", self.id));
+        let id = egui::Id::unique(("chart-only-exit", self.id));
         egui::Area::new(id)
             .order(egui::Order::Foreground)
             .fixed_pos(rect.min)

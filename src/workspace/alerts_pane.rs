@@ -117,7 +117,7 @@ impl ChartWorkspace {
             },
             now_ms: now_ms(),
         };
-        egui::Panel::right(egui::Id::new(("alerts_pane", self.id)))
+        egui::Panel::right(egui::Id::unique(("alerts_pane", self.id)))
             .resizable(true)
             .default_size(320.0)
             .min_size(280.0)

@@ -282,7 +282,7 @@ mod tests {
                 seen.clear();
                 if let Some(edit) = button_seen(
                     ui,
-                    Id::new("plot"),
+                    Id::unique("plot"),
                     "Plot 1",
                     kind,
                     price_line,

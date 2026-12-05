@@ -502,7 +502,7 @@ fn header(
         let mut field = ui.new_child(egui::UiBuilder::new().max_rect(search));
         kit::search_field(
             &mut field,
-            Id::new(SEARCH_ID),
+            Id::unique(SEARCH_ID),
             &mut state.search,
             tr!("Search asset or name"),
             260.0,
@@ -511,7 +511,7 @@ fn header(
         let runtime =
             kit::paint_status_badge(ui, search.left() - 12.0, row.center().y, badge_text, tone);
         let _ = ui
-            .interact(runtime, Id::new("alert-runtime-badge"), Sense::hover())
+            .interact(runtime, Id::unique("alert-runtime-badge"), Sense::hover())
             .on_hover_text(help);
 
         let left = art.right() + 16.0;
@@ -551,7 +551,7 @@ fn header(
                 count: tab_count(tab, input),
             })
             .collect();
-        kit::tab_bar(ui, Id::new("alert-center-tabs"), &items, &mut state.tab);
+        kit::tab_bar(ui, Id::unique("alert-center-tabs"), &items, &mut state.tab);
     });
     ui.add_space(14.0);
 
@@ -891,7 +891,7 @@ fn rule_row(
     last_fired: Option<&AlertTriggerEvent>,
     actions: &mut Vec<AlertCenterAction>,
 ) {
-    let (rect, response) = card(ui, Id::new(("alert-card", alert.id)));
+    let (rect, response) = card(ui, Id::unique(("alert-card", alert.id)));
     let hovered = ui.rect_contains_pointer(rect);
     let quote = (input.quote)(&alert.asset.key());
     let live = live_price(alert, quote);
@@ -928,9 +928,15 @@ fn rule_row(
         tr!("Duplicate"),
         tr!("Delete\u{2026}"),
     ];
-    more_button(ui, more, Id::new(("alert-more", alert.id)), &labels, |ui| {
-        rule_menu(ui, state, alert, watch, actions);
-    });
+    more_button(
+        ui,
+        more,
+        Id::unique(("alert-more", alert.id)),
+        &labels,
+        |ui| {
+            rule_menu(ui, state, alert, watch, actions);
+        },
+    );
     let toggle = more.translate(Vec2::new(-28.0, 0.0));
     let toggle_icon = if alert.state == AlertState::Active {
         Icon::PauseFill
@@ -940,7 +946,7 @@ fn rule_row(
     if kit::hover_button(
         ui,
         toggle,
-        Id::new(("alert-toggle", alert.id)),
+        Id::unique(("alert-toggle", alert.id)),
         toggle_icon,
         toggle_title(alert.state),
         hovered,
@@ -954,7 +960,7 @@ fn rule_row(
     if kit::hover_button(
         ui,
         edit,
-        Id::new(("alert-edit", alert.id)),
+        Id::unique(("alert-edit", alert.id)),
         Icon::Pencil,
         tr!("Edit"),
         hovered,
@@ -968,7 +974,11 @@ fn rule_row(
 
     let badge = kit::paint_status_badge(ui, right, center_y, status_text, tone);
     let _ = ui
-        .interact(badge, Id::new(("alert-status", alert.id)), Sense::hover())
+        .interact(
+            badge,
+            Id::unique(("alert-status", alert.id)),
+            Sense::hover(),
+        )
         .on_hover_text(status_help);
     right -= 136.0 + 12.0;
 
@@ -991,7 +1001,11 @@ fn rule_row(
             Pos2::new(right, rect.bottom()),
         );
         let _ = ui
-            .interact(column, Id::new(("alert-target", alert.id)), Sense::hover())
+            .interact(
+                column,
+                Id::unique(("alert-target", alert.id)),
+                Sense::hover(),
+            )
             .on_hover_text(tr!("Now {price}", price = alert.format_price(price)));
     }
     right -= 132.0 + 12.0;
@@ -1023,14 +1037,14 @@ fn rule_row(
             } else {
                 (Icon::Repeat, tr!("Triggers every time"))
             };
-            let mut width = mark(ui, at, frequency, Id::new(("alert-frequency", id)), tip);
+            let mut width = mark(ui, at, frequency, Id::unique(("alert-frequency", id)), tip);
             if !alert.webhook_endpoint_ids.is_empty() {
                 let count = alert.webhook_endpoint_ids.len();
                 width += mark(
                     ui,
                     at + Vec2::new(width, 0.0),
                     Icon::ArrowUpRightSquare,
-                    Id::new(("alert-webhooks", id)),
+                    Id::unique(("alert-webhooks", id)),
                     &tr_n!(
                         count,
                         "Posts to {count} webhook",
@@ -1133,7 +1147,7 @@ fn history_row(
     event: &AlertTriggerEvent,
     rule: Option<&PriceAlert>,
 ) {
-    let (rect, _) = card(ui, Id::new(("alert-event", event.id)));
+    let (rect, _) = card(ui, Id::unique(("alert-event", event.id)));
     let center_y = rect.center().y;
     let icon = icon_rect(rect);
     kit::ticker_icon(ui, icon, &event.asset.symbol, event.asset.source());
@@ -1191,7 +1205,7 @@ fn history_row(
         let _ = ui
             .interact(
                 warning,
-                Id::new(("alert-event-failed", event.id)),
+                Id::unique(("alert-event-failed", event.id)),
                 Sense::hover(),
             )
             .on_hover_text(
@@ -1233,7 +1247,7 @@ fn history_row(
             let _ = ui
                 .interact(
                     placed,
-                    Id::new(("alert-event-delayed", event_id)),
+                    Id::unique(("alert-event-delayed", event_id)),
                     Sense::hover(),
                 )
                 .on_hover_text(tr!(
@@ -1263,7 +1277,7 @@ fn delete_dialog(
     );
     match kit::confirm(
         ctx,
-        Id::new("alert-delete"),
+        Id::unique("alert-delete"),
         &kit::Confirm {
             icon: Icon::Trash,
             title: tr!("Delete this alert?"),
@@ -1290,7 +1304,7 @@ fn clear_dialog(
     }
     match kit::confirm(
         ctx,
-        Id::new("alert-clear"),
+        Id::unique("alert-clear"),
         &kit::Confirm {
             icon: Icon::Trash,
             title: tr!("Clear all trigger history?"),

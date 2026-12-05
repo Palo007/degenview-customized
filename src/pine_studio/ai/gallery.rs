@@ -526,7 +526,7 @@ fn shoot_the_assistant(suffix: &str) {
             let chip = scene
                 .screen
                 .ctx
-                .data(|data| data.get_temp::<egui::Rect>(egui::Id::new("ai-model-chip")));
+                .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique("ai-model-chip")));
             if let Some(chip) = chip {
                 scene.click(chip.center());
                 scene.save("model-menu");
@@ -673,7 +673,7 @@ fn gallery_of_the_chats() {
             let chevron = scene
                 .screen
                 .ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("ai-chats-chevron")))
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("ai-chats-chevron")))
                 .expect("the chevron was drawn");
             scene.click(chevron.center());
             scene.frames(3);
@@ -688,7 +688,7 @@ fn gallery_of_the_chats() {
             scene.frames(3);
 
             // The inline rename field.
-            let rename = egui::Id::new(("ai-rename", "c3".to_owned()));
+            let rename = egui::Id::unique(("ai-rename", "c3".to_owned()));
             scene
                 .screen
                 .ctx
@@ -705,7 +705,7 @@ fn gallery_of_the_chats() {
             let row = scene
                 .screen
                 .ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("ai-usage-row")))
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("ai-usage-row")))
                 .expect("the row was drawn");
             scene.click(row.center());
             scene.frames(2);
@@ -987,7 +987,7 @@ fn gallery_of_the_chat_features() {
             }
             scene.frames(3);
             scene.save("worked");
-            let open = egui::Id::new(("ai-turn", 1usize)).with(("trace-open", false));
+            let open = egui::Id::unique(("ai-turn", 1usize)).with(("trace-open", false));
             scene.screen.ctx.data_mut(|d| d.insert_temp(open, true));
             scene.frames(3);
             scene.save("worked-open");
@@ -999,7 +999,7 @@ fn gallery_of_the_chat_features() {
             scene
                 .screen
                 .ctx
-                .memory_mut(|m| m.request_focus(egui::Id::new("ai-input")));
+                .memory_mut(|m| m.request_focus(egui::Id::unique("ai-input")));
             scene.frames(4);
             scene.save("slash");
             scene.rig.manager.ai.input.clear();
@@ -1039,7 +1039,7 @@ fn gallery_of_the_chat_features() {
             ));
             scene.frames(4);
             scene.save("compacted");
-            let divider = egui::Id::new(("ai-compaction", 2usize)).with("open");
+            let divider = egui::Id::unique(("ai-compaction", 2usize)).with("open");
             scene.screen.ctx.data_mut(|d| d.insert_temp(divider, true));
             scene.frames(3);
             scene.save("compacted-open");
@@ -1051,7 +1051,7 @@ fn gallery_of_the_chat_features() {
             if let Some(chip) = scene
                 .screen
                 .ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("ai-effort-chip")))
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("ai-effort-chip")))
             {
                 scene.click(chip.center());
                 scene.frames(3);
