@@ -1799,7 +1799,6 @@ impl ChartWorkspace {
                 }
             } else if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == cut.chart) {
                 layout::remove_parked(chart.drawings.parked_mut(), &cut.market, &cut.ids);
-                self.layout.drawings_edited();
             }
         }
     }
@@ -2040,7 +2039,6 @@ impl ChartWorkspace {
             for id in gone {
                 self.tools.deselect(id);
             }
-            self.layout.drawings_edited();
         }
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             for indicator in BuiltIn::ALL {

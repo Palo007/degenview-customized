@@ -560,3 +560,31 @@ fn a_pane_drawing_in_a_group_is_not_shared_with_it() {
     assert!(rows.contains(&(false, Some(Reach::Global))), "{rows:?}");
     assert_eq!(stored(&workspace).len(), 1);
 }
+
+#[test]
+fn a_stored_shared_drawing_never_marks_the_layout_unsaved() {
+    for reach in [Reach::Layout, Reach::Global] {
+        let (mut workspace, chart) = sharing(reach, &[]);
+        assert!(workspace.save_named("Nico".to_owned(), None));
+
+        let drawn = draw(&mut workspace, chart, 300);
+        assert!(!workspace.is_dirty(), "{reach:?}: stored as it was made");
+        workspace.apply_drawing_commands(chart, vec![DrawingCommand::Remove(drawn)]);
+        assert!(
+            !workspace.is_dirty(),
+            "{reach:?}: removed from the store too"
+        );
+    }
+}
+
+#[test]
+fn a_drawing_shared_within_an_unnamed_tab_is_unsaved_until_the_first_save() {
+    let (mut workspace, chart) = sharing(Reach::Layout, &[]);
+    workspace.mark_clean();
+
+    draw(&mut workspace, chart, 300);
+    assert!(workspace.is_dirty(), "only the tab holds it");
+
+    assert!(workspace.save_named("Nico".to_owned(), None));
+    assert!(!workspace.is_dirty());
+}
