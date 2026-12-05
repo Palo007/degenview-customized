@@ -316,8 +316,8 @@ pub fn call(
     }
     // These hand a bool source on as a bool.
     let source = match name {
-        "ta.change" => values.first(),
-        "ta.valuewhen" => values.get(1),
+        "ta.change" => given(arguments, values, "source", 0),
+        "ta.valuewhen" => given(arguments, values, "source", 1),
         _ => None,
     };
     if source.and_then(|value| value.kind()) == Some(ValueType::Bool) {
