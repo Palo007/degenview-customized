@@ -231,12 +231,15 @@ fn a_loop_value_header_calls_like_a_loop_statement_header() {
         ] {
             let statement = last(&format!("var y = 0.0\nfor {header}\n    y := i"));
             assert!(statement.is_some(), "{header}");
-            let value = last(&format!("y = for {header}\n    i"));
+            // A loop that makes no pass has no value (na) where the statement keeps its 0.0;
+            // `nz` makes the two comparable. The end is read before every pass, so one that is
+            // still na (a `ta` call under `c` has no history) makes no pass in either form.
+            let value = last(&format!("v = for {header}\n    i\ny = nz(v, 0.0)"));
             assert_eq!(value, statement, "{header}");
             // As a line of a block that is itself a value, a script function stays where it is,
             // as one in an `if` condition there does.
             if !own {
-                let nested = last(&format!("y = if true\n    for {header}\n        i"));
+                let nested = last(&format!("v = if true\n    for {header}\n        i\ny = nz(v, 0.0)"));
                 assert_eq!(nested, statement, "{header}");
             }
         }
