@@ -517,13 +517,13 @@ mod tests {
             (DataSource::DexScreener, Some(30)),
             (DataSource::Alpaca, Some(0)),
             (DataSource::Oanda, None),
-            (DataSource::Tiingo, Some(1)),
             (DataSource::Polymarket, None),
             (DataSource::Kalshi, None),
             (DataSource::CoinMarketCap, None),
             (DataSource::TradingView, None),
             (DataSource::Yahoo, None),
             (DataSource::BinanceUsdm, None),
+            (DataSource::Tiingo, Some(1)),
         ];
         assert_eq!(expected.map(|(source, _)| source), DataSource::ALL);
         for (source, held) in expected {
