@@ -447,7 +447,6 @@ impl ChartWorkspace {
             bar_countdown_eligible: chart::countdown::eligible(
                 chart.chart.effective_chart_type(chart.source),
                 chart.source,
-                &chart.symbol,
             ),
             positions_hidden: lines_offered.then(|| self.trade.lines_hidden()),
             ..Facts::default()

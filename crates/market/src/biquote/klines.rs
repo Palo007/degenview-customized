@@ -7,7 +7,7 @@ use super::{BASE_URL, Biquote};
 use crate::candles::normalize;
 use crate::error::ProviderError;
 use crate::kline_endpoint::{self, KlineEndpoint};
-use crate::paging::{HistoryStart, Paging};
+use crate::paging::Paging;
 use crate::ports::http::{Http, Request};
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource};
@@ -24,7 +24,6 @@ const PAGING: Paging = Paging {
     page: MAX_PER_REQUEST,
     max_candles: MAX_PER_REQUEST,
     pause: Duration::ZERO,
-    history_start: HistoryStart::ShortPage,
 };
 
 pub(super) fn bars_url(id: &str, bar: Timeframe, limit: usize, before: Option<i64>) -> String {
@@ -33,10 +32,11 @@ pub(super) fn bars_url(id: &str, bar: Timeframe, limit: usize, before: Option<i6
         encode_component(id),
         bar.interval(),
     );
-    // `to` takes the bar that opens at it, so ask for the second before the cursor.
+    // `to` takes the bar that opens at it and is written in whole seconds, so ask for the second
+    // the millisecond before the cursor falls in.
     if let Some(before) = before {
         url.push_str("&to=");
-        url.push_str(&encode_component(&iso8601(before.saturating_sub(1_000))));
+        url.push_str(&encode_component(&iso8601(before.saturating_sub(1))));
     }
     url
 }
@@ -74,6 +74,7 @@ struct Klines<'a> {
 impl KlineEndpoint for Klines<'_> {
     const SOURCE: DataSource = DataSource::Biquote;
     const PAGING: Paging = PAGING;
+    const ROLLING: bool = true;
 
     fn page(
         &self,
