@@ -14,11 +14,11 @@ mod ghost_tests;
 mod image_tests;
 mod inert_tests;
 mod marquee_tests;
+mod measure_tests;
 mod news_tests;
 mod note_tests;
 mod pane_paint_tests;
 mod pane_tests;
-mod quick_tests;
 mod table_tests;
 
 const PLOT: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 400.0));
@@ -345,6 +345,8 @@ struct Rig {
     /// How many undo entries the workspace would have pushed.
     undo_steps: usize,
     escape_consumed: bool,
+    /// The layer said its plot was clicked or dragged.
+    plot_pressed: bool,
     opened: Option<u64>,
     style_clipboard: Option<(Tool, DrawingStyle)>,
     style_copied: Option<(Tool, DrawingStyle)>,
@@ -421,6 +423,7 @@ impl Rig {
             focused: true,
             undo_steps: 0,
             escape_consumed: false,
+            plot_pressed: false,
             opened: None,
             style_clipboard: None,
             style_copied: None,
@@ -511,6 +514,8 @@ impl Rig {
                     ])
                 }
             };
+            // As the card does: the measurement's Escape comes first.
+            frame.escape_consumed |= layer.cancel_measure_on_escape(ui);
             layer.update(ui, &response, &surfaces, &mut frame);
             if release {
                 layer.release(&mut frame, &projection(data, scale));
@@ -526,6 +531,7 @@ impl Rig {
             self.selected = select;
         }
         self.escape_consumed |= frame.escape_consumed;
+        self.plot_pressed |= frame.plot_pressed;
         if frame.put_down {
             self.tool = Tool::Cursor;
         }
