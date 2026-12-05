@@ -288,7 +288,7 @@ mod tests {
         let venues = Venues::new(&rig.context());
         let provider = LiveProvider::over(&venues, |_, _| {});
         for source in [DataSource::TradingView, DataSource::Yahoo] {
-            assert_eq!(provider.supply(source), Supply::Polled);
+            assert_eq!(provider.supply(Listing::from(source)), Supply::Polled);
             assert_eq!(provider.batch_size(Listing::from(source)), 10);
         }
     }
