@@ -25,6 +25,7 @@ use degenview_market_core::exchange::Market;
 use degenview_market_core::market::contract::{self, ContractKind};
 use degenview_market_core::market::currency::is_dollar_quote;
 use degenview_market_core::market::derivative;
+use degenview_market_core::market::grammar::biquote::Class;
 use degenview_market_core::market::index;
 use degenview_market_core::market::well_known;
 use eframe::egui;
@@ -39,7 +40,7 @@ const RELATED_LIMIT: usize = 6;
 
 /// The markets the picker lists, in the order the providers are asked (and so the order exchanges
 /// that list the same market appear in).
-pub const PROVIDERS: [DataSource; 18] = [
+pub const PROVIDERS: [DataSource; 19] = [
     DataSource::Binance,
     DataSource::BinanceUsdm,
     DataSource::Coinbase,
@@ -59,6 +60,8 @@ pub const PROVIDERS: [DataSource; 18] = [
     DataSource::Oanda,
     DataSource::TradingView,
     DataSource::Yahoo,
+    // Indicative prices from third parties: listed after the venues markets trade on.
+    DataSource::Biquote,
 ];
 
 /// The prediction markets the Predictions tab asks, in the order their answers are listed.
@@ -70,10 +73,11 @@ pub enum Scope {
     /// Crypto, stocks and forex together.
     All,
     Stocks,
-    /// Stock market indices: Yahoo's, and Oanda's and Tiingo's CFDs on them.
+    /// Stock market indices: Yahoo's, biquote's, and Oanda's and Tiingo's CFDs on them.
     Indices,
     Crypto,
-    /// Oanda's and Tiingo's forex, metals and index CFDs, and Yahoo's currency pairs.
+    /// Oanda's and Tiingo's forex, metals and index CFDs, Yahoo's currency pairs, and biquote's
+    /// currencies and metals.
     Forex,
     /// Yahoo's own list of futures: gold, silver, oil, natural gas and more.
     Futures,
@@ -118,6 +122,10 @@ impl Scope {
 
     /// Whether the tab's markets come from `source`, whether or not it is switched on.
     fn lists(self, source: DataSource) -> bool {
+        // biquote lists every kind of market; [`Self::shows`] sorts them.
+        if source == DataSource::Biquote {
+            return !matches!(self, Self::Predictions | Self::Dashboards);
+        }
         match self {
             Self::All | Self::Watchlists => PROVIDERS.contains(&source),
             Self::Stocks => source.is_stock_source(),
@@ -154,6 +162,16 @@ impl Scope {
     /// kind: Yahoo's indices are listed under Indices, its futures under Futures and its currency pairs under Forex,
     /// none among its stocks, and a forex source's currency pairs are no index.
     pub fn shows(self, result: &SearchResult) -> bool {
+        if let Some(class) = result.source.biquote_class(&result.full_symbol) {
+            return result.source.is_enabled() && match self {
+                Self::All | Self::Watchlists => true,
+                Self::Stocks => class == Class::Stock,
+                Self::Indices => class == Class::Index,
+                Self::Crypto => class == Class::Crypto,
+                Self::Forex => class == Class::Forex,
+                Self::Predictions | Self::Dashboards => false,
+            };
+        }
         self.includes(result.source)
             && self.keeps(result)
             && match self {
@@ -271,7 +289,7 @@ pub fn popular() -> Vec<SearchResult> {
 pub fn market_kind(source: DataSource) -> &'static str {
     match source {
         DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => tr!("Stock"),
-        DataSource::Oanda | DataSource::Tiingo => tr!("Forex"),
+        DataSource::Oanda | DataSource::Tiingo | DataSource::Biquote => tr!("Forex"),
         DataSource::Polymarket | DataSource::Kalshi => tr!("Prediction"),
         DataSource::CoinMarketCap => tr!("Index"),
         _ => tr!("Crypto"),
@@ -308,7 +326,11 @@ pub fn hit_kind(result: &SearchResult) -> &'static str {
         Market::Spot if is_index(result) => tr!("Index"),
         Market::Spot => match derivative::of(result.source, &result.full_symbol) {
             Some(kind) => kind.label(),
-            None => contract_kind(result).unwrap_or_else(|| market_kind(result.source)),
+            None => match result.source.biquote_class(&result.full_symbol) {
+                Some(Class::Stock) => tr!("Stock"),
+                Some(Class::Crypto) => tr!("Crypto"),
+                _ => contract_kind(result).unwrap_or_else(|| market_kind(result.source)),
+            },
         },
     }
 }
@@ -332,7 +354,8 @@ pub fn venue_group(source: DataSource) -> &'static str {
         | DataSource::TradingView
         | DataSource::Yahoo
         | DataSource::Oanda
-        | DataSource::Tiingo => {
+        | DataSource::Tiingo
+        | DataSource::Biquote => {
             tr!("Stocks & forex")
         }
         DataSource::Polymarket | DataSource::Kalshi => tr!("Predictions"),
@@ -369,6 +392,11 @@ pub fn trading_kind(result: &SearchResult) -> &'static str {
         DataSource::CoinGecko => tr!("Aggregate"),
         DataSource::BinanceUsdm => tr!("Perpetual"),
         DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => tr!("Stock"),
+        DataSource::Biquote
+            if result.source.biquote_class(&result.full_symbol) == Some(Class::Stock) =>
+        {
+            tr!("Stock")
+        }
         _ => "",
     }
 }
@@ -816,12 +844,13 @@ mod tests {
             [
                 DataSource::Alpaca,
                 DataSource::TradingView,
-                DataSource::Yahoo
+                DataSource::Yahoo,
+                DataSource::Biquote
             ]
         );
         assert_eq!(
             Scope::Forex.venues(),
-            [DataSource::Yahoo, DataSource::Tiingo, DataSource::Oanda]
+            [DataSource::Tiingo, DataSource::Oanda, DataSource::Yahoo, DataSource::Biquote]
         );
         assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
@@ -864,6 +893,7 @@ mod tests {
             DataSource::Tiingo,
             DataSource::TradingView,
             DataSource::Yahoo,
+            DataSource::Biquote,
         ] {
             search
                 .answers

@@ -11,7 +11,7 @@ use crate::ports::fakes::Rig;
 use crate::ports::http::Pace;
 use crate::venues::Venues;
 use DataSource::{
-    Alpaca, Binance, BinanceUsdm, Bitget, Bitvavo, Bybit, CoinGecko, CoinMarketCap, Coinbase,
+    Alpaca, Binance, BinanceUsdm, Biquote, Bitget, Bitvavo, Bybit, CoinGecko, CoinMarketCap, Coinbase,
     DexScreener, Gate, Hyperliquid, Kalshi, Kraken, Mexc, Oanda, Okx, Polymarket, Tiingo,
     TradingView, Yahoo,
 };
@@ -48,7 +48,7 @@ fn every_source_has_the_venue_that_names_it() {
 }
 
 #[test]
-fn a_time_range_of_candles_is_asked_of_fourteen_venues() {
+fn a_time_range_of_candles_is_asked_of_sixteen_venues() {
     assert_eq!(
         having(|venue| venue.candles().serves_ranges()),
         [
@@ -66,7 +66,8 @@ fn a_time_range_of_candles_is_asked_of_fourteen_venues() {
             Alpaca,
             Oanda,
             Yahoo,
-            Tiingo
+            Tiingo,
+            Biquote
         ]
     );
 }
@@ -180,6 +181,8 @@ fn each_venue_carries_as_many_markets_a_request_as_its_api_takes() {
     }
     // The futures API ignores a list: one call answers every market.
     assert_eq!(batch(Binance, Market::Perpetual), Some(usize::MAX));
+    // Biquote is listed after the fork's own sources.
+    assert_eq!(batch(Biquote, Market::Spot), Some(50));
 }
 
 #[test]
@@ -202,10 +205,10 @@ fn only_coingecko_ranks_coins_by_market_cap() {
 }
 
 #[test]
-fn gate_mexc_and_bitvavo_name_the_assets_they_list() {
+fn gate_mexc_bitvavo_and_biquote_name_the_assets_they_list() {
     assert_eq!(
         having(|venue| venue.asset_names().is_some()),
-        [Gate, Mexc, Bitvavo]
+        [Gate, Mexc, Bitvavo, Biquote]
     );
 }
 
@@ -239,7 +242,7 @@ fn the_sources_whose_candles_are_held_are_the_ones_that_were_hand_listed() {
     for source in [Binance, Bybit, Gate, Mexc, Bitvavo] {
         assert_eq!(held(source), Caching::WhenFolded, "{source:?}");
     }
-    for source in [Kraken, Oanda, Polymarket, Kalshi, CoinMarketCap] {
+    for source in [Kraken, Oanda, Biquote, Polymarket, Kalshi, CoinMarketCap] {
         assert_eq!(held(source), Caching::Never, "{source:?}");
     }
 }

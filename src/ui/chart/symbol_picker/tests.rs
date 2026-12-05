@@ -650,7 +650,7 @@ fn a_missing_oanda_login_prompts_only_where_oanda_is_the_venue() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, and Yahoo Finance."),
+            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     assert!(
@@ -681,7 +681,7 @@ fn a_missing_oanda_login_prompts_only_where_oanda_is_the_venue() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(
-            |text| text == "Nothing matches “zzz”. Searched: Yahoo Finance, Tiingo, and Oanda."
+            |text| text == "Nothing matches “zzz”. Searched: Yahoo Finance, Tiingo, Oanda, and biquote."
         ),
         "{shown:?}"
     );
@@ -1469,7 +1469,7 @@ fn a_venue_nothing_serves_is_named_and_the_symbol_searched_everywhere() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "KUCOIN isn't supported. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, and Yahoo Finance."),
+            == "KUCOIN isn't supported. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     assert!(
@@ -1486,7 +1486,7 @@ fn a_plain_miss_lists_the_venues_that_were_searched() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, and Yahoo Finance."),
+            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     rig.picker.set_venue(Some(DataSource::Coinbase));
@@ -1912,7 +1912,7 @@ fn the_venue_menu_names_its_categories_only_when_there_are_several() {
     rig.picker.set_scope(Scope::Predictions);
     assert!(headings(&rig.picker).is_empty());
     rig.picker.set_scope(Scope::Crypto);
-    // TradingView is listed under Crypto for its perpetuals and futures.
+    // TradingView is listed under Crypto for its perpetuals and futures; biquote lists coins beside its currencies, so its category stands on the Crypto tab.
     assert_eq!(
         headings(&rig.picker),
         ["Crypto exchanges", "DEX & aggregators", "Stocks & forex"]

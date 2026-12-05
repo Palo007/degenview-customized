@@ -526,6 +526,7 @@ mod tests {
             (DataSource::Yahoo, None),
             (DataSource::BinanceUsdm, None),
             (DataSource::Tiingo, Some(1)),
+            (DataSource::Biquote, None),
         ];
         assert_eq!(expected.map(|(source, _)| source), DataSource::ALL);
         for (source, held) in expected {

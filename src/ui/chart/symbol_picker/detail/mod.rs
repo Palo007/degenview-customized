@@ -454,6 +454,9 @@ fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'st
     let hours = MarketHours::for_market(result.source, &result.full_symbol);
     if hours == MarketHours::UsStock
         || (any_market && trades_in_us_session(result.source, &result.full_symbol))
+        || result
+            .source
+            .is_shutting_biquote_market(&result.full_symbol)
     {
         return match quote.map(|quote| quote.freshness) {
             Some(Freshness::Live) => Some((tr!("Market open"), true)),

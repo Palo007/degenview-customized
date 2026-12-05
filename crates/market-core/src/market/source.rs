@@ -1,5 +1,6 @@
 use crate::market::contract::{self, Contract, ContractKind};
 use crate::market::grammar;
+use crate::market::grammar::biquote;
 use crate::market::index::{self, StockIndex};
 use crate::market::timeframe::Timeframe;
 use serde::{Deserialize, Serialize};
@@ -47,6 +48,9 @@ pub enum DataSource {
     Bitget,
     /// Hyperliquid, kept after the fork's own sources like Bitget, for the same reason.
     Hyperliquid,
+    /// Biquote's keyless markets (currencies, metals, indices, shares, coins), kept after the
+    /// fork's own sources like Bitget, for the same reason.
+    Biquote,
 }
 
 #[cfg(not(any(test, feature = "per-thread-mask")))]
@@ -135,6 +139,7 @@ impl DataSource {
             Self::Alpaca => "Alpaca (IEX)",
             Self::Oanda => "Oanda",
             Self::Tiingo => "Tiingo",
+            Self::Biquote => "biquote",
             Self::Polymarket => "Polymarket",
             Self::Kalshi => "Kalshi",
             Self::CoinMarketCap => "CoinMarketCap",
@@ -162,6 +167,7 @@ impl DataSource {
             Self::Alpaca => "ALPACA",
             Self::Oanda => "OANDA",
             Self::Tiingo => "TIINGO",
+            Self::Biquote => "BIQUOTE",
             Self::Polymarket => "POLYMARKET",
             Self::Kalshi => "KALSHI",
             Self::CoinMarketCap => "CMC",
@@ -171,7 +177,7 @@ impl DataSource {
     }
 
     /// Every source, in the order the pickers list them.
-    pub const ALL: [DataSource; 21] = [
+    pub const ALL: [DataSource; 22] = [
         DataSource::Binance,
         DataSource::Coinbase,
         DataSource::Okx,
@@ -193,6 +199,7 @@ impl DataSource {
         DataSource::Yahoo,
         DataSource::BinanceUsdm,
         DataSource::Tiingo,
+        DataSource::Biquote,
     ];
 
     /// The source a `watchlist_slug` names, in any case.
@@ -232,6 +239,7 @@ impl DataSource {
             | Self::TradingView
             | Self::Yahoo
             | Self::Tiingo
+            | Self::Biquote
             | Self::Polymarket
             | Self::Kalshi
             | Self::CoinMarketCap => Some(60 * SECOND),
@@ -258,7 +266,7 @@ impl DataSource {
         if let Some(contract) = self.contract(symbol) {
             return Some(contract.decimals);
         }
-        if !self.is_forex() {
+        if !self.is_forex() && self.biquote_class(symbol) != Some(biquote::Class::Forex) {
             return None;
         }
         let base = self.base_asset(symbol);
@@ -297,10 +305,25 @@ impl DataSource {
             .flatten()
     }
 
-    /// Whether `symbol` is a stock market index: one of Yahoo's, or the CFD Oanda or Tiingo quotes
-    /// on one.
+    /// What kind of market `symbol` is on biquote, whose markets are not all of one kind; `None`
+    /// for every other source.
+    pub fn biquote_class(self, symbol: &str) -> Option<biquote::Class> {
+        (self == Self::Biquote).then(|| biquote::class(symbol.trim()))
+    }
+
+    /// Whether `symbol` is a biquote market that has hours: its currencies, indices and shares
+    /// shut, only its coins never do.
+    pub fn is_shutting_biquote_market(self, symbol: &str) -> bool {
+        self.biquote_class(symbol)
+            .is_some_and(|class| class != biquote::Class::Crypto)
+    }
+
+    /// Whether `symbol` is a stock market index: one of Yahoo's, one biquote quotes, or the CFD
+    /// Oanda or Tiingo quotes on one.
     pub fn is_index(self, symbol: &str) -> bool {
-        self.index(symbol).is_some() || self.is_index_cfd(symbol)
+        self.index(symbol).is_some()
+            || self.biquote_class(symbol) == Some(biquote::Class::Index)
+            || self.is_index_cfd(symbol)
     }
 
     /// Index CFDs are named for their index and its number (`US500`, `JPN225`), but for the few
@@ -322,6 +345,8 @@ impl DataSource {
     /// a currency pair.
     pub fn provides_volume(self, symbol: &str, timeframe: Timeframe) -> bool {
         self.reports_volume()
+            // biquote has traded amounts for its USDT markets only.
+            && (self != Self::Biquote || self.quote_asset(symbol).as_deref() == Some("USDT"))
             && self
                 .index(symbol)
                 .is_none_or(|index| index.has_volume(timeframe.is_intraday()))
@@ -349,6 +374,7 @@ impl DataSource {
                 | Self::Oanda
                 | Self::TradingView
                 | Self::Yahoo
+                | Self::Biquote
         )
     }
 
@@ -373,14 +399,17 @@ impl DataSource {
 
     /// What a script's `syminfo.type` reads for `symbol`.
     pub fn syminfo_kind(self, symbol: &str) -> &'static str {
-        if self.index(symbol).is_some() {
+        let class = self.biquote_class(symbol);
+        if self.index(symbol).is_some() || class == Some(biquote::Class::Index) {
             "index"
         } else if let Some(contract) = self.contract(symbol) {
             match contract.kind {
                 ContractKind::Future => "futures",
                 ContractKind::Currency => "forex",
             }
-        } else if self.trades_us_session() {
+        } else if class == Some(biquote::Class::Forex) {
+            "forex"
+        } else if class == Some(biquote::Class::Stock) || self.trades_us_session() {
             "stock"
         } else {
             "crypto"
@@ -470,8 +499,7 @@ impl DataSource {
     /// The currency a price of `symbol` is written with, `None` for an index: its level is points,
     /// written as a bare number, though `syminfo.currency` still reads dollars.
     pub fn written_currency(self, symbol: &str) -> Option<String> {
-        self.index(symbol)
-            .is_none()
+        (self.index(symbol).is_none() && self.biquote_class(symbol) != Some(biquote::Class::Index))
             .then(|| self.price_currency(symbol))
     }
 }

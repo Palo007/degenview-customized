@@ -298,6 +298,18 @@ const YAHOO: [Timeframe; 8] = [
 /// 17:00 New York.
 const TIINGO: [Timeframe; 1] = [minutes(30)];
 
+/// biquote's `interval`s. Its bars are cut on the UTC clock; longer lengths fold from days, and it
+/// keeps only a few hundred bars of each.
+const BIQUOTE: [Timeframe; 7] = [
+    minutes(1),
+    minutes(5),
+    minutes(15),
+    minutes(30),
+    hours(1),
+    hours(4),
+    Timeframe::DAY_1,
+];
+
 /// GeckoTerminal's OHLCV aggregates (it indexes DEXScreener's pools): minute 1, 5 and 15, hour 1,
 /// 4 and 12, and the day.
 const GECKOTERMINAL: [Timeframe; 7] = [
@@ -335,6 +347,7 @@ impl DataSource {
             Self::TradingView => &TRADINGVIEW,
             Self::Yahoo => &YAHOO,
             Self::Tiingo => &TIINGO,
+            Self::Biquote => &BIQUOTE,
             Self::DexScreener => &GECKOTERMINAL,
             Self::CoinGecko | Self::Polymarket | Self::Kalshi | Self::CoinMarketCap => &[],
         }
@@ -374,7 +387,8 @@ impl DataSource {
     /// None where they follow no clock known here: a line's points are as far apart as the
     /// provider spaces them, and a currency market shuts at weekends, which no grid says.
     pub fn bar_clock(self, symbol: &str) -> Option<Grid> {
-        (!self.is_line_chart() && self != Self::Oanda).then(|| self.market_grid(symbol))
+        let shuts = self == Self::Oanda || self.is_shutting_biquote_market(symbol);
+        (!self.is_line_chart() && !shuts).then(|| self.market_grid(symbol))
     }
 
     /// Whether the source's bars close on the UTC clock, which a countdown to a bar's close needs.
@@ -433,6 +447,7 @@ impl DataSource {
             | Self::TradingView
             | Self::Yahoo
             | Self::Tiingo
+            | Self::Biquote
             | Self::DexScreener => self.plan(timeframe).is_some(),
             Self::CoinGecko => samples::chart_days(timeframe, 1).is_some(),
             // Their lines are drawn from points a minute or more apart.
@@ -451,6 +466,8 @@ impl DataSource {
                 let page_days = plan.base().nominal_ms() * GECKOTERMINAL_PAGE as i64 / 86_400_000;
                 page_days < GECKOTERMINAL_HISTORY_DAYS
             }),
+            // It keeps fewer bars of every length than one request brings.
+            Self::Biquote => false,
             _ => true,
         }
     }
