@@ -286,7 +286,7 @@ impl ChartCard {
             );
         }
         let moving = self.marker_claims_drag();
-        drawing.escape_consumed |= self.layer.cancel_measure_on_escape(ui);
+        drawing.escape_consumed |= self.layer.cancel_measure_on_escape(ui, response);
         let pane_data = view
             .as_ref()
             .map(|view| self.pane_surface_data(layout, bars, view))
