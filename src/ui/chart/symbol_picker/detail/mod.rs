@@ -451,7 +451,8 @@ fn price_line(
 fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'static str, bool)> {
     // TradingView and Yahoo answer every kind of market: only a US equity has a session the app knows.
     let any_market = matches!(result.source, DataSource::TradingView | DataSource::Yahoo);
-    if MarketHours::for_source(result.source) == MarketHours::UsStock
+    let hours = MarketHours::for_market(result.source, &result.full_symbol);
+    if hours == MarketHours::UsStock
         || (any_market && trades_in_us_session(result.source, &result.full_symbol))
     {
         return match quote.map(|quote| quote.freshness) {
@@ -460,12 +461,15 @@ fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'st
             _ => None,
         };
     }
-    if any_market {
+    // Yahoo's futures and currency pairs rest over the weekend as forex does; every other market
+    // of TradingView and Yahoo is not described here.
+    if any_market && hours != MarketHours::TradingDay {
         return None;
     }
     Some(match result.source {
         // Forex and the CFDs on it rest over the weekend.
         DataSource::Oanda | DataSource::Tiingo => (tr!("Open 24/5"), true),
+        _ if hours == MarketHours::TradingDay => (tr!("Open 24/5"), true),
         _ => (tr!("Open 24/7"), true),
     })
 }

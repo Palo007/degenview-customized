@@ -8,7 +8,7 @@ use degenview_market_core::DataSource;
 use degenview_market_core::market::asset_name::{
     AssetNames, company_name, currency_name, sanitize,
 };
-use degenview_market_core::market::{index, well_known};
+use degenview_market_core::market::{contract, index, well_known};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -85,6 +85,10 @@ impl Directory {
                     .or_else(|| {
                         let index = result.source.index(&result.full_symbol)?;
                         Some(index.name.to_owned())
+                    })
+                    .or_else(|| {
+                        let contract = result.source.contract(&result.full_symbol)?;
+                        Some(contract.name.to_owned())
                     }),
                 quote: None,
             },

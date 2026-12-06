@@ -81,6 +81,11 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
     them. They say "Index" and are in All too; Yahoo's are not under Stocks, and the CFDs stay
     under Forex. With the box empty the tab lists all of Yahoo's, not the recent picks.
     `Scope::includes` says which venues a tab asks, `Scope::shows` which of their hits it lists.
+  - **Forex** lists Oanda's and Tiingo's currency pairs, metals and index CFDs and Yahoo's own list of
+    futures (`GC=F` gold, `CL=F` WTI, `BZ=F` Brent) and currency pairs (`EURUSD=X`), from
+    `market::contract` (found by `GOLD`, `BRENT`, `EURUSD` too). Rows say "Futures" or "Forex", and
+    Yahoo's are not under Stocks. With the box empty, and nothing recent, the tab lists all of
+    Yahoo's (`search::yahoo_contracts`).
   - **Watchlists** lists the markets of the user's watchlists, one captioned group per list in the
     list's own order (`watchlists.rs`); nothing is searched, the box filters by ticker, asset or
     company, and the venue filter applies. Lists holding only prediction markets, indices or portfolio
