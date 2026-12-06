@@ -42,13 +42,13 @@ fn supports_ticker_icon_lookup(source: DataSource) -> bool {
             | DataSource::Alpaca
             | DataSource::TradingView
             | DataSource::Yahoo
-            // Its shares and coins have artwork; the cache finds none for its pairs and indices.
-            | DataSource::Biquote => true,
-        // Currency pairs and the CFDs beside them have none, and a prediction market brings its
-        // own.
-        DataSource::Oanda
-        | DataSource::Tiingo
-        | DataSource::Polymarket
+            // Pairs, metals and indices are drawn as emblems; their coins have artwork, and so do
+            // biquote's shares.
+            | DataSource::Biquote
+            | DataSource::Oanda
+            | DataSource::Tiingo => true,
+        // A prediction market brings its own artwork.
+        DataSource::Polymarket
         | DataSource::Kalshi
         | DataSource::CoinMarketCap => false,
     }
@@ -131,6 +131,9 @@ mod tests {
     #[test]
     fn biquote_markets_are_looked_up_and_its_coins_share_their_coins_artwork() {
         assert!(supports_ticker_icon_lookup(DataSource::Biquote));
+        // Their pairs and indices are drawn through the same call.
+        assert!(supports_ticker_icon_lookup(DataSource::Oanda));
+        assert!(supports_ticker_icon_lookup(DataSource::Tiingo));
         let shared = |symbol| shares_a_coins_artwork(DataSource::Biquote, symbol);
         assert!(shared("BTCUSD"));
         assert!(!shared("AAPL"));

@@ -7,6 +7,7 @@ pub mod coin;
 pub mod contract;
 pub mod currency;
 pub mod derivative;
+pub mod emblem;
 pub mod feed;
 pub mod grammar;
 pub mod history;

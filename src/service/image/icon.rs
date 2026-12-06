@@ -24,6 +24,7 @@ use degenview_market::venue::coins::CoinDirectory;
 use degenview_market_core::DataSource;
 use degenview_market_core::lock::lock;
 use degenview_market_core::market::derivative;
+use degenview_market_core::market::emblem::Mark;
 use degenview_market_core::market::grammar::biquote::Class;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -34,6 +35,10 @@ const STATIC_CDN: &str =
     "https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color";
 const STOCK_CDN: &str = "https://raw.githubusercontent.com/nvstly/icons/main/ticker_icons";
 const DEXSCREENER: &str = "https://api.dexscreener.com/latest/dex";
+/// Round country flags (HatScripts/circle-flags, MIT), at the commit they were checked at.
+const FLAGS: &str = "https://raw.githubusercontent.com/HatScripts/circle-flags/0f94d537e974943ed747e05f9f2c97b4320f85b4/flags";
+/// The coins the forex sources quote beside their currencies.
+const FOREX_COINS: [&str; 4] = ["bch", "btc", "eth", "ltc"];
 
 /// Persisted answers: `(source, ticker) → artwork URL`.
 const URL_NAMESPACE: &str = "icon_url";
@@ -119,6 +124,11 @@ fn seed(entry: &mut Entry, key: &str, store: &LookupCache) {
         }
         _ => {}
     }
+}
+
+/// The picture of the flag a mark of an emblem is drawn with, where it has one.
+pub fn flag_url(mark: Mark) -> Option<String> {
+    Some(format!("{FLAGS}/{}.svg", mark.flag()?))
 }
 
 /// The cached icon URL for a market, or `None` if unresolved (callers draw a monogram).
@@ -252,6 +262,11 @@ fn resolve(source: DataSource, ticker: &str, base: &str) -> (Option<String>, boo
     }
     // A share or a commodity under a coin's ticker would take that coin's artwork.
     if source.is_builder_market(ticker) {
+        return (None, false);
+    }
+    // A grain or a bond of a forex source would otherwise take the artwork of a coin that
+    // happens to share its name.
+    if source.is_forex() && !FOREX_COINS.contains(&base) {
         return (None, false);
     }
     if source.trades_us_session() {
