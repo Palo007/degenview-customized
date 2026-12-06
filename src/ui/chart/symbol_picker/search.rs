@@ -804,7 +804,7 @@ mod tests {
         );
         assert_eq!(
             Scope::Forex.venues(),
-            [DataSource::Tiingo, DataSource::Oanda]
+            [DataSource::Yahoo, DataSource::Tiingo, DataSource::Oanda]
         );
         assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
