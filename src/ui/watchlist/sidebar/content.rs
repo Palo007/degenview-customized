@@ -132,7 +132,7 @@ pub(super) fn content(
                             );
                         }
                         if response.clicked() && !more.clicked() {
-                            state.selected_entry = Some(item.id);
+                            state.select_entry(item.id);
                             actions.push(WatchlistAction::Open(item.clone()));
                         }
                         popup.show(|ui| instrument_menu(ui, state, input, list, item, actions));
@@ -187,9 +187,11 @@ pub(super) fn content(
         }
     }
     step_from_keyboard(ui.ctx(), state, input, rows, actions);
-    // Only a row that is drawn can be opened or removed from the keyboard, and not on the
-    // frame the filter box lets go of focus (its Enter confirms the filter, not a row).
+    // Only a row the person picked and that is drawn can be opened or removed from the keyboard,
+    // and not on the frame the filter box lets go of focus (its Enter confirms the filter, not a
+    // row).
     if keys_reach(ui)
+        && state.keys_armed
         && !state.filter_blurred
         && let Some(item) = state.selected_entry.and_then(|id| {
             rows.iter().find_map(|row| match row {
