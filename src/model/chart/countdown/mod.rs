@@ -38,7 +38,7 @@ const CLOSE_TOLERANCE_MS: i64 = SECOND_MS;
 /// [`DataSource::counts_down_bars_of`]). TradingView is in (Yahoo only for its futures and currency pairs): a stock there counts down from
 /// its newest bar's open, cut at the regular-hours bell ([`close_time_ms`]), and a crypto pair on
 /// TradingView counts on the UTC grid. A source that publishes no hours counts down only while it
-/// has the forming bar ([`DataSource::counts_down_only_a_forming_bar`]).
+/// answers that the market is trading ([`DataSource::counts_down_only_while_said_open`]).
 pub fn eligible(chart_type: ChartType, source: DataSource, symbol: &str) -> bool {
     chart_type.is_time_based()
         && (source.counts_down_bars_of(symbol) || matches!(source, DataSource::TradingView))
@@ -95,6 +95,9 @@ pub struct CountdownInput<'a> {
     /// The hours of a chart that shows only the regular session: its last bar closes at the bell.
     /// `None` for a chart that shows the extended hours too.
     pub regular_hours: Option<&'a MarketSessions>,
+    /// Whether a recent answer of the provider said the market is trading. Read only for a
+    /// source that [`DataSource::counts_down_only_while_said_open`].
+    pub said_open: bool,
 }
 
 /// The close of the forming bar and how far off it is.
@@ -109,7 +112,10 @@ impl Countdown {
     /// clock-cut bars, a replay, nothing loaded, data that stopped arriving, a provider whose
     /// candles are not on the grid, a market that may be shut.
     pub fn resolve(input: &CountdownInput) -> Option<Self> {
-        if !eligible(input.chart_type, input.source) || input.replay {
+        if !eligible(input.chart_type, input.source, input.symbol) || input.replay {
+            return None;
+        }
+        if input.source.counts_down_only_while_said_open() && !input.said_open {
             return None;
         }
         // A market that is shut has no bar forming, whatever its last answer says.
@@ -140,14 +146,6 @@ impl Countdown {
         let opened = grid.bucket_start_ms(input.timeframe, input.now_ms);
         let forming = opened == newest.open_time;
         if forming && (newest.close_time + 1 - next_ms).abs() > CLOSE_TOLERANCE_MS {
-            return None;
-        }
-        // Where only a candle says the market is open, the next one is waited for as long as
-        // any data is.
-        if !forming
-            && input.source.counts_down_only_a_forming_bar()
-            && input.now_ms - (newest.close_time + 1) > input.refresh_ms * STALE_AFTER_REFRESHES
-        {
             return None;
         }
         // A week or month of the forex grid stops trading with its last trading day, before the

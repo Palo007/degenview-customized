@@ -688,6 +688,7 @@ impl ChartWorkspace {
         }
         self.configure_broker_cards();
         self.sync_extended_quotes();
+        self.sync_market_states();
         // First: egui closes a popup on Escape as it draws and leaves the key to whatever draws
         // after, so a menu must have taken the key before the rail and the grid are drawn.
         self.reserve_escape_for_favorites_menu(&ctx);
@@ -881,6 +882,8 @@ impl Drop for ChartWorkspace {
             .release(trade::paper::paper_quote_owner(self.id));
         self.quote_coordinator
             .release(chart::extended::extended_quote_owner(self.id));
+        self.quote_coordinator
+            .release(chart::market_state::market_state_owner(self.id));
     }
 }
 
