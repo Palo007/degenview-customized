@@ -8,7 +8,6 @@ No account. No subscription.
 > **This is DegenView Customized**, a fork of [degenview/degenview](https://github.com/degenview/degenview) with extra features.
 > It is built and tested on **Windows x64 only**. For macOS or Linux, use the [original DegenView](https://github.com/degenview/degenview/releases).
 
-[![Latest release](https://img.shields.io/github/v/release/Palo007/degenview-customized?include_prereleases&label=release)](https://github.com/Palo007/degenview-customized/releases)
 [![License](https://img.shields.io/github/license/Palo007/degenview-customized)](LICENSE.md)
 ![Platforms](https://img.shields.io/badge/Windows%20x64-lightgrey)
 
@@ -94,7 +93,7 @@ Let an AI assistant or automation tool work with DegenView through the [Model Co
 
 ## Download
 
-**DegenView Customized:** get the Windows x64 installer or portable zip from [this fork's releases page](https://github.com/Palo007/degenview-customized/releases). It updates itself from this fork. The table below is for the original DegenView.
+**DegenView Customized:** there are no ready-made downloads. Build it from source on Windows x64: see [BUILDING.md](BUILDING.md) or [BUILDING-WINDOWS-GNU.md](BUILDING-WINDOWS-GNU.md). To update, pull the latest `main` and build again. The table below is for the original DegenView.
 
 Get the latest original build from the [releases page](https://github.com/degenview/degenview/releases) or pick your platform.
 
