@@ -826,9 +826,16 @@ impl ChartCard {
         }
 
         let format = self.price_format();
-        let projection = view.projection(plot, bars, format, calendar, painter.ctx());
+        let mut projection = view.projection(plot, bars, format, calendar, painter.ctx());
+        let mut surface_projection = view.projection(plot, bars, format, calendar, painter.ctx());
+        // The header covers the plot's top and the values line stands under it, both painted
+        // over the drawings.
+        if style.ohlc_readout && main_visible && !bars.is_empty() {
+            projection.header_bottom += values_line::LINE_HEIGHT;
+            surface_projection.header_bottom += values_line::LINE_HEIGHT;
+        }
         let surfaces = surfaces::surfaces(
-            view.projection(plot, bars, format, calendar, painter.ctx()),
+            surface_projection,
             main_visible,
             layout.rect,
             pane_data,
@@ -979,7 +986,6 @@ impl ChartCard {
             ),
             plot.max,
         );
-        let values_line = style.ohlc_readout && main_visible && named_bar.is_some();
         let legend_top = below_header.top()
             + if values_line {
                 values_line::LINE_HEIGHT
