@@ -37,7 +37,8 @@ const CLOSE_TOLERANCE_MS: i64 = SECOND_MS;
 /// A source whose candles are not real-time bars has no countdown either (see
 /// [`DataSource::counts_down_bars_of`]). TradingView is in (Yahoo only for its futures and currency pairs): a stock there counts down from
 /// its newest bar's open, cut at the regular-hours bell ([`close_time_ms`]), and a crypto pair on
-/// TradingView counts on the UTC grid.
+/// TradingView counts on the UTC grid. A source that publishes no hours counts down only while it
+/// has the forming bar ([`DataSource::counts_down_only_a_forming_bar`]).
 pub fn eligible(chart_type: ChartType, source: DataSource, symbol: &str) -> bool {
     chart_type.is_time_based()
         && (source.counts_down_bars_of(symbol) || matches!(source, DataSource::TradingView))
@@ -106,7 +107,7 @@ pub struct Countdown {
 impl Countdown {
     /// The countdown to show, or `None` when it would mislead: a chart type or source without
     /// clock-cut bars, a replay, nothing loaded, data that stopped arriving, a provider whose
-    /// candles are not on the grid.
+    /// candles are not on the grid, a market that may be shut.
     pub fn resolve(input: &CountdownInput) -> Option<Self> {
         if !eligible(input.chart_type, input.source) || input.replay {
             return None;
@@ -139,6 +140,14 @@ impl Countdown {
         let opened = grid.bucket_start_ms(input.timeframe, input.now_ms);
         let forming = opened == newest.open_time;
         if forming && (newest.close_time + 1 - next_ms).abs() > CLOSE_TOLERANCE_MS {
+            return None;
+        }
+        // Where only a candle says the market is open, the next one is waited for as long as
+        // any data is.
+        if !forming
+            && input.source.counts_down_only_a_forming_bar()
+            && input.now_ms - (newest.close_time + 1) > input.refresh_ms * STALE_AFTER_REFRESHES
+        {
             return None;
         }
         // A week or month of the forex grid stops trading with its last trading day, before the

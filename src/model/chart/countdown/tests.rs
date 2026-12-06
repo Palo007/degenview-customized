@@ -317,6 +317,7 @@ fn only_sources_with_utc_candles_count_down() {
             DataSource::DexScreener,
             DataSource::Oanda,
             DataSource::BinanceUsdm,
+            DataSource::Biquote,
         ]
     );
 }
@@ -424,9 +425,30 @@ fn the_countdown_of_the_last_regular_bar_ends_at_the_bell() {
 }
 
 #[test]
-fn biquote_publishes_no_hours_so_its_charts_have_no_countdown() {
-    assert!(!eligible(ChartType::Candles, DataSource::Biquote, "EURUSD"));
-    assert!(!eligible(ChartType::Candles, DataSource::Biquote, "AAPL"));
+#[test]
+fn biquote_publishes_no_hours_so_only_a_forming_bar_counts_down() {
+    let minute = Timeframe::MINUTE_1;
+    let now = utc(2026, 11, 25, 13, 7, 9);
+    let forming = candle(minute, now);
+    let just_ended = candle(minute, now - 60_000);
+    let old = candle(minute, now - 10 * 60_000);
+    let counts = |source, newest| {
+        Countdown::resolve(&CountdownInput {
+            source,
+            ..input(minute, Some(newest), now)
+        })
+        .is_some()
+    };
+    assert!(counts(DataSource::Biquote, &forming));
+    assert!(
+        counts(DataSource::Biquote, &just_ended),
+        "the next candle is a refresh away"
+    );
+    assert!(!counts(DataSource::Biquote, &old), "the market may be shut");
+    assert!(
+        counts(DataSource::Binance, &old),
+        "the next candle is coming"
+    );
 }
 
 #[test]

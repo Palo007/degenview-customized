@@ -403,11 +403,9 @@ impl DataSource {
     /// clock (a crypto pair on TradingView): it has no session or holiday to run through, so its
     /// bars close on the UTC clock. Yahoo's markets stay out.
     pub fn counts_down_bars_all_day(self) -> bool {
-        // Biquote publishes no hours and shuts its currencies, indices, shares and some of its
-        // tokens, so none of its charts counts down.
         !self.natives().is_empty()
             && self.grid() == Grid::Utc
-            && !matches!(self, Self::Yahoo | Self::Biquote)
+            && !matches!(self, Self::Yahoo)
     }
 
     /// Whether the bars of the market `symbol` names close on a clock a countdown can follow: the
@@ -423,6 +421,13 @@ impl DataSource {
     pub fn trades_at(self, symbol: &str, t_ms: i64) -> bool {
         self.contract(symbol)
             .is_none_or(|contract| contract.trades_at(t_ms))
+    }
+
+    /// Whether only a candle of the current period says the market is open, so a countdown waits
+    /// for one: biquote publishes no hours, and shuts its currencies, indices, shares and some
+    /// of its tokens, whose bars then end with the last price.
+    pub fn counts_down_only_a_forming_bar(self) -> bool {
+        self == Self::Biquote
     }
 
     /// How `timeframe` is made from the source's own candles; `None` for a source that has none

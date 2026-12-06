@@ -314,13 +314,14 @@ hovered label or cell after the tables are drawn (see the Pine guide), and a sna
 - **When it is hidden**, rather than mislead: the setting is off; the type is price-based (Renko,
   Kagi, Line Break, Point & Figure, Range: `ChartType::is_time_based`; Heikin Ashi counts down with
   its candle); the market has no clock-cut bars (`DataSource::counts_down_bars_of`: not line charts,
-  CoinGecko, Alpaca, whose bars follow a US session with holidays that nothing models, nor
-  biquote, which publishes no hours for its markets: a countdown would run through a closed
-  market; a TradingView market whose sessions say 24x7, as a
+  CoinGecko, Alpaca, whose bars follow a US session with holidays that nothing models; a TradingView market whose sessions say 24x7, as a
   crypto pair's do, counts down: `MarketSessions::is_round_the_clock`; a Yahoo future or currency
   pair is the exception, its hours being known); the market is shut (`DataSource::trades_at`: a pair
   from Friday 17:00 to Sunday 17:00 New York, a future that and its daily hour from 17:00 to 18:00, no
-  holidays); a replay cuts the chart (`cut_ms`);
+  holidays); the source publishes no hours and its newest candle ended more than three refresh
+  intervals ago (`DataSource::counts_down_only_a_forming_bar`: biquote, so a shut market's finished
+  bar is not followed by a countdown for long; a 4h, daily or longer bar still counts to its own
+  end after the market shuts inside it); a replay cuts the chart (`cut_ms`);
   nothing is loaded for the timeframe (`Chart::data_timeframe`); or data has not arrived for three
   refresh intervals of the source (arrival of a refresh or the live feed, not of a trade, so a
   quiet market is not a dead one; a failed refresh alone does not hide it). Both are recorded by
