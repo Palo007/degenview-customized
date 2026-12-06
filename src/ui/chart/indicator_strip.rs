@@ -1,13 +1,13 @@
 //! Compact, Swift-style controls for the indicators applied to a chart.
 
 use super::card::ChartCard;
+use crate::host::pine::chart::FailedBar;
 use crate::i18n::{tr, tr_n};
 pub use crate::model::BuiltIn;
 use crate::model::overlay::{OverlayCommand, OverlayId};
 use crate::model::pine::bundled::BundledIndicator;
 use crate::model::pine::script::LocalScript;
 use crate::model::{EMA_PERIODS, IndicatorConfig};
-use crate::host::pine::chart::FailedBar;
 use crate::pine::syntax::token::{Diagnostic, SourceRange};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::loading::LoadingIndicator;
@@ -157,7 +157,11 @@ fn error_tip(error: &Diagnostic) -> String {
     let mut tip = if start.line == 0 || error.range == SourceRange::ZERO {
         message
     } else {
-        tr!("Line {line}: {message}", line = start.line, message = message)
+        tr!(
+            "Line {line}: {message}",
+            line = start.line,
+            message = message
+        )
     };
     if !error.code.trim().is_empty() {
         tip.push_str(&format!(" ({})", error.code.trim()));

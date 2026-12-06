@@ -80,7 +80,7 @@ pub struct MarketRef {
     /// The provider's own symbol, as `degenview_search_symbols` returns it: `BTCUSDT` (binance;
     /// `BTCUSDT.P` is its USDⓈ-M perpetual, which has no 1s candles),
     /// `BTC-USD` (coinbase), `BTC-USDT` (okx), `BTC/USD` (kraken), `BTCUSDT` (bybit; `BTCUSDT.P` is its linear perpetual), `BTC_USDT` (gateio), `BTCUSDT` (mexc), `BTC-EUR` (bitvavo), `bitcoin` (coingecko), `chain/address` (dexscreener), `AAPL`
-        /// (alpaca), `NASDAQ:AAPL` (tradingview), `AAPL` or `^GSPC` (yahoo).
+    /// (alpaca), `NASDAQ:AAPL` (tradingview), `AAPL` or `^GSPC` (yahoo).
     #[schemars(length(min = 1, max = 128))]
     pub symbol: String,
 }

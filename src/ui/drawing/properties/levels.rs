@@ -221,7 +221,13 @@ fn line_cards_with_ratio(ui: &mut Ui, id: (&'static str, usize), level: &mut Lev
 
 /// The cards of a line with its own look: shown or not with its colour, then thickness and style.
 fn line_cards(ui: &mut Ui, id: &'static str, line: &mut MiddleLine) {
-    color_check_row(ui, tr!("Show"), tr!("Line color"), &mut line.color, &mut line.enabled);
+    color_check_row(
+        ui,
+        tr!("Show"),
+        tr!("Line color"),
+        &mut line.color,
+        &mut line.enabled,
+    );
     if line.enabled {
         thickness_and_style(ui, Id::new(("drawing-line-width", id)), line);
     }

@@ -176,7 +176,10 @@ mod tests {
             .filter_map(|line| line.trim().strip_prefix("MAINTAINER_EMAIL:"))
             .map(str::trim)
             .collect();
-        assert!(!emails.is_empty(), "fork-release.yml names no MAINTAINER_EMAIL");
+        assert!(
+            !emails.is_empty(),
+            "fork-release.yml names no MAINTAINER_EMAIL"
+        );
         for email in emails {
             assert!(
                 MAINTAINER_EMAILS

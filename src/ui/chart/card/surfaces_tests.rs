@@ -84,7 +84,12 @@ fn a_pane_surface_maps_a_value_where_the_pane_draws_it() {
     for value in [low, (low + high) / 2.0, high, low + 0.3 * (high - low)] {
         assert!((pane.scale.y(value) - y_for(value)).abs() < 1e-3, "{value}");
     }
-    assert!(pane.axis.contains(pane.plot.center()), "{:?} {:?}", pane.axis, pane.plot);
+    assert!(
+        pane.axis.contains(pane.plot.center()),
+        "{:?} {:?}",
+        pane.axis,
+        pane.plot
+    );
     assert_eq!(pane.bars.len(), harness.candles.len());
 }
 

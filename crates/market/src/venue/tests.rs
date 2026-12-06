@@ -159,7 +159,7 @@ fn each_venue_carries_as_many_markets_a_request_as_its_api_takes() {
         (Polymarket, Some(100)),
         (Kalshi, Some(100)),
         (CoinMarketCap, None),
-    ];    // The fork's own sources (TradingView, Yahoo, Binance Futures) follow the venues listed here.
+    ]; // The fork's own sources (TradingView, Yahoo, Binance Futures) follow the venues listed here.
     assert_eq!(
         expected.map(|(source, _)| source).as_slice(),
         &DataSource::ALL[..15]

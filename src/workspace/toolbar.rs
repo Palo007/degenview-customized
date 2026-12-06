@@ -238,8 +238,7 @@ impl ChartWorkspace {
         if let Some(chart) = self.focused_market_chart()
             && crate::ui::supports_alerts(chart.source)
         {
-            self.alerts
-                .request(
+            self.alerts.request(
                 AlertRequest::market(Self::alert_asset(chart))
                     .on_timeframe(&self.timeframe().label()),
             );

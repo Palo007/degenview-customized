@@ -111,7 +111,13 @@ impl DrawingProperties {
             .map(|template| (template.id, template.name.clone()))
             .collect();
         if saved.is_empty() {
-            kit::menu_item(ui, Icon::Layers, tr!("No saved templates yet"), false, false);
+            kit::menu_item(
+                ui,
+                Icon::Layers,
+                tr!("No saved templates yet"),
+                false,
+                false,
+            );
         }
         for (id, name) in saved {
             match template_row(ui, &name) {

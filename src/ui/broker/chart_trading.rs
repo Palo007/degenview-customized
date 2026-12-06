@@ -19,10 +19,10 @@ use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Vec2};
 use crate::i18n::tr;
 use crate::model::broker::chart::Unavailable;
 use crate::model::broker::ticket::display;
+use crate::trading::prefs::ChartTradingPrefs;
 use crate::ui::accessibility;
 use crate::ui::broker::badge::LIVE;
 use crate::ui::chart::card::PriceScale;
-use crate::trading::prefs::ChartTradingPrefs;
 use crate::ui::paper::chart_trading::{Drag, MarkerStyle, Pill, marker};
 use crate::ui::theme;
 

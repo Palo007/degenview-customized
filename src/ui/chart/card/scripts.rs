@@ -17,11 +17,7 @@ impl ChartCard {
     /// brings back, never shares another's.
     pub fn reserve_instance_id(&mut self) -> u64 {
         let held = self.instances.iter().map(|i| i.id).max().unwrap_or(0);
-        self.last_instance_id = self
-            .last_instance_id
-            .max(held)
-            .max(self.instance_id_floor)
-            + 1;
+        self.last_instance_id = self.last_instance_id.max(held).max(self.instance_id_floor) + 1;
         self.last_instance_id
     }
 
@@ -372,7 +368,6 @@ impl ChartCard {
         );
         outputs
     }
-
 
     /// Applies a market pane's button: the edit goes to the workspace as an overlay command, which
     /// keeps the order and the fold in the overlay list, saved with the chart (and no undo step

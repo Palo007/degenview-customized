@@ -140,8 +140,12 @@ pub fn static_rows(statements: &[Statement], links: &[ColorLink]) -> Vec<StyleRo
             "hline" => (StyleKind::Hline, "Hline", LineStyle::Dashed),
             _ => continue,
         };
-        if !links.iter().any(|link| link.kind == kind && link.output_id == *site)
-            || rows.iter().any(|row| row.kind == kind && row.output_id == *site)
+        if !links
+            .iter()
+            .any(|link| link.kind == kind && link.output_id == *site)
+            || rows
+                .iter()
+                .any(|row| row.kind == kind && row.output_id == *site)
         {
             continue;
         }
@@ -334,7 +338,10 @@ mod tests {
         let session = bench::run_script(&source, &bars, false, |_| {});
         let ran = crate::pine::outputs::style_overrides::style_rows(&session.output());
         for row in &rows {
-            assert!(ran.iter().any(|r| r.kind == row.kind && r.output_id == row.output_id));
+            assert!(
+                ran.iter()
+                    .any(|r| r.kind == row.kind && r.output_id == row.output_id)
+            );
         }
     }
 }

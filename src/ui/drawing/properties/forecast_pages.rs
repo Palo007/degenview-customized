@@ -139,7 +139,12 @@ impl DrawingProperties {
             &mut options.qty_precision,
         );
         page.section(ui, tr!("Stats"), None);
-        toggle_row(ui, tr!("Compact stats"), tr!("Shorter tags."), &mut options.compact);
+        toggle_row(
+            ui,
+            tr!("Compact stats"),
+            tr!("Shorter tags."),
+            &mut options.compact,
+        );
         toggle_row(
             ui,
             tr!("Always show stats"),
@@ -326,7 +331,13 @@ impl DrawingProperties {
         );
         for (index, band) in options.bands.iter_mut().enumerate() {
             page.titled_section(ui, &format!("Band {}", index + 1), None);
-            color_check_row(ui, tr!("Show"), tr!("Band color"), &mut band.color, &mut band.enabled);
+            color_check_row(
+                ui,
+                tr!("Show"),
+                tr!("Band color"),
+                &mut band.color,
+                &mut band.enabled,
+            );
             if band.enabled {
                 let id = ["vwap-band-1", "vwap-band-2", "vwap-band-3"][index];
                 if let Some(value) = number_card(

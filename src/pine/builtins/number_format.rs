@@ -81,7 +81,11 @@ fn on_tick(x: f64, mintick: f64) -> String {
     let (value, decimals) = if mintick > 0.0 && mintick.is_finite() {
         let decimals = decimals_of(mintick);
         let whole_stays = mintick >= 1.0 && x.fract() == 0.0;
-        let value = if whole_stays { x } else { math::to_tick(x, mintick) };
+        let value = if whole_stays {
+            x
+        } else {
+            math::to_tick(x, mintick)
+        };
         (value, decimals.min(MAX_MINTICK_DECIMALS))
     } else {
         (x, FALLBACK_DECIMALS)
@@ -632,7 +636,7 @@ mod tests {
     #[test]
     fn long_numbers_keep_no_false_digits() {
         for (value, text) in [
-            (1234.567_891_234_567, "1234.5678912346"),
+            (1_234.567_891_234_567, "1234.5678912346"),
             (59_448.123_456_789, "59448.123456789"),
             (123_456_789.123_456_79, "123456789.12345679"),
             (12_345_678_901_234.568, "12345678901234.568"),

@@ -21,11 +21,11 @@ pub(in crate::pine_studio) mod tab_chrome;
 pub(in crate::pine_studio) mod tabs_tests;
 mod trades;
 
-use crate::pine::inputs::values::InputValues;
 use super::library::prefs::DrawerTab;
 use crate::i18n::{tr, tr_n};
 use crate::model::alert::pine::frequency_name;
 use crate::pine::compiler::program::VisualOutput;
+use crate::pine::inputs::values::InputValues;
 use crate::pine::runtime::state::AlertEvent;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity};

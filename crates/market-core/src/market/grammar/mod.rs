@@ -29,8 +29,8 @@ mod polymarket;
 pub mod symbol;
 #[cfg(test)]
 mod tests;
-mod tradingview;
 mod tiingo;
+mod tradingview;
 
 use crate::DataSource;
 use crate::exchange::Market;

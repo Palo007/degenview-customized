@@ -1,8 +1,8 @@
 //! Comparing two run-history entries: figure rows with a better or worse tone, and the lists of
 //! what changed between them (inputs, properties, market, script). Pure; the view only draws it.
 
-use crate::i18n::tr;
 use super::{Entry, StoredFigures};
+use crate::i18n::tr;
 use crate::model::pine::instance::StoredInput;
 use std::collections::BTreeMap;
 
@@ -135,7 +135,13 @@ pub fn figure_rows(before: &StoredFigures, after: &StoredFigures) -> Vec<FigureR
             Higher,
             Format::Percent,
         ),
-        row(tr!("Sharpe"), before.sharpe, after.sharpe, Higher, Format::Ratio),
+        row(
+            tr!("Sharpe"),
+            before.sharpe,
+            after.sharpe,
+            Higher,
+            Format::Ratio,
+        ),
         row(
             tr!("Sortino"),
             before.sortino,

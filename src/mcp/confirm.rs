@@ -27,9 +27,9 @@
 use crate::i18n::tr;
 use crate::mcp::bridge::McpCommand;
 use crate::mcp::state::McpShared;
-pub use crate::model::mcp::operation::Operation;
 use crate::mcp::tools::UPDATE_PINE_SCRIPT;
 use crate::model::drawings::ghost::Ghost;
+pub use crate::model::mcp::operation::Operation;
 use std::time::{Duration, Instant};
 
 /// How long a question waits for an answer.
@@ -1246,7 +1246,9 @@ mod tests {
         let own = Summary::new(Operation::RemoveChart, "BTC").with_note("Its drawings go with it.");
         assert_eq!(for_session(own.clone()), own);
         assert_eq!(
-            for_session(Summary::new(Operation::DrawOnChart, "x")).note.as_deref(),
+            for_session(Summary::new(Operation::DrawOnChart, "x"))
+                .note
+                .as_deref(),
             Some(SESSION_NOTE)
         );
     }

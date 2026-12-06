@@ -4038,7 +4038,10 @@ fn an_ignored_argument_is_warned_about_by_name_and_by_position() {
     let plot = diagnostic_messages(
         "plot(close, \"c\", color.red, 1, plot.style_line, true)\nplot(close, \"d\", color.red, 1, plot.style_line, false)",
     );
-    assert!(plot.is_empty(), "trackprice is drawn, so never warned about: {plot:?}");
+    assert!(
+        plot.is_empty(),
+        "trackprice is drawn, so never warned about: {plot:?}"
+    );
 }
 
 #[test]

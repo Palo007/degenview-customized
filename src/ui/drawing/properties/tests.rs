@@ -737,7 +737,9 @@ fn the_dialog_draws_in_the_pseudo_locale() {
                 for word in expected.iter().chain(&[tr!("OK"), tr!("Cancel")]) {
                     assert!(word.starts_with('['), "{word} is not in the pseudo-locale");
                     assert!(
-                        shown.iter().any(|text| text.to_uppercase() == word.to_uppercase()),
+                        shown
+                            .iter()
+                            .any(|text| text.to_uppercase() == word.to_uppercase()),
                         "{name} {theme_name}: {word} is not drawn: {shown:?}"
                     );
                 }

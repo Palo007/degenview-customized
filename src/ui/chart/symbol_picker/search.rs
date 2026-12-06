@@ -233,7 +233,11 @@ pub fn venue_group(source: DataSource) -> &'static str {
         | DataSource::BinanceUsdm
         | DataSource::Bitvavo => tr!("Crypto exchanges"),
         DataSource::DexScreener | DataSource::CoinGecko => tr!("DEX & aggregators"),
-        DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo | DataSource::Oanda | DataSource::Tiingo => {
+        DataSource::Alpaca
+        | DataSource::TradingView
+        | DataSource::Yahoo
+        | DataSource::Oanda
+        | DataSource::Tiingo => {
             tr!("Stocks & forex")
         }
         DataSource::Polymarket | DataSource::Kalshi => tr!("Predictions"),
@@ -673,7 +677,10 @@ mod tests {
                 DataSource::Yahoo
             ]
         );
-        assert_eq!(Scope::Forex.venues(), [DataSource::Tiingo, DataSource::Oanda]);
+        assert_eq!(
+            Scope::Forex.venues(),
+            [DataSource::Tiingo, DataSource::Oanda]
+        );
         assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Oanda));

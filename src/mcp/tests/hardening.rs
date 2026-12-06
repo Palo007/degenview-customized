@@ -426,7 +426,10 @@ fn lan_address() -> Option<std::net::IpAddr> {
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "listens on the LAN address; Windows Firewall asks for permission")]
+#[cfg_attr(
+    windows,
+    ignore = "listens on the LAN address; Windows Firewall asks for permission"
+)]
 fn a_connection_to_this_machines_own_address_is_recorded_as_this_machine() {
     use crate::mcp::transport::PeerAddr;
     // Needs an address of its own on a network; a machine without one has nothing to check.

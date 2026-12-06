@@ -218,10 +218,7 @@ fn form(
             ui.add_space(8.0);
             hint(
                 ui,
-                &format!(
-                    "The line is at {} now.",
-                    state.draft.format_price(level)
-                ),
+                &format!("The line is at {} now.", state.draft.format_price(level)),
                 theme::text_secondary(),
             );
         }

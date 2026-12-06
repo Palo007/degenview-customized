@@ -6,10 +6,9 @@
 //! result, while still refusing all writes after an initial load failure.
 
 use crate::i18n::{tr, tr_n};
-use degenview_market_core::Kline;
 use crate::model::paper::engine::PaperTradingEngine;
-use crate::model::paper::replay::replay_snapshot;
 use crate::model::paper::prefs::{KEY as PREFS_KEY, PaperPrefs};
+use crate::model::paper::replay::replay_snapshot;
 use crate::model::paper::{
     PaperAccountMetrics, PaperAccountSettings, PaperCurrency, PaperOrderChanges, PaperOrderRequest,
     PaperOrderRole, PaperOrderSide, PaperOrderType, PaperPosition, PaperQuote, PaperTimeInForce,
@@ -18,6 +17,7 @@ use crate::model::paper::{
 use crate::service::sound::{Sound, Sounder};
 use crate::store::sync::Elsewhere;
 use crate::store::{SharedStore, Store};
+use degenview_market_core::Kline;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -680,29 +680,29 @@ impl PaperHost {
             .filter(|_| result.is_ok() || changed);
         let saved = match &self.ledger {
             Ledger::Stored(store) => store
-            .lock()
-            .map_err(|_| PaperHostError::StoreUnavailable)
-            .and_then(|store| {
-                let persistence =
-                    |error: rusqlite::Error| PaperHostError::Persistence(error.to_string());
-                let previous = match claim {
-                    Some(id) => {
-                        let key = id.to_string();
-                        let before = store.paper_owner(&key).map_err(persistence)?;
-                        store.set_paper_owner(&key, None).map_err(persistence)?;
-                        Some((key, before))
-                    }
-                    None => None,
-                };
-                store
-                    .save_paper_trading(candidate.snapshot())
-                    .map_err(|error| {
-                        if let Some((key, Some(owner))) = &previous {
-                            let _ = store.set_paper_owner(key, Some(owner));
+                .lock()
+                .map_err(|_| PaperHostError::StoreUnavailable)
+                .and_then(|store| {
+                    let persistence =
+                        |error: rusqlite::Error| PaperHostError::Persistence(error.to_string());
+                    let previous = match claim {
+                        Some(id) => {
+                            let key = id.to_string();
+                            let before = store.paper_owner(&key).map_err(persistence)?;
+                            store.set_paper_owner(&key, None).map_err(persistence)?;
+                            Some((key, before))
                         }
-                        persistence(error)
-                    })
-            }),
+                        None => None,
+                    };
+                    store
+                        .save_paper_trading(candidate.snapshot())
+                        .map_err(|error| {
+                            if let Some((key, Some(owner))) = &previous {
+                                let _ = store.set_paper_owner(key, Some(owner));
+                            }
+                            persistence(error)
+                        })
+                }),
             Ledger::Replay => Ok(()),
         };
         if let Err(error) = saved {

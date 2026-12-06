@@ -35,7 +35,11 @@ pub fn empty_state(ui: &Ui, rect: Rect, icon: Icon, title: &str, detail: &str) {
         theme::text_secondary(),
     );
     y += 52.0;
-    painter.galley(pos2(rect.center().x, y), title.clone(), theme::text_primary());
+    painter.galley(
+        pos2(rect.center().x, y),
+        title.clone(),
+        theme::text_primary(),
+    );
     y += title.size().y + 6.0;
     painter.galley(pos2(rect.center().x, y), detail, theme::text_secondary());
 }

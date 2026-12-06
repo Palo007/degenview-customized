@@ -5,12 +5,12 @@
 
 use crate::i18n::tr;
 use crate::pine::compiler::program::{InputControl, InputDefinition, InputSchema, InputValue};
+use crate::pine::inputs::values::InputValues;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::{CommissionType, QuantityType, StrategySettings};
 use crate::pine::syntax::token::ValueType;
 use crate::pine_studio::ai::backtest::date_text;
 use crate::pine_studio::inputs;
-use crate::pine::inputs::values::InputValues;
 use crate::pine_studio::properties::{
     BARS, COMMISSION, COMMISSION_TYPE, DEFAULT_BARS, FILL_ON_STANDARD_OHLC, FROM, INITIAL_CAPITAL,
     MAX_BARS, ORDER_SIZE, ORDER_SIZE_TYPE, PYRAMIDING, SLIPPAGE, TO,
@@ -228,7 +228,9 @@ pub fn schema(base: &StrategySettings) -> InputSchema {
             date(
                 FROM,
                 tr!("From"),
-                tr!("No new entries before this day (UTC), and history loads back to it (at most the Bars maximum). Empty is no limit."),
+                tr!(
+                    "No new entries before this day (UTC), and history loads back to it (at most the Bars maximum). Empty is no limit."
+                ),
             ),
             date(
                 TO,

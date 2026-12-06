@@ -11,14 +11,14 @@ mod wheel;
 
 use super::ChartCard;
 use super::pane_scale::PaneView;
-use crate::ui::pine::geometry::PaneFit;
+use crate::model::chart::pane::{PaneKey, PaneZoom};
 use crate::model::chart::viewport::{
     ChartViewport, MIN_VISIBLE, PanGesture, PriceRange, VerticalViewport,
 };
-use crate::model::chart::pane::{PaneKey, PaneZoom};
 use crate::model::overlay::OverlayId;
 use crate::model::overlay::scale::OwnFit;
 use crate::ui::chart::buttons::NavAction;
+use crate::ui::pine::geometry::PaneFit;
 use degenview_market_core::Kline;
 use eframe::egui::{self, CursorIcon, Pos2, Rect, Response};
 

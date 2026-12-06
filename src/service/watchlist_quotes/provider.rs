@@ -6,10 +6,10 @@ use crate::service::{wiring, work_queue};
 use degenview_market::error::ProviderError;
 use degenview_market::venue::Venue;
 use degenview_market::venue::quotes::{Background, Fetched, Outcome, QuoteRequest, QuoteSource};
-use std::collections::HashMap;
 use degenview_market::venues::Venues;
 use degenview_market_core::exchange::Market;
 use degenview_market_core::{DataSource, Listing};
+use std::collections::HashMap;
 
 /// How a source's prices reach the engine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -78,7 +78,10 @@ fn usdm_quotes(
         .zip(requests)
         .map(|(asked, original)| (asked.symbol.as_str(), original.symbol.as_str()))
         .collect();
-    let name = |symbol: String| back.get(symbol.as_str()).map_or(symbol, |name| (*name).to_owned());
+    let name = |symbol: String| {
+        back.get(symbol.as_str())
+            .map_or(symbol, |name| (*name).to_owned())
+    };
     let outcome = &mut fetched.outcome;
     outcome.quotes = std::mem::take(&mut outcome.quotes)
         .into_iter()
@@ -304,7 +307,10 @@ mod tests {
         let provider = LiveProvider::over(&venues, |_, _| {});
         let listing = Listing::new(DataSource::BinanceUsdm, Market::Perpetual);
         let outcome = provider
-            .quotes(listing, &[QuoteRequest::plain(DataSource::BinanceUsdm, "BTCUSDT")])
+            .quotes(
+                listing,
+                &[QuoteRequest::plain(DataSource::BinanceUsdm, "BTCUSDT")],
+            )
             .expect("prices");
         assert_eq!(outcome.quotes["BTCUSDT"].price, 100.5);
     }

@@ -13,15 +13,15 @@ mod search;
 #[cfg(test)]
 mod tests;
 
+use crate::pine::time::trading_session::MarketSessions;
+use client::Series;
+use degenview_market::error::{ErrorKind, ProviderError};
+use degenview_market::venue::candles::{CandleRequest, Span};
+use degenview_market::venue::search::SearchResult;
 use degenview_market_core::market::bucket::next_bucket_start_ms;
 use degenview_market_core::market::derivative::{self, Derivative};
 use degenview_market_core::market::session_mode::SessionMode;
 use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
-use crate::pine::time::trading_session::MarketSessions;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::venue::candles::{CandleRequest, Span};
-use degenview_market::venue::search::SearchResult;
-use client::Series;
 use protocol::Candle;
 
 pub use client::ANONYMOUS_MAX_BARS;
@@ -124,7 +124,11 @@ pub fn fetch(
                 crate::service::reported_sessions(mode, sessions),
             ))
         }
-        Span::Between { start_ms, end_ms, max } => {
+        Span::Between {
+            start_ms,
+            end_ms,
+            max,
+        } => {
             let end_ms = end_ms.min(now_ms());
             if end_ms <= start_ms || max == 0 {
                 return Ok((Vec::new(), None));
@@ -164,7 +168,9 @@ pub fn search(query: &str) -> Result<Vec<SearchResult>, ProviderError> {
 /// that market, else the first hit on that exchange (a continuous future's family).
 pub fn logo_for(full_symbol: &str) -> Result<Option<String>, ProviderError> {
     let listings = search::search(full_symbol)?;
-    let exchange = full_symbol.split_once(':').map_or("", |(exchange, _)| exchange);
+    let exchange = full_symbol
+        .split_once(':')
+        .map_or("", |(exchange, _)| exchange);
     let found = listings
         .iter()
         .find(|listing| listing.full_symbol().eq_ignore_ascii_case(full_symbol))

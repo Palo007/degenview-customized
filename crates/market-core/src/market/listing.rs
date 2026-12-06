@@ -77,7 +77,9 @@ mod tests {
         for source in DataSource::ALL {
             let listing = InstrumentId::new(source, "BTCUSDT.P").listing();
             let expected = match source {
-                DataSource::Binance | DataSource::BinanceUsdm | DataSource::Bybit => Market::Perpetual,
+                DataSource::Binance | DataSource::BinanceUsdm | DataSource::Bybit => {
+                    Market::Perpetual
+                }
                 _ => Market::Spot,
             };
             assert_eq!(listing.market, expected, "{source:?}");

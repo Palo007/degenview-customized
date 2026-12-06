@@ -410,17 +410,10 @@ impl ChartCard {
                 match memo.get(&overlay.id) {
                     Some(held) if held.key == key => (held.values.clone(), held.ohlc.clone()),
                     _ => {
-                        let values = Arc::new(align(
-                            bars,
-                            start..end,
-                            bar_ms,
-                            shown,
-                            bar_ms,
-                            source,
-                        ));
-                        let ohlc = candles.then(|| {
-                            Arc::new(align_ohlc(bars, start..end, bar_ms, shown, bar_ms))
-                        });
+                        let values =
+                            Arc::new(align(bars, start..end, bar_ms, shown, bar_ms, source));
+                        let ohlc = candles
+                            .then(|| Arc::new(align_ohlc(bars, start..end, bar_ms, shown, bar_ms)));
                         memo.insert(
                             overlay.id,
                             Memo {
@@ -1322,11 +1315,7 @@ impl AxisSpan {
 /// Spreads tags that sit closer than a tag is tall, top to bottom, inside the plot: pushed down
 /// from the top, then back up from the bottom, so a pile at an edge keeps its spacing instead
 /// of collapsing onto one height.
-fn stack<T>(
-    mut tags: Vec<(f32, Color32, T)>,
-    half: f32,
-    plot: Rect,
-) -> Vec<(f32, Color32, T)> {
+fn stack<T>(mut tags: Vec<(f32, Color32, T)>, half: f32, plot: Rect) -> Vec<(f32, Color32, T)> {
     let pitch = 2.0 * half + 1.0;
     let (lowest, highest) = (plot.top() + half, plot.bottom() - half);
     tags.sort_by(|a, b| a.0.total_cmp(&b.0));

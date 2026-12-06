@@ -297,10 +297,8 @@ pub fn tab_bar_underline<T: Copy + PartialEq>(
     items: &[(T, &str)],
     selected: &mut T,
 ) {
-    let (row, _) = ui.allocate_exact_size(
-        vec2(ui.available_width(), UNDERLINE_HEIGHT),
-        Sense::hover(),
-    );
+    let (row, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), UNDERLINE_HEIGHT), Sense::hover());
     let mut x = row.left();
     let mut target = (row.left(), 0.0);
     for (index, (value, title)) in items.iter().enumerate() {
@@ -337,8 +335,13 @@ pub fn tab_bar_underline<T: Copy + PartialEq>(
     let offset = ui
         .ctx()
         .animate_value_with_time(id.with("left"), target.0 - row.left(), 0.12);
-    let width = ui.ctx().animate_value_with_time(id.with("width"), target.1, 0.12);
-    let bar = Rect::from_min_size(pos2(row.left() + offset, row.bottom() - 3.0), vec2(width, 3.0));
+    let width = ui
+        .ctx()
+        .animate_value_with_time(id.with("width"), target.1, 0.12);
+    let bar = Rect::from_min_size(
+        pos2(row.left() + offset, row.bottom() - 3.0),
+        vec2(width, 3.0),
+    );
     ui.painter().rect_filled(bar, 1.5, theme::text_primary());
 }
 

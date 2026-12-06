@@ -18,10 +18,7 @@ pub(super) fn tradingview(requests: &[QuoteRequest]) -> Fetched {
         let name = request.symbol.as_str().to_owned();
         // Two daily candles: today's forming one and yesterday's.
         let candles = CandleRequest::latest(&request.symbol, Timeframe::DAY_1, 2);
-        let fetched = crate::service::tradingview_feed::fetch(
-            &candles,
-            SessionMode::Regular,
-        );
+        let fetched = crate::service::tradingview_feed::fetch(&candles, SessionMode::Regular);
         match fetched {
             Ok((klines, _)) => match quote_from_daily(&klines) {
                 Some(quote) => {

@@ -377,7 +377,10 @@ fn the_header_change_of_several_outcomes_is_the_leaders() {
     card.set_series(vec![line("A", [0.5, 0.2]), line("B", [0.4, 0.8])]);
     let first = [point(0, 0.5), point(1, 0.2)];
     let (_, percent) = card.header_move(&first).expect("a move");
-    assert!((percent - 100.0).abs() < 1e-9, "B rose from 0.4 to 0.8, not A's fall");
+    assert!(
+        (percent - 100.0).abs() < 1e-9,
+        "B rose from 0.4 to 0.8, not A's fall"
+    );
 }
 
 #[test]

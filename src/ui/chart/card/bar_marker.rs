@@ -7,9 +7,9 @@
 
 use super::{ChartCard, Projection};
 use crate::format;
+use crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT;
 #[cfg(test)]
 use crate::model::chart::canvas::ChartCanvas;
-use crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT;
 #[cfg(test)]
 use crate::model::chart::canvas::TimeZone;
 use crate::model::chart::viewport::PriceRange;
@@ -49,9 +49,10 @@ pub fn marker_label(
             full.split(' ').next().unwrap_or(&full).to_owned()
         }
         _ => {
-            let offset_secs = style.time_zone.fixed_offset_secs().unwrap_or_else(|| {
-                crate::model::timezone::effective_offset_secs(open_time_ms)
-            });
+            let offset_secs = style
+                .time_zone
+                .fixed_offset_secs()
+                .unwrap_or_else(|| crate::model::timezone::effective_offset_secs(open_time_ms));
             if timeframe.is_some_and(Timeframe::is_subminute) {
                 format::timestamp_seconds_with_offset(open_time_ms, offset_secs)
             } else {

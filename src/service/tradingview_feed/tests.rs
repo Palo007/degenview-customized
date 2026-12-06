@@ -634,7 +634,10 @@ fn a_malformed_search_body_is_a_data_error() {
     let malformed = |body| {
         matches!(
             parse_listings(body),
-            Err(ProviderError { kind: ErrorKind::Malformed(_), .. })
+            Err(ProviderError {
+                kind: ErrorKind::Malformed(_),
+                ..
+            })
         )
     };
     assert!(malformed("{}"));
@@ -1141,7 +1144,6 @@ fn live_search_finds_apple() {
     );
 }
 
-
 #[test]
 fn each_listing_carries_tradingview_artwork() {
     let body = r#"{"symbols":[
@@ -1158,8 +1160,14 @@ fn each_listing_carries_tradingview_artwork() {
     assert_eq!(
         logos,
         [
-            ("BYBIT:BTCUSD.P".to_owned(), Some("crypto/XTVCBTC".to_owned())),
-            ("BINANCE:ETHBTC".to_owned(), Some("crypto/XTVCETH".to_owned())),
+            (
+                "BYBIT:BTCUSD.P".to_owned(),
+                Some("crypto/XTVCBTC".to_owned())
+            ),
+            (
+                "BINANCE:ETHBTC".to_owned(),
+                Some("crypto/XTVCETH".to_owned())
+            ),
             ("NYMEX:CL1!".to_owned(), Some("crude-oil".to_owned())),
             ("NYSE:NOLOGO".to_owned(), None),
         ]

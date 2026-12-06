@@ -85,7 +85,17 @@ pub fn show_placed(
     consume_escape: bool,
     body: impl FnOnce(&mut Ui),
 ) -> bool {
-    shown(ctx, id, anchor, placement, width, padding, consume_escape, false, body)
+    shown(
+        ctx,
+        id,
+        anchor,
+        placement,
+        width,
+        padding,
+        consume_escape,
+        false,
+        body,
+    )
 }
 
 /// [`show`] for a panel the user can drag by its background (its title, its margins) to anywhere
@@ -99,7 +109,17 @@ pub fn show_movable(
     consume_escape: bool,
     body: impl FnOnce(&mut Ui),
 ) -> bool {
-    shown(ctx, id, anchor, Placement::Centered, width, padding, consume_escape, true, body)
+    shown(
+        ctx,
+        id,
+        anchor,
+        Placement::Centered,
+        width,
+        padding,
+        consume_escape,
+        true,
+        body,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -120,7 +140,9 @@ fn shown(
     // A menu or colour picker opened from inside is not "outside": its clicks and its Esc are its
     // own.
     let nested_open = egui::Popup::is_any_open(ctx);
-    let rect = panel(ctx, id, anchor, placement, width, padding, true, movable, body);
+    let rect = panel(
+        ctx, id, anchor, placement, width, padding, true, movable, body,
+    );
 
     let pressed_outside = !nested_open
         && ctx.input(|input| {
@@ -182,11 +204,15 @@ fn panel(
     let anchor = if anchor.is_finite() && window.intersects(anchor) {
         anchor
     } else {
-        Rect::from_center_size(pos2(window.center().x, window.top() + window.height() / 4.0), vec2(1.0, 1.0))
+        Rect::from_center_size(
+            pos2(window.center().x, window.top() + window.height() / 4.0),
+            vec2(1.0, 1.0),
+        )
     };
     let moved_key = id.with("moved");
     let moved: egui::Vec2 = if movable {
-        ctx.data(|data| data.get_temp(moved_key)).unwrap_or_default()
+        ctx.data(|data| data.get_temp(moved_key))
+            .unwrap_or_default()
     } else {
         egui::Vec2::ZERO
     };
@@ -274,7 +300,9 @@ fn moved_within(window: Rect, rect: Rect, moved: egui::Vec2, delta: egui::Vec2) 
     let x = target
         .x
         .clamp(window.left() - rect.width() + GRIP, window.right() - GRIP);
-    let y = target.y.clamp(window.top(), (window.bottom() - GRIP).max(window.top()));
+    let y = target
+        .y
+        .clamp(window.top(), (window.bottom() - GRIP).max(window.top()));
     moved + (pos2(x, y) - rect.min)
 }
 

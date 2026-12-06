@@ -8,9 +8,9 @@
 //! session and its badge shows the site's first letter instead.
 
 use crate::service::cache::disk::{self, Kind};
+use crate::service::notify::Notify;
 use crate::service::work_queue;
 use degenview_market_core::lock::lock;
-use crate::service::notify::Notify;
 use image::{ImageFormat, ImageReader, imageops};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};

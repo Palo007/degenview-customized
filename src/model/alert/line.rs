@@ -4,7 +4,9 @@
 //! horizontal line at its level, in the chart's own price units. Pure: it reads the alerts and
 //! the FX rates the app holds and says nothing about drawing.
 
-use crate::model::alert::{AlertCondition, AlertId, AlertState, FxRates, LineTarget, PriceAlert, PriceUnit};
+use crate::model::alert::{
+    AlertCondition, AlertId, AlertState, FxRates, LineTarget, PriceAlert, PriceUnit,
+};
 use crate::model::chart::context::{AlertSide, alert_side};
 use crate::model::paper::ticket::rounded_to_increment;
 use degenview_market_core::InstrumentId;
@@ -50,7 +52,9 @@ pub fn sloped_lines_for(
             let line = alert.condition.line()?;
             let rate = match alert.unit {
                 PriceUnit::Quote => 1.0,
-                PriceUnit::Converted(currency) => *rates.get(&currency).filter(|rate| **rate > 0.0)?,
+                PriceUnit::Converted(currency) => {
+                    *rates.get(&currency).filter(|rate| **rate > 0.0)?
+                }
             };
             Some(SlopedAlertLine {
                 id: alert.id,

@@ -30,9 +30,12 @@ impl From<&egui::Context> for Notify {
     fn from(ctx: &egui::Context) -> Self {
         let ctx = ctx.clone();
         let after = ctx.clone();
-        Notify::paced(move || ctx.request_repaint(), move |delay| {
-            after.request_repaint_after(delay);
-        })
+        Notify::paced(
+            move || ctx.request_repaint(),
+            move |delay| {
+                after.request_repaint_after(delay);
+            },
+        )
     }
 }
 

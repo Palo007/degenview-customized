@@ -2,9 +2,9 @@
 //! the score of the run. Drawn straight with the painter; a click selects the combination (the same
 //! `Action::Select` as a row of the table), the pointer shows its inputs and score.
 
-use crate::i18n::tr;
 use super::optimizer_results::score_text;
 use super::tab_chrome::{self as chrome, SECTION, card};
+use crate::i18n::tr;
 use crate::pine::compiler::program::InputValue;
 use crate::pine::strategy::optimizer::{Axis, Cell, Heatmap, Metric};
 use crate::pine_studio::optimizer::Action;
@@ -279,7 +279,10 @@ pub(super) fn show(
             .and_then(|(x, y)| heatmap.cells[y * nx + x].as_ref())
             .map(|cell| Action::Select(cell.row))
     });
-    chrome::footnote(ui, tr!("Stronger colour is better. Red squares lost money."));
+    chrome::footnote(
+        ui,
+        tr!("Stronger colour is better. Red squares lost money."),
+    );
     action
 }
 

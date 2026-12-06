@@ -19,8 +19,8 @@ use super::polymarket::Polymarket;
 use super::ports::context::MarketContext;
 use super::tiingo::Tiingo;
 use super::venue::Venue;
-use super::yahoo::Yahoo;
 use super::venue::exchange::ExchangeVenue;
+use super::yahoo::Yahoo;
 use degenview_market_core::DataSource;
 use degenview_market_core::exchange::Exchange;
 

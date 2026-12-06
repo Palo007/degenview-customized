@@ -128,9 +128,10 @@ pub fn quick_trade_buttons(
                         FontId::proportional(11.5),
                         color,
                     );
-                    let response = accessibility::label(response, format!("Order size {size_text}"))
-                        .on_hover_text("Order size — click to open the order ticket")
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let response =
+                        accessibility::label(response, format!("Order size {size_text}"))
+                            .on_hover_text("Order size — click to open the order ticket")
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if response.clicked() {
                         clicked = Some(QuickTrade::Size);
                     }

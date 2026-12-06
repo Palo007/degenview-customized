@@ -3,10 +3,10 @@
 //! feeds the Monte Carlo card. Everything is borrowed from `optimizer::View`; clicks come back as
 //! `Action`s.
 
-use crate::i18n::tr;
 use super::optimizer::thousands;
 use super::simulation::simulation_card;
 use super::tab_chrome::{self as chrome, SECTION, card, hairline};
+use crate::i18n::tr;
 use crate::pine::compiler::program::InputValue;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::optimizer::{Axis, Metric, Row, is_eligible};

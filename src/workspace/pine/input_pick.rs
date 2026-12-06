@@ -417,9 +417,8 @@ plot(close)
     #[test]
     fn dragging_an_input_time_handle_moves_the_point_the_script_runs_with() {
         let (mut workspace, a, id) = picked_add();
-        let time = |w: &ChartWorkspace| {
-            w.charts[0].chart.pine_instances()[0].input_values()["s"].clone()
-        };
+        let time =
+            |w: &ChartWorkspace| w.charts[0].chart.pine_instances()[0].input_values()["s"].clone();
         assert_eq!(time(&workspace), InputValue::Int(3));
         let mut inputs = values();
         inputs.insert("s".to_owned(), InputValue::Int(1_700_000_000_000));

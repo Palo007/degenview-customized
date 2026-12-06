@@ -2,9 +2,9 @@
 //! ones side by side, then the figures that belong to the whole run (buy and hold, run-up,
 //! drawdown, Sharpe and Sortino).
 
-use crate::i18n::tr;
 use super::figures::{self, BLOCK_GAP, Emphasis, Figure};
 use super::tab_chrome::{self as chrome, SECTION, card, hairline, panel};
+use crate::i18n::tr;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::metrics::{self, Side, SideMetrics};
 use crate::ui::pine::report::{self, PineReportFormat};
@@ -155,7 +155,9 @@ fn rows(report: &StrategyReport) -> Vec<Row> {
         row(tr!("Largest winning trade"), &|s| money(s.largest_win)),
         row(tr!("Largest losing trade"), &|s| money(s.largest_loss)),
         row(tr!("Avg bars in trade"), &|s| bars(s.average_bars_in_trade)),
-        row(tr!("Max consecutive wins"), &|s| count(s.max_consecutive_wins)),
+        row(tr!("Max consecutive wins"), &|s| {
+            count(s.max_consecutive_wins)
+        }),
         row(tr!("Max consecutive losses"), &|s| {
             count(s.max_consecutive_losses)
         }),
@@ -221,8 +223,8 @@ fn table(ui: &mut Ui, rows: &[Row]) {
             .size()
             .x
     };
-    let mut column =
-        [tr!("All"), tr!("Long"), tr!("Short")].map(|head| measure(ui, head, kit::size::CAPTION, kit::SEMIBOLD));
+    let mut column = [tr!("All"), tr!("Long"), tr!("Short")]
+        .map(|head| measure(ui, head, kit::size::CAPTION, kit::SEMIBOLD));
     for row in rows {
         for (width, cell) in column.iter_mut().zip(&row.cells) {
             *width = width.max(measure(ui, &cell.text, kit::size::SUBHEADLINE, kit::MEDIUM));
@@ -246,7 +248,10 @@ fn right_edge(rect_right: f32, column: &[f32; 3], index: usize) -> f32 {
 fn header_row(ui: &mut Ui, column: &[f32; 3]) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
     let painter = ui.painter().with_clip_rect(rect);
-    for (index, head) in [tr!("All"), tr!("Long"), tr!("Short")].into_iter().enumerate() {
+    for (index, head) in [tr!("All"), tr!("Long"), tr!("Short")]
+        .into_iter()
+        .enumerate()
+    {
         let galley = kit::digits(
             ui,
             head,

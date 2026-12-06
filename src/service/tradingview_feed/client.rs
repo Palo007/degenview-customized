@@ -5,12 +5,12 @@ use super::protocol::{
     Candle, Refusal, ServerFrame, decode, encode, frame_candles, frame_offers_24h, frame_refusal,
     frame_sessions, heartbeat_frame, parse_frames,
 };
-use degenview_market_core::DataSource;
-use degenview_market_core::market::session_mode::SessionMode;
 use crate::pine::time::trading_session::MarketSessions;
+use crate::service::net::ws;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::ports::http::Error;
-use crate::service::net::ws;
+use degenview_market_core::DataSource;
+use degenview_market_core::market::session_mode::SessionMode;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
@@ -82,17 +82,18 @@ struct WsLink(Socket);
 
 impl Link for WsLink {
     fn send(&mut self, frame: String) -> Result<(), ProviderError> {
-        self.0
-            .send(Message::Text(frame.into()))
-            .map_err(|error| ProviderError::http(DataSource::TradingView, Error::Network(error.to_string())))
+        self.0.send(Message::Text(frame.into())).map_err(|error| {
+            ProviderError::http(DataSource::TradingView, Error::Network(error.to_string()))
+        })
     }
 
     fn recv(&mut self) -> Result<Option<String>, ProviderError> {
         match self.0.read() {
             Ok(Message::Text(text)) => Ok(Some(text.as_str().to_owned())),
-            Ok(Message::Close(_)) => {
-                Err(ProviderError::http(DataSource::TradingView, Error::Network("the connection closed".to_owned())))
-            }
+            Ok(Message::Close(_)) => Err(ProviderError::http(
+                DataSource::TradingView,
+                Error::Network("the connection closed".to_owned()),
+            )),
             Ok(_) => Ok(None),
             Err(tungstenite::Error::Io(error))
                 if matches!(
@@ -102,15 +103,23 @@ impl Link for WsLink {
             {
                 Ok(None)
             }
-            Err(error) => Err(ProviderError::http(DataSource::TradingView, Error::Network(error.to_string()))),
+            Err(error) => Err(ProviderError::http(
+                DataSource::TradingView,
+                Error::Network(error.to_string()),
+            )),
         }
     }
 }
 
 pub(super) fn open() -> Result<impl Link, ProviderError> {
     let headers = [("Origin", ORIGIN), ("User-Agent", USER_AGENT)];
-    let (socket, _route) = ws::connect_with_headers(DATA_URL, DATA_HOST, 443, &headers)
-        .map_err(|error| ProviderError::http(DataSource::TradingView, Error::Network(format!("connection failed: {error}"))))?;
+    let (socket, _route) =
+        ws::connect_with_headers(DATA_URL, DATA_HOST, 443, &headers).map_err(|error| {
+            ProviderError::http(
+                DataSource::TradingView,
+                Error::Network(format!("connection failed: {error}")),
+            )
+        })?;
     Ok(WsLink(socket))
 }
 
@@ -196,7 +205,9 @@ pub(super) fn refusal_error(refusal: Refusal, symbol: &str) -> ProviderError {
             DataSource::TradingView,
             format!("TradingView denies this data ({text}) for {symbol}."),
         ),
-        Refusal::NotFound(_) => ProviderError::new(DataSource::TradingView, ErrorKind::UnknownSymbol),
+        Refusal::NotFound(_) => {
+            ProviderError::new(DataSource::TradingView, ErrorKind::UnknownSymbol)
+        }
         Refusal::UnsupportedInterval(_) => ProviderError::refused(
             DataSource::TradingView,
             format!("TradingView has no such interval for {symbol}."),
@@ -239,13 +250,20 @@ impl<'a, L: Link> Reader<'a, L> {
                 return Ok(frame);
             }
             if self.progress.elapsed() > self.timeout {
-                return Err(ProviderError::http(DataSource::TradingView, Error::Network("stopped responding".to_owned())));
+                return Err(ProviderError::http(
+                    DataSource::TradingView,
+                    Error::Network("stopped responding".to_owned()),
+                ));
             }
             let Some(text) = self.link.recv()? else {
                 continue;
             };
-            for payload in parse_frames(&text).map_err(|error| ProviderError::malformed(DataSource::TradingView, error))? {
-                match decode(payload).map_err(|error| ProviderError::malformed(DataSource::TradingView, error))? {
+            for payload in parse_frames(&text)
+                .map_err(|error| ProviderError::malformed(DataSource::TradingView, error))?
+            {
+                match decode(payload)
+                    .map_err(|error| ProviderError::malformed(DataSource::TradingView, error))?
+                {
                     ServerFrame::Heartbeat(beat) => self.link.send(heartbeat_frame(&beat))?,
                     frame => {
                         self.progress = Instant::now();

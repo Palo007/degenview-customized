@@ -15,8 +15,8 @@ pub mod edit;
 pub mod model;
 pub mod money;
 pub mod paper;
-pub mod preview;
 pub mod prefs;
+pub mod preview;
 pub mod task;
 
 #[cfg(test)]

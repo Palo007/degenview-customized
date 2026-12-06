@@ -114,6 +114,8 @@ pub struct ProfileRuntime {
 impl ProfileRuntime {
     /// A recorder on the operating system's clock, with the cost of measuring calibrated on this
     /// machine now. That takes a few milliseconds.
+    // Only the tests call it; the app builds its recorder with `calibrated`.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn new(table: Arc<RegionTable>) -> Self {
         Self::calibrated(table, Box::new(MonotonicClock::new()))
     }

@@ -419,7 +419,14 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
     let marker = quote.and_then(|quote| quote.extended);
     // A perpetual or a future says so beside its name, as TradingView's chip does.
     let contract = contract_mark(&item.instrument).map(|mark| {
-        kit::galley(ui, mark, size::SUBHEADLINE - 2.0, kit::SEMIBOLD, weak, name_width)
+        kit::galley(
+            ui,
+            mark,
+            size::SUBHEADLINE - 2.0,
+            kit::SEMIBOLD,
+            weak,
+            name_width,
+        )
     });
     let contract_room = contract
         .as_ref()
@@ -757,7 +764,10 @@ mod tests {
         let mark = |source, symbol| contract_mark(&InstrumentId::new(source, symbol));
         assert_eq!(mark(DataSource::Binance, "BTCUSDT.P"), Some("PERP"));
         assert_eq!(mark(DataSource::BinanceUsdm, "BTCUSDT"), Some("PERP"));
-        assert_eq!(mark(DataSource::TradingView, "BYBIT:BTCUSD.P"), Some("PERP"));
+        assert_eq!(
+            mark(DataSource::TradingView, "BYBIT:BTCUSD.P"),
+            Some("PERP")
+        );
         assert_eq!(mark(DataSource::TradingView, "CME:BTC1!"), Some("FUT"));
         assert_eq!(mark(DataSource::Binance, "BTCUSDT"), None);
         assert_eq!(mark(DataSource::TradingView, "NASDAQ:AAPL"), None);

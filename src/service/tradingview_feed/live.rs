@@ -9,6 +9,7 @@ use degenview_market::venue::socket::{Frame, Keepalive, Session};
 use degenview_market_core::market::session_mode::SessionMode;
 use degenview_market_core::{Kline, Timeframe};
 
+use crate::service::net::ws::Handshake;
 use crate::service::tradingview_feed::protocol::{
     StreamStatus, decode, frame_candles, parse_frames, stream_status,
 };
@@ -16,7 +17,6 @@ use crate::service::tradingview_feed::{
     DATA_HOST, DATA_URL, LiveSeries, ORIGIN, USER_AGENT, heartbeat_reply, kline, opening_frames,
     resolution,
 };
-use crate::service::net::ws::Handshake;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -191,10 +191,15 @@ mod tests {
         assert_eq!(session.url, DATA_URL);
         assert_eq!(session.host, "data.tradingview.com");
         assert!(
-            HANDSHAKE.headers.contains(&("Origin", "https://data.tradingview.com"))
+            HANDSHAKE
+                .headers
+                .contains(&("Origin", "https://data.tradingview.com"))
         );
         assert!(
-            HANDSHAKE.headers.iter().any(|(name, _)| *name == "User-Agent")
+            HANDSHAKE
+                .headers
+                .iter()
+                .any(|(name, _)| *name == "User-Agent")
         );
         assert_eq!(session.subscribe.len(), 5);
         let methods: Vec<String> = session

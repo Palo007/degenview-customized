@@ -2,12 +2,12 @@
 //! on top), and under it the selected run with its figures, inputs and the actions on it. Everything
 //! is borrowed from `run_history::View`; clicks come back as `Action`s.
 
-use crate::i18n::tr;
 use super::figures::{self, Emphasis, Figure};
 use super::history_compare;
 use super::optimizer::thousands;
 use super::tab_chrome::{self as chrome, SECTION, hairline};
 use super::{optimizer_heatmap, optimizer_results};
+use crate::i18n::tr;
 use crate::pine::compiler::program::InputSchema;
 use crate::pine::inputs::values::InputValues;
 use crate::pine_studio::inputs::format_time;
@@ -162,7 +162,9 @@ pub(super) fn show(ui: &mut Ui, view: &View) -> Vec<Action> {
     if view.entries.is_empty() {
         chrome::footnote(
             ui,
-            tr!("Each strategy result you stop at is kept here, to compare before and after a change."),
+            tr!(
+                "Each strategy result you stop at is kept here, to compare before and after a change."
+            ),
         );
         return actions;
     }
@@ -555,7 +557,9 @@ fn optimizer_detail(
 fn settings_line(record: &OptimizerRecord) -> String {
     let search = match record.search {
         StoredSearch::Grid => tr!("Grid").to_owned(),
-        StoredSearch::Random { samples } => tr!("Random, {samples} samples", samples = thousands(samples)),
+        StoredSearch::Random { samples } => {
+            tr!("Random, {samples} samples", samples = thousands(samples))
+        }
     };
     let mut runs = tr!("{runs} runs", runs = thousands(record.runs));
     if record.failed > 0 {

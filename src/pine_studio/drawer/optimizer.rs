@@ -3,10 +3,10 @@
 //! modules, called from here. Everything is borrowed from `optimizer::View`; what the user asks for
 //! comes back as `Action`s for the preview to carry out.
 
-use crate::i18n::tr;
 use super::tab_chrome as chrome;
-use crate::pine_studio::inputs;
+use crate::i18n::tr;
 use crate::pine::inputs::values::InputValues;
+use crate::pine_studio::inputs;
 use crate::pine_studio::optimizer::{Action, RunNote, View};
 use crate::service::fx::day_key;
 use crate::ui::kit::loading::LoadingIndicator;

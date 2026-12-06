@@ -37,15 +37,14 @@ fn load_history(
             break;
         };
         let wanted = (bars - candles.len()).min(history::PAGE);
-        let page = service::fetch_candles(
-            &degenview_market::venue::candles::CandleRequest::between(
+        let page =
+            service::fetch_candles(&degenview_market::venue::candles::CandleRequest::between(
                 &degenview_market_core::VenueSymbol::new(source, symbol),
                 timeframe,
                 0,
                 end,
                 wanted,
-            ),
-        )?;
+            ))?;
         if history::prepend(&mut candles, page) == 0 {
             break;
         }

@@ -309,7 +309,13 @@ impl DrawingProperties {
                     .iter()
                     .map(|align| (*align, align.label()))
                     .collect();
-                pick_row(ui, tr!("Label position"), None, &horizontal, &mut fib.label_h);
+                pick_row(
+                    ui,
+                    tr!("Label position"),
+                    None,
+                    &horizontal,
+                    &mut fib.label_h,
+                );
                 let vertical: Vec<(VerticalAlign, &str)> = VerticalAlign::ALL
                     .iter()
                     .map(|align| (*align, align.label()))

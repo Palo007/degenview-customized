@@ -226,11 +226,14 @@ fn logo_of(family: &Value, contract: Option<&Value>) -> Option<String> {
 /// `{ "symbols": [...] }` into listings: futures families expand into their contracts, names are
 /// cleaned, rows with no usable exchange or symbol are dropped and `EXCHANGE:SYMBOL` is unique.
 pub(super) fn parse_listings(body: &str) -> Result<Vec<Listing>, ProviderError> {
-    let value: Value = serde_json::from_str(body).map_err(|error| ProviderError::malformed(DataSource::TradingView, error))?;
+    let value: Value = serde_json::from_str(body)
+        .map_err(|error| ProviderError::malformed(DataSource::TradingView, error))?;
     let rows = value
         .get("symbols")
         .and_then(Value::as_array)
-        .ok_or_else(|| ProviderError::malformed(DataSource::TradingView, "answered without symbols"))?;
+        .ok_or_else(|| {
+            ProviderError::malformed(DataSource::TradingView, "answered without symbols")
+        })?;
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for family in rows {

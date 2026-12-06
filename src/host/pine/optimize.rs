@@ -12,8 +12,8 @@ use crate::pine::strategy::optimizer::{
 };
 use crate::pine::strategy::properties::{DateRange, StrategyProperties};
 use crate::pine::syntax::token::{DiagnosticSeverity, Limits};
-use crate::store::scripts::registry::LibraryRegistry;
 use crate::service::work_queue::{self, Pending};
+use crate::store::scripts::registry::LibraryRegistry;
 use degenview_market_core::Kline;
 use degenview_market_core::lock::lock;
 use eframe::egui;

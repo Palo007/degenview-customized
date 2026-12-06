@@ -58,17 +58,20 @@ pub(crate) mod counting {
 #[cfg(test)]
 mod pacing_tests {
     use super::Notify;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
     #[test]
     fn a_paced_notify_asks_for_a_frame_within_the_delay_and_a_plain_one_wakes_at_once() {
         let asked = Arc::new(AtomicU64::new(0));
         let sink = Arc::clone(&asked);
-        let paced = Notify::paced(|| {}, move |delay| {
-            sink.store(delay.as_millis() as u64, Ordering::SeqCst);
-        });
+        let paced = Notify::paced(
+            || {},
+            move |delay| {
+                sink.store(delay.as_millis() as u64, Ordering::SeqCst);
+            },
+        );
         paced.notify_after(Duration::from_millis(200));
         assert_eq!(asked.load(Ordering::SeqCst), 200);
 

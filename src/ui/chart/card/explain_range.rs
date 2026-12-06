@@ -128,8 +128,7 @@ impl ChartCard {
         let Some(view) = view else {
             return false;
         };
-        let projection =
-            view.projection(
+        let projection = view.projection(
             regions.plot,
             bars,
             self.appearance.price_format(),
@@ -231,8 +230,13 @@ impl ChartCard {
                 );
                 let painter = painter.with_clip_rect(plot);
                 ai_band::paint_stretch(&painter, stretch);
-                let projection =
-                    view.projection(plot, bars, self.appearance.price_format(), calendar, ui.ctx());
+                let projection = view.projection(
+                    plot,
+                    bars,
+                    self.appearance.price_format(),
+                    calendar,
+                    ui.ctx(),
+                );
                 if let Some((first, last)) = bars_between(
                     projection.index_at(drag.origin_x),
                     projection.index_at(end),
@@ -249,8 +253,13 @@ impl ChartCard {
             }
         }
         if let Some(band) = &self.explain.band {
-            let projection =
-                view.projection(plot, bars, self.appearance.price_format(), calendar, ui.ctx());
+            let projection = view.projection(
+                plot,
+                bars,
+                self.appearance.price_format(),
+                calendar,
+                ui.ctx(),
+            );
             let columns = (projection.x(band.from_ms), projection.x(band.to_ms));
             ai_band::paint(painter, plot, self.top_inset, columns, band, pointer);
         }

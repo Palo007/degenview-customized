@@ -186,7 +186,8 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
         let live = self.live;
         sheet::footer_split(ui, leading, |ui| {
             if live {
-                if neutral_button(ui, crate::i18n::tr!("Close"), true, true, false, 72.0).clicked() {
+                if neutral_button(ui, crate::i18n::tr!("Close"), true, true, false, 72.0).clicked()
+                {
                     action = DialogAction::Cancel;
                 }
                 return;

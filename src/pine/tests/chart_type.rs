@@ -326,7 +326,9 @@ fn standard_strategy(
     );
     session.fixed_bar_seconds = Some(3_600.0);
     session.standard_bars = Some(std::sync::Arc::new(market()));
-    session.load_history(bars, None, None).expect("history runs");
+    session
+        .load_history(bars, None, None)
+        .expect("history runs");
     session.output().strategy.expect("a strategy report")
 }
 

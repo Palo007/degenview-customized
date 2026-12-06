@@ -73,7 +73,11 @@ fn key(source: DataSource, ticker: &str) -> String {
         DataSource::TradingView | DataSource::Yahoo | DataSource::Alpaca => "2",
         _ => "",
     };
-    format!("{}{revision}:{}", source.watchlist_slug(), ticker.to_lowercase())
+    format!(
+        "{}{revision}:{}",
+        source.watchlist_slug(),
+        ticker.to_lowercase()
+    )
 }
 
 /// Records artwork a provider handed over with a market (TradingView's search names each hit's

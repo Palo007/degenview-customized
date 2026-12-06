@@ -10,8 +10,8 @@
 //! so an agent cannot word its own question. A target that does not exist (or could never be
 //! changed) is refused with the error the command itself would give, without asking anyone.
 
-use crate::format::plural;
 use crate::clock::now_ms;
+use crate::format::plural;
 use crate::host::alert::AlertHost;
 use crate::host::mcp::alert::{find_alert, require_loaded};
 use crate::host::paper::PaperHost;

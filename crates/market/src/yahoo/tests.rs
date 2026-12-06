@@ -384,7 +384,11 @@ fn the_newest_candles_are_chart_requests_sent_with_yahoos_headers() {
         .expect("bars");
     assert_eq!(bars.len(), 2);
     let sent = rig.http.sent();
-    assert!(sent[0].url.contains("interval=1d&includePrePost=false"), "{}", sent[0].url);
+    assert!(
+        sent[0].url.contains("interval=1d&includePrePost=false"),
+        "{}",
+        sent[0].url
+    );
     assert!(sent[0].headers.iter().any(|(name, _)| name == "User-Agent"));
 }
 
@@ -392,14 +396,25 @@ fn the_newest_candles_are_chart_requests_sent_with_yahoos_headers() {
 fn a_length_yahoo_lacks_is_folded_from_a_shorter_one() {
     let rig = Rig::new();
     for _ in 0..8 {
-        rig.http.on("/v8/finance/chart/AAPL?", "{\"chart\":{\"result\":null,\"error\":null}}");
+        rig.http.on(
+            "/v8/finance/chart/AAPL?",
+            "{\"chart\":{\"result\":null,\"error\":null}}",
+        );
     }
     let yahoo = Yahoo::new(&rig.context());
     let error = yahoo
-        .fetch_candles(&CandleRequest::latest(&symbol("AAPL"), Timeframe::HOUR_4, 2))
+        .fetch_candles(&CandleRequest::latest(
+            &symbol("AAPL"),
+            Timeframe::HOUR_4,
+            2,
+        ))
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::NoData);
-    assert!(rig.http.urls()[0].contains("interval=60m"), "{:?}", rig.http.urls());
+    assert!(
+        rig.http.urls()[0].contains("interval=60m"),
+        "{:?}",
+        rig.http.urls()
+    );
 }
 
 #[test]
@@ -424,7 +439,10 @@ fn an_extended_request_asks_for_pre_and_post_and_reports_the_hours() {
     // A day or longer is always the regular session.
     rig.http.on("/v8/finance/chart/AAPL?", DAILY);
     yahoo
-        .fetch_with_sessions(&CandleRequest::latest(&symbol("AAPL"), Timeframe::DAY_1, 1), true)
+        .fetch_with_sessions(
+            &CandleRequest::latest(&symbol("AAPL"), Timeframe::DAY_1, 1),
+            true,
+        )
         .expect("bars");
     assert!(rig.http.urls()[1].contains("includePrePost=false"));
 }
@@ -432,17 +450,26 @@ fn an_extended_request_asks_for_pre_and_post_and_reports_the_hours() {
 #[test]
 fn a_404_is_an_unknown_symbol_and_a_400_a_window_with_nothing_in_it() {
     let rig = Rig::new();
-    rig.http.fail("/v8/finance/chart/ZZZZ?", http::Error::Status(404));
+    rig.http
+        .fail("/v8/finance/chart/ZZZZ?", http::Error::Status(404));
     let yahoo = Yahoo::new(&rig.context());
     let error = yahoo
         .fetch_candles(&CandleRequest::latest(&symbol("ZZZZ"), Timeframe::DAY_1, 2))
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::UnknownSymbol);
     let (start, end) = (Rig::NOON - 30 * DAY_MS, Rig::NOON);
-    rig.http.fail("/v8/finance/chart/AAPL?", http::Error::Status(400));
-    rig.http.fail("/v8/finance/chart/AAPL?", http::Error::Status(400));
+    rig.http
+        .fail("/v8/finance/chart/AAPL?", http::Error::Status(400));
+    rig.http
+        .fail("/v8/finance/chart/AAPL?", http::Error::Status(400));
     let bars = yahoo
-        .fetch_candles(&CandleRequest::between(&symbol("AAPL"), Timeframe::DAY_1, start, end, 10))
+        .fetch_candles(&CandleRequest::between(
+            &symbol("AAPL"),
+            Timeframe::DAY_1,
+            start,
+            end,
+            10,
+        ))
         .expect("empty");
     assert!(bars.is_empty());
 }
@@ -456,12 +483,20 @@ fn search_keeps_yahoos_order_names_each_hit_and_falls_back_to_an_exact_ticker() 
     );
     let yahoo = Yahoo::new(&rig.context());
     let found = yahoo.search_tickers("apple").expect("hits");
-    let symbols: Vec<_> = found.hits.iter().map(|hit| hit.full_symbol.as_str()).collect();
+    let symbols: Vec<_> = found
+        .hits
+        .iter()
+        .map(|hit| hit.full_symbol.as_str())
+        .collect();
     assert_eq!(symbols, ["AAPL", "APC.F"]);
-    assert_eq!(found.hits[0].symbol, format!("AAPL{NAME_SEPARATOR}Apple Inc."));
+    assert_eq!(
+        found.hits[0].symbol,
+        format!("AAPL{NAME_SEPARATOR}Apple Inc.")
+    );
     assert_eq!(found.hits[1].symbol, "APC.F");
 
-    rig.http.on("/v1/finance/search?q=%5Egspc", r#"{"quotes":[]}"#);
+    rig.http
+        .on("/v1/finance/search?q=%5Egspc", r#"{"quotes":[]}"#);
     rig.http.on("/v8/finance/chart/%5EGSPC?", DAILY);
     let found = yahoo.search_tickers("^gspc").expect("exact");
     assert_eq!(found.hits.len(), 1);
@@ -528,7 +563,8 @@ fn a_round_of_quotes_asks_one_chart_per_market_and_sorts_the_answers() {
     use degenview_market_core::exchange::Market;
     let rig = Rig::new();
     rig.http.on("/v8/finance/chart/AAPL?", QUOTE_CHART);
-    rig.http.fail("/v8/finance/chart/ZZZZ?", http::Error::Status(404));
+    rig.http
+        .fail("/v8/finance/chart/ZZZZ?", http::Error::Status(404));
     let yahoo = Yahoo::new(&rig.context());
     let requests = [
         QuoteRequest::plain(DataSource::Yahoo, "AAPL"),

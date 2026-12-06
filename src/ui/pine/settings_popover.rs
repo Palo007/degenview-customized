@@ -557,7 +557,6 @@ fn rebase<V: Clone + PartialEq>(
     *opened = now;
 }
 
-
 /// `rows`, then each stand-in for a plot `rows` lacks.
 fn with_stand_ins(rows: &[StyleRow], stand_ins: &[StyleRow]) -> Vec<StyleRow> {
     let mut out = rows.to_vec();

@@ -8,9 +8,9 @@ use super::{
 use crate::host::pine::optimize::{Request, Summary};
 use crate::model::pine::instance::StoredInput;
 use crate::pine::compiler::program::InputSchema;
+use crate::pine::inputs::values::InputValues;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::optimizer::{Figures, Search, heatmap, is_eligible, rank};
-use crate::pine::inputs::values::InputValues;
 use crate::store::scripts::hash_source;
 use degenview_market_core::DataSource;
 use sha2::{Digest, Sha256};
@@ -216,8 +216,8 @@ mod tests {
     use crate::pine::strategy::optimizer::{Metric, Range, Row};
     use crate::pine::strategy::{StrategySettings, Trade};
     use crate::pine::syntax::token::Limits;
-    use crate::store::scripts::registry::LibraryRegistry;
     use crate::pine_studio::run_history::StoredResult;
+    use crate::store::scripts::registry::LibraryRegistry;
     use std::sync::Arc;
 
     const SRC: &str = "//@version=6\nstrategy(\"t\")\na = input.int(5, \"Alpha\")\nb = input.float(2.5)\nc = input.bool(true, \"Gamma\")\nplot(close + a + b)\n";

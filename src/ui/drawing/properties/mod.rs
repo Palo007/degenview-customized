@@ -369,7 +369,6 @@ impl DrawingProperties {
             Tab::Coordinates => self.coordinates_page(ui),
             Tab::Visibility => self.visibility_page(ui),
         }
-
     }
 
     fn style(&self) -> DrawingStyle {

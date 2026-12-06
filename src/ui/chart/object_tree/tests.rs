@@ -890,7 +890,6 @@ fn a_touch_long_press_picks_a_row_up_and_letting_go_drops_it() {
     assert_eq!(rig.state.dragging, None);
 }
 
-
 // MARK: Names and folders
 
 fn folder_rows() -> Vec<Row> {
@@ -1617,4 +1616,3 @@ fn a_slow_click_on_a_row_that_is_not_selected_only_selects_it() {
     rig.click(name);
     assert!(rig.state.renaming.is_none());
 }
-

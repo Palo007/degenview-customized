@@ -218,8 +218,14 @@ fn quiet_figures(report: &StrategyReport) -> [Figure; 5] {
             PineReportFormat::money(report.final_equity()),
             neutral,
         ),
-        sharpe_figure(tr!("Sharpe"), crate::pine::strategy::metrics::sharpe(report)),
-        sharpe_figure(tr!("Sortino"), crate::pine::strategy::metrics::sortino(report)),
+        sharpe_figure(
+            tr!("Sharpe"),
+            crate::pine::strategy::metrics::sharpe(report),
+        ),
+        sharpe_figure(
+            tr!("Sortino"),
+            crate::pine::strategy::metrics::sortino(report),
+        ),
     ]
 }
 

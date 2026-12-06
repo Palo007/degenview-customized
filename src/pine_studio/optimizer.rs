@@ -3,12 +3,12 @@
 //! for, and the panel that holds a run's rows. Behaviour (polling a run, saving, switching script)
 //! is added around these types; nothing here starts a thread.
 use super::inputs::InputsStore;
-use crate::i18n::tr;
-use crate::pine::inputs::values::InputValues;
 use crate::host::pine::optimize::{
     Event, Job, OptimizeError, PickJob, Progress, Request, Summary, start, start_pick,
 };
+use crate::i18n::tr;
 use crate::pine::compiler::program::{InputControl, InputDefinition, InputSchema, InputValue};
+use crate::pine::inputs::values::InputValues;
 use crate::pine::strategy::StrategyReport;
 use crate::pine::strategy::optimizer::{
     Axis, DEFAULT_IN_SAMPLE, DEFAULT_MIN_TRADES, DEFAULT_SAMPLES, Heatmap, MAX_COMBINATIONS,
@@ -241,7 +241,12 @@ pub fn schema(script: &InputSchema) -> InputSchema {
                 ValueType::Float
             };
             for (key, title, tip, value) in [
-                (from_key(&def.id), tr!("From"), tr!("The first value."), from),
+                (
+                    from_key(&def.id),
+                    tr!("From"),
+                    tr!("The first value."),
+                    from,
+                ),
                 (to_key(&def.id), tr!("To"), tr!("The last value."), to),
                 (
                     step_key(&def.id),

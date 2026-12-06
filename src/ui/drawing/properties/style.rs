@@ -85,7 +85,11 @@ impl DrawingProperties {
             // A wave's labels are in its line's colour until they are given one of their own.
             let labels_follow = caps.has(Caps::WAVE) && style.text.color == style.stroke.color;
             if merged {
-                let title = if variant.is_some() { tr!("Median") } else { tr!("Line") };
+                let title = if variant.is_some() {
+                    tr!("Median")
+                } else {
+                    tr!("Line")
+                };
                 let stroke = &mut style.stroke;
                 stroke_card(
                     ui,

@@ -187,7 +187,10 @@ impl ChartWorkspace {
                                 stats.as_ref(),
                             )
                         }
-                        _ => self.trade.paper_panel.ui(ui, &mut lock(&paper_handle), &bar),
+                        _ => self
+                            .trade
+                            .paper_panel
+                            .ui(ui, &mut lock(&paper_handle), &bar),
                     }
                 })
                 .inner;

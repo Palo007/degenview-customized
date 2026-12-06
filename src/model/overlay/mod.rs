@@ -808,7 +808,11 @@ mod tests {
         list.set_scale(OverlayId(2), ScaleChoice::SharedWith(OverlayId(1)));
         list.set_scale(OverlayId(3), ScaleChoice::SharedWith(OverlayId(1)));
         // The old save: placement changed without the sharers being reassigned.
-        list.edit(OverlayId(1), |o| &mut o.placement, OverlayPlacement::NewPane);
+        list.edit(
+            OverlayId(1),
+            |o| &mut o.placement,
+            OverlayPlacement::NewPane,
+        );
         let json = serde_json::to_string(&list).unwrap();
         let loaded: OverlayList = serde_json::from_str(&json).unwrap();
         let scale = |id| loaded.get(OverlayId(id)).unwrap().effective_scale();

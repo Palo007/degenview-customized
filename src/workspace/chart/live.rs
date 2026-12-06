@@ -69,7 +69,14 @@ impl ChartWorkspace {
         // One feed, of the focused chart's candle length.
         self.live_feeds
             .retain(|(of, held), _| *of != listing || Some(*held) == base);
-        let key = (listing, base.unwrap_or(listing.plan(self.timeframe()).map_or_else(|| self.timeframe(), |plan| plan.base())));
+        let key = (
+            listing,
+            base.unwrap_or(
+                listing
+                    .plan(self.timeframe())
+                    .map_or_else(|| self.timeframe(), |plan| plan.base()),
+            ),
+        );
         let wanted: Option<Signature> = base.map(|base| {
             (
                 symbols
@@ -120,12 +127,13 @@ impl ChartWorkspace {
         });
         for (base, symbols) in wanted {
             let key = (listing, base);
-            let current = self
-                .live_feeds
-                .get(&key)
-                .is_some_and(|feed| {
-                    feed.signature().0.iter().map(|(symbol, _)| symbol).eq(symbols.iter())
-                });
+            let current = self.live_feeds.get(&key).is_some_and(|feed| {
+                feed.signature()
+                    .0
+                    .iter()
+                    .map(|(symbol, _)| symbol)
+                    .eq(symbols.iter())
+            });
             if !current {
                 self.live_feeds.remove(&key);
                 let feed = service::for_source(listing.source)

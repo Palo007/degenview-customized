@@ -5,11 +5,11 @@ use crate::service::{
     candle_stream_listings, fetch_candles, for_source, pages_back, streams_candles,
     supports_trending, trending, venues,
 };
+use DataSource::BinanceUsdm;
 use DataSource::{
     Alpaca, Binance, Bitvavo, Bybit, CoinGecko, CoinMarketCap, Coinbase, DexScreener, Gate, Kalshi,
     Kraken, Mexc, Oanda, Okx, Polymarket, Tiingo, Yahoo,
 };
-use DataSource::BinanceUsdm;
 use degenview_market::error::ErrorKind;
 use degenview_market::venue::Venue;
 use degenview_market::venue::candles::CandleRequest;
@@ -78,7 +78,9 @@ fn a_blocked_futures_fetch_is_retried_through_tradingview_once() {
     let futures = VenueSymbol::new(BinanceUsdm, "BTCUSDT");
     let calls = RefCell::new(Vec::new());
     let got = with_perpetual_fallback_known(&futures, false, |symbol| {
-        calls.borrow_mut().push((symbol.source(), symbol.as_str().to_owned()));
+        calls
+            .borrow_mut()
+            .push((symbol.source(), symbol.as_str().to_owned()));
         if symbol.source() == Binance {
             Err(blocked())
         } else {
@@ -98,7 +100,8 @@ fn a_blocked_futures_fetch_is_retried_through_tradingview_once() {
     let seen = RefCell::new(Vec::new());
     let lower = VenueSymbol::new(BinanceUsdm, "btcusdt");
     let _ = with_perpetual_fallback_known(&lower, true, |symbol| {
-        seen.borrow_mut().push((symbol.source(), symbol.as_str().to_owned()));
+        seen.borrow_mut()
+            .push((symbol.source(), symbol.as_str().to_owned()));
         Ok(1)
     });
     assert_eq!(
@@ -113,7 +116,10 @@ fn a_blocked_futures_fetch_is_retried_through_tradingview_once() {
     });
     let _ = with_perpetual_fallback_known(&futures, false, |_| {
         *count.borrow_mut() += 1;
-        Err::<i32, _>(ProviderError::new(Listing::BINANCE_PERPETUAL, ErrorKind::NoData))
+        Err::<i32, _>(ProviderError::new(
+            Listing::BINANCE_PERPETUAL,
+            ErrorKind::NoData,
+        ))
     });
     assert_eq!(*count.borrow(), 2);
 }
@@ -150,8 +156,20 @@ fn older_candles_can_be_had_where_they_could_when_the_sources_were_listed_by_han
     // pools while a page of the base candles is short of its 180 days (from 1m up to the 8h
     // folded from 4h; no seconds, and 12h and longer are first-fetch cap); no line chart.
     let exchanges = [
-        Binance, Coinbase, Okx, Kraken, Bybit, Gate, Mexc, Bitvavo, Alpaca, Oanda, Yahoo, Tiingo,
-        BinanceUsdm, DataSource::TradingView,
+        Binance,
+        Coinbase,
+        Okx,
+        Kraken,
+        Bybit,
+        Gate,
+        Mexc,
+        Bitvavo,
+        Alpaca,
+        Oanda,
+        Yahoo,
+        Tiingo,
+        BinanceUsdm,
+        DataSource::TradingView,
     ];
     let pools = [
         Timeframe::MINUTE_1,

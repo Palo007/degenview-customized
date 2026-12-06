@@ -239,7 +239,9 @@ fn a_loop_value_header_calls_like_a_loop_statement_header() {
             // As a line of a block that is itself a value, a script function stays where it is,
             // as one in an `if` condition there does.
             if !own {
-                let nested = last(&format!("v = if true\n    for {header}\n        i\ny = nz(v, 0.0)"));
+                let nested = last(&format!(
+                    "v = if true\n    for {header}\n        i\ny = nz(v, 0.0)"
+                ));
                 assert_eq!(nested, statement, "{header}");
             }
         }
@@ -533,7 +535,6 @@ fn the_other_places_a_bool_has_no_value_give_false() {
         assert_eq!(session.working.variables.get(name), Some(&Na), "{name}");
     }
 }
-
 
 #[test]
 fn a_reassignment_fills_a_var_its_loop_has_not() {

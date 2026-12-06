@@ -440,7 +440,10 @@ impl DegenViewMcp {
             Ok(Ok(Ok(candles))) => candles,
             Ok(Ok(Err(error))) => {
                 return Err(failure(&McpError::AppUnavailable(
-                    crate::service::provider_message::message(&error).chars().take(300).collect::<String>(),
+                    crate::service::provider_message::message(&error)
+                        .chars()
+                        .take(300)
+                        .collect::<String>(),
                 )));
             }
             Ok(Err(_)) => {

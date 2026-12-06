@@ -2,9 +2,9 @@
 //! figures side by side with what changed, then which inputs, properties and market differ.
 //! Everything is borrowed from the two entries; the buttons come back as `Action::Apply`.
 
-use crate::i18n::tr;
 use super::history::{date_of, market_text, run_name, small};
 use super::tab_chrome::{self as chrome, SECTION, card, hairline};
+use crate::i18n::tr;
 use crate::pine_studio::inputs::format_time;
 use crate::pine_studio::run_history::compare::{self, Diff, FigureRow, Format, Tone, figure_rows};
 use crate::pine_studio::run_history::{Action, Entry};
@@ -174,7 +174,10 @@ fn header(ui: &mut Ui) {
         title,
         Color32::PLACEHOLDER,
     );
-    for (text, left) in [tr!("Before"), tr!("After"), tr!("Change")].into_iter().zip(lefts) {
+    for (text, left) in [tr!("Before"), tr!("After"), tr!("Change")]
+        .into_iter()
+        .zip(lefts)
+    {
         let galley = cell(ui, text, value);
         painter.galley(
             pos2(
