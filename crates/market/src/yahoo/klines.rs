@@ -784,11 +784,16 @@ mod tests {
             bars("EURUSD=X", "CURRENCY", "USD").expect("euro")[0].volume,
             0.0
         );
+        // A grain is priced in cents, but meal in dollars.
+        assert!(bars("ZC=F", "FUTURE", "USX").is_ok());
+        assert!(bars("ZM=F", "FUTURE", "USD").is_ok());
         // Not listed: charted as Yahoo sends it (fork behaviour, owner R1).
-        assert!(bars("ES=F", "FUTURE", "USD").is_ok());
+        assert!(bars("LE=F", "FUTURE", "USD").is_ok());
         // Not what the list says it is.
         for (symbol, kind, currency) in [
             ("GC=F", "EQUITY", "USD"),
+            // A grain is priced in cents: dollars are another market's.
+            ("ZC=F", "FUTURE", "USD"),
             ("GC=F", "FUTURE", "JPY"),
             ("EURUSD=X", "CURRENCY", "JPY"),
             ("USDJPY=X", "CURRENCY", "USD"),
