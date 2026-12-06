@@ -554,7 +554,7 @@ fn price_row(
             Some(&alert.asset.symbol),
             egui::Color32::WHITE,
         ) {
-            kit::ticker_icon(ui, logo, &alert.asset.symbol, source);
+            kit::ticker_icon(ui, logo, market, &alert.asset.symbol, source);
         }
         left += 28.0;
     }
