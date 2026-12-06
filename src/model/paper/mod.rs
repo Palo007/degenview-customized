@@ -275,7 +275,7 @@ impl PaperInstrument {
         let asset_class = match contract {
             Some(ContractKind::Future) => PaperAssetClass::Futures,
             Some(ContractKind::Currency) => PaperAssetClass::Forex,
-            None if source.trades_us_session() => PaperAssetClass::Stock,
+            None if source.trades_whole_units(&symbol) => PaperAssetClass::Stock,
             None if source.is_prediction_market() => PaperAssetClass::Prediction,
             None => PaperAssetClass::Crypto,
         };
@@ -289,7 +289,7 @@ impl PaperInstrument {
                 .map_or(0.000_000_01, |places| 1.0 / 10f64.powi(i32::from(places))),
         };
         // Shares and contracts are whole; a currency pair is traded in any amount.
-        let whole = contract.map_or(source.trades_us_session(), |kind| {
+        let whole = contract.map_or(source.trades_whole_units(&symbol), |kind| {
             kind == ContractKind::Future
         });
         let (minimum_quantity, quantity_increment) = if whole {
@@ -800,6 +800,19 @@ mod tests {
             (0.000_01, 0.000_000_01)
         );
         assert_eq!(chart("AAPL").asset_class, PaperAssetClass::Stock);
+    }
+
+    #[test]
+    fn a_biquote_share_trades_in_whole_shares_and_its_other_markets_do_not() {
+        let rules = |symbol| {
+            let market = PaperInstrument::chart(symbol, symbol, DataSource::Biquote);
+            (market.asset_class, market.quantity_increment)
+        };
+        assert_eq!(rules("AAPL"), (PaperAssetClass::Stock, 1.0));
+        for symbol in ["EURUSD", "BTCUSD", "AAPLUSDT", "US500"] {
+            assert_eq!(rules(symbol).0, PaperAssetClass::Crypto, "{symbol}");
+            assert!(rules(symbol).1 < 1.0, "{symbol}");
+        }
     }
 
     #[test]
