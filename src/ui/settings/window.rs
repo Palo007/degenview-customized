@@ -526,9 +526,7 @@ pub fn show(
             page_shell(
                 &mut page,
                 section,
-                tr!(
-                    "If the mouse feels sticky inside DegenView, try turning VSync off."                ),
-                |ui| {
+                tr!("If the mouse feels sticky inside DegenView, try turning VSync off."),                |ui| {
                     crate::ui::settings::graphics::body(
                         ui,
                         &mut state.graphics,
