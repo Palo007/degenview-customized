@@ -165,6 +165,7 @@ impl SymbolPicker {
                 | Scope::Indices
                 | Scope::Crypto
                 | Scope::Forex
+                | Scope::Futures
                 | Scope::Watchlists
         )
     }
@@ -255,6 +256,7 @@ impl SymbolPicker {
             | Scope::Indices
             | Scope::Crypto
             | Scope::Forex
+            | Scope::Futures
             | Scope::Predictions => {}
         }
         if self.scope.venues().is_empty() {

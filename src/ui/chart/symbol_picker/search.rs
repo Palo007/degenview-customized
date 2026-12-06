@@ -73,8 +73,10 @@ pub enum Scope {
     /// Stock market indices: Yahoo's, and Oanda's and Tiingo's CFDs on them.
     Indices,
     Crypto,
-    /// Oanda's and Tiingo's forex, metals and index CFDs, and Yahoo's currency pairs and futures.
+    /// Oanda's and Tiingo's forex, metals and index CFDs, and Yahoo's currency pairs.
     Forex,
+    /// Yahoo's own list of futures: gold, silver, oil, natural gas and more.
+    Futures,
     /// Polymarket and Kalshi: events with their choices.
     Predictions,
     /// CoinMarketCap's market-wide indices and the portfolio views. Nothing is searched.
@@ -84,12 +86,13 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub const TABS: [Self; 8] = [
+    pub const TABS: [Self; 9] = [
         Self::All,
         Self::Stocks,
         Self::Indices,
         Self::Crypto,
         Self::Forex,
+        Self::Futures,
         Self::Predictions,
         Self::Dashboards,
         Self::Watchlists,
@@ -102,6 +105,7 @@ impl Scope {
             Self::Indices => tr!("Indices"),
             Self::Crypto => tr!("Crypto"),
             Self::Forex => tr!("Forex"),
+            Self::Futures => tr!("Futures"),
             Self::Predictions => tr!("Predictions"),
             Self::Dashboards => tr!("Dashboards"),
             Self::Watchlists => tr!("Watchlists"),
@@ -119,6 +123,7 @@ impl Scope {
             Self::Stocks => source.is_stock_source(),
             Self::Indices => source == DataSource::Yahoo || source.is_forex(),
             Self::Forex => matches!(source, DataSource::Oanda | DataSource::Tiingo | DataSource::Yahoo),
+            Self::Futures => source == DataSource::Yahoo,
             // TradingView is listed for its crypto perpetuals and futures (see `keeps`).
             Self::Crypto => {
                 PROVIDERS.contains(&source)
@@ -146,8 +151,8 @@ impl Scope {
     }
 
     /// Whether the tab lists `result`: [`Scope::keeps`], and a venue's markets are not all of one
-    /// kind: Yahoo's indices are listed under Indices and its futures and currency pairs under Forex, neither among its stocks, and a forex
-    /// source's currency pairs are no index.
+    /// kind: Yahoo's indices are listed under Indices, its futures under Futures and its currency pairs under Forex,
+    /// none among its stocks, and a forex source's currency pairs are no index.
     pub fn shows(self, result: &SearchResult) -> bool {
         self.includes(result.source)
             && self.keeps(result)
@@ -158,9 +163,9 @@ impl Scope {
                         && result.source.contract(&result.full_symbol).is_none()
                 }
                 Self::Forex => {
-                    result.source.is_forex()
-                        || result.source.contract(&result.full_symbol).is_some()
+                    result.source.is_forex() || is_contract_of(result, ContractKind::Currency)
                 }
+                Self::Futures => is_contract_of(result, ContractKind::Future),
                 _ => true,
             }
     }
@@ -206,9 +211,12 @@ impl Scope {
             Self::Predictions => tr!("Search markets (e.g. Bitcoin, Fed, election)"),
             Self::Dashboards => tr!("Filter sentiment charts and portfolio views"),
             Self::Watchlists => tr!("Filter your watchlists"),
-            Self::All | Self::Stocks | Self::Indices | Self::Crypto | Self::Forex => {
-                tr!("Search symbol…")
-            }
+            Self::All
+            | Self::Stocks
+            | Self::Indices
+            | Self::Crypto
+            | Self::Forex
+            | Self::Futures => tr!("Search symbol…"),
         }
     }
 }
@@ -227,8 +235,8 @@ pub fn us_indices() -> Vec<SearchResult> {
         .collect()
 }
 
-/// Every future and currency pair Yahoo charts here: what the Forex tab lists before anything is
-/// typed and nothing has been picked yet.
+/// Every future and currency pair Yahoo charts here: what the Forex and Futures tabs list before
+/// anything is typed and nothing has been picked yet.
 pub fn yahoo_contracts() -> Vec<SearchResult> {
     contract::CONTRACTS
         .iter()
@@ -273,6 +281,14 @@ pub fn market_kind(source: DataSource) -> &'static str {
 /// Whether a hit is a stock market index, listed beside its source's other markets.
 fn is_index(result: &SearchResult) -> bool {
     result.source.is_index(&result.full_symbol)
+}
+
+/// Whether `result` is a future (or a currency pair) of Yahoo's list.
+fn is_contract_of(result: &SearchResult, kind: ContractKind) -> bool {
+    result
+        .source
+        .contract(&result.full_symbol)
+        .is_some_and(|contract| contract.kind == kind)
 }
 
 /// What a future or a currency pair of Yahoo's says it is, `None` for any other market.
@@ -761,7 +777,7 @@ mod tests {
     fn a_mode_offers_only_the_tabs_it_can_use() {
         assert_eq!(Scope::tabs(PickMode::Chart), Scope::TABS);
         assert_eq!(Scope::tabs(PickMode::Add), Scope::TABS);
-        // A market compared over a chart is a crypto, stock or forex market.
+        // A market compared over a chart is a crypto, stock, forex or futures market.
         assert_eq!(
             Scope::tabs(PickMode::Compare),
             [
@@ -770,6 +786,7 @@ mod tests {
                 Scope::Indices,
                 Scope::Crypto,
                 Scope::Forex,
+                Scope::Futures,
                 Scope::Watchlists
             ]
         );
