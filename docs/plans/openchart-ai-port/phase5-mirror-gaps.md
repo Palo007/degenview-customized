@@ -1,6 +1,6 @@
 # Phase 5 mirror gaps: OpenChart co-pilot vs DegenView
 
-Read-only study, 2026-11-23. OpenChart paths are under `C:\Backup\CoDiNG\Trading\openchart`; degenview paths under the repo root. Sizes: S under a day, M a few days, L a week or more. Line numbers are from a quick read, not a full audit.
+Read-only study, 2026-11-23. OpenChart paths are under `<workspace>/openchart`; degenview paths under the repo root. Sizes: S under a day, M a few days, L a week or more. Line numbers are from a quick read, not a full audit.
 
 Short version: the pane skeleton is mostly there (title menu, usage row, Worked-for block, tool rows, slash commands, model and effort chips). The big gaps are on the chart (a **news note** drawing with sources, sentiment, favicons and an expandable card) and in the agent (**no web access**, because `--tools ""`; no web-source model).
 

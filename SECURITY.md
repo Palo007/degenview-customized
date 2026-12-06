@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report it privately through
-[GitHub's private vulnerability reporting](https://github.com/degenview/degenview/security/advisories/new)
+[GitHub's private vulnerability reporting](https://github.com/Palo007/degenview-customized/security/advisories/new) (for this fork; for the original DegenView use [degenview/degenview](https://github.com/degenview/degenview/security/advisories/new))
 (Security tab, "Report a vulnerability"). Do not open a public issue or discussion for it.
 
 Include what you found, how to reproduce it, and the version (Settings > About). You will get a
@@ -21,7 +21,7 @@ reply as soon as the maintainer can; this is a one-person project, so please all
 Every release is built by a GitHub Actions workflow from a signed tag on `main`, published as an
 immutable GitHub release with a build provenance attestation. Check a download with:
 
-    gh attestation verify <file> --repo degenview/degenview
+    gh attestation verify <file> --repo degenview/degenview   # original DegenView releases only; this fork's Windows builds have no attestation
 
 macOS builds are also signed with a Developer ID and notarized by Apple. The Windows and Linux
 builds are not code-signed; the attestation and the release's SHA-256 digest are what bind them

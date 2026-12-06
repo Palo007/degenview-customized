@@ -26,8 +26,9 @@ use serde::Deserialize;
 
 /// Tagger emails accepted on a verified tag. `tools/release.sh` and the release workflow check the
 /// same identity.
-const MAINTAINER_EMAILS: &[&str] = &["nicoswd@gmail.com"];
-const API: &str = "https://api.github.com/repos/degenview/degenview/git";
+// Fork: tags of Palo007/degenview-customized are signed by the fork owner.
+const MAINTAINER_EMAILS: &[&str] = &["palo007@gmail.com"];
+const API: &str = "https://api.github.com/repos/Palo007/degenview-customized/git";
 
 #[derive(Debug, Eq, PartialEq, thiserror::Error)]
 pub enum TagError {
@@ -159,6 +160,8 @@ mod tests {
 
     fn tag(edit: impl FnOnce(&mut serde_json::Value)) -> TagDto {
         let mut json: serde_json::Value = serde_json::from_str(REAL).unwrap();
+        // Fork: the recorded tag is upstream's; give it the fork owner's identity.
+        json["tagger"]["email"] = MAINTAINER_EMAILS[0].into();
         edit(&mut json);
         serde_json::from_value(json).unwrap()
     }
@@ -167,19 +170,19 @@ mod tests {
     /// app trusts must be the same.
     #[test]
     fn the_workflow_and_the_app_trust_the_same_maintainer() {
-        let workflow = include_str!("../../../.github/workflows/release.yml");
+        let workflow = include_str!("../../../.github/workflows/fork-release.yml");
         let emails: Vec<&str> = workflow
             .lines()
             .filter_map(|line| line.trim().strip_prefix("MAINTAINER_EMAIL:"))
             .map(str::trim)
             .collect();
-        assert!(!emails.is_empty(), "release.yml names no MAINTAINER_EMAIL");
+        assert!(!emails.is_empty(), "fork-release.yml names no MAINTAINER_EMAIL");
         for email in emails {
             assert!(
                 MAINTAINER_EMAILS
                     .iter()
                     .any(|trusted| trusted.eq_ignore_ascii_case(email)),
-                "{email} is trusted by release.yml but not by the app"
+                "{email} is trusted by fork-release.yml but not by the app"
             );
         }
     }
@@ -191,7 +194,7 @@ mod tests {
 
     #[test]
     fn the_maintainer_email_matches_case_insensitively() {
-        let upper = tag(|json| json["tagger"]["email"] = "NicoSWD@Gmail.com".into());
+        let upper = tag(|json| json["tagger"]["email"] = "Palo007@Gmail.com".into());
         assert_eq!(evaluate("v0.1.2", &upper), Ok(()));
     }
 

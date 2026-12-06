@@ -1,0 +1,157 @@
+name: Fork release (Windows)
+
+# Fork-only workflow: builds the Windows x64 zip and installer and publishes a GitHub release
+# in Palo007/degenview-customized. The upstream release.yml stays untouched (it needs the
+# upstream maintainer's signed tags and Apple keys) and is disabled in this repo's Actions settings.
+#
+# Cut a release with tools/release.sh (it bumps Cargo.toml, signs the tag and pushes it), or run
+# this by hand for an existing tag. The in-app updater installs only releases made by this
+# workflow for a tag signed by MAINTAINER_EMAIL (src/service/update/tag_signature.rs).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release (e.g. v0.6.0-rc.42)"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  # Keep in step with release.yml.
+  RUST_TOOLCHAIN: "1.100.0"
+  INNO_SETUP_VERSION: "6.7.1"
+
+jobs:
+  verify:
+    name: Verify tag
+    # Never runs in upstream or in someone else's fork of this fork.
+    if: github.repository == 'Palo007/degenview-customized'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.signed.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GitHub verifies the signature when the tag is pushed and can lag a moment, hence the retries.
+      - name: Tag must be signed by the maintainer
+        id: signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAINTAINER_EMAIL: palo007@gmail.com
+        run: |
+          for attempt in 1 2 3 4 5; do
+            kind=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" --jq .object.type)
+            if [ "$kind" != "tag" ]; then
+              echo "::error::${RELEASE_TAG} is a lightweight tag. Release with tools/release.sh, which signs it."
+              exit 1
+            fi
+            sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" --jq .object.sha)
+            if gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" | jq -e --arg email "$MAINTAINER_EMAIL" --arg tag "$RELEASE_TAG" '
+                .verification.verified == true and .verification.reason == "valid"
+                and .tag == $tag and .object.type == "commit"
+                and (.tagger.email | ascii_downcase) == $email' >/dev/null; then
+              commit=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq .object.sha)
+              case "$commit" in
+                *[!0-9a-f]* | "") echo "::error::unexpected commit id '${commit}' for ${RELEASE_TAG}"; exit 1 ;;
+              esac
+              echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 3))
+          done
+          echo "::error::${RELEASE_TAG} is not a verified tag by ${MAINTAINER_EMAIL}."
+          exit 1
+
+      - name: Tag must point into main
+        env:
+          RELEASE_SHA: ${{ steps.signed.outputs.commit }}
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" FETCH_HEAD; then
+            echo "::error::${RELEASE_TAG} (${RELEASE_SHA}) is not on main."
+            exit 1
+          fi
+
+      - name: Tag must match Cargo.toml
+        run: |
+          cargo_version=$(awk '/^\[/ { in_package = ($0 == "[package]") } in_package && /^version = "/ { gsub(/^version = "|"$/, ""); print; exit }' Cargo.toml)
+          if [ "$cargo_version" != "${RELEASE_TAG#v}" ]; then
+            echo "::error::Tag ${RELEASE_TAG} does not match Cargo.toml version ${cargo_version}."
+            exit 1
+          fi
+
+  build:
+    name: Build windows-x64
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build Windows executable
+        shell: bash
+        run: |
+          cargo build --release --locked
+          mkdir -p dist
+          7z a "dist/DegenView-${RELEASE_TAG}-windows-x64.zip" ./target/release/degenview.exe \
+            ./assets/fonts/OFL-JetBrainsMono.txt ./assets/fonts/OFL-NotoSansSymbols2.txt ./assets/fonts/OFL-Inter.txt ./assets/fonts/OFL-NotoSansSC.txt ./assets/fonts/README.md
+
+      - name: Build Windows installer
+        shell: bash
+        run: |
+          choco install innosetup --version "$INNO_SETUP_VERSION" -y --no-progress
+          ./tools/windows-installer.sh "$RELEASE_TAG" target/release/degenview.exe x64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: DegenView-windows-x64
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Customized build of [DegenView](https://github.com/degenview/degenview). **Windows x64 only** - this fork is tested on Windows only."
+            echo
+            echo "| Download | File |"
+            echo "|---|---|"
+            echo "| Installer | DegenView-${RELEASE_TAG}-windows-x64-setup.exe |"
+            echo "| Portable | DegenView-${RELEASE_TAG}-windows-x64.zip |"
+            echo
+            echo "The files are not code-signed. Windows SmartScreen may ask you to approve them on first launch."
+          } > notes.md
+          prerelease=""
+          case "$RELEASE_TAG" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "DegenView Customized $RELEASE_TAG" --notes-file notes.md --verify-tag $prerelease

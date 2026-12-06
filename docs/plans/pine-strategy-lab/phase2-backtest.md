@@ -6,7 +6,7 @@ Built in PACKETS by separate sonnet helpers; each packet stays under ~100k token
 check command green, rustfmt --edition 2024 on edited files only (never cargo fmt), and a report:
 done / NOT done / check output.
 
-Build env (Git Bash): export PATH="/c/Users/user/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=C:/Users/user/.tools/mingw-shim"
+Build env (Git Bash): export PATH="$HOME/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=%USERPROFILE%//.tools/mingw-shim"
 Rules: no new crates, no Cargo.toml/Cargo.lock edits, layering test src/layout_tests.rs, never blue, flat UI, kit::fitted_menu for menus.
 
 ## Decisions (defaults taken; owner may change)

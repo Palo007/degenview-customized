@@ -1,6 +1,6 @@
 # OpenChart server-side agent runtime — technical notes for a Rust port
 
-Source tree: `C:/Backup/CoDiNG/Trading/openchart/server/agent/` (paths below are relative to it unless stated; line numbers are from the checked-out revision).
+Source tree: `<workspace>/openchart/server/agent/` (paths below are relative to it unless stated; line numbers are from the checked-out revision).
 Target: Rust fork of degenview (egui/eframe 0.36, edition 2024; has `src/service/llm/{anthropic,openai,mod,prefs}.rs`, `src/pine_studio/ai/{agent,panel,tools,prompt,models}.rs`, MCP server `src/mcp/` + `src/host/mcp/` (rmcp), `src/service/keychain/ai_keys.rs`).
 
 TL;DR of the architecture

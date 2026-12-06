@@ -1,6 +1,6 @@
 # Continue: Session Regular/Extended, phases 4 to 6
 
-Paste this into a fresh session. Repo: C:\Backup\CoDiNG\Trading\degenview. Plan:
+Paste this into a fresh session. Repo: <workspace>/degenview. Plan:
 docs/plans/session-regular-extended.md. Ledger (decisions D1-D14, D1/D7/D12 LOCKED):
 .omo/plans/session-regular-extended.review-ledger.md (local, not committed).
 
@@ -48,8 +48,8 @@ tint bands). Then cargo test, clippy -D warnings (unrelated pre-existing errors 
 files only.
 
 ## Build and test (Windows, PowerShell)
-$env:PATH = "C:\Users\user\.tools\w64devkit\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"
-$env:RUSTFLAGS = "-L native=C:/Users/user/.tools/mingw-shim"
+$env:PATH = "%USERPROFILE%\\.tools\w64devkit\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"
+$env:RUSTFLAGS = "-L native=%USERPROFILE%//.tools/mingw-shim"
 cargo test --lib -- <filter>      (a build takes 3-4 minutes; always filter)
 Format only touched files: rustfmt --edition 2024 <files> (never cargo fmt --all).
 Known failures unrelated to this work: two flaky studio tests (pass alone),

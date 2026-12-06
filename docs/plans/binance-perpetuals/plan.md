@@ -79,7 +79,7 @@ The current branch `feat/pine-strategy-lab-backtest` holds unrelated uncommitted
 starts in its own worktree from `main` (AGENTS.md "Worktrees"):
 
 ```bash
-git -C C:/Backup/CoDiNG/Trading/degenview worktree add ../degenview-binance-perps -b feat/binance-perpetuals main
+git -C <workspace>/degenview worktree add ../degenview-binance-perps -b feat/binance-perpetuals main
 ```
 
 All edits, builds (that worktree's own `target/`) and commits happen there; the original checkout is

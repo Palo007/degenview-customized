@@ -10,8 +10,8 @@ releases build only with MSVC. It works here as of `v0.6.0-rc.30` (November 2026
 | Component | Where | Notes |
 |---|---|---|
 | Rust, `stable-x86_64-pc-windows-gnu` | `%USERPROFILE%\.cargo`, `%USERPROFILE%\.rustup` | Installed with rustup. It is the default toolchain. The MSVC toolchain was removed. |
-| w64devkit (GCC 16.2, `windres`, `ar`, …) | `C:\Users\user\.tools\w64devkit` | Portable, no installer. GCC compiles SQLite and `ring`. `windres` puts the app icon into the exe. |
-| `libgcc_eh.a` stand-in | `C:\Users\user\.tools\mingw-shim\libgcc_eh.a` | An **empty** archive. See below. |
+| w64devkit (GCC 16.2, `windres`, `ar`, …) | `%USERPROFILE%\.tools\w64devkit` | Portable, no installer. GCC compiles SQLite and `ring`. `windres` puts the app icon into the exe. |
+| `libgcc_eh.a` stand-in | `%USERPROFILE%\.tools\mingw-shim\libgcc_eh.a` | An **empty** archive. See below. |
 | Git | already installed | `build.rs` reads the commit hash for the build id. |
 
 Visual Studio and the Windows SDK are **not** needed.
@@ -30,11 +30,11 @@ An empty archive satisfies the linker, and the real symbols come from `libgcc.a`
 own folder, so w64devkit itself is unchanged. To recreate it:
 
 ```powershell
-New-Item -ItemType Directory -Force C:\Users\user\.tools\mingw-shim
+New-Item -ItemType Directory -Force $env:USERPROFILE\.tools\mingw-shim
 ```
 
 ```powershell
-C:\Users\user\.tools\w64devkit\bin\ar.exe rcs C:\Users\user\.tools\mingw-shim\libgcc_eh.a
+& "$env:USERPROFILE\.tools\w64devkit\bin\ar.exe" rcs $env:USERPROFILE\.tools\mingw-shim\libgcc_eh.a
 ```
 
 ## One-time setup (already done on this PC)
@@ -63,11 +63,11 @@ rustup toolchain uninstall stable-x86_64-pc-windows-msvc
 
 ## Build
 
-Run from this folder (`C:\Backup\CoDiNG\Trading\degenview`). The two environment variables last
+Run from this folder (the repo root). The two environment variables last
 only for that terminal session:
 
 ```powershell
-$env:PATH = "C:\Users\user\.tools\w64devkit\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"; $env:RUSTFLAGS = "-L native=C:/Users/user/.tools/mingw-shim"; cargo build --release
+$env:PATH = "$env:USERPROFILE\.tools\w64devkit\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"; $env:RUSTFLAGS = "-L native=$env:USERPROFILE/.tools/mingw-shim"; cargo build --release
 ```
 
 - The output is `target\release\degenview.exe` (about 55 MB).
@@ -81,7 +81,7 @@ The finished exe needs only DLLs that ship with Windows (`KERNEL32`, `USER32`, `
 `dxgi`, …), and no MinGW or GCC runtime DLLs. Check it with:
 
 ```powershell
-C:\Users\user\.tools\w64devkit\bin\objdump.exe -p target\release\degenview.exe | Select-String "DLL Name"
+& "$env:USERPROFILE\.tools\w64devkit\bin\objdump.exe" -p target\release\degenview.exe | Select-String "DLL Name"
 ```
 
 ## Expected warnings

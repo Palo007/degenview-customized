@@ -5,11 +5,12 @@
 Charts for crypto, stocks, forex and prediction markets, with Pine Script v6 that runs on your own machine.
 No account. No subscription.
 
-[![Latest release](https://img.shields.io/github/v/release/degenview/degenview?include_prereleases&label=release)](https://github.com/degenview/degenview/releases)
-[![Downloads](https://img.shields.io/github/downloads/degenview/degenview/total)](https://github.com/degenview/degenview/releases)
-[![Stars](https://img.shields.io/github/stars/degenview/degenview)](https://github.com/degenview/degenview/stargazers)
-[![License](https://img.shields.io/github/license/degenview/degenview)](LICENSE.md)
-![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
+> **This is DegenView Customized**, a fork of [degenview/degenview](https://github.com/degenview/degenview) with extra features.
+> It is built and tested on **Windows x64 only**. For macOS or Linux, use the [original DegenView](https://github.com/degenview/degenview/releases).
+
+[![Latest release](https://img.shields.io/github/v/release/Palo007/degenview-customized?include_prereleases&label=release)](https://github.com/Palo007/degenview-customized/releases)
+[![License](https://img.shields.io/github/license/Palo007/degenview-customized)](LICENSE.md)
+![Platforms](https://img.shields.io/badge/Windows%20x64-lightgrey)
 
 [Website](https://degenview.app) · [Download](#download) · [Docs](https://docs.degenview.app) · [Compare with TradingView](https://degenview.app/tradingview-alternative/)
 
@@ -93,7 +94,9 @@ Let an AI assistant or automation tool work with DegenView through the [Model Co
 
 ## Download
 
-Get the latest build from the [releases page](https://github.com/degenview/degenview/releases) or pick your platform.
+**DegenView Customized:** get the Windows x64 installer or portable zip from [this fork's releases page](https://github.com/Palo007/degenview-customized/releases). It updates itself from this fork. The table below is for the original DegenView.
+
+Get the latest original build from the [releases page](https://github.com/degenview/degenview/releases) or pick your platform.
 
 | Platform | Install |
 | --- | --- |

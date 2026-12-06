@@ -105,11 +105,11 @@ The current checkout (`feat/pine-strategy-lab-backtest`) holds unrelated uncommi
 never touched. Execution happens in its own worktree from `main`:
 
 ```bash
-git -C C:/Backup/CoDiNG/Trading/degenview worktree add ../degenview-perp-paper -b feat/perp-paper-trading main
+git -C <workspace>/degenview worktree add ../degenview-perp-paper -b feat/perp-paper-trading main
 ```
 
 All edits, builds (that worktree's own `target/`) and commits happen in
-`C:/Backup/CoDiNG/Trading/degenview-perp-paper`. Remove the worktree after the merge
+`<workspace>/degenview-perp-paper`. Remove the worktree after the merge
 (`tools/clean-worktrees.sh --remove-merged`).
 
 ### How to run (every helper brief carries this block)
@@ -118,7 +118,7 @@ All edits, builds (that worktree's own `target/`) and commits happen in
   Context + Decisions + its own packet, and the guides the packet names. Line numbers are
   approximate; quoted anchors decide.
 - Build env, in every Bash call:
-  `export PATH="/c/Users/user/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=C:/Users/user/.tools/mingw-shim"; export CARGO_INCREMENTAL=0`
+  `export PATH="$HOME/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=%USERPROFILE%//.tools/mingw-shim"; export CARGO_INCREMENTAL=0`
   (the disk is low). Always `--locked`. Edition 2024. Never `cargo fmt` (it writes); format only the
   files you touched: `rustfmt --edition 2024 <file>`. `rg` is not on PATH: use `git grep -n`.
 - PROGRESS: append `- HH:MM · <who> (<model>) · ctx <N>k · <event>` to the session progress file

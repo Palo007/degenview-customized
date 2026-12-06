@@ -1,6 +1,6 @@
 # OpenChart: Anthropic subscription / API-key authentication and request path
 
-Research notes for porting to degenview (Rust). Read-only study of C:/Backup/CoDiNG/Trading/openchart.
+Research notes for porting to degenview (Rust). Read-only study of <workspace>/openchart.
 Line numbers refer to the repo at the time of reading (git HEAD fa723a9 plus working-tree edits).
 
 ## 0. Executive summary (the five facts that matter)

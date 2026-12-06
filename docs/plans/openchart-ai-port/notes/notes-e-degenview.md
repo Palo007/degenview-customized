@@ -1,6 +1,6 @@
 # Notes E: what degenview already has that the AI co-pilot port can reuse
 
-Scope: read-only survey of C:/Backup/CoDiNG/Trading/degenview (egui/eframe 0.36, edition 2024, rust-version 1.95, version 0.6.0-rc.30).
+Scope: read-only survey of <workspace>/degenview (egui/eframe 0.36, edition 2024, rust-version 1.95, version 0.6.0-rc.30).
 Paths are relative to the degenview root. Line numbers are from the checked-out tree and will drift.
 "Rust port notes" subsections say where new code should go.
 

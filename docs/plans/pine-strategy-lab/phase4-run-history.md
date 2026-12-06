@@ -66,7 +66,7 @@ Commit them (or stash) before R1 so each packet's diff is its own. `watchlist-im
 
 ## Build env and rules (every packet; helpers follow exactly)
 
-- Git Bash: `export PATH="/c/Users/user/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=C:/Users/user/.tools/mingw-shim"`
+- Git Bash: `export PATH="$HOME/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=%USERPROFILE%//.tools/mingw-shim"`
 - Never `cargo fmt`. Only `rustfmt --edition 2024 <each edited .rs file>`. Never start or run the app.
 - Never run tests with `--ignored`, except the gallery filter named in R9.
 - Each packet ends with: its filter `cargo test --lib <filter>` green, then `cargo test --lib` green and
@@ -81,7 +81,7 @@ Commit them (or stash) before R1 so each packet's diff is its own. `watchlist-im
   icons bare, colour only for data and state (`theme::UP` / `theme::DOWN`).
 - Views draw and return actions; never spawn threads, build channels or touch files
   (docs/agent-guides/core.md:23-29).
-- Handoff: append to `C:/Users/user/AppData/Local/Temp/claude/9f52d9c16ba5e897/d408e078-abaf-4d03-9e7c-2a50d595bc2b/scratchpad/phase4-handoff.md`
+- Handoff: append to `%USERPROFILE%//AppData/Local/Temp/claude/9f52d9c16ba5e897/d408e078-abaf-4d03-9e7c-2a50d595bc2b/scratchpad/phase4-handoff.md`
   a block `## <packet id>`: done / NOT done / public names added (signatures) / check output (test
   counts, clippy line) / what the next packet must know. Under 20 lines.
 - Do not commit unless the caller says so; touch no file outside the packet's list (handoff excepted).

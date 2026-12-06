@@ -1,6 +1,6 @@
 # OpenChart AI tools, chart data access, drawings and analysis helpers: porting notes (Rust / degenview)
 
-Scope: every tool the OpenChart agent uses to READ market/chart data, to CREATE/MODIFY/DELETE chart drawings, and the analysis helpers (chart-features). All paths are relative to `C:/Backup/CoDiNG/Trading/openchart/` unless prefixed with `DV:` (= `C:/Backup/CoDiNG/Trading/degenview/`). Line numbers are given where useful; the TS files are Effect-TS (Schema = runtime validators + JSON schema source).
+Scope: every tool the OpenChart agent uses to READ market/chart data, to CREATE/MODIFY/DELETE chart drawings, and the analysis helpers (chart-features). All paths are relative to `<workspace>/openchart/` unless prefixed with `DV:` (= `<workspace>/degenview/`). Line numbers are given where useful; the TS files are Effect-TS (Schema = runtime validators + JSON schema source).
 
 ## 0. Executive summary (read this first)
 

@@ -1,7 +1,7 @@
 # OpenChart AI co-pilot pane: UI and client/server wire protocol (notes for a Rust/egui port)
 
-Source repo: C:/Backup/CoDiNG/Trading/openchart (TS/Effect monorepo). All paths below are relative to it unless stated.
-Target: C:/Backup/CoDiNG/Trading/degenview (Rust, egui/eframe 0.36, edition 2024).
+Source repo: <workspace>/openchart (TS/Effect monorepo). All paths below are relative to it unless stated.
+Target: <workspace>/degenview (Rust, egui/eframe 0.36, edition 2024).
 Method: read-only study of AGENTS.md summaries, server/agent/publisher/agui/PROTOCOL.md (711 lines, the canonical wire doc) and the code listed per section. Line numbers are approximate.
 
 ## 0. Big picture

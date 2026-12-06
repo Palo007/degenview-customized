@@ -30,7 +30,7 @@ next to it that opens just the settings that are usually in styles menu in tradi
 Reference pictures: `images\7.png` (TradingView's plot-type menu with the Price line switch) and
 `images\6.png` (TradingView's Style tab: checkbox, title, line-sample swatch, a line-style chip,
 plot-type button), both under
-`C:\Users\user\AppData\Local\Temp\claude\9f52d9c16ba5e897\6c2c1464-1511-4933-bd1d-0a7ce60a5cff\`.
+`%USERPROFILE%\\AppData\Local\Temp\claude\9f52d9c16ba5e897\6c2c1464-1511-4933-bd1d-0a7ce60a5cff\`.
 
 ### Decided by the main session (not re-opened here)
 1. Footer in the colour popup: Thickness 1-4 + Line style. Keep existing widths > 4 drawable.

@@ -41,7 +41,7 @@ Effort: 12 packets of 30-90 minutes each. Critical path: P1a -> P1b -> P2a -> P2
 
 ### Build env and rules (every packet; helpers follow exactly)
 
-- Git Bash: `export PATH="/c/Users/user/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=C:/Users/user/.tools/mingw-shim"`
+- Git Bash: `export PATH="$HOME/.tools/w64devkit/bin:$HOME/.cargo/bin:$PATH"; export RUSTFLAGS="-L native=%USERPROFILE%//.tools/mingw-shim"`
 - Never `cargo fmt`. Only `rustfmt --edition 2024 <each edited .rs file>`.
 - Never run tests with `--ignored`, except the gallery filter named in P6.
 - Each packet ends with: `cargo test --lib <packet filter>` green, then `cargo test --lib` green and
@@ -57,7 +57,7 @@ Effort: 12 packets of 30-90 minutes each. Critical path: P1a -> P1b -> P2a -> P2
   for data and state (`theme::UP` / `theme::DOWN`, src/ui/theme/mod.rs:340-341).
 - Views draw and return actions; they never spawn threads or build channels (docs/agent-guides/core.md:23-29).
 - Handoff: at the end append to
-  `C:/Users/user/AppData/Local/Temp/claude/9f52d9c16ba5e897/9d63d79c-a53e-44e0-8e43-52510662b085/scratchpad/phase3-handoff.md`
+  `%USERPROFILE%//AppData/Local/Temp/claude/9f52d9c16ba5e897/9d63d79c-a53e-44e0-8e43-52510662b085/scratchpad/phase3-handoff.md`
   a block `## <packet id>`: done / NOT done / exact public names added (signatures) / check output
   (test counts, clippy line) / what the next packet must know. Under 20 lines.
 - Do not commit unless the caller says so; touch no file outside the packet's list (except the handoff file).
@@ -556,7 +556,7 @@ Every packet: BUILD ENV AND RULES above; finish with the packet filter, then `ca
   estimate, Run), `optimizer-running` (progress line, 40 rows so far), `optimizer-results` (2 axes, 48 rows,
   heatmap, a selected row with a Ready pick report from `dated_strategy()` so the Monte Carlo card shows);
   each in dark/light x narrow 380 / wide 1000, saved as `strategy-optimizer-<scene>-<size>-<theme>`.
-- Render: `DEGENVIEW_GALLERY_DIR="C:/Users/user/AppData/Local/Temp/claude/9f52d9c16ba5e897/9d63d79c-a53e-44e0-8e43-52510662b085/scratchpad/gallery" cargo test --lib gallery_of_the_strategy_optimizer -- --ignored`
+- Render: `DEGENVIEW_GALLERY_DIR="%USERPROFILE%//AppData/Local/Temp/claude/9f52d9c16ba5e897/9d63d79c-a53e-44e0-8e43-52510662b085/scratchpad/gallery" cargo test --lib gallery_of_the_strategy_optimizer -- --ignored`
   (the only allowed `--ignored` run). Look at every picture (Read the PNGs): no blue, no overflow, no
   clipped text, menus fit, table aligned, heatmap labels readable. Fix in the P5 files if needed (that is
   allowed in this packet; list them in the handoff).
