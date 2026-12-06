@@ -402,7 +402,7 @@ impl SettingsSection {
     pub(in crate::ui) fn icon(self) -> Icon {
         match self {
             Self::Appearance => Icon::Paintbrush,
-            Self::Graphics => Icon::GaugeHigh,
+            Self::Graphics => Icon::GraphicsCard,
             Self::PineStudio => Icon::AngleBrackets,
             Self::Alpaca => Icon::AlpacaMark,
             Self::Oanda => Icon::OandaMark,
@@ -527,8 +527,7 @@ pub fn show(
                 &mut page,
                 section,
                 tr!(
-                    "If the mouse feels sticky inside DegenView, leave VSync off. Open Advanced only if you still need to tune it."
-                ),
+                    "If the mouse feels sticky inside DegenView, try turning VSync off."                ),
                 |ui| {
                     crate::ui::settings::graphics::body(
                         ui,
