@@ -4,6 +4,8 @@
 use crate::service;
 use crate::service::live::{LiveFeed, Signature};
 use crate::workspace::ChartWorkspace;
+use crate::workspace::chart::Chart;
+use degenview_market_core::market;
 use degenview_market_core::market::live::LiveMark;
 use degenview_market_core::market::session_mode::SessionMode;
 use degenview_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
@@ -146,16 +148,21 @@ impl ChartWorkspace {
                 }
             }
 
-            let updates = self
+            let (updates, partial) = self
                 .live_feeds
                 .get(&key)
-                .map(|feed| feed.inbox.drain())
+                .map(|feed| (feed.inbox.drain(), feed.partial))
                 .unwrap_or_default();
             let now = Instant::now();
             for (symbol, mode, kline) in updates {
-                self.overlay_hub
-                    .apply_live(listing, base, &symbol, &kline, now);
-                self.apply_live_kline(listing, base, &symbol, mode, kline, now);
+                if partial {
+                    self.overlay_hub.extend_live(listing, base, &symbol, &kline);
+                    self.extend_live(listing, base, &symbol, mode, &kline);
+                } else {
+                    self.overlay_hub
+                        .apply_live(listing, base, &symbol, &kline, now);
+                    self.apply_live_kline(listing, base, &symbol, mode, kline, now);
+                }
             }
         }
     }
@@ -198,6 +205,53 @@ impl ChartWorkspace {
         wanted
     }
 
+    /// The charts of `symbol` on the listing's source whose timeframe is served from `base`
+    /// candles, whatever else they show, when they are shown in the hours the kline is of
+    /// (`mode`; only TradingView's differ). A chart's symbol may be spelled any way the source
+    /// takes (`BTC`, `btc/usdt`): the feed names the market as the source does, so they are
+    /// compared by `canonical_symbol`.
+    fn streamed_charts<'a>(
+        charts: &'a mut [Chart],
+        shared: Timeframe,
+        listing: Listing,
+        base: Timeframe,
+        symbol: &'a str,
+        mode: SessionMode,
+    ) -> impl Iterator<Item = &'a mut Chart> {
+        let source = listing.source;
+        charts.iter_mut().filter(move |chart| {
+            chart.live_mode(chart.timeframe_in(shared)) == mode
+                && listing
+                    .plan(chart.timeframe_in(shared))
+                    .is_some_and(|plan| plan.base() == base)
+                && streamed_instrument(chart.source, chart.symbol.as_str()).source == source
+                && source.same_id(
+                    &streamed_instrument(chart.source, chart.symbol.as_str()).canonical_symbol(),
+                    symbol,
+                )
+        })
+    }
+
+    /// What a price socket saw of a bar extends the charts' forming candle. No [`LiveMark`]: the
+    /// next refresh knows the candle better and replaces it.
+    fn extend_live(
+        &mut self,
+        listing: Listing,
+        base: Timeframe,
+        symbol: &str,
+        mode: SessionMode,
+        seen: &Kline,
+    ) {
+        let shared = self.shared_timeframe;
+        for chart in Self::streamed_charts(&mut self.charts, shared, listing, base, symbol, mode) {
+            let timeframe = chart.timeframe_in(shared);
+            let grid = listing.source.market_grid(symbol);
+            if market::live::extend_live(grid, timeframe, &mut chart.candles, seen).is_some() {
+                chart.note_arrival(timeframe, crate::clock::now_ms());
+            }
+        }
+    }
+
     /// Every chart of `symbol` on the listing's source whose timeframe is served from `base`
     /// candles takes the kline, whatever else it shows, when it is shown in the hours the kline is
     /// of (`mode`; only TradingView's differ). A chart's symbol may be spelled any way the source takes (`BTC`, `btc/usdt`): the
@@ -213,17 +267,7 @@ impl ChartWorkspace {
     ) {
         let source = listing.source;
         let shared = self.shared_timeframe;
-        for chart in self.charts.iter_mut().filter(|chart| {
-            chart.live_mode(chart.timeframe_in(shared)) == mode
-                && listing
-                    .plan(chart.timeframe_in(shared))
-                    .is_some_and(|plan| plan.base() == base)
-                && streamed_instrument(chart.source, chart.symbol.as_str()).source == source
-                && source.same_id(
-                    &streamed_instrument(chart.source, chart.symbol.as_str()).canonical_symbol(),
-                    symbol,
-                )
-        }) {
+        for chart in Self::streamed_charts(&mut self.charts, shared, listing, base, symbol, mode) {
             let timeframe = chart.timeframe_in(shared);
             if let Some(open_time) = chart.live_fold.apply(
                 source.market_grid(symbol),
@@ -697,6 +741,28 @@ mod tests {
 
         let lens: Vec<usize> = workspace.charts.iter().map(|c| c.candles.len()).collect();
         assert_eq!(lens, [2, 2, 2, 1]);
+    }
+
+    #[test]
+    fn a_price_socket_extends_the_forming_candle_and_leaves_it_to_the_next_refresh() {
+        let mut workspace = empty_workspace(1);
+        let mut chart = Chart::blank(1, "BTCUSD", DataSource::Biquote);
+        let mut held = candle(0, 5.0);
+        held.open = 4.0;
+        held.volume = 30.0;
+        chart.candles = vec![held];
+        workspace.charts.push(chart);
+
+        let mut seen = candle(0, 9.0);
+        seen.volume = 0.0;
+        let base = workspace.shared_timeframe;
+        workspace.extend_live(DataSource::Biquote.into(), base, "BTCUSD", &seen);
+
+        let chart = &workspace.charts[0];
+        assert_eq!(chart.candles.len(), 1);
+        let last = &chart.candles[0];
+        assert_eq!((last.open, last.close, last.volume), (4.0, 9.0, 30.0));
+        assert!(chart.live.is_none(), "a refresh may replace it");
     }
 
     #[test]

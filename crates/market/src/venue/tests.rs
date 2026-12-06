@@ -93,11 +93,11 @@ fn a_venue_without_a_time_range_refuses_one_asked_of_it_directly_and_makes_no_re
 }
 
 #[test]
-fn a_chart_takes_its_forming_candle_from_a_socket_on_nine_venues_and_twelve_listings() {
+fn a_chart_takes_its_forming_candle_from_a_socket_on_eleven_venues_and_fifteen_listings() {
     assert_eq!(
         having(|venue| venue.candle_stream().is_some()),
         [
-            Binance, Okx, Kraken, Bybit, Bitget, Gate, Mexc, Bitvavo, Hyperliquid, Tiingo
+            Binance, Okx, Kraken, Bybit, Bitget, Gate, Mexc, Bitvavo, Hyperliquid, Tiingo, Biquote
         ]
     );
     let listings: Vec<Listing> = venues()
@@ -122,15 +122,16 @@ fn a_chart_takes_its_forming_candle_from_a_socket_on_nine_venues_and_twelve_list
             Listing::spot(Hyperliquid),
             Listing::new(Hyperliquid, Market::Perpetual),
             Listing::spot(Tiingo),
+            Listing::spot(Biquote),
         ]
     );
 }
 
 #[test]
-fn watchlist_prices_come_from_a_ticker_socket_on_eight_venues() {
+fn watchlist_prices_come_from_a_ticker_socket_on_ten_venues() {
     assert_eq!(
         having(|venue| venue.quote_stream().is_some()),
-        [Coinbase, Okx, Kraken, Bybit, Bitget, Gate, Bitvavo, Hyperliquid, Tiingo]
+        [Coinbase, Okx, Kraken, Bybit, Bitget, Gate, Bitvavo, Hyperliquid, Tiingo, Biquote]
     );
 }
 
