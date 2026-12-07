@@ -7,7 +7,6 @@ use degenview_market_core::market::bucket::FoldPlan;
 use degenview_market_core::{Kline, Listing, Timeframe};
 
 /// [`plan`] for one known market, on the hours it keeps ([`VenueSymbol::plan`]).
-#[allow(dead_code)] // the Yahoo venue (a later port step) is its first caller
 pub(crate) fn market_plan(
     symbol: &VenueSymbol,
     timeframe: Timeframe,
