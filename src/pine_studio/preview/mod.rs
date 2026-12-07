@@ -68,10 +68,12 @@ impl PreviewMarket {
                 | DataSource::Okx
                 | DataSource::Kraken
                 | DataSource::Bybit
+                | DataSource::Bitget
                 | DataSource::Gate
                 | DataSource::Mexc
                 | DataSource::Bitvavo
                 | DataSource::BinanceUsdm
+                | DataSource::Hyperliquid
                 | DataSource::CoinGecko
                 | DataSource::DexScreener
                 | DataSource::Alpaca

@@ -6,7 +6,7 @@ use crate::error::ErrorKind;
 use crate::ports::archive::{CandleArchive, Coverage};
 use crate::ports::clock::Clock;
 use crate::ports::fakes::Rig;
-use crate::ports::http::{Http, Request};
+use crate::ports::http::{Answer, Http, Request};
 use crate::ports::ledger::RequestLedger;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
@@ -858,6 +858,18 @@ impl Http for SlowHttp {
         let _ = self.asked.try_send(());
         std::thread::sleep(std::time::Duration::from_millis(100));
         self.inner.get(request)
+    }
+
+    fn get_raw(&self, request: &Request<'_>) -> Result<Answer, crate::ports::http::Error> {
+        self.inner.get_raw(request)
+    }
+
+    fn post_json(
+        &self,
+        request: &Request<'_>,
+        body: &str,
+    ) -> Result<Answer, crate::ports::http::Error> {
+        self.inner.post_json(request, body)
     }
 }
 

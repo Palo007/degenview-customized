@@ -10,6 +10,7 @@
 mod alpaca;
 mod app_feed;
 mod binance;
+mod bitget;
 mod bitvavo;
 mod bybit;
 pub mod candles;
@@ -21,6 +22,7 @@ mod dexscreener;
 pub mod error;
 mod gateio;
 mod geckoterminal;
+mod hyperliquid;
 mod kalshi;
 mod kline_endpoint;
 mod kraken;

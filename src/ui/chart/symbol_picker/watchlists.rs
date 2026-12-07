@@ -50,7 +50,7 @@ fn market(item: &WatchlistInstrument) -> Option<SearchResult> {
         DataSource::TradingView | DataSource::Yahoo => {
             SearchResult::new(source, source.display_symbol(id), id)
         }
-        DataSource::DexScreener => {
+        _ if source.is_opaque(id) => {
             let title = item.display_name.as_deref().unwrap_or(&item.name);
             let result = SearchResult::new(source, title, id);
             match title.split_once('/') {

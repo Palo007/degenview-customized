@@ -218,10 +218,12 @@ pub fn market_item(source: DataSource, symbol: &str) -> Result<WatchlistInstrume
     if symbol.is_empty() {
         return Err("Missing symbol".to_owned());
     }
+    // A colon separates a venue from a symbol, except in a Hyperliquid name (`xyz:SP500`).
+    let colon_is_a_name = source == DataSource::Hyperliquid;
     if symbol.chars().count() > MAX_SYMBOL_LEN
         || symbol
             .chars()
-            .any(|c| c.is_control() || c == '|' || (c == ':' && source != DataSource::TradingView))
+            .any(|c| c.is_control() || c == '|' || (c == ':' && source != DataSource::TradingView && !colon_is_a_name))
     {
         return Err("Symbol contains unsupported characters".to_owned());
     }
@@ -255,7 +257,7 @@ fn instrument_from(token: &str) -> Result<WatchlistInstrument, String> {
     };
 
     match source {
-        DataSource::Binance | DataSource::Bybit => {
+        DataSource::Binance | DataSource::Bybit | DataSource::Bitget => {
             let symbol = rest.to_uppercase();
             let pair = split_market(&symbol).0;
             if !(3..=20).contains(&pair.len()) || !pair.chars().all(is_upper_alphanumeric) {
@@ -345,6 +347,16 @@ fn instrument_from(token: &str) -> Result<WatchlistInstrument, String> {
             let symbol = InstrumentId::new(source, rest.as_str()).canonical_symbol();
             Ok(item(source, &symbol, &symbol, &symbol))
         }
+        // Names are case-sensitive and kept as typed.
+        DataSource::Hyperliquid => {
+            if !is_hyperliquid_name(&rest) {
+                return Err(tr!(
+                    "Hyperliquid markets are written like BTC, xyz:SP500 or PURR/USDC"
+                )
+                .to_owned());
+            }
+            Ok(item(source, &rest, &rest, &rest))
+        }
         DataSource::Alpaca => stock(&rest),
         // A TradingView symbol is EXCHANGE:SYMBOL and a Yahoo one is its own ticker (`^GSPC`,
         // `EURUSD=X`, `VOD.L`): both are kept as written, the provider rejects an unknown one.
@@ -398,6 +410,16 @@ fn instrument_from(token: &str) -> Result<WatchlistInstrument, String> {
         }
         DataSource::CoinMarketCap => Err("CoinMarketCap index charts aren't markets".to_owned()),
     }
+}
+
+/// Whether `name` is shaped like a market Hyperliquid lists: a perpetual (`BTC`, `xyz:SP500`) or
+/// a spot pair (`PURR/USDC`, `@107`). A `.P` suffix is another venue's way to write a perpetual.
+fn is_hyperliquid_name(name: &str) -> bool {
+    name.len() <= 40
+        && !name.ends_with(".P")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ":/@-_.".contains(c))
 }
 
 fn is_upper_alphanumeric(c: char) -> bool {
@@ -528,6 +550,30 @@ mod tests {
                 Row::Section(_) => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn hyperliquid_names_keep_their_case_and_their_colon() {
+        let parsed = parse(
+            "HYPERLIQUID:kPEPE\nHYPERLIQUID:xyz:SP500\nHYPERLIQUID:PURR/USDC\n\
+             HYPERLIQUID:@107\nHYPERLIQUID:BTCUSDC.P",
+        );
+        assert_eq!(
+            instruments(&parsed),
+            [
+                ("HYPERLIQUID", "kPEPE"),
+                ("HYPERLIQUID", "xyz:SP500"),
+                ("HYPERLIQUID", "PURR/USDC"),
+                ("HYPERLIQUID", "@107"),
+            ]
+            .map(|(source, symbol)| (source.to_owned(), symbol.to_owned()))
+        );
+        assert_eq!(parsed.skipped.len(), 1, "{:?}", parsed.skipped);
+        assert_eq!(
+            validate_market(DataSource::Hyperliquid, "xyz:SP500").map(|id| id.symbol),
+            Ok("xyz:SP500".to_owned())
+        );
+        assert!(validate_market(DataSource::Binance, "xyz:SP500").is_err());
     }
 
     #[test]
