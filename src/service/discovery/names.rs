@@ -50,6 +50,7 @@ impl Directory {
             | DataSource::Mexc
             | DataSource::BinanceUsdm
             | DataSource::Bitvavo
+            | DataSource::Bitstamp
             | DataSource::Hyperliquid => AssetNames {
                 base: own.base.or_else(|| {
                     let multiple = result.source.multiple_of(&result.full_symbol);

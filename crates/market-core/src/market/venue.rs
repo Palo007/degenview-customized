@@ -3,7 +3,7 @@
 //! its market when typed and a script can ask for it.
 //!
 //! A prefix is a provider's watchlist slug ([`DataSource::watchlist_slug`]) or a US stock
-//! exchange, which Alpaca serves. Anything else (POLONIEX, BITSTAMP, HKEX) names a venue no provider
+//! exchange, which Alpaca serves. Anything else (POLONIEX, BITFINEX, HKEX) names a venue no provider
 //! here lists; the parse keeps the prefix so callers can say so.
 
 use crate::DataSource;
@@ -90,6 +90,7 @@ mod tests {
             ("KUCOIN", DataSource::KuCoin),
             ("GATEIO", DataSource::Gate),
             ("MEXC", DataSource::Mexc),
+            ("BITSTAMP", DataSource::Bitstamp),
             ("COINGECKO", DataSource::CoinGecko),
             ("DEXSCREENER", DataSource::DexScreener),
             ("ALPACA", DataSource::Alpaca),
@@ -137,7 +138,7 @@ mod tests {
 
     #[test]
     fn a_venue_no_provider_serves_keeps_its_prefix() {
-        for prefix in ["POLONIEX", "BITSTAMP", "HKEX", "SSE", "CME", "FX"] {
+        for prefix in ["POLONIEX", "BITFINEX", "HKEX", "SSE", "CME", "FX"] {
             let query = parse(&format!("{}:BTCUSDT", prefix.to_lowercase())).unwrap();
             assert_eq!(query.source, None, "{prefix}");
             assert_eq!(query.prefix, prefix);

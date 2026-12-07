@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 const SEARCH_DELAY: Duration = Duration::from_millis(300);
 
 /// The crypto sources the picker searches, in order.
-const CRYPTO_SOURCES: [DataSource; 13] = [
+const CRYPTO_SOURCES: [DataSource; 14] = [
     DataSource::Binance,
     DataSource::Coinbase,
     DataSource::Okx,
@@ -34,6 +34,7 @@ const CRYPTO_SOURCES: [DataSource; 13] = [
     DataSource::Gate,
     DataSource::Mexc,
     DataSource::Bitvavo,
+    DataSource::Bitstamp,
     DataSource::Hyperliquid,
     DataSource::CoinGecko,
     DataSource::DexScreener,

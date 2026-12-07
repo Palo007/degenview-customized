@@ -242,6 +242,7 @@ fn base_symbol(source: DataSource, symbol: &str) -> String {
         | DataSource::Mexc
         | DataSource::Bitvavo
         | DataSource::BinanceUsdm
+        | DataSource::Bitstamp
         | DataSource::Hyperliquid
         | DataSource::Biquote => source.base_asset(symbol).to_lowercase(),
         _ => symbol.to_lowercase(),

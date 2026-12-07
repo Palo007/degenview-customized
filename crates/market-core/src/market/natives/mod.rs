@@ -199,6 +199,24 @@ const BITVAVO: [Timeframe; 13] = [
     Timeframe::MONTH_1,
 ];
 
+/// Bitstamp's candle steps: 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6 and 12 hours, one day and
+/// three. All are cut where this app cuts, checked against the API (a three-day bar opens on a
+/// multiple of three days since 1970-01-01); it has no week or month, which fold from days.
+const BITSTAMP: [Timeframe; 12] = [
+    minutes(1),
+    minutes(3),
+    minutes(5),
+    minutes(15),
+    minutes(30),
+    hours(1),
+    hours(2),
+    hours(4),
+    hours(6),
+    hours(12),
+    Timeframe::DAY_1,
+    days(3),
+];
+
 /// Hyperliquid's candle intervals: 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 8 and 12 hours, `1d` and
 /// `3d`. All are cut where this app cuts, checked against the API: minutes and hours from UTC
 /// midnight, days at midnight and a `3d` on a multiple of three days since 1970-01-01. Left out:
@@ -363,6 +381,7 @@ impl DataSource {
             Self::Gate => &GATE,
             Self::Mexc => &MEXC,
             Self::Bitvavo => &BITVAVO,
+            Self::Bitstamp => &BITSTAMP,
             Self::Hyperliquid => &HYPERLIQUID,
             Self::Alpaca => &ALPACA,
             Self::Oanda => &OANDA,
@@ -430,6 +449,7 @@ impl DataSource {
             | Self::Gate
             | Self::Mexc
             | Self::Bitvavo
+            | Self::Bitstamp
             | Self::Hyperliquid
             | Self::CoinGecko
             | Self::DexScreener
@@ -534,6 +554,7 @@ impl DataSource {
             | Self::Gate
             | Self::Mexc
             | Self::Bitvavo
+            | Self::Bitstamp
             | Self::Hyperliquid
             | Self::Alpaca
             | Self::Oanda

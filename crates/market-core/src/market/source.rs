@@ -30,6 +30,7 @@ pub enum DataSource {
     Gate,
     Mexc,
     Bitvavo,
+
     CoinGecko,
     DexScreener,
     Alpaca,
@@ -57,6 +58,9 @@ pub enum DataSource {
     /// KuCoin's spot markets, kept after the fork's own sources like Bitget, for the same
     /// reason.
     KuCoin,
+    /// Bitstamp's spot markets, kept after the fork's own sources like Bitget, for the same
+    /// reason.
+    Bitstamp,
 }
 
 #[cfg(not(any(test, feature = "per-thread-mask")))]
@@ -140,6 +144,7 @@ impl DataSource {
             Self::Gate => "Gate.io",
             Self::Mexc => "MEXC",
             Self::Bitvavo => "Bitvavo",
+            Self::Bitstamp => "Bitstamp",
             Self::Hyperliquid => "Hyperliquid",
             Self::CoinGecko => "CoinGecko",
             Self::DexScreener => "DEXScreener",
@@ -170,6 +175,7 @@ impl DataSource {
             Self::Gate => "GATEIO",
             Self::Mexc => "MEXC",
             Self::Bitvavo => "BITVAVO",
+            Self::Bitstamp => "BITSTAMP",
             Self::Hyperliquid => "HYPERLIQUID",
             Self::CoinGecko => "COINGECKO",
             Self::DexScreener => "DEXSCREENER",
@@ -187,7 +193,7 @@ impl DataSource {
     }
 
     /// Every source, in the order the pickers list them.
-    pub const ALL: [DataSource; 24] = [
+    pub const ALL: [DataSource; 25] = [
         DataSource::Binance,
         DataSource::Coinbase,
         DataSource::Okx,
@@ -198,6 +204,7 @@ impl DataSource {
         DataSource::Gate,
         DataSource::Mexc,
         DataSource::Bitvavo,
+        DataSource::Bitstamp,
         DataSource::Hyperliquid,
         DataSource::CoinGecko,
         DataSource::DexScreener,
@@ -254,6 +261,7 @@ impl DataSource {
             | Self::Gate
             | Self::Mexc
             | Self::Bitvavo
+            | Self::Bitstamp
             | Self::Hyperliquid => Some(30 * SECOND),
             Self::Alpaca
             | Self::Oanda
@@ -417,6 +425,7 @@ impl DataSource {
                 | Self::Gate
                 | Self::Mexc
                 | Self::Bitvavo
+                | Self::Bitstamp
                 | Self::Hyperliquid
                 | Self::DexScreener
                 | Self::Alpaca
@@ -620,6 +629,7 @@ mod tests {
         assert_eq!(DataSource::Bitget as u32, 19);
         assert_eq!(DataSource::Hyperliquid as u32, 20);
         assert_eq!(DataSource::KuCoin as u32, 22);
+        assert_eq!(DataSource::Bitstamp as u32, 23);
         assert_eq!(DataSource::Yahoo as u32, 16);
         assert_eq!(source.display_name(), "Binance Futures");
         assert_eq!(source.watchlist_slug(), "BINANCEUSDM");

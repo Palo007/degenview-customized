@@ -34,6 +34,7 @@ impl ChangeBasis {
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::Bitvavo
+            | DataSource::Bitstamp
             | DataSource::Hyperliquid
             | DataSource::CoinGecko
             | DataSource::DexScreener
@@ -237,6 +238,7 @@ pub fn refresh_interval_secs(source: DataSource) -> u64 {
         // KuCoin's socket brings its prices; the poll beside it is every ticker, half a megabyte.
         DataSource::KuCoin
         | DataSource::Bitvavo
+        | DataSource::Bitstamp
         | DataSource::DexScreener
         | DataSource::Hyperliquid => 10,
         // One request or socket per symbol: asked politely.
@@ -281,6 +283,7 @@ pub fn maximum_age_secs(source: DataSource) -> i64 {
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::Bitvavo
+        | DataSource::Bitstamp
         | DataSource::Alpaca
         | DataSource::Oanda
         | DataSource::Tiingo

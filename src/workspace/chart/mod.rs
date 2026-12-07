@@ -269,6 +269,7 @@ impl Chart {
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::Bitvavo
+            | DataSource::Bitstamp
             | DataSource::CoinGecko
             | DataSource::Alpaca
             | DataSource::Oanda

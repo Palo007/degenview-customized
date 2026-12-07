@@ -41,7 +41,7 @@ const RELATED_LIMIT: usize = 6;
 
 /// The markets the picker lists, in the order the providers are asked (and so the order exchanges
 /// that list the same market appear in).
-pub const PROVIDERS: [DataSource; 21] = [
+pub const PROVIDERS: [DataSource; 22] = [
     DataSource::Binance,
     DataSource::BinanceUsdm,
     DataSource::Coinbase,
@@ -53,6 +53,7 @@ pub const PROVIDERS: [DataSource; 21] = [
     DataSource::Gate,
     DataSource::Mexc,
     DataSource::Bitvavo,
+    DataSource::Bitstamp,
     DataSource::Hyperliquid,
     DataSource::DexScreener,
     DataSource::CoinGecko,
@@ -374,6 +375,7 @@ pub fn venue_group(source: DataSource) -> &'static str {
         | DataSource::Mexc
         | DataSource::BinanceUsdm
         | DataSource::Bitvavo
+        | DataSource::Bitstamp
         | DataSource::Hyperliquid => tr!("Crypto exchanges"),
         // CoinMarketCap's figures of the whole market are an aggregate as CoinGecko's coins are.
         DataSource::DexScreener | DataSource::CoinGecko | DataSource::CryptoCap => {
@@ -417,6 +419,7 @@ pub fn trading_kind(result: &SearchResult) -> &'static str {
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::Bitvavo
+        | DataSource::Bitstamp
         | DataSource::Hyperliquid => tr!("Spot"),
         DataSource::DexScreener => tr!("DEX"),
         DataSource::CoinGecko => tr!("Aggregate"),
@@ -695,6 +698,7 @@ fn related_markets(asset: &str) -> Vec<SearchResult> {
         DataSource::Gate,
         DataSource::Mexc,
         DataSource::Bitvavo,
+        DataSource::Bitstamp,
         DataSource::Hyperliquid,
     ]
     .into_iter()
@@ -956,6 +960,7 @@ mod tests {
             DataSource::Gate,
             DataSource::Mexc,
             DataSource::Bitvavo,
+            DataSource::Bitstamp,
             DataSource::Hyperliquid,
             DataSource::DexScreener,
             DataSource::CoinGecko,
