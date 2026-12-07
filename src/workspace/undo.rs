@@ -1,5 +1,5 @@
 //! Undo and redo of drawing, indicator and market changes, and how a burst of restyles becomes one
-//! step.
+//! step. A session can edit for days, so the history is bounded: at most [`STEP_LIMIT`] steps.
 
 use super::ChartWorkspace;
 use super::chart::drawing_sets::SharedChanges;
@@ -11,7 +11,11 @@ use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{Drawing, DrawingCommand, IndicatorConfig};
 use crate::ui::{ViewMove, ViewStep};
 use eframe::egui;
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
+
+/// The most steps Undo keeps: past it the oldest is dropped.
+const STEP_LIMIT: usize = 200;
 
 /// A reversible change to one chart: what it held before, so undo can restore it. The stack is
 /// the workspace's, in the order things happened, whatever they changed.
@@ -193,27 +197,35 @@ fn restyle_merges(
     })
 }
 
+/// Puts a step on `stack`, dropping the oldest past [`STEP_LIMIT`].
+fn push(stack: &mut VecDeque<UndoEntry>, entry: UndoEntry) {
+    stack.push_back(entry);
+    if stack.len() > STEP_LIMIT {
+        stack.pop_front();
+    }
+}
+
 /// The workspace's undo and redo stacks, and the runs of edits that collapse into one step (a
-/// drawing's restyles, an overlay's colour drag). Every step goes through `record`, which ends the
-/// redo line and any restyle run.
+/// drawing's restyles, an overlay's colour drag). A new step ends the redo line and both runs. Undo
+/// and redo move a step between the stacks, so together they never hold more than [`STEP_LIMIT`].
 #[derive(Default)]
 pub(super) struct UndoHistory {
-    undo: Vec<UndoEntry>,
-    redo: Vec<UndoEntry>,
+    undo: VecDeque<UndoEntry>,
+    redo: VecDeque<UndoEntry>,
     /// The last restyle, so a burst of them (dragging a colour picker) is one undo step.
     last_restyle: Option<(u64, u64, Instant)>,
-    /// The overlay colour edit the undo stack last took: chart, overlay, the stack's length right
-    /// after, and when. A drag of the colour picker continues it instead of stacking steps.
-    last_overlay_style: Option<(u64, OverlayId, usize, Instant)>,
+    /// The overlay colour edit just made, with no step taken since: chart, overlay and when. A
+    /// drag of the colour picker continues it instead of stacking steps.
+    last_overlay_style: Option<(u64, OverlayId, Instant)>,
 }
 
 impl UndoHistory {
     /// Takes a new step: what `chart_id` held before the change. It ends the redo line and any
     /// run of restyles.
     pub(super) fn record(&mut self, chart_id: u64, before: Snapshot) {
-        self.undo.push(UndoEntry { chart_id, before });
+        push(&mut self.undo, UndoEntry { chart_id, before });
         self.redo.clear();
-        self.last_restyle = None;
+        self.end_runs();
     }
 
     pub(super) fn can_undo(&self) -> bool {
@@ -232,8 +244,7 @@ impl UndoHistory {
 
     /// Forgets every step: they belonged to a layout that is no longer open.
     pub(super) fn clear(&mut self) {
-        self.undo.clear();
-        self.redo.clear();
+        *self = Self::default();
     }
 
     /// Forgets every step of a chart that is gone: pressing Undo would find nothing to put back.
@@ -255,11 +266,16 @@ impl UndoHistory {
     }
 
     /// Drops the steps, undoable or redoable, that `gone` matches. A run of restyles ends too: its
-    /// step may be among them.
+    /// step may be among them. So does a colour run that lost a step; with none lost it goes on, as
+    /// a chart forgets its views whenever it reloads.
     fn forget(&mut self, gone: impl Fn(&UndoEntry) -> bool) {
         self.last_restyle = None;
+        let held = self.undo.len() + self.redo.len();
         self.undo.retain(|entry| !gone(entry));
         self.redo.retain(|entry| !gone(entry));
+        if self.undo.len() + self.redo.len() != held {
+            self.last_overlay_style = None;
+        }
     }
 
     /// Takes a drawing edit: `before` is the step to push, `None` when the edit continues the last
@@ -272,9 +288,10 @@ impl UndoHistory {
         restyle: Option<(u64, Instant)>,
     ) {
         if let Some(before) = before {
-            self.undo.push(UndoEntry { chart_id, before });
+            push(&mut self.undo, UndoEntry { chart_id, before });
         }
         self.redo.clear();
+        self.last_overlay_style = None;
         self.last_restyle = restyle.map(|(drawing, at)| (chart_id, drawing, at));
     }
 
@@ -283,7 +300,7 @@ impl UndoHistory {
         if let Some(UndoEntry {
             before: Snapshot::Drawings(step),
             ..
-        }) = self.undo.last_mut()
+        }) = self.undo.back_mut()
         {
             step.then_restyled(drawing);
         }
@@ -298,21 +315,27 @@ impl UndoHistory {
         self.last_restyle = None;
     }
 
+    fn end_runs(&mut self) {
+        self.last_restyle = None;
+        self.last_overlay_style = None;
+    }
+
     /// Takes the newest step off the undo stack (or the redo stack).
     fn pop(&mut self, undoing: bool) -> Option<UndoEntry> {
+        self.end_runs();
         if undoing {
-            self.undo.pop()
+            self.undo.pop_back()
         } else {
-            self.redo.pop()
+            self.redo.pop_back()
         }
     }
 
     /// Puts what a step replaced on the other stack, so the step can be taken back.
     fn push_inverse(&mut self, undoing: bool, entry: UndoEntry) {
         if undoing {
-            self.redo.push(entry);
+            push(&mut self.redo, entry);
         } else {
-            self.undo.push(entry);
+            push(&mut self.undo, entry);
         }
     }
 
@@ -324,26 +347,23 @@ impl UndoHistory {
         overlay: OverlayId,
         now: Instant,
     ) -> bool {
-        self.last_overlay_style
-            .is_some_and(|(chart, last, len, at)| {
-                chart == chart_id
-                    && last == overlay
-                    && len == self.undo.len()
-                    && now.saturating_duration_since(at) <= RESTYLE_WINDOW
-            })
+        self.last_overlay_style.is_some_and(|(chart, last, at)| {
+            chart == chart_id
+                && last == overlay
+                && now.saturating_duration_since(at) <= RESTYLE_WINDOW
+        })
     }
 
     /// Notes the overlay edit just made: a colour edit of `(chart, overlay)` at `at` starts or
     /// continues a run, anything else (`None`) ends it.
     pub(super) fn set_overlay_style_run(&mut self, run: Option<(u64, OverlayId, Instant)>) {
-        self.last_overlay_style =
-            run.map(|(chart, overlay, at)| (chart, overlay, self.undo.len(), at));
+        self.last_overlay_style = run;
     }
 
     /// Moves the overlay colour run back in time by `age`, as if the user had paused.
     #[cfg(test)]
     pub(super) fn age_overlay_style_run(&mut self, age: Duration) {
-        if let Some((_, _, _, at)) = &mut self.last_overlay_style {
+        if let Some((_, _, at)) = &mut self.last_overlay_style {
             *at -= age;
         }
     }
@@ -560,6 +580,33 @@ mod tests {
         history.record(1, Snapshot::All(vec![script()]));
         history.forget_for_new_market(1, false);
         assert_eq!(history.steps(), 0);
+    }
+
+    #[test]
+    fn the_oldest_step_goes_when_the_history_is_full() {
+        let mut history = UndoHistory::default();
+        let steps = STEP_LIMIT as u64 + 5;
+        for chart in 1..=steps {
+            history.record(chart, Snapshot::Scripts(Vec::new()));
+        }
+        assert_eq!(history.steps(), STEP_LIMIT);
+        assert_eq!(history.undo.front().map(|entry| entry.chart_id), Some(6));
+        assert_eq!(history.undo.back().map(|entry| entry.chart_id), Some(steps));
+    }
+
+    /// A full history keeps its length whatever is recorded, so the length cannot tell whether a
+    /// step was taken since a colour edit.
+    #[test]
+    fn a_step_ends_a_colour_run_in_a_full_history() {
+        let mut history = UndoHistory::default();
+        for _ in 0..STEP_LIMIT {
+            history.record(1, Snapshot::Scripts(Vec::new()));
+        }
+        let now = Instant::now();
+        history.set_overlay_style_run(Some((1, OverlayId(7), now)));
+        assert!(history.continues_overlay_style(1, OverlayId(7), now));
+        history.record(1, Snapshot::Scripts(Vec::new()));
+        assert!(!history.continues_overlay_style(1, OverlayId(7), now));
     }
 
     #[test]

@@ -260,7 +260,8 @@ canvas, with drawings winning under the pointer: see
   included, reports a `model::pine::command::ScriptCommand`; it never writes the card's list.
   Restoring a saved chart (`set_pine_instances`) is not a change.
 - Undo: one typed stack (`Snapshot`) of drawings, or indicators and scripts. Bulk changes = one
-  `apply_drawing_commands` batch or one `remember_indicators` entry.
+  `apply_drawing_commands` batch or one `remember_indicators` entry. It keeps `STEP_LIMIT` steps:
+  push only through `UndoHistory`.
   [Chart context menus](../chart-context-menu.md).
 
 ## Snapshots
