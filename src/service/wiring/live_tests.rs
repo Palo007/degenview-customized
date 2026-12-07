@@ -509,7 +509,7 @@ fn live_hyperliquid_streams_candles_and_prices() {
         let mut seen = std::collections::BTreeSet::new();
         while seen.len() < wanted && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(250));
-            seen.extend(feed.inbox.drain().into_iter().map(|(name, _)| name));
+            seen.extend(feed.inbox.drain().into_iter().map(|(name, _, _)| name));
         }
         println!("{market:?}: {seen:?}");
         assert!(seen.len() >= wanted, "{market:?}: {seen:?}");

@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn an_inverse_perpetual_stays_quoted_in_usd() {
-        let grammar = Grammar;
+        let grammar = Grammar { requoted: true };
         assert_eq!(grammar.id("btcusd.p"), "BTCUSD.P");
         assert_eq!(grammar.id("BTC-USD.P"), "BTCUSD.P");
         assert_eq!(grammar.market("BTCUSD.P"), Market::Perpetual);

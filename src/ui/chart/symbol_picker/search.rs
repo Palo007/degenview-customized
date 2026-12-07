@@ -641,7 +641,8 @@ mod tests {
         );
         let ctx = egui::Context::default();
         let mut search = SymbolSearch::default();
-        let listing = search.listing(&ctx, "btc", Scope::All, Some(DataSource::Binance));
+        let lookup = Lookup::of("btc", Scope::All, Some(DataSource::Binance));
+        let listing = search.listing(&ctx, &lookup, Scope::All);
         assert!(listing.results.is_empty() && !listing.searching);
         assert!(
             search

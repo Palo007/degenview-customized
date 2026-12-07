@@ -442,7 +442,7 @@ mod tests {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
             let mut seen = std::collections::BTreeSet::new();
             while seen.len() < 2 {
-                for (symbol, kline) in feed.inbox.drain() {
+                for (symbol, _, kline) in feed.inbox.drain() {
                     assert!(kline.close > 0.0 && kline.close_time > kline.open_time);
                     seen.insert(symbol);
                 }

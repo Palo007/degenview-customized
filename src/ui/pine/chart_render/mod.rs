@@ -3628,7 +3628,6 @@ mod tests {
                 plot: Rect::from_min_max(Pos2::ZERO, Pos2::new(800.0, 400.0)),
                 margins: egui::Rangef::new(0.0, 400.0),
                 slot_width: 760.0 / count as f32,
-                width_for: &|_| 8.0,
                 ..self::layer(&output, &klines, &x, &y)
             };
             let mut screen = Screen::new(egui::Vec2::new(800.0, 400.0));

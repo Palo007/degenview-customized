@@ -562,6 +562,7 @@ mod tests {
             InstrumentId::new(DataSource::Hyperliquid, "BTC").listing(),
             base,
             "BTC",
+            SessionMode::Regular,
             candle(2, 5.0),
             Instant::now(),
         );
