@@ -28,6 +28,7 @@ use degenview_market_core::DataSource;
 use degenview_market_core::Kline;
 use degenview_market_core::Timeframe;
 use degenview_market_core::market::bucket::Grid;
+use degenview_market_core::market::venue;
 use std::collections::HashMap;
 
 /// What a running controller was built from. Any difference means the controller is stale and
@@ -575,19 +576,18 @@ impl PineSubscriptionHost {
 
 /// The source a subscription's `"<source>:<ticker>"` key names.
 fn source_of(symbol_key: &str) -> Option<DataSource> {
-    symbol_key
-        .split_once(':')
-        .and_then(|(prefix, _)| degenview_market_core::market::venue::source_for_prefix(prefix))
+    venue::resolve(symbol_key).map(|(source, _)| source)
 }
 
 /// Builds the `SymbolInfo` a subscription's `"<source>:<ticker>"` key implies. Ticker id is the
 /// full key; the base currency is left `None` (the runtime treats it as a non-pair).
 pub fn symbol_info(symbol_key: &str) -> SymbolInfo {
-    let ticker = symbol_key
-        .split_once(':')
-        .map(|(_, symbol)| symbol)
-        .unwrap_or(symbol_key);
-    let source = source_of(symbol_key);
+    let resolved = venue::resolve(symbol_key);
+    let ticker = resolved.as_ref().map_or_else(
+        || symbol_key.split_once(':').map_or(symbol_key, |(_, symbol)| symbol),
+        |(_, symbol)| symbol.as_str(),
+    );
+    let source = resolved.as_ref().map(|(source, _)| *source);
     SymbolInfo {
         ticker: ticker.to_owned(),
         ticker_id: symbol_key.to_owned(),
