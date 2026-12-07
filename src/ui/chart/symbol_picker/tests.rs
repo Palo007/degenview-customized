@@ -660,7 +660,7 @@ fn a_missing_oanda_login_prompts_only_where_oanda_is_the_venue() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, DEXScreener, CoinGecko, CRYPTOCAP, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
+            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, CRYPTOCAP, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     assert!(
@@ -1604,7 +1604,7 @@ fn a_venue_nothing_serves_is_named_and_the_symbol_searched_everywhere() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "POLONIEX isn't supported. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, DEXScreener, CoinGecko, CRYPTOCAP, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
+            == "POLONIEX isn't supported. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, CRYPTOCAP, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     assert!(
@@ -1621,7 +1621,7 @@ fn a_plain_miss_lists_the_venues_that_were_searched() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, DEXScreener, CoinGecko, CRYPTOCAP, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
+            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, CRYPTOCAP, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     rig.picker.set_venue(Some(DataSource::Coinbase));
