@@ -22,6 +22,7 @@ impl ChartWorkspace {
             id: self.id,
             timeframe: self.shared_timeframe,
             watchlist_visible: self.watchlist_pane.is_visible(),
+            watchlist_shows_detail: self.watchlist_pane.shows_detail(),
             charts: self
                 .charts
                 .iter()
@@ -1166,6 +1167,27 @@ mod tests {
             [1, 2, 50],
             "the remote drawing stays, the RSI one is back"
         );
+    }
+
+    #[test]
+    fn watchlist_shows_detail_persists_across_restart() {
+        let mut workspace = empty_workspace(42);
+        workspace.watchlist_pane.set_visible(true);
+        workspace.watchlist_pane.set_shows_detail(false);
+
+        let restored = restart(&workspace);
+
+        assert!(!restored.watchlist_pane.shows_detail());
+        assert!(restored.watchlist_pane.is_visible());
+
+        // Also test the default (true) persists when watchlist is visible
+        let mut workspace2 = empty_workspace(43);
+        workspace2.watchlist_pane.set_visible(true);
+        // Default shows_detail is true, don't change it
+
+        let restored2 = restart(&workspace2);
+        assert!(restored2.watchlist_pane.shows_detail());
+        assert!(restored2.watchlist_pane.is_visible());
     }
 }
 
