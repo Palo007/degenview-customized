@@ -23,6 +23,7 @@ use degenview_market::venue::search::SearchResult;
 use degenview_market_core::DataSource;
 use degenview_market_core::exchange::Market;
 use degenview_market_core::market::contract::{self, ContractKind};
+use degenview_market_core::market::crypto_cap;
 use degenview_market_core::market::currency::is_dollar_quote;
 use degenview_market_core::market::derivative;
 use degenview_market_core::market::grammar::biquote::Class;
@@ -40,7 +41,7 @@ const RELATED_LIMIT: usize = 6;
 
 /// The markets the picker lists, in the order the providers are asked (and so the order exchanges
 /// that list the same market appear in).
-pub const PROVIDERS: [DataSource; 19] = [
+pub const PROVIDERS: [DataSource; 20] = [
     DataSource::Binance,
     DataSource::BinanceUsdm,
     DataSource::Coinbase,
@@ -54,6 +55,9 @@ pub const PROVIDERS: [DataSource; 19] = [
     DataSource::Hyperliquid,
     DataSource::DexScreener,
     DataSource::CoinGecko,
+    // Figures of the whole crypto market, aggregated like CoinGecko's, not a market anything
+    // trades on.
+    DataSource::CryptoCap,
     DataSource::Alpaca,
     // Tiingo's free plan serves every country; Oanda only the ones it opens accounts in.
     DataSource::Tiingo,
@@ -73,7 +77,8 @@ pub enum Scope {
     /// Crypto, stocks and forex together.
     All,
     Stocks,
-    /// Stock market indices: Yahoo's, biquote's, and Oanda's and Tiingo's CFDs on them.
+    /// Stock market indices: Yahoo's, biquote's, and Oanda's and Tiingo's CFDs on them; and the
+    /// crypto market caps and dominances.
     Indices,
     Crypto,
     /// Oanda's and Tiingo's forex, metals and index CFDs, Yahoo's currency pairs, and biquote's
@@ -129,7 +134,9 @@ impl Scope {
         match self {
             Self::All | Self::Watchlists => PROVIDERS.contains(&source),
             Self::Stocks => source.is_stock_source(),
-            Self::Indices => source == DataSource::Yahoo || source.is_forex(),
+            Self::Indices => {
+                source == DataSource::Yahoo || source.is_forex() || source == DataSource::CryptoCap
+            }
             Self::Forex => matches!(source, DataSource::Oanda | DataSource::Tiingo | DataSource::Yahoo),
             Self::Futures => source == DataSource::Yahoo,
             // TradingView is listed for its crypto perpetuals and futures (see `keeps`).
@@ -137,6 +144,8 @@ impl Scope {
                 PROVIDERS.contains(&source)
                     && (!source.is_stock_source() || source == DataSource::TradingView)
                     && !matches!(source, DataSource::Oanda | DataSource::Tiingo)
+                    // The market caps are of the crypto market, but no market of it: they are indices.
+                    && source != DataSource::CryptoCap
             }
             Self::Predictions => PREDICTION_PROVIDERS.contains(&source),
             Self::Dashboards => source == DataSource::CoinMarketCap,
@@ -253,6 +262,21 @@ pub fn us_indices() -> Vec<SearchResult> {
         .collect()
 }
 
+/// Every crypto market cap and dominance: what the Indices tab lists after the US indices before
+/// anything is typed.
+pub fn crypto_caps() -> Vec<SearchResult> {
+    crypto_cap::CRYPTO_CAPS
+        .iter()
+        .map(|cap| {
+            SearchResult::new(
+                DataSource::CryptoCap,
+                format!("{}{NAME_SEPARATOR}{}", cap.symbol, cap.name),
+                cap.symbol,
+            )
+        })
+        .collect()
+}
+
 /// Every future and currency pair Yahoo charts here: what the Forex and Futures tabs list before
 /// anything is typed and nothing has been picked yet.
 pub fn yahoo_contracts() -> Vec<SearchResult> {
@@ -291,7 +315,7 @@ pub fn market_kind(source: DataSource) -> &'static str {
         DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo => tr!("Stock"),
         DataSource::Oanda | DataSource::Tiingo | DataSource::Biquote => tr!("Forex"),
         DataSource::Polymarket | DataSource::Kalshi => tr!("Prediction"),
-        DataSource::CoinMarketCap => tr!("Index"),
+        DataSource::CoinMarketCap | DataSource::CryptoCap => tr!("Index"),
         _ => tr!("Crypto"),
     }
 }
@@ -349,7 +373,10 @@ pub fn venue_group(source: DataSource) -> &'static str {
         | DataSource::BinanceUsdm
         | DataSource::Bitvavo
         | DataSource::Hyperliquid => tr!("Crypto exchanges"),
-        DataSource::DexScreener | DataSource::CoinGecko => tr!("DEX & aggregators"),
+        // CoinMarketCap's figures of the whole market are an aggregate as CoinGecko's coins are.
+        DataSource::DexScreener | DataSource::CoinGecko | DataSource::CryptoCap => {
+            tr!("DEX & aggregators")
+        }
         DataSource::Alpaca
         | DataSource::TradingView
         | DataSource::Yahoo
@@ -359,7 +386,7 @@ pub fn venue_group(source: DataSource) -> &'static str {
             tr!("Stocks & forex")
         }
         DataSource::Polymarket | DataSource::Kalshi => tr!("Predictions"),
-        DataSource::CryptoCap | DataSource::CoinMarketCap => tr!("Index"),
+        DataSource::CoinMarketCap => tr!("Index"),
     }
 }
 
@@ -728,6 +755,27 @@ mod tests {
     }
 
     #[test]
+    fn a_crypto_market_cap_is_an_index_in_every_tab_but_the_crypto_and_stock_ones() {
+        let caps = crypto_caps();
+        assert_eq!(caps.len(), crypto_cap::CRYPTO_CAPS.len());
+        for cap in &caps {
+            for (scope, shown) in [
+                (Scope::All, true),
+                (Scope::Indices, true),
+                (Scope::Watchlists, true),
+                (Scope::Crypto, false),
+                (Scope::Stocks, false),
+                (Scope::Forex, false),
+                (Scope::Futures, false),
+            ] {
+                assert_eq!(scope.shows(cap), shown, "{} {scope:?}", cap.full_symbol);
+            }
+            assert_eq!(hit_kind(cap), tr!("Index"));
+        }
+        assert_eq!(caps[0].symbol, "TOTAL — Crypto Total Market Cap");
+    }
+
+    #[test]
     fn crypto_perpetuals_belong_to_the_crypto_tab_and_not_to_stocks() {
         let tv = |symbol: &str| SearchResult::new(DataSource::TradingView, symbol, symbol);
         let perp = tv("BINANCE:BTCUSDT.P");
@@ -859,6 +907,19 @@ mod tests {
         assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Oanda));
+        // The market caps are indices of the crypto market, and no market of it.
+        assert!(!Scope::Crypto.venues().contains(&DataSource::CryptoCap));
+        assert!(Scope::All.venues().contains(&DataSource::CryptoCap));
+        assert_eq!(
+            Scope::Indices.venues(),
+            [
+                DataSource::CryptoCap,
+                DataSource::Yahoo,
+                DataSource::Tiingo,
+                DataSource::Oanda,
+                DataSource::Biquote,
+            ]
+        );
         assert_eq!(Scope::All.venues().len(), PROVIDERS.len());
         assert_eq!(Scope::Watchlists.venues().len(), PROVIDERS.len());
         assert_eq!(Scope::Predictions.venues(), PREDICTION_PROVIDERS);
@@ -898,6 +959,7 @@ mod tests {
             DataSource::TradingView,
             DataSource::Yahoo,
             DataSource::Biquote,
+            DataSource::CryptoCap,
         ] {
             search
                 .answers
