@@ -159,13 +159,13 @@ impl Scope {
                 DataSource::Oanda | DataSource::Tiingo | DataSource::Yahoo
             ),
             Self::Futures => source == DataSource::Yahoo,
+            // The market caps are figures of the crypto market and are listed with it, as indices
+            // too (an index and a market are different things to a tab, not to a provider).
             // TradingView is listed for its crypto perpetuals and futures (see `keeps`).
             Self::Crypto => {
                 PROVIDERS.contains(&source)
                     && (!source.is_stock_source() || source == DataSource::TradingView)
                     && !matches!(source, DataSource::Oanda | DataSource::Tiingo)
-                    // The market caps are of the crypto market, but no market of it: they are indices.
-                    && source != DataSource::CryptoCap
             }
             Self::Predictions => PREDICTION_PROVIDERS.contains(&source),
             Self::Dashboards => source == DataSource::CoinMarketCap,
@@ -814,7 +814,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crypto_market_cap_is_an_index_in_every_tab_but_the_crypto_and_stock_ones() {
+    fn a_crypto_market_cap_is_an_index_in_the_tabs_of_crypto_and_indices_and_in_none_of_stocks() {
         let caps = crypto_caps();
         assert_eq!(caps.len(), crypto_cap::CRYPTO_CAPS.len());
         for cap in &caps {
@@ -822,7 +822,7 @@ mod tests {
                 (Scope::All, true),
                 (Scope::Indices, true),
                 (Scope::Watchlists, true),
-                (Scope::Crypto, false),
+                (Scope::Crypto, true),
                 (Scope::Stocks, false),
                 (Scope::Forex, false),
                 (Scope::Futures, false),
@@ -972,8 +972,8 @@ mod tests {
         assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Oanda));
-        // The market caps are indices of the crypto market, and no market of it.
-        assert!(!Scope::Crypto.venues().contains(&DataSource::CryptoCap));
+        // The market caps are listed with the crypto market, in All and in Indices.
+        assert!(Scope::Crypto.venues().contains(&DataSource::CryptoCap));
         assert!(Scope::All.venues().contains(&DataSource::CryptoCap));
         assert_eq!(
             Scope::Indices.venues(),
