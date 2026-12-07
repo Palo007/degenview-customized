@@ -393,7 +393,7 @@ mod tests {
                 "Hyperliquid",
                 "DEXScreener",
                 "CoinGecko",
-                "Crypto market cap",
+                "CRYPTOCAP",
                 "Alpaca",
                 "Tiingo",
                 "Oanda",
