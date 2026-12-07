@@ -1585,3 +1585,88 @@ fn live_biquote_searches_charts_and_quotes_every_kind_of_market() {
         assert!(quote.previous_day_price.is_some(), "{id}");
     }
 }
+
+/// CoinMarketCap's website data, through the app's own wiring: each index at 5 minutes, 1 hour and
+/// 1 day (cut by what the endpoint answers: no key, a second apart), its search and its prices.
+/// Run with `--nocapture` to see the newest values.
+#[test]
+#[ignore = "needs the network"]
+fn live_crypto_cap_serves_every_index_at_five_minutes_one_hour_and_one_day() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    use degenview_market_core::market::crypto_cap::CRYPTO_CAPS;
+    let crypto_cap = &venues().crypto_cap;
+    let source = DataSource::CryptoCap;
+    let timeframes = [
+        Timeframe::MINUTE_5,
+        Timeframe::HOUR_1,
+        Timeframe::DAY_1,
+        Timeframe::WEEK_1,
+    ];
+    for timeframe in timeframes {
+        let mut newest = Vec::new();
+        for cap in &CRYPTO_CAPS {
+            let candles = venues()
+                .venue(source)
+                .candles()
+                .fetch(&CandleRequest::latest(
+                    &symbol(source, cap.symbol),
+                    timeframe,
+                    500,
+                ))
+                .unwrap_or_else(|error| panic!("{} {timeframe}: {error:?}", cap.symbol));
+            let last = candles.last().expect("a candle");
+            println!(
+                "{:<7} {:>3}: {:>4} candles, newest {} close {:.2}",
+                cap.symbol,
+                timeframe.label(),
+                candles.len(),
+                last.open_time,
+                last.close
+            );
+            assert!(
+                candles
+                    .windows(2)
+                    .all(|pair| pair[0].open_time < pair[1].open_time),
+                "{} {timeframe}",
+                cap.symbol
+            );
+            // A candle is a sample, not a range of its own.
+            assert_eq!(last.volume, 0.0);
+            newest.push(last.close);
+        }
+        let [total, total2, total3, bitcoin, ether] = newest[..] else {
+            panic!("five indices");
+        };
+        assert!(
+            total > total2 && total2 > total3 && total3 > 0.0,
+            "{timeframe}: {newest:?}"
+        );
+        assert!((30.0..80.0).contains(&bitcoin), "BTC.D {bitcoin}");
+        assert!((1.0..30.0).contains(&ether), "ETH.D {ether}");
+    }
+    // One minute is finer than any reading.
+    let error = venues()
+        .venue(source)
+        .candles()
+        .fetch(&CandleRequest::latest(
+            &symbol(source, "TOTAL"),
+            Timeframe::MINUTE_1,
+            10,
+        ))
+        .unwrap_err();
+    assert!(error.is_unsupported_interval());
+    let hits = search(crypto_cap, "total").expect("search");
+    assert_eq!(hits[0].full_symbol, "TOTAL");
+    let quotes = crypto_cap
+        .fetch_quotes(
+            Market::Spot,
+            &["TOTAL", "BTC.D"].map(|id| QuoteRequest::plain(source, id)),
+        )
+        .expect("quotes")
+        .outcome
+        .quotes;
+    println!("quotes: {quotes:?}");
+    assert_eq!(quotes.len(), 2);
+    assert!(quotes["TOTAL"].previous_day_price.is_some());
+}

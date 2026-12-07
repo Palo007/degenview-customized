@@ -309,12 +309,15 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
-    fn coinmarketcap_index_cards_are_not_paper_markets() {
+    fn coinmarketcap_index_cards_and_crypto_market_caps_are_not_paper_markets() {
         assert!(!ChartWorkspace::supports_paper_trading(
             DataSource::CoinMarketCap
         ));
         assert!(!ChartWorkspace::supports_paper_trading(
             DataSource::BinanceUsdm
+        ));
+        assert!(!ChartWorkspace::supports_paper_trading(
+            DataSource::CryptoCap
         ));
         assert!(ChartWorkspace::supports_paper_trading(DataSource::Binance));
         assert!(ChartWorkspace::supports_paper_trading(DataSource::Alpaca));

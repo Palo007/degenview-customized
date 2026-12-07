@@ -171,6 +171,7 @@ pub enum McpSource {
     Tradingview,
     Yahoo,
     Biquote,
+    Cryptocap,
 }
 
 impl McpSource {
@@ -194,6 +195,7 @@ impl McpSource {
             Self::Tradingview => DataSource::TradingView,
             Self::Yahoo => DataSource::Yahoo,
             Self::Biquote => DataSource::Biquote,
+            Self::Cryptocap => DataSource::CryptoCap,
         }
     }
 }

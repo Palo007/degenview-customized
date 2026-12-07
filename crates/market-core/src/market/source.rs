@@ -1,4 +1,5 @@
 use crate::market::contract::{self, Contract, ContractKind};
+use crate::market::crypto_cap::{self, CryptoCap, Unit};
 use crate::market::grammar;
 use crate::market::grammar::biquote;
 use crate::market::index::{self, StockIndex};
@@ -33,6 +34,8 @@ pub enum DataSource {
     DexScreener,
     Alpaca,
     Oanda,
+    /// TradingView's `CRYPTOCAP`: the whole crypto market's cap and its dominances.
+    CryptoCap,
     Polymarket,
     Kalshi,
     CoinMarketCap,
@@ -140,6 +143,7 @@ impl DataSource {
             Self::Oanda => "Oanda",
             Self::Tiingo => "Tiingo",
             Self::Biquote => "biquote",
+            Self::CryptoCap => "Crypto market cap",
             Self::Polymarket => "Polymarket",
             Self::Kalshi => "Kalshi",
             Self::CoinMarketCap => "CoinMarketCap",
@@ -168,6 +172,7 @@ impl DataSource {
             Self::Oanda => "OANDA",
             Self::Tiingo => "TIINGO",
             Self::Biquote => "BIQUOTE",
+            Self::CryptoCap => "CRYPTOCAP",
             Self::Polymarket => "POLYMARKET",
             Self::Kalshi => "KALSHI",
             Self::CoinMarketCap => "CMC",
@@ -177,7 +182,7 @@ impl DataSource {
     }
 
     /// Every source, in the order the pickers list them.
-    pub const ALL: [DataSource; 22] = [
+    pub const ALL: [DataSource; 23] = [
         DataSource::Binance,
         DataSource::Coinbase,
         DataSource::Okx,
@@ -192,6 +197,7 @@ impl DataSource {
         DataSource::DexScreener,
         DataSource::Alpaca,
         DataSource::Oanda,
+        DataSource::CryptoCap,
         DataSource::Polymarket,
         DataSource::Kalshi,
         DataSource::CoinMarketCap,
@@ -229,7 +235,7 @@ impl DataSource {
     fn source_settle_delay_ms(self) -> Option<i64> {
         const SECOND: i64 = 1_000;
         match self {
-            Self::CoinGecko => None,
+            Self::CoinGecko | Self::CryptoCap => None,
             Self::Coinbase => Some(240 * SECOND),
             Self::DexScreener => Some(180 * SECOND),
             Self::Binance
@@ -271,6 +277,12 @@ impl DataSource {
         if self.index(symbol).is_some() {
             return Some(index::DECIMALS);
         }
+        if self
+            .crypto_cap(symbol)
+            .is_some_and(|cap| cap.unit == Unit::Percent)
+        {
+            return Some(crypto_cap::PERCENT_DECIMALS);
+        }
         if let Some(contract) = self.contract(symbol) {
             return Some(contract.decimals);
         }
@@ -296,6 +308,12 @@ impl DataSource {
         })
     }
 
+    /// Whether an order could be priced from a chart of this source: not CoinMarketCap's gauges,
+    /// and not the crypto market caps, which are figures of the whole market and trade as nothing.
+    pub fn has_tradable_price(self) -> bool {
+        !matches!(self, Self::CoinMarketCap | Self::CryptoCap)
+    }
+
     /// Whether this source quotes probabilities in 0…1, charted as lines.
     pub fn is_prediction_market(self) -> bool {
         matches!(self, Self::Polymarket | Self::Kalshi)
@@ -304,6 +322,13 @@ impl DataSource {
     /// The stock market index `symbol` names on this source: Yahoo's `^GSPC`.
     pub fn index(self, symbol: &str) -> Option<&'static StockIndex> {
         (self == Self::Yahoo).then(|| index::find(symbol)).flatten()
+    }
+
+    /// The crypto market-cap index `symbol` names on this source: TradingView's `TOTAL2`.
+    pub fn crypto_cap(self, symbol: &str) -> Option<&'static CryptoCap> {
+        (self == Self::CryptoCap)
+            .then(|| crypto_cap::find(symbol))
+            .flatten()
     }
 
     /// The future or currency pair `symbol` names on this source: Yahoo's `GC=F` and `EURUSD=X`.
@@ -326,10 +351,11 @@ impl DataSource {
             .is_some_and(|class| class != biquote::Class::Crypto)
     }
 
-    /// Whether `symbol` is a stock market index: one of Yahoo's, one biquote quotes, or the CFD
-    /// Oanda or Tiingo quotes on one.
+    /// Whether `symbol` is an index: one of Yahoo's stock indices, one biquote quotes, the CFD
+    /// Oanda or Tiingo quotes on one, or a crypto market-cap index.
     pub fn is_index(self, symbol: &str) -> bool {
         self.index(symbol).is_some()
+            || self.crypto_cap(symbol).is_some()
             || self.biquote_class(symbol) == Some(biquote::Class::Index)
             || self.is_index_cfd(symbol)
     }
@@ -430,7 +456,10 @@ impl DataSource {
     /// What a script's `syminfo.type` reads for `symbol`.
     pub fn syminfo_kind(self, symbol: &str) -> &'static str {
         let class = self.biquote_class(symbol);
-        if self.index(symbol).is_some() || class == Some(biquote::Class::Index) {
+        if self.index(symbol).is_some()
+            || self.crypto_cap(symbol).is_some()
+            || class == Some(biquote::Class::Index)
+        {
             "index"
         } else if let Some(contract) = self.contract(symbol) {
             match contract.kind {
@@ -460,7 +489,10 @@ impl DataSource {
     /// Whether paper trading can fill orders on a chart of this source: not a CoinMarketCap
     /// index (no tradable price) and not a futures perpetual (no margin or funding model).
     pub fn supports_paper_trading(self) -> bool {
-        !matches!(self, Self::CoinMarketCap | Self::BinanceUsdm)
+        !matches!(
+            self,
+            Self::CoinMarketCap | Self::CryptoCap | Self::BinanceUsdm
+        )
     }
 
     /// The market's name as its exchange writes it: `BTCUSDT` on Binance, `BTC-USD` on Coinbase,
@@ -527,9 +559,15 @@ impl DataSource {
     }
 
     /// The currency a price of `symbol` is written with, `None` for an index: its level is points,
-    /// written as a bare number, though `syminfo.currency` still reads dollars.
+    /// written as a bare number, though `syminfo.currency` still reads dollars. A crypto market
+    /// cap is a sum of dollars and says so; a dominance is a percent, a bare number.
     pub fn written_currency(self, symbol: &str) -> Option<String> {
-        (self.index(symbol).is_none() && self.biquote_class(symbol) != Some(biquote::Class::Index))
+        let percent = self
+            .crypto_cap(symbol)
+            .is_some_and(|cap| cap.unit == Unit::Percent);
+        (self.index(symbol).is_none()
+            && self.biquote_class(symbol) != Some(biquote::Class::Index)
+            && !percent)
             .then(|| self.price_currency(symbol))
     }
 }

@@ -99,7 +99,7 @@ pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
             .display_name
             .clone()
             .unwrap_or_else(|| item.name.clone()),
-        DataSource::Alpaca => symbol.to_uppercase(),
+        DataSource::Alpaca | DataSource::CryptoCap => symbol.to_uppercase(),
         // `NASDAQ:AAPL` names the stock AAPL.
         DataSource::TradingView => symbol.rsplit(':').next().unwrap_or(symbol).to_uppercase(),
         DataSource::Yahoo => symbol.to_uppercase(),

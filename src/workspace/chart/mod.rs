@@ -274,7 +274,8 @@ impl Chart {
             | DataSource::Tiingo
             | DataSource::TradingView
             | DataSource::Yahoo
-            | DataSource::Biquote => self.source.display_symbol(&self.symbol),
+            | DataSource::Biquote
+            | DataSource::CryptoCap => self.source.display_symbol(&self.symbol),
             DataSource::Hyperliquid if !self.source.is_opaque(&self.symbol) => {
                 self.source.display_symbol(&self.symbol)
             }

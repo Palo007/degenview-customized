@@ -58,8 +58,8 @@ impl PreviewMarket {
         }
     }
 
-    /// Exchanges, aggregators, DEX pairs and stocks; not prediction markets (no candles a
-    /// script runs on) or the CoinMarketCap indices.
+    /// Exchanges, aggregators, DEX pairs, stocks and the crypto market caps; not prediction
+    /// markets (no candles a script runs on) or the CoinMarketCap indices.
     pub fn is_supported(source: DataSource) -> bool {
         matches!(
             source,
@@ -79,6 +79,7 @@ impl PreviewMarket {
                 | DataSource::Alpaca
                 | DataSource::TradingView
                 | DataSource::Yahoo
+                | DataSource::CryptoCap
         )
     }
 
