@@ -85,6 +85,29 @@ pub(super) fn show(
         ))
         .wrap(),
     );
+    // Said once, for every crypto market cap, which TradingView and DegenView compute alike but
+    // from different sets of coins.
+    if symbols.iter().any(|(symbol, _)| {
+        matches!(
+            content.mappings.status(symbol),
+            Match::Substitute(market) if market.source == DataSource::CryptoCap
+        )
+    }) {
+        ui.add_space(4.0);
+        ui.add(
+            egui::Label::new(kit::text(
+                tr!(
+                    "Crypto market caps are CoinMarketCap\u{2019}s whole market, close to \
+                     TradingView\u{2019}s top 125 coins but not the same: levels, and drawings \
+                     placed on them, can land a little differently."
+                ),
+                kit::size::SUBHEADLINE,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ))
+            .wrap(),
+        );
+    }
     // Said once, for every stock Yahoo serves for want of an Alpaca key.
     if symbols.iter().any(|(symbol, _)| {
         matches!(
@@ -222,6 +245,9 @@ fn symbol_row(
                 detail: detail.as_deref().unwrap_or(""),
                 badge: match status {
                     Match::Exact(_) => Some((tr!("Auto-matched"), theme::text_secondary())),
+                    Match::Substitute(market) if market.source == DataSource::CryptoCap => {
+                        Some((tr!("Not the same figure"), theme::REPLAY))
+                    }
                     Match::Substitute(_) => Some((tr!("Other exchange"), theme::REPLAY)),
                     Match::OtherProvider { .. } => {
                         Some((tr!("Other provider"), theme::text_secondary()))

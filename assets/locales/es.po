@@ -23037,3 +23037,12 @@ msgstr "Invertir escala"
 #: src/ui/chart/settings/appearance.rs
 msgid "Prices grow downward instead of upward."
 msgstr "Los precios crecen hacia abajo en lugar de hacia arriba."
+
+#: src/ui/tradingview/choose/symbols.rs
+msgid "Not the same figure"
+msgstr "No es la misma cifra"
+
+#: src/ui/tradingview/choose/symbols.rs
+msgid "Crypto market caps are CoinMarketCap’s whole market, close to TradingView’s top 125 coins but not the same: levels, and drawings placed on them, can land a little differently."
+msgstr "Las capitalizaciones del mercado cripto son las del mercado completo de CoinMarketCap, cercanas a las de las 125 mayores monedas de TradingView pero no iguales: los niveles, y los dibujos colocados sobre ellos, pueden quedar algo distintos."
+

@@ -259,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crypto_market_cap_matches_its_own_listing_exactly() {
+    fn a_crypto_market_cap_matches_its_own_listing_as_a_substitute_not_as_the_same() {
         for (text, name) in [("CRYPTOCAP:BTC.D", "BTC.D"), ("CRYPTOCAP:TOTAL", "TOTAL")] {
             // Both count the top 125 coins, but from different data and with a different past.
             let Match::Substitute(market) = resolve_text(text) else {
