@@ -684,3 +684,4 @@ fn a_card_with_no_workspace_does_what_its_pane_buttons_ask() {
     card.run_script_commands();
     assert!(card.pine_instances().is_empty());
 }
+

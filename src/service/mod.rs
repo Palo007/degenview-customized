@@ -466,6 +466,12 @@ fn search_listed(source: DataSource, query: &str) -> Result<Vec<SearchResult>, P
     ))
 }
 
+/// The markets `source` knows to match `query` without asking it, best first: what to list beside
+/// the failure of a [`search`].
+pub fn known_matches(source: DataSource, query: &str) -> Vec<SearchResult> {
+    discovery::rank::settle(for_source(source).search().known_tickers(query))
+}
+
 /// Whether a provider can say which markets are busiest right now (Kalshi cannot).
 pub fn supports_trending(source: DataSource) -> bool {
     for_source(source).trending().is_some()

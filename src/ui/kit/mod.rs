@@ -17,6 +17,7 @@ pub use color_picker::{StrokeEdit, StrokeLook, stroke_well};
 mod confirm;
 pub mod date_picker;
 pub mod dialog;
+pub mod emblem;
 pub mod error_notice;
 mod field;
 pub mod fit;

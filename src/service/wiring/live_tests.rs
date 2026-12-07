@@ -5,7 +5,7 @@
 
 use super::venues;
 use crate::service::discovery::rank::settle;
-use crate::service::fetch_klines;
+use crate::service::{fetch_candles, fetch_klines};
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::venue::candles::{CandleRequest, CandleSource, TAIL_LIMIT};
 use degenview_market::venue::search::{SearchResult, SymbolSearch};
@@ -65,6 +65,486 @@ fn live_okx_serves_candles_pairs_and_a_chart_of_every_native() {
         ))
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::UnknownSymbol);
+}
+
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_serves_stock_candles_search_and_prices_through_its_cookie_and_crumb() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let yahoo = &venues().yahoo;
+    let hits = search(yahoo, "apple").expect("search");
+    println!(
+        "{:?}",
+        search(yahoo, "nvda")
+            .expect("nvda")
+            .iter()
+            .map(|hit| (hit.symbol.clone(), hit.full_symbol.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(hits.iter().any(|hit| hit.full_symbol == "AAPL"), "{hits:?}");
+    for native in DataSource::Yahoo.natives() {
+        let candles = yahoo
+            .fetch_candles(&CandleRequest::latest(
+                &symbol(DataSource::Yahoo, "AAPL"),
+                *native,
+                200,
+            ))
+            .expect("candles");
+        println!(
+            "{native}: {} bars, first {} last {}",
+            candles.len(),
+            candles.first().map_or(0, |bar| bar.open_time),
+            candles.last().map_or(0, |bar| bar.open_time)
+        );
+        assert!(!candles.is_empty(), "{native}");
+        assert!(
+            candles
+                .windows(2)
+                .all(|pair| pair[0].open_time < pair[1].open_time),
+            "{native}"
+        );
+    }
+    let hour = fetch_klines(DataSource::Yahoo, "AAPL", Timeframe::HOUR_1, 100).expect("1h");
+    println!(
+        "1h folded: {} bars, first {}",
+        hour.len(),
+        hour[0].open_time
+    );
+    let quotes = yahoo
+        .fetch_quotes(
+            Market::Spot,
+            &[QuoteRequest::plain(DataSource::Yahoo, "AAPL")],
+        )
+        .expect("quotes");
+    println!("{:?}", quotes.outcome.quotes);
+    assert!(quotes.outcome.quotes.contains_key("AAPL"));
+    let nvda = yahoo
+        .fetch_quotes(
+            Market::Spot,
+            &[QuoteRequest::plain(DataSource::Yahoo, "NVDA")],
+        )
+        .expect("nvda");
+    println!("NVDA {:?}", nvda.outcome.quotes);
+    let unknown = yahoo
+        .fetch_candles(&CandleRequest::latest(
+            &symbol(DataSource::Yahoo, "ZZZZNOTASYMBOL"),
+            Timeframe::DAY_1,
+            10,
+        ))
+        .unwrap_err();
+    assert_eq!(unknown.kind, ErrorKind::UnknownSymbol);
+}
+
+/// A candle that opens a request is the one a longer request holds, volume included. `SPY`, an
+/// NYSE share and a thinly traded one lose it where `AAPL` does not.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_first_candle_of_a_window_is_whole() {
+    let yahoo = &venues().yahoo;
+    let natives = [
+        Timeframe::MINUTE_1,
+        Timeframe::MINUTE_5,
+        Timeframe::MINUTE_15,
+        Timeframe::MINUTE_30,
+    ];
+    for ticker in ["AAPL", "SPY", "BRK-B", "VALU"] {
+        let market = symbol(DataSource::Yahoo, ticker);
+        for timeframe in natives {
+            let wide = yahoo
+                .fetch_candles(&CandleRequest::latest(&market, timeframe, 900))
+                .expect("wide window");
+            // One mid way, and the newest one after a night.
+            let middle = wide.len() / 2;
+            let open = (1..wide.len() - 1)
+                .rev()
+                .find(|&at| wide[at].open_time - wide[at - 1].open_time > 3_600_000)
+                .expect("a night");
+            for at in [middle, open] {
+                let want = &wide[at];
+                let got = yahoo
+                    .fetch_candles(&CandleRequest::between(
+                        &market,
+                        timeframe,
+                        want.open_time,
+                        want.open_time + 5 * timeframe.nominal_ms(),
+                        5,
+                    ))
+                    .expect("narrow window");
+                println!(
+                    "{ticker} {timeframe} wide {want:?}\nnarrow {:?}",
+                    got.first()
+                );
+                assert_eq!(got.first(), Some(want), "{ticker} {timeframe}");
+            }
+        }
+    }
+    // Yahoo appends `^VIX`'s latest closing value to a range that ends mid session.
+    let vix = symbol(DataSource::Yahoo, "^VIX");
+    let five = Timeframe::MINUTE_5;
+    let wide = yahoo
+        .fetch_candles(&CandleRequest::latest(&vix, five, 300))
+        .expect("wide window");
+    let at = wide.len() - 40;
+    let ranged = yahoo
+        .fetch_candles(&CandleRequest::between(
+            &vix,
+            five,
+            wide[at - 5].open_time,
+            wide[at].open_time + five.nominal_ms(),
+            10,
+        ))
+        .expect("range that ends mid session");
+    assert_eq!(ranged.last(), Some(&wide[at]));
+    // Every count asked for is had, past the first window.
+    let counted = yahoo
+        .fetch_candles(&CandleRequest::latest(&vix, Timeframe::MINUTE_1, 2_326))
+        .expect("^VIX minutes");
+    assert_eq!(counted.len(), 2_326);
+    // Also past the holidays Yahoo sends rows for, which no candle takes.
+    for (timeframe, count) in [(five, 3_000), (Timeframe::DAY_1, 500)] {
+        let counted = yahoo
+            .fetch_candles(&CandleRequest::latest(&vix, timeframe, count))
+            .expect("^VIX candles");
+        assert_eq!(counted.len(), count, "{timeframe}");
+    }
+    let aapl = symbol(DataSource::Yahoo, "AAPL");
+    // Longer than Yahoo answers at once, so windows meet inside it.
+    let weeks = yahoo
+        .fetch_candles(&CandleRequest::latest(&aapl, Timeframe::MINUTE_1, 6_000))
+        .expect("several windows");
+    let empty: Vec<i64> = weeks[..weeks.len() - 1]
+        .iter()
+        .filter(|candle| candle.volume == 0.0 && candle.high != candle.low)
+        .map(|candle| candle.open_time)
+        .collect();
+    println!(
+        "{} one minute candles, without volume: {empty:?}",
+        weeks.len()
+    );
+    assert!(empty.is_empty(), "{empty:?}");
+}
+
+/// Writes Yahoo's candles of `DEGENVIEW_DUMP_SYMBOL` (default AAPL) in each timeframe of
+/// `DEGENVIEW_DUMP_TIMEFRAMES` (comma separated) as JSON to `DEGENVIEW_DUMP_FILE`, to be compared
+/// with another chart's bars.
+#[test]
+#[ignore = "needs the network and DEGENVIEW_DUMP_FILE"]
+fn live_yahoo_dumps_candles_for_a_comparison() {
+    let Ok(path) = std::env::var("DEGENVIEW_DUMP_FILE") else {
+        return;
+    };
+    let ticker = std::env::var("DEGENVIEW_DUMP_SYMBOL").unwrap_or_else(|_| "AAPL".into());
+    let list = std::env::var("DEGENVIEW_DUMP_TIMEFRAMES").unwrap_or_else(|_| "15m".into());
+    let mut out = serde_json::Map::new();
+    for text in list.split(',') {
+        let timeframe = Timeframe::parse(text.trim()).expect("timeframe");
+        let bars = fetch_klines(DataSource::Yahoo, &ticker, timeframe, 300);
+        let rows: Vec<_> = match bars {
+            Ok(bars) => bars
+                .iter()
+                .map(|bar| {
+                    serde_json::json!([
+                        bar.open_time / 1000,
+                        bar.open,
+                        bar.high,
+                        bar.low,
+                        bar.close,
+                        bar.volume
+                    ])
+                })
+                .collect(),
+            Err(error) => vec![serde_json::json!(format!("{error:?}"))],
+        };
+        out.insert(timeframe.to_string(), rows.into());
+    }
+    std::fs::write(path, serde_json::Value::Object(out).to_string()).expect("write");
+}
+
+/// Prints raw Yahoo chart answers for `DEGENVIEW_RAW_URLS` (space separated), to see their meta and
+/// errors.
+#[test]
+#[ignore = "needs the network and DEGENVIEW_RAW_URLS"]
+fn live_yahoo_prints_raw_answers() {
+    let Ok(urls) = std::env::var("DEGENVIEW_RAW_URLS") else {
+        return;
+    };
+    for url in urls.split_whitespace() {
+        let raw = crate::service::net::http::get_raw(
+            url,
+            &[(
+                "User-Agent",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/122.0.0.0 Safari/537.36",
+            )],
+            1 << 20,
+        );
+        match raw {
+            Ok(raw) => println!(
+                "RAW {} {} {}",
+                url,
+                raw.status,
+                &raw.body[raw.body.len().saturating_sub(1500)..]
+            ),
+            Err(error) => println!("RAW {url} ERR {error}"),
+        }
+    }
+}
+
+/// Eight requests that all need a handshake at once, on a venue that has none: every one answers.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_handles_concurrent_first_requests() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let context = super::context();
+    let yahoo = std::sync::Arc::new(degenview_market::venues::Venues::new(&context));
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let venues = std::sync::Arc::clone(&yahoo);
+            std::thread::spawn(move || {
+                venues
+                    .yahoo
+                    .fetch_quotes(
+                        Market::Spot,
+                        &[QuoteRequest::plain(DataSource::Yahoo, "AAPL")],
+                    )
+                    .map(|fetched| fetched.outcome.quotes.len())
+            })
+        })
+        .collect();
+    let answers: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    println!("CONCURRENT {answers:?}");
+    assert!(
+        answers.iter().all(|answer| matches!(answer, Ok(1))),
+        "{answers:?}"
+    );
+}
+
+/// How fast Yahoo's chart and quote endpoints may be asked: `DEGENVIEW_BURST` requests of each, as
+/// quickly as one thread can, and what came back.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_burst_of_requests() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let n: usize = std::env::var("DEGENVIEW_BURST")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30);
+    let yahoo = &venues().yahoo;
+    let started = std::time::Instant::now();
+    let mut chart = Vec::new();
+    for i in 0..n {
+        let timeframe = [Timeframe::MINUTE_5, Timeframe::DAY_1][i % 2];
+        let result = yahoo.fetch_candles(&CandleRequest::latest(
+            &symbol(DataSource::Yahoo, "MSFT"),
+            timeframe,
+            100,
+        ));
+        chart.push(
+            result
+                .map(|bars| bars.len())
+                .map_err(|error| format!("{:?}", error.kind)),
+        );
+    }
+    println!("BURST charts {} in {:?}: {:?}", n, started.elapsed(), chart);
+    let tickers = [
+        "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX", "INTC",
+    ];
+    let requests: Vec<_> = tickers
+        .iter()
+        .map(|t| QuoteRequest::plain(DataSource::Yahoo, t))
+        .collect();
+    let started = std::time::Instant::now();
+    let mut quotes = Vec::new();
+    for _ in 0..n {
+        let result = yahoo.fetch_quotes(Market::Spot, &requests);
+        quotes.push(
+            result
+                .map(|f| f.outcome.quotes.len())
+                .map_err(|error| format!("{:?}", error.kind)),
+        );
+    }
+    println!(
+        "BURST quotes {} in {:?}: {:?}",
+        n,
+        started.elapsed(),
+        quotes
+    );
+}
+
+/// What a busy session asks of Yahoo, at the pace the app does: a watchlist round (50 symbols is
+/// one request) every 5 seconds and a chart refresh every 5 seconds, for `DEGENVIEW_SOAK_SECS`.
+/// Prints each failure; nothing but successes is the pass.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_soak_at_the_apps_own_pace() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let secs: u64 = std::env::var("DEGENVIEW_SOAK_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(120);
+    let yahoo = &venues().yahoo;
+    let tickers = [
+        "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX", "INTC", "SPY",
+        "QQQ",
+    ];
+    let requests: Vec<_> = tickers
+        .iter()
+        .map(|t| QuoteRequest::plain(DataSource::Yahoo, t))
+        .collect();
+    let started = std::time::Instant::now();
+    let (mut ok, mut failed) = (0, Vec::new());
+    let mut round = 0usize;
+    while started.elapsed().as_secs() < secs {
+        let quotes = yahoo
+            .fetch_quotes(Market::Spot, &requests)
+            .map(|f| f.outcome.quotes.len());
+        let ticker = tickers[round % tickers.len()];
+        let chart = yahoo.fetch_candles(&CandleRequest::latest(
+            &symbol(DataSource::Yahoo, ticker),
+            Timeframe::MINUTE_1,
+            4,
+        ));
+        for (what, result) in [
+            (
+                "quotes",
+                quotes.map(|_| ()).map_err(|e| format!("{:?}", e.kind)),
+            ),
+            (
+                "chart",
+                chart.map(|_| ()).map_err(|e| format!("{:?}", e.kind)),
+            ),
+        ] {
+            match result {
+                Ok(()) => ok += 1,
+                Err(error) => failed.push(format!(
+                    "{}s {what} {ticker}: {error}",
+                    started.elapsed().as_secs()
+                )),
+            }
+        }
+        round += 1;
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+    println!("SOAK {secs}s: {ok} ok, {} failed {failed:?}", failed.len());
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// Short tickers are the ones a search may not put among its first hits.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_names_short_tickers() {
+    for ticker in ["T", "F", "A", "GE", "X", "C", "V", "BRK-B", "SPY"] {
+        println!(
+            "LISTING {ticker}: {:?}",
+            venues().yahoo.stock_listing(ticker)
+        );
+    }
+}
+
+/// The newest bars of a timeframe as a chart asks for them.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_newest_bars() {
+    let tf =
+        Timeframe::parse(&std::env::var("DEGENVIEW_TF").unwrap_or_else(|_| "1m".into())).unwrap();
+    let bars = fetch_klines(DataSource::Yahoo, "AAPL", tf, 500).expect("bars");
+    println!("BARS {} total", bars.len());
+    for bar in bars.iter().rev().take(14).rev() {
+        println!(
+            "BAR {} o{} h{} l{} c{} v{}",
+            bar.open_time / 1000,
+            bar.open,
+            bar.high,
+            bar.low,
+            bar.close,
+            bar.volume
+        );
+    }
+}
+
+/// A heavy session: a 50 stock watchlist (one request) and eight charts of mixed timeframes, all
+/// refreshed every 5 seconds for `DEGENVIEW_SOAK_SECS`, with the charts asked in parallel as the
+/// app's workers do.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_heavy_session() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let secs: u64 = std::env::var("DEGENVIEW_SOAK_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(120);
+    let tickers = [
+        "AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX", "INTC", "SPY",
+        "QQQ", "BA", "DIS", "KO", "PEP", "WMT", "COST", "JPM", "BAC", "V", "MA", "XOM", "CVX",
+        "PFE", "MRK", "ABBV", "T", "VZ", "CSCO", "ORCL", "CRM", "ADBE", "QCOM", "TXN", "IBM",
+        "UBER", "SHOP", "PYPL", "SQ", "COIN", "MSTR", "PLTR", "SNOW", "F", "GM", "GE", "NKE",
+        "SBUX", "MCD",
+    ];
+    let requests: Vec<_> = tickers
+        .iter()
+        .map(|t| QuoteRequest::plain(DataSource::Yahoo, t))
+        .collect();
+    let charts = [
+        ("AAPL", "1m"),
+        ("MSFT", "5m"),
+        ("NVDA", "15m"),
+        ("TSLA", "1h"),
+        ("AMD", "1D"),
+        ("SPY", "3m"),
+        ("QQQ", "22m"),
+        ("META", "2h"),
+    ];
+    let started = std::time::Instant::now();
+    let (mut ok, mut failed) = (0usize, Vec::new());
+    while started.elapsed().as_secs() < secs {
+        let round = std::time::Instant::now();
+        let mut results: Vec<(String, Result<usize, String>)> = Vec::new();
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            handles.push(scope.spawn(|| {
+                (
+                    "quotes 50".to_owned(),
+                    venues()
+                        .yahoo
+                        .fetch_quotes(Market::Spot, &requests)
+                        .map(|f| f.outcome.quotes.len())
+                        .map_err(|e| format!("{:?}", e.kind)),
+                )
+            }));
+            for (ticker, tf) in charts {
+                handles.push(scope.spawn(move || {
+                    let timeframe = Timeframe::parse(tf).unwrap();
+                    let bars = fetch_klines(DataSource::Yahoo, ticker, timeframe, 300);
+                    (
+                        format!("{ticker} {tf}"),
+                        bars.map(|b| b.len()).map_err(|e| format!("{:?}", e.kind)),
+                    )
+                }));
+            }
+            for handle in handles {
+                results.push(handle.join().unwrap());
+            }
+        });
+        for (what, result) in results {
+            match result {
+                Ok(n) if n > 0 => ok += 1,
+                Ok(_) => failed.push(format!("{}s {what}: empty", started.elapsed().as_secs())),
+                Err(error) => {
+                    failed.push(format!("{}s {what}: {error}", started.elapsed().as_secs()))
+                }
+            }
+        }
+        let spent = round.elapsed();
+        if spent < std::time::Duration::from_secs(5) {
+            std::thread::sleep(std::time::Duration::from_secs(5) - spent);
+        }
+    }
+    println!("HEAVY {secs}s: {ok} ok, {} failed {failed:?}", failed.len());
+    assert!(failed.is_empty(), "{failed:?}");
 }
 
 #[test]
@@ -914,4 +1394,140 @@ fn live_oanda_answers_for_every_market_it_quotes_without_trading_it() {
         unpriced.is_empty(),
         "{unpriced:?} are quoted but not priced"
     );
+}
+
+/// `^VIX` through the app's own fetch: whatever the day, its hours and half hours open on its two
+/// runs (from 03:15 and from 09:30 New York) and nowhere outside them.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_cuts_vix_on_its_own_day() {
+    use degenview_market_core::market::session;
+    for (timeframe, minutes) in [(Timeframe::MINUTE_30, 30), (Timeframe::HOUR_1, 60)] {
+        let candles = fetch_klines(DataSource::Yahoo, "^VIX", timeframe, 200).expect("candles");
+        assert!(candles.len() > 60, "{}", candles.len());
+        for candle in &candles {
+            let day = session::local_day(candle.open_time);
+            let into = (candle.open_time - session::midnight_ms(day)) / 60_000;
+            let anchor = if into < 570 { 195 } else { 570 };
+            assert!((195..975).contains(&into), "{into}");
+            assert_eq!((into - anchor) % minutes, 0, "{timeframe} opens at {into}");
+            println!(
+                "{timeframe} {day} {:02}:{:02} o={:.2} h={:.2} l={:.2} c={:.2}",
+                into / 60,
+                into % 60,
+                candle.open,
+                candle.high,
+                candle.low,
+                candle.close
+            );
+        }
+    }
+}
+
+/// `^VIX`'s days load from any start, a weekend's included: Yahoo itself answers a 500 for a window
+/// that opens on 2024-03-10, the Sunday US daylight saving time began.
+#[test]
+#[ignore = "needs the network"]
+fn live_yahoo_serves_vix_days() {
+    let newest = fetch_klines(DataSource::Yahoo, "^VIX", Timeframe::DAY_1, 500).expect("candles");
+    // A few short of 500: Yahoo sends rows on holidays, which the index's grid leaves out.
+    assert!(newest.len() > 480, "{}", newest.len());
+    // 2024-03-10 10:00 UTC to 2024-03-20.
+    let (start, end) = (1_710_064_800_000, 1_710_892_800_000);
+    let spring = fetch_candles(&CandleRequest::between(
+        &symbol(DataSource::Yahoo, "^VIX"),
+        Timeframe::DAY_1,
+        start,
+        end,
+        100,
+    ))
+    .expect("candles");
+    // The Monday after it to the Tuesday of the week after.
+    assert_eq!(spring.len(), 7, "{spring:?}");
+}
+
+/// Yahoo's quotes are as late as `DataSource::data_delay` declares: a declared delay covers what
+/// is measured (a price alert allows that and a minute), and a market declared current is. Run it
+/// in New York hours; a failure means Yahoo changed a market's delay.
+#[test]
+#[ignore = "needs the network and an open US session"]
+fn live_yahoo_quotes_are_as_late_as_declared() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let symbols = [
+        "^RUT", "^NYA", "^OEX", "^MID", "^VIX", "^GSPC", "^NDX", "^DJI", "AAPL",
+    ];
+    let requests: Vec<_> = symbols
+        .iter()
+        .map(|symbol| QuoteRequest::plain(DataSource::Yahoo, symbol))
+        .collect();
+    let fetched = venues()
+        .yahoo
+        .fetch_quotes(Market::Spot, &requests)
+        .expect("quotes");
+    let now = crate::clock::now_ms();
+    for symbol in symbols {
+        let at = fetched.outcome.quotes[symbol].timestamp_ms.expect("a time");
+        let age = (now - at) / 1000;
+        let delay = DataSource::Yahoo
+            .data_delay(symbol)
+            .map_or(0, |delay| delay.as_secs() as i64);
+        println!("{symbol:6} age {age:4} s, declared {delay} s");
+        assert!(
+            (delay - 60..delay + 60).contains(&age),
+            "{symbol}: {age} s old"
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs the network"]
+fn live_biquote_searches_charts_and_quotes_every_kind_of_market() {
+    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use degenview_market_core::exchange::Market;
+    let biquote = &venues().biquote;
+    for (typed, id) in [
+        ("eur/usd", "EURUSD"),
+        ("gold", "XAUUSD"),
+        ("us500", "US500"),
+        ("apple", "AAPL"),
+        ("btcusdt", "BTCUSDT"),
+    ] {
+        let hits = search(biquote, typed).expect(typed);
+        assert!(hits.iter().any(|hit| hit.symbol == id), "{typed}: {hits:?}");
+        let market = symbol(DataSource::Biquote, id);
+        for length in ["1m", "30m", "1h", "4h", "1d", "1W"] {
+            let candles = biquote
+                .fetch_candles(&CandleRequest::latest(
+                    &market,
+                    Timeframe::parse(length).unwrap(),
+                    100,
+                ))
+                .expect(length);
+            assert!(!candles.is_empty(), "{id} {length}");
+            // A traded amount or a tick count: every market draws volume bars.
+            assert!(
+                candles.iter().any(|candle| candle.volume > 0.0),
+                "{id} {length}"
+            );
+            assert!(
+                candles
+                    .windows(2)
+                    .all(|pair| pair[0].open_time < pair[1].open_time),
+                "{id} {length}"
+            );
+        }
+    }
+    let asked: Vec<_> = ["EURUSD", "AAPL", "BTCUSDT", "NOSUCHMARKET"]
+        .map(|id| QuoteRequest::plain(DataSource::Biquote, id))
+        .into();
+    let first = biquote.fetch_quotes(Market::Spot, &asked).expect("quotes");
+    assert_eq!(first.outcome.quotes.len(), 3);
+    assert!(first.outcome.rejected.contains("NOSUCHMARKET"));
+    first.background.expect("closes to read").run();
+    let second = biquote.fetch_quotes(Market::Spot, &asked).expect("quotes");
+    for (id, quote) in &second.outcome.quotes {
+        assert!(quote.price > 0.0, "{id}");
+        assert!(quote.previous_day_price.is_some(), "{id}");
+    }
 }

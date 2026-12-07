@@ -170,6 +170,7 @@ pub enum McpSource {
     Oanda,
     Tradingview,
     Yahoo,
+    Biquote,
 }
 
 impl McpSource {
@@ -192,6 +193,7 @@ impl McpSource {
             Self::Oanda => DataSource::Oanda,
             Self::Tradingview => DataSource::TradingView,
             Self::Yahoo => DataSource::Yahoo,
+            Self::Biquote => DataSource::Biquote,
         }
     }
 }

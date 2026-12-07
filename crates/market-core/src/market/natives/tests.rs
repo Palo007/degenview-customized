@@ -302,9 +302,9 @@ fn tradingview_and_yahoo_fold_to_what_they_lack() {
 }
 
 #[test]
-fn only_geckoterminals_history_ends_within_a_page() {
+fn only_geckoterminals_and_biquotes_history_can_end_within_a_page() {
     for source in DataSource::ALL {
-        if source == DataSource::DexScreener {
+        if matches!(source, DataSource::DexScreener | DataSource::Biquote) {
             continue;
         }
         for text in TABLE {

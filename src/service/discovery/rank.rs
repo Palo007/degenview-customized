@@ -24,8 +24,9 @@ use degenview_market_core::market::currency::{DOLLAR_QUOTES, dollar_rank, is_dol
 use degenview_market_core::market::search_text::normalize;
 
 /// What a venue found, in the order and as many as it says: its own order stands, or the hits are
-/// ranked by what it looked for, and the first `n` kept (of each market, for a venue whose list
-/// holds spot markets and perpetuals).
+/// ranked by what it looked for, and the first `n` kept: of each kind of market, so the picker
+/// tab that lists one kind is not emptied by the others, or of each market, for a venue whose list
+/// holds spot markets and perpetuals.
 pub fn settle(found: Found) -> Vec<SearchResult> {
     let Found { hits, order, cut } = found;
     let ordered = match order {
@@ -34,7 +35,7 @@ pub fn settle(found: Found) -> Vec<SearchResult> {
     };
     match cut {
         Cut::All => ordered,
-        Cut::First(n) => ordered.into_iter().take(n).collect(),
+        Cut::First(n) => first_of_each_kind(ordered, n),
         Cut::OfEachMarket(n) => {
             let (mut spot, mut perpetual) = (0, 0);
             ordered
@@ -53,6 +54,23 @@ pub fn settle(found: Found) -> Vec<SearchResult> {
     }
 }
 
+/// The first `n` hits of each kind of market among `hits`: one kind for most venues, while biquote,
+/// Yahoo and the forex sources list indices (and biquote shares and coins) next to the rest.
+fn first_of_each_kind(hits: Vec<SearchResult>, n: usize) -> Vec<SearchResult> {
+    let mut seen = Vec::new();
+    hits.into_iter()
+        .filter(|hit| {
+            let symbol = &hit.full_symbol;
+            let kind = (
+                hit.source.biquote_class(symbol),
+                hit.source.is_index(symbol),
+            );
+            seen.push(kind);
+            seen.iter().filter(|other| **other == kind).count() <= n
+        })
+        .collect()
+}
+
 /// One provider's hits, best first. Hits that rank alike keep the provider's order.
 pub(crate) fn rank_results(results: Vec<SearchResult>, query: &str) -> Vec<SearchResult> {
     merge_ranked(vec![results], query)
@@ -62,6 +80,7 @@ pub(crate) fn rank_results(results: Vec<SearchResult>, query: &str) -> Vec<Searc
 /// which breaks ties between exchanges that list the same market.
 pub fn merge_ranked(groups: Vec<Vec<SearchResult>>, query: &str) -> Vec<SearchResult> {
     let needle = normalize(query);
+
     let mut keyed: Vec<(Key, SearchResult)> = groups
         .into_iter()
         .enumerate()
@@ -107,6 +126,7 @@ impl Key {
     }
 }
 
+
 /// What most of an exchange's markets are priced in.
 fn is_home_quote(source: DataSource, quote: &str) -> bool {
     let home = match source {
@@ -138,6 +158,19 @@ fn quote_order(result: &SearchResult) -> usize {
     }
 }
 
+/// Whether `needle` is one of the tickers people know the index, future or currency pair `result`
+/// is by.
+fn is_index_ticker(result: &SearchResult, needle: &str) -> bool {
+    result
+        .source
+        .index(&result.full_symbol)
+        .is_some_and(|index| index.is_ticker(needle))
+        || result
+            .source
+            .contract(&result.full_symbol)
+            .is_some_and(|contract| contract.is_ticker(needle))
+}
+
 fn tier(result: &SearchResult, needle: &str) -> u8 {
     let ticker = normalize(result.ticker());
     let base = normalize(&result.base_asset());
@@ -153,7 +186,11 @@ fn tier(result: &SearchResult, needle: &str) -> u8 {
         .as_deref()
         .is_none_or(|quote| is_dollar_quote(quote) || is_home_quote(result.source, quote));
 
-    if pair == needle || ticker == needle || (base == needle && main) {
+    if pair == needle
+        || ticker == needle
+        || (base == needle && main)
+        || is_index_ticker(result, needle)
+    {
         0
     } else if main && needle.starts_with(&base) && pair.starts_with(needle) {
         1
@@ -393,6 +430,27 @@ mod tests {
     }
 
     #[test]
+    fn the_cut_counts_each_kind_of_market_a_tab_lists_on_its_own() {
+        let biquote = |symbol: &str| SearchResult::new(DataSource::Biquote, symbol, symbol);
+        let hits = vec![
+            biquote("EURUSD"),
+            biquote("GBPUSD"),
+            biquote("AUDUSD"),
+            biquote("DXY"),
+            biquote("BTCUSD"),
+        ];
+        let kept = Found {
+            cut: Cut::First(2),
+            ..Found::answered(hits)
+        };
+        // The currencies fill their two; the index and the coin are not crowded out by them.
+        assert_eq!(
+            symbols(&settle(kept)),
+            ["EURUSD", "GBPUSD", "DXY", "BTCUSD"]
+        );
+    }
+
+    #[test]
     fn each_market_keeps_its_own_best_before_they_are_ranked_together() {
         let perp = |base: &str, quote: &str| {
             let symbol = format!("{base}{quote}.P");
@@ -410,4 +468,5 @@ mod tests {
         let results = settle(Found::ranked(hits, "btc", Cut::OfEachMarket(1)));
         assert_eq!(symbols(&results), ["BTCUSDT", "BTCUSDT.P"]);
     }
+
 }

@@ -1,115 +1,223 @@
-//! Yahoo's prices for a watchlist. Yahoo has no batch quote call without a key, so each market is
-//! one chart request (five daily bars), asked one after the other; a round is a handful of markets
-//! (`batch_size`).
+//! Prices for a watchlist: `v7/finance/quote?symbols=A,B,…` answers every symbol it knows in one
+//! request (an unknown one is left out) with the regular session's price and previous close and,
+//! while that session is shut, the pre or post market price. Needs the crumb. Adapted from
+//! yfinance-rs (MIT), see `NOTICE.md`.
 
-use super::{BASE_URL, SOURCE, Yahoo};
-use crate::error::{ErrorKind, ProviderError};
-use crate::ports::http;
-use crate::url::encode_component;
+use super::Yahoo;
+use super::auth::Auth;
+use super::wire::price as clean;
+use super::wire::{LIST_STATUSES, QUOTE_URL, is_charted, is_symbol, json};
+use crate::error::ProviderError;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
+use crate::venue::ticker::number as raw_number;
 use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use degenview_market_core::market::quote::{
+    ExtendedQuote, ExtendedSession, SourceQuote, VolumeKind,
+};
+use degenview_market_core::market::session;
+use degenview_market_core::{DataSource, Timeframe};
 use serde_json::Value;
-
-/// A day in milliseconds: the farthest a daily bar's start lies from the quote of its session.
-const DAY_MS: i64 = 86_400_000;
-
-/// One request per market: a round stays short.
-const BATCH: usize = 10;
+use std::collections::{HashMap, HashSet};
 
 impl QuoteSource for Yahoo {
     fn batch_size(&self, _: Market) -> usize {
-        BATCH
+        50
     }
 
     fn fetch_quotes(&self, _: Market, requests: &[QuoteRequest]) -> Result<Fetched, ProviderError> {
-        let mut outcome = Outcome::default();
-        let mut stopped: Option<ProviderError> = None;
-        for request in requests {
-            let name = request.symbol.as_str().to_owned();
-            if let Some(failure) = &stopped {
-                outcome.failed.push((vec![name], failure.clone()));
-                continue;
-            }
-            let url = format!(
-                "{BASE_URL}/v8/finance/chart/{}?interval=1d&range=5d",
-                encode_component(request.symbol.as_str().trim())
-            );
-            match self.get(&url) {
-                Ok(body) => match parse_chart_quote(&body) {
-                    Some(quote) => {
-                        outcome.quotes.insert(name, quote);
-                    }
-                    None => {
-                        outcome.rejected.insert(name);
-                    }
-                },
-                Err(http::Error::Status(404)) => {
-                    outcome.rejected.insert(name);
-                }
-                Err(http::Error::Status(429 | 418)) => {
-                    let failure = ProviderError::new(SOURCE, ErrorKind::RateLimited);
-                    stopped = Some(failure.clone());
-                    outcome.failed.push((vec![name], failure));
-                }
-                Err(error) => outcome
-                    .failed
-                    .push((vec![name], ProviderError::http(SOURCE, error))),
-            }
+        let symbols: Vec<String> = requests
+            .iter()
+            .map(|request| request.symbol.as_str())
+            .filter(|symbol| is_symbol(symbol))
+            .map(crate::url::encode_component)
+            .collect();
+        if symbols.is_empty() {
+            return Ok(Fetched::default());
         }
-        Ok(outcome.into())
+        let url = format!("{QUOTE_URL}?symbols={}", symbols.join(","));
+        let body = self.send(&url, Auth::Crumb, LIST_STATUSES)?;
+        let (quotes, rejected) = parse(&body, self.clock.now_ms())?;
+        Ok(Outcome {
+            quotes,
+            rejected,
+            ..Outcome::default()
+        }
+        .into())
     }
 }
 
-/// The price and the previous close of a `v8/finance/chart` answer for a 5-day daily range. The
-/// price is `regularMarketPrice`; the previous close is the daily close before the session that
-/// price belongs to (`chartPreviousClose` is the close before the whole range, which is wrong).
-pub(super) fn parse_chart_quote(body: &str) -> Option<SourceQuote> {
-    let value: Value = serde_json::from_str(body).ok()?;
-    let result = value.pointer("/chart/result/0")?;
-    let meta = result.get("meta")?;
-    let price = meta
-        .get("regularMarketPrice")?
-        .as_f64()
-        .filter(|price| price.is_finite() && *price > 0.0)?;
-    let quote_ms = meta
-        .get("regularMarketTime")
-        .and_then(Value::as_i64)
-        .map(|seconds| seconds * 1_000);
-    let times: Vec<i64> = result
-        .get("timestamp")
+/// `{"quoteResponse":{"result":[{"symbol","regularMarketPrice","regularMarketPreviousClose",…}]}}`,
+/// keyed by the symbol as Yahoo writes it, in capitals.
+/// A symbol that is neither a listed index, future or currency pair nor a US stock or ETF priced in
+/// dollars (`VOD.L` is a London share priced in pence) is left out of the prices and named among the
+/// ones refused.
+fn parse(
+    body: &str,
+    now_ms: i64,
+) -> Result<(HashMap<String, SourceQuote>, HashSet<String>), ProviderError> {
+    let value = json(body)?;
+    let results = value
+        .pointer("/quoteResponse/result")
         .and_then(Value::as_array)
-        .map(|times| times.iter().filter_map(Value::as_i64).collect())
-        .unwrap_or_default();
-    let closes: Vec<Option<f64>> = result
-        .pointer("/indicators/quote/0/close")
-        .and_then(Value::as_array)
-        .map(|closes| closes.iter().map(Value::as_f64).collect())
-        .unwrap_or_default();
-    // Daily bars with a close, oldest first.
-    let bars: Vec<(i64, f64)> = times
-        .iter()
-        .zip(&closes)
-        .filter_map(|(time, close)| Some((time * 1_000, (*close)?)))
-        .collect();
-    let previous = match (bars.last(), quote_ms) {
-        // The last bar is the session of the price: the close before it is the one before.
-        (Some((start, _)), Some(quote)) if quote - start < DAY_MS => {
-            bars.len().checked_sub(2).map(|index| bars[index].1)
+        .ok_or_else(|| ProviderError::malformed(DataSource::Yahoo, "no quote result"))?;
+    let mut quotes = HashMap::new();
+    let mut rejected = HashSet::new();
+    for entry in results {
+        let Some(symbol) = entry.get("symbol").and_then(Value::as_str) else {
+            continue;
+        };
+        let text = |name: &str| entry.get(name).and_then(Value::as_str);
+        if !is_charted(
+            symbol,
+            text("exchange"),
+            text("quoteType"),
+            text("currency"),
+        ) {
+            rejected.insert(symbol.to_uppercase());
+            continue;
         }
-        (Some((_, close)), _) => Some(*close),
-        (None, _) => meta.get("chartPreviousClose").and_then(Value::as_f64),
+        let Some(price) =
+            number(symbol, entry.get("regularMarketPrice")).filter(|price| *price > 0.0)
+        else {
+            continue;
+        };
+        let volume = raw_number(entry.get("regularMarketVolume"))
+            // A day's figure, as a daily bar's.
+            .filter(|_| DataSource::Yahoo.provides_volume(symbol, Timeframe::DAY_1));
+        quotes.insert(
+            symbol.to_uppercase(),
+            SourceQuote {
+                price,
+                previous_day_price: number(symbol, entry.get("regularMarketPreviousClose"))
+                    .filter(|close| *close > 0.0),
+                volume_24h: volume,
+                volume_kind: volume.map(|_| VolumeKind::Shares),
+                timestamp_ms: seconds(entry.get("regularMarketTime")),
+                // Only a stock has a pre and post market.
+                extended: (DataSource::Yahoo.is_stock(symbol) && !session::is_trading(now_ms))
+                    .then(|| extended_quote(symbol, entry, price))
+                    .flatten(),
+                market_closed: false,
+            },
+        );
     }
-    .filter(|close| close.is_finite() && *close > 0.0);
-    Some(SourceQuote {
-        price,
-        previous_day_price: previous,
-        volume_24h: meta
-            .get("regularMarketVolume")
-            .and_then(Value::as_f64)
-            .filter(|volume| *volume >= 0.0),
-        volume_kind: Some(VolumeKind::Shares),
-        timestamp_ms: quote_ms,
-        ..SourceQuote::default()
+    Ok((quotes, rejected))
+}
+
+/// A price of `symbol`'s entry, as traded (see `wire::price`).
+fn number(symbol: &str, value: Option<&Value>) -> Option<f64> {
+    raw_number(value).map(|value| clean(symbol, value))
+}
+
+fn seconds(value: Option<&Value>) -> Option<i64> {
+    Some(value?.as_i64()? * 1000)
+}
+
+/// The pre or post market price of an entry, while it belongs to the break after the regular
+/// session `regular_close` is the close of: the price whose time falls in the extended session it
+/// is named for. Yahoo leaves a stale one in the entry through the next regular session.
+fn extended_quote(symbol: &str, entry: &Value, regular_close: f64) -> Option<ExtendedQuote> {
+    let regular_ms = seconds(entry.get("regularMarketTime"))?;
+    let (price, timestamp_ms, named) = [
+        ("postMarketPrice", "postMarketTime", ExtendedSession::Post),
+        ("preMarketPrice", "preMarketTime", ExtendedSession::Pre),
+    ]
+    .into_iter()
+    .filter_map(|(price, time, named)| {
+        Some((
+            number(symbol, entry.get(price)).filter(|price| *price > 0.0)?,
+            seconds(entry.get(time))?,
+            named,
+        ))
     })
+    .filter(|&(_, timestamp, named)| {
+        timestamp >= regular_ms && session::extended_session(timestamp) == Some(named)
+    })
+    .max_by_key(|&(_, timestamp, _)| timestamp)?;
+    Some(ExtendedQuote {
+        session: named,
+        price,
+        timestamp_ms,
+        regular_close,
+        previous_close: number(symbol, entry.get("regularMarketPreviousClose"))
+            .filter(|close| *close > 0.0),
+        regular_close_ms: session::close_ms(session::local_day(regular_ms)),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ports::fakes::Rig;
+    use crate::yahoo::tests::{QUOTES_AFTER_HOURS, venue};
+
+    // 2026-11-16 12:00 UTC is 07:00 in New York: the session is shut.
+    const SHUT: i64 = 1_794_830_400_000;
+    // 2026-11-16 15:00 UTC is 10:00 in New York: it is open.
+    const OPEN: i64 = SHUT + 3 * 3_600_000;
+
+    #[test]
+    fn a_price_comes_with_its_previous_close_and_volume_and_an_unknown_symbol_is_left_out() {
+        let (quotes, rejected) = parse(QUOTES_AFTER_HOURS, OPEN).expect("quotes");
+        assert!(rejected.is_empty());
+        assert_eq!(quotes.len(), 1);
+        let aapl = &quotes["AAPL"];
+        assert_eq!(aapl.price, 190.5);
+        assert_eq!(aapl.previous_day_price, Some(188.0));
+        assert_eq!(aapl.volume_24h, Some(1_000_000.0));
+        assert_eq!(aapl.volume_kind, Some(VolumeKind::Shares));
+        // The market is open: Yahoo's extended price belongs to a break that is over.
+        assert_eq!(aapl.extended, None);
+    }
+
+    #[test]
+    fn a_listed_index_is_priced_with_no_pre_or_post_market() {
+        let body = r#"{"quoteResponse":{"result":[{"symbol":"^RUT","exchange":"WCB",
+        "quoteType":"INDEX","currency":"USD","regularMarketPrice":2778.697021484375,
+        "regularMarketPreviousClose":2766.06,"regularMarketVolume":5674420000,
+        "regularMarketTime":1794603600,"preMarketPrice":2800.0,"preMarketTime":1794826800}]}}"#;
+        let (quotes, rejected) = parse(body, SHUT).expect("quotes");
+        assert!(rejected.is_empty());
+        let rut = &quotes["^RUT"];
+        assert_eq!(rut.price, 2778.7);
+        assert_eq!(rut.volume_24h, None);
+        assert_eq!(rut.extended, None);
+    }
+
+    #[test]
+    fn a_shut_market_shows_the_extended_price_of_the_break_it_was_traded_in() {
+        let (quotes, _) = parse(QUOTES_AFTER_HOURS, SHUT).expect("quotes");
+        let extended = quotes["AAPL"].extended.expect("extended");
+        assert_eq!(extended.session, ExtendedSession::Pre);
+        assert_eq!(extended.price, 192.0);
+        assert_eq!(extended.regular_close, 190.5);
+        assert_eq!(extended.previous_close, Some(188.0));
+    }
+
+    #[test]
+    fn a_batch_is_one_request_naming_every_symbol_and_asking_for_the_crumb() {
+        let rig = Rig::new();
+        rig.http.on_raw("/v7/finance/quote?", 401, "", &[]);
+        rig.http
+            .on_raw("fc.yahoo.com", 404, "", &["A3=cookie; Path=/"]);
+        rig.http.on("getcrumb", "crumb1");
+        rig.http.on("/v7/finance/quote?", QUOTES_AFTER_HOURS);
+        let requests = [
+            QuoteRequest::plain(DataSource::Yahoo, "aapl"),
+            QuoteRequest::plain(DataSource::Yahoo, "BRK-B"),
+        ];
+        let fetched = venue(&rig)
+            .fetch_quotes(Market::Spot, &requests)
+            .expect("quotes");
+        assert_eq!(fetched.outcome.quotes.len(), 1);
+        let urls = rig.http.urls();
+        assert_eq!(
+            urls[0],
+            "https://query1.finance.yahoo.com/v7/finance/quote?symbols=AAPL,BRK-B"
+        );
+        assert_eq!(
+            urls.last().unwrap(),
+            "https://query1.finance.yahoo.com/v7/finance/quote?symbols=AAPL,BRK-B&crumb=crumb1"
+        );
+    }
 }

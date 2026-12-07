@@ -55,9 +55,7 @@ pub fn read(name: &str, context: &MarketContext) -> Option<RuntimeValue> {
                 .unwrap_or(RuntimeValue::Na),
         ),
         "syminfo.timezone" => Some(RuntimeValue::String(
-            MarketSessions::for_kind(&context.symbol.kind)
-                .zone()
-                .to_owned(),
+            MarketSessions::of(context.symbol).zone().to_owned(),
         )),
         "syminfo.session" => Some(RuntimeValue::String(
             match context.symbol.session_mode {
@@ -129,7 +127,7 @@ fn session_flag(name: &str, context: &MarketContext) -> bool {
     let sessions = match &context.symbol.sessions {
         Some(reported) => reported,
         None => {
-            fallback = MarketSessions::for_kind(&context.symbol.kind);
+            fallback = MarketSessions::of(context.symbol);
             &fallback
         }
     };

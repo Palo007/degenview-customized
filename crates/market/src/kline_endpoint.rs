@@ -16,6 +16,9 @@ pub(crate) trait KlineEndpoint {
     const SOURCE: DataSource;
     /// How the endpoint's history is paged.
     const PAGING: Paging;
+    /// Whether the exchange keeps a rolling window (the newest rows only), so a short page does not
+    /// say when the market began: the oldest candle folded from it may be a fragment.
+    const ROLLING: bool = false;
 
     /// Up to `limit` candles of length `base`, oldest first: the newest ones when `before` is
     /// `None`, otherwise those that open before it (exclusive, in milliseconds), however the
@@ -75,7 +78,10 @@ fn latest<E: KlineEndpoint>(
         return page_back(endpoint, id, plan, 0, now_ms + 1, limit);
     }
     let rows = endpoint.page(id, plan.base(), requested, None)?;
-    Ok(plan.shape(rows, requested, limit))
+    Ok(match whole_from::<E>(&rows, 0) {
+        Some(since) => plan.shape_since(rows, requested, since, limit),
+        None => plan.shape(rows, requested, limit),
+    })
 }
 
 /// The newest `max` candles of `timeframe` that open in `[start_ms, end_ms)`, oldest first.
@@ -119,7 +125,17 @@ fn page_back<E: KlineEndpoint>(
         }
         endpoint.page(id, base, wanted, Some(after))
     })?;
-    Ok(plan.shape_since(candles, requested, start_ms, max))
+    let since = whole_from::<E>(&candles, start_ms).unwrap_or(start_ms);
+    Ok(plan.shape_since(candles, requested, since, max))
+}
+
+/// For an exchange that keeps a rolling window, where what it answered is whole from: nothing says
+/// there were no candles before the first, so a fold that begins before it is a fragment.
+fn whole_from<E: KlineEndpoint>(candles: &[Kline], start_ms: i64) -> Option<i64> {
+    E::ROLLING
+        .then(|| candles.first())
+        .flatten()
+        .map(|first| first.open_time.max(start_ms))
 }
 
 #[cfg(test)]

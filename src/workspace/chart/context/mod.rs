@@ -445,7 +445,7 @@ impl ChartWorkspace {
             scale_mode: chart.scale_mode,
             bar_countdown: appearance.canvas.bar_countdown,
             bar_countdown_eligible: chart::countdown::eligible(
-                appearance.style.effective_type(chart.source),
+                chart.chart.effective_chart_type(chart.source),
                 chart.source,
             ),
             positions_hidden: lines_offered.then(|| self.trade.lines_hidden()),
@@ -1532,7 +1532,10 @@ impl ChartWorkspace {
         };
         let timeframe = self.charts[index].timeframe_in(self.shared_timeframe);
         let title = format!("{} {}", self.charts[index].symbol, timeframe.label());
-        let hours = session_stats::MarketHours::for_source(self.charts[index].source);
+        let hours = session_stats::MarketHours::for_market(
+            self.charts[index].source,
+            &self.charts[index].symbol,
+        );
         let bar_ms = timeframe.nominal_ms();
         // The chart data borrows the workspace, so the panel's state is lent out for the frame.
         let mut state = std::mem::take(&mut self.context.stats);

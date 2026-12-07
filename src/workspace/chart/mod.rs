@@ -5,6 +5,7 @@ pub(in crate::workspace) mod context;
 mod drawing_sets;
 pub(in crate::workspace) mod extended;
 pub(in crate::workspace) mod live;
+pub(in crate::workspace) mod market_state;
 pub(in crate::workspace) mod settings;
 pub(in crate::workspace) mod snapshot;
 pub(in crate::workspace) mod symbol_picker;
@@ -84,6 +85,9 @@ pub(super) struct Chart {
     /// The timeframe the candles held were fetched for. A timeframe chosen since is not theirs
     /// until its answer arrives, and nothing counts down a bar of a length the candles are not.
     data_timeframe: Option<Timeframe>,
+    /// Whether the provider's latest quote says the market is trading, asked for the sources
+    /// whose countdown needs it ([`market_state`]).
+    said_open: bool,
     /// The newest bar the live feed delivered: a refresh begun before it keeps it.
     pub(super) live: Option<LiveMark>,
     /// The live klines of the bucket forming, when the timeframe is folded from finer ones.
@@ -204,6 +208,7 @@ impl Chart {
             last_paper_quote: None,
             last_data_ms: None,
             data_timeframe: None,
+            said_open: false,
             live: None,
             live_fold: LiveFold::default(),
             pm_series: Vec::new(),
@@ -273,7 +278,8 @@ impl Chart {
             | DataSource::Oanda
             | DataSource::Tiingo
             | DataSource::TradingView
-            | DataSource::Yahoo => self.source.display_symbol(&self.symbol),
+            | DataSource::Yahoo
+            | DataSource::Biquote => self.source.display_symbol(&self.symbol),
             DataSource::Hyperliquid if !self.source.is_opaque(&self.symbol) => {
                 self.source.display_symbol(&self.symbol)
             }
@@ -481,6 +487,8 @@ impl Chart {
         let symbol = self.symbol.clone();
         let source = self.source;
         let mode = self.session;
+        self.chart
+            .set_market_volume(source.provides_volume(&symbol, timeframe));
         let choices = self.pm_series.clone();
         let repaint = ctx.clone();
 
@@ -528,7 +536,7 @@ impl Chart {
                 cadence
             };
         }
-        if self.source.bars_are_settled(now_ms) {
+        if self.source.bars_are_settled(&self.symbol, now_ms) {
             cadence.max(SETTLED_POLL)
         } else {
             cadence
@@ -580,7 +588,7 @@ impl Chart {
             return None;
         }
         Countdown::resolve(&CountdownInput {
-            chart_type: appearance.style.effective_type(self.source),
+            chart_type: self.chart.effective_chart_type(self.source),
             source: self.source,
             timeframe,
             newest: self.candles.last(),
@@ -594,6 +602,7 @@ impl Chart {
                 .sessions
                 .as_ref()
                 .filter(|_| self.effective_session(timeframe) == SessionMode::Regular),
+            said_open: self.said_open,
         })
     }
 
@@ -633,6 +642,8 @@ impl Chart {
         // US equities six and a half hours of five days in seven, currencies five days in seven.
         let (trading, clock) = match self.source.market_grid(&self.symbol) {
             Grid::UsEquities if timeframe.is_intraday() => (13 * 5, 48 * 7),
+            // `^VIX` trades thirteen hours of its five days.
+            Grid::CboeFull if timeframe.is_intraday() => (13 * 5, 24 * 7),
             Grid::Utc => (1, 1),
             _ => (5, 7),
         };

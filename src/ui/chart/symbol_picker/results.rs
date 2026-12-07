@@ -160,7 +160,13 @@ impl SymbolPicker {
     fn shows_header(&self) -> bool {
         matches!(
             self.scope,
-            Scope::All | Scope::Stocks | Scope::Crypto | Scope::Forex | Scope::Watchlists
+            Scope::All
+                | Scope::Stocks
+                | Scope::Indices
+                | Scope::Crypto
+                | Scope::Forex
+                | Scope::Futures
+                | Scope::Watchlists
         )
     }
 
@@ -245,7 +251,13 @@ impl SymbolPicker {
                 );
                 return;
             }
-            Scope::All | Scope::Stocks | Scope::Crypto | Scope::Forex | Scope::Predictions => {}
+            Scope::All
+            | Scope::Stocks
+            | Scope::Indices
+            | Scope::Crypto
+            | Scope::Forex
+            | Scope::Futures
+            | Scope::Predictions => {}
         }
         if self.scope.venues().is_empty() {
             widgets::no_results(
@@ -262,6 +274,13 @@ impl SymbolPicker {
                     venue = lookup::short_name(venue),
                     tab = self.scope.title()
                 ),
+            );
+        } else if empty_query && self.scope == Scope::Indices {
+            // Reached with a venue that has no list of its own to show before it is asked.
+            widgets::no_results(
+                ui,
+                tr!("Search indices"),
+                tr!("Type an index name or ticker: US500, DE30, JP225."),
             );
         } else if empty_query {
             widgets::no_results(

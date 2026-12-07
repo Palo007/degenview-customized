@@ -249,6 +249,7 @@ pub fn source_slug(source: DataSource) -> &'static str {
         DataSource::Alpaca => "alpaca",
         DataSource::Oanda => "oanda",
         DataSource::Tiingo => "tiingo",
+        DataSource::Biquote => "biquote",
         DataSource::Polymarket => "polymarket",
         DataSource::Kalshi => "kalshi",
         DataSource::CoinMarketCap => "coinmarketcap",
@@ -812,7 +813,10 @@ pub fn session_statistics(
         instrument: data.instrument.key(),
         timeframe: data.timeframe.label(),
         bar_ms: data.timeframe.nominal_ms(),
-        hours: crate::model::session_stats::MarketHours::for_source(data.instrument.source),
+        hours: crate::model::session_stats::MarketHours::for_market(
+            data.instrument.source,
+            &data.instrument.symbol,
+        ),
     };
     crate::mcp::session_stats::session_stats(&meta, data.candles, query)
 }

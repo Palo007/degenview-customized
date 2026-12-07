@@ -8,9 +8,10 @@ use degenview_market_core::DataSource;
 use degenview_market_core::market::asset_name::{
     AssetNames, company_name, currency_name, sanitize,
 };
-use degenview_market_core::market::well_known;
+use degenview_market_core::market::{contract, index, well_known};
 use std::collections::HashMap;
 use std::sync::Arc;
+
 
 /// Asset names by upper-case ticker, as the exchanges that publish them list their markets.
 pub type Listed = HashMap<String, String>;
@@ -80,12 +81,22 @@ impl Directory {
                 base: result
                     .company()
                     .map(company_name)
-                    .or_else(|| well_known::company(result.ticker()).map(str::to_owned)),
+                    .or_else(|| well_known::company(result.ticker()).map(str::to_owned))
+                    .or_else(|| {
+                        let index = result.source.index(&result.full_symbol)?;
+                        Some(index.name.to_owned())
+                    })
+                    .or_else(|| {
+                        let contract = result.source.contract(&result.full_symbol)?;
+                        Some(contract.name.to_owned())
+                    }),
                 quote: None,
             },
-            // Oanda's and Tiingo's own name describes the whole instrument ("Germany 30", "Gold").
-            DataSource::Oanda | DataSource::Tiingo if own.base.is_some() => own,
-            DataSource::Oanda | DataSource::Tiingo => AssetNames {
+            // The forex sources' own names describe the whole instrument ("Germany 30", "Gold").
+            DataSource::Oanda | DataSource::Tiingo | DataSource::Biquote if own.base.is_some() => {
+                own
+            }
+            DataSource::Oanda | DataSource::Tiingo | DataSource::Biquote => AssetNames {
                 base: currency_name(&base).map(str::to_owned),
                 quote: quote
                     .and_then(|quote| currency_name(&quote))

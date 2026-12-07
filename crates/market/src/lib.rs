@@ -10,6 +10,7 @@
 mod alpaca;
 mod app_feed;
 mod binance;
+mod biquote;
 mod bitget;
 mod bitvavo;
 mod bybit;

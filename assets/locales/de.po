@@ -83,6 +83,10 @@ msgstr "Der auf diesem Computer gespeicherte Kursverlauf konnte nicht gelesen od
 msgid "Tiingo instruments are written like EURUSD or XAUUSD"
 msgstr "Tiingo-Instrumente werden zum Beispiel als EURUSD oder XAUUSD geschrieben"
 
+#: src/model/watchlist/text.rs
+msgid "biquote markets are written like EURUSD, US500 or AAPL"
+msgstr "biquote-Märkte werden zum Beispiel als EURUSD, US500 oder AAPL geschrieben"
+
 #: src/model/editor_theme/codec/mod.rs
 msgid "\"fontFamily\" is not a usable font name."
 msgstr "„fontFamily“ ist kein verwendbarer Schriftname."
@@ -4278,6 +4282,10 @@ msgstr "Krypto und Aktien, die du zu einer Watchlist hinzufügst, erscheinen hie
 msgid "Crypto exchanges"
 msgstr "Kryptobörsen"
 
+#: src/ui/chart/symbol_picker/dashboards.rs
+msgid "Crypto sentiment"
+msgstr "Krypto-Stimmung"
+
 #: src/ui/alert/editor.rs src/ui/paper/account_sheet.rs
 msgid "Currency"
 msgstr "Währung"
@@ -6123,8 +6131,8 @@ msgid "Filter by portfolio"
 msgstr "Nach Portfolio filtern"
 
 #: src/ui/chart/symbol_picker/search.rs
-msgid "Filter indices and portfolio views"
-msgstr "Indizes und Portfolio-Ansichten filtern"
+msgid "Filter sentiment charts and portfolio views"
+msgstr "Stimmungs-Charts und Portfolio-Ansichten filtern"
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Filter levels"
@@ -7304,6 +7312,10 @@ msgstr "Indikatoren: zum fokussierten Chart hinzufügen"
 msgid "Indicators: this chart takes none"
 msgstr "Indikatoren: Dieser Chart unterstützt keine"
 
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Indices"
+msgstr "Indizes"
+
 #: src/model/drawings/style.rs
 msgid "Infinity"
 msgstr "Unendlich"
@@ -8017,6 +8029,10 @@ msgid "Line {line}: the price is not a number of zero or more."
 msgstr "Zeile {line}: Der Preis ist keine Zahl ab null."
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: this market can't be held in a portfolio."
+msgstr "Zeile {line}: Dieser Markt kann nicht in einem Portfolio gehalten werden."
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: total value differs from price × amount."
 msgstr "Zeile {line}: Der Gesamtwert weicht von Preis × Menge ab."
 
@@ -8515,10 +8531,6 @@ msgstr "Markt geschlossen"
 #: src/ui/settings/network/mod.rs
 msgid "Market data, live price feeds, updates, link previews, webhooks, AI requests, chart sharing and live trading."
 msgstr "Marktdaten, Live-Preisfeeds, Updates, Link-Vorschauen, Webhooks, KI-Anfragen, das Teilen von Charts und Live-Trading."
-
-#: src/ui/chart/symbol_picker/dashboards.rs
-msgid "Market indices"
-msgstr "Marktindizes"
 
 #: src/ui/chart/symbol_picker/detail.rs
 msgid "Market open"
@@ -9657,6 +9669,10 @@ msgstr "Keine Session. Schreibe sie als 0930-1600, mit Tagen nach einem Doppelpu
 #: src/ui/settings/brokers.rs
 msgid "Not allowed"
 msgstr "Nicht erlaubt"
+
+#: src/model/watchlist/text.rs
+msgid "Not an index DegenView charts"
+msgstr "Kein Index, den DegenView darstellt"
 
 #: src/pine_studio/ai/host.rs
 msgid "Not applied automatically: {reason}"
@@ -10968,6 +10984,10 @@ msgstr "Punkt auf der Spirale"
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Point {number}"
 msgstr "Punkt {number}"
+
+#: src/model/alert/unit/mod.rs
+msgid "Points"
+msgstr "Punkte"
 
 #: src/model/drawings/tool.rs
 msgid "Polyline"
@@ -15783,6 +15803,15 @@ msgstr "Dieser Schlüssel kann Geld bewegen. DegenView bewegt niemals Geld und b
 msgid "This key can view but not trade."
 msgstr "Dieser Schlüssel erlaubt nur Ansehen, nicht Handeln."
 
+#: src/model/portfolio/mod.rs
+msgid "This market can't be held in a portfolio."
+msgstr "Dieser Markt kann nicht in einem Portfolio gehalten werden."
+
+#: src/model/chart/kind.rs
+#: src/ui/chart/settings/indicators.rs
+msgid "This market has no volume at this timeframe"
+msgstr "Dieser Markt hat in diesem Zeitrahmen kein Volumen"
+
 #: src/ui/settings/brokers.rs
 msgid "This key can view but not trade. You can watch balances and orders; to place orders, create a key with the Trade permission."
 msgstr "Dieser Schlüssel erlaubt Ansehen, aber kein Handeln. Du kannst Guthaben und Orders verfolgen; um Orders aufzugeben, erstelle einen Schlüssel mit der Berechtigung „Trade“."
@@ -16378,6 +16407,18 @@ msgstr "Typografie"
 #: src/model/alert/mod.rs src/model/portfolio/mod.rs
 msgid "US Dollar"
 msgstr "US-Dollar"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Search indices"
+msgstr "Indizes suchen"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Type an index name or ticker: US500, DE30, JP225."
+msgstr "Gib einen Indexnamen oder Ticker ein: US500, DE30, JP225."
+
+#: src/ui/chart/symbol_picker/mod.rs
+msgid "US indices"
+msgstr "US-Indizes"
 
 #: src/model/session_stats/mod.rs
 msgid "US regular hours"

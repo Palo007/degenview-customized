@@ -107,6 +107,10 @@ msgstr "Не удалось прочитать или записать исто�
 msgid "Tiingo instruments are written like EURUSD or XAUUSD"
 msgstr "Инструменты Tiingo записываются, например, как EURUSD или XAUUSD"
 
+#: src/model/watchlist/text.rs
+msgid "biquote markets are written like EURUSD, US500 or AAPL"
+msgstr "Рынки biquote записываются как EURUSD, US500 или AAPL"
+
 #: src/model/editor_theme/codec/mod.rs
 msgid "\"fontFamily\" is not a usable font name."
 msgstr "«fontFamily» не является подходящим названием шрифта."
@@ -4592,6 +4596,10 @@ msgstr ""
 msgid "Crypto exchanges"
 msgstr "Криптобиржи"
 
+#: src/ui/chart/symbol_picker/dashboards.rs
+msgid "Crypto sentiment"
+msgstr "Настроения крипторынка"
+
 #: src/ui/alert/editor.rs src/ui/paper/account_sheet.rs
 msgid "Currency"
 msgstr "Валюта"
@@ -6560,8 +6568,8 @@ msgid "Filter by portfolio"
 msgstr "Фильтр по портфелям"
 
 #: src/ui/chart/symbol_picker/search.rs
-msgid "Filter indices and portfolio views"
-msgstr "Фильтр индексов и портфелей"
+msgid "Filter sentiment charts and portfolio views"
+msgstr "Фильтр графиков настроений и видов портфеля"
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Filter levels"
@@ -7856,6 +7864,10 @@ msgstr "Индикаторы: добавить на активный графи�
 msgid "Indicators: this chart takes none"
 msgstr "Индикаторы: не поддерживаются на этом графике"
 
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Indices"
+msgstr "Индексы"
+
 #: src/model/drawings/style.rs
 msgid "Infinity"
 msgstr "Бесконечность"
@@ -8630,6 +8642,10 @@ msgid "Line {line}: the price is not a number of zero or more."
 msgstr "Строка {line}: цена не является числом больше или равным нулю."
 
 #: src/model/portfolio/csv.rs
+msgid "Line {line}: this market can't be held in a portfolio."
+msgstr "Строка {line}: этот рынок нельзя держать в портфеле."
+
+#: src/model/portfolio/csv.rs
 msgid "Line {line}: total value differs from price × amount."
 msgstr ""
 "Строка {line}: общая сумма отличается от произведения цены на количество."
@@ -9150,10 +9166,6 @@ msgid ""
 msgstr ""
 "Рыночные данные, котировки в реальном времени, обновления, предпросмотр "
 "ссылок, вебхуки, запросы AI, снимки графиков и торговля."
-
-#: src/ui/chart/symbol_picker/dashboards.rs
-msgid "Market indices"
-msgstr "Рыночные индексы"
 
 #: src/ui/chart/symbol_picker/detail.rs
 msgid "Market open"
@@ -10352,6 +10364,10 @@ msgstr ""
 #: src/ui/settings/brokers.rs
 msgid "Not allowed"
 msgstr "Запрещено"
+
+#: src/model/watchlist/text.rs
+msgid "Not an index DegenView charts"
+msgstr "Этот индекс DegenView не отображает"
 
 #: src/pine_studio/ai/host.rs
 msgid "Not applied automatically: {reason}"
@@ -11757,6 +11773,10 @@ msgstr "Точка на спирали"
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Point {number}"
 msgstr "Точка {number}"
+
+#: src/model/alert/unit/mod.rs
+msgid "Points"
+msgstr "Пункты"
 
 #: src/model/drawings/tool.rs
 msgid "Polyline"
@@ -16957,6 +16977,15 @@ msgstr ""
 msgid "This key can view but not trade."
 msgstr "Этот ключ позволяет только просматривать, но не торговать."
 
+#: src/model/portfolio/mod.rs
+msgid "This market can't be held in a portfolio."
+msgstr "Этот рынок нельзя держать в портфеле."
+
+#: src/model/chart/kind.rs
+#: src/ui/chart/settings/indicators.rs
+msgid "This market has no volume at this timeframe"
+msgstr "На этом таймфрейме у этого рынка нет объёма"
+
 #: src/ui/settings/brokers.rs
 msgid ""
 "This key can view but not trade. You can watch balances and orders; to place "
@@ -17638,6 +17667,18 @@ msgstr "Типографика"
 #: src/model/alert/mod.rs src/model/portfolio/mod.rs
 msgid "US Dollar"
 msgstr "Доллар США"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Search indices"
+msgstr "Поиск индексов"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Type an index name or ticker: US500, DE30, JP225."
+msgstr "Введите название или тикер индекса: US500, DE30, JP225."
+
+#: src/ui/chart/symbol_picker/mod.rs
+msgid "US indices"
+msgstr "Индексы США"
 
 #: src/model/session_stats/mod.rs
 msgid "US regular hours"
