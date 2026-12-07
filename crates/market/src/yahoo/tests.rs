@@ -201,19 +201,21 @@ const LONDON_CHART: &str = r#"{"chart":{"result":[{"meta":{"symbol":"VOD.L","cur
 "error":null}}"#;
 
 #[test]
-fn a_market_that_is_not_a_us_stock_in_dollars_is_never_charted_or_priced() {
+fn a_market_that_is_not_a_us_stock_in_dollars_is_charted_as_yahoo_sends_it_but_never_priced() {
     use crate::venue::candles::{CandleRequest, CandleSource};
     use degenview_market_core::{Timeframe, VenueSymbol};
     let rig = Rig::new();
     rig.http.on("/v8/finance/chart/VOD.L?", LONDON_CHART);
-    let error = venue(&rig)
+    // Fork behaviour (owner R1): a ticker outside the lists charts, its price as Yahoo sent it.
+    let bars = venue(&rig)
         .fetch_candles(&CandleRequest::latest(
             &VenueSymbol::new(DataSource::Yahoo, "VOD.L"),
             Timeframe::DAY_1,
             3,
         ))
-        .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::UnknownSymbol);
+        .expect("bars");
+    assert_eq!(bars.len(), 1);
+    assert_eq!(bars[0].close, 100.5);
 
     let rig = Rig::new();
     rig.http.on(
@@ -252,4 +254,21 @@ fn a_window_before_the_listing_is_an_empty_range_and_not_a_failure() {
         ))
         .expect("an empty range");
     assert!(bars.is_empty());
+}
+
+#[test]
+fn extended_hours_are_asked_for_on_intraday_candles_only() {
+    use crate::venue::candles::CandleRequest;
+    use degenview_market_core::{Timeframe, VenueSymbol};
+    let symbol = VenueSymbol::new(DataSource::Yahoo, "AAPL");
+    let asked = |timeframe: Timeframe, extended: bool| {
+        let rig = Rig::new();
+        rig.http.on("/v8/finance/chart/AAPL?", MINUTES);
+        let _ = venue(&rig)
+            .fetch_with_sessions(&CandleRequest::latest(&symbol, timeframe, 2), extended);
+        rig.http.urls().remove(0)
+    };
+    assert!(asked(Timeframe::MINUTE_5, true).contains("includePrePost=true"));
+    assert!(asked(Timeframe::MINUTE_5, false).contains("includePrePost=false"));
+    assert!(asked(Timeframe::DAY_1, true).contains("includePrePost=false"));
 }

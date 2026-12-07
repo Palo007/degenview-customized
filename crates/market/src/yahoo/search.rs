@@ -1,6 +1,6 @@
 //! Symbol search: `v1/finance/search?q=` answers `{"quotes":[{"symbol","shortname","longname",
-//! "quoteType","exchange"}]}`. Only US stocks and ETFs are kept from it (a `.L` or `.DE` listing and
-//! a crypto asset are others' to chart, and sit on other time grids). The indices, futures and
+//! "quoteType","exchange"}]}`. Every hit is kept (the fork's choice over upstream's US stocks and ETFs
+//! only), and a typed ticker the search misses is confirmed by its chart. The indices, futures and
 //! currency pairs are not asked for: they are the venue's own lists
 //! ([`degenview_market_core::market::index`], [`degenview_market_core::market::contract`]), which
 //! know the tickers Yahoo's search does not (`SPX` is `^GSPC`, `GOLD` is `GC=F`). Adapted from
@@ -28,6 +28,11 @@ impl SymbolSearch for Yahoo {
         }
         let mut found = self.known_tickers(query);
         found.hits.extend(self.search_listed(query)?);
+        // A ticker Yahoo's search misses may still be one its chart serves (`^TNX`, `EURGBP=X`):
+        // offered when its chart holds a bar of the last week.
+        if found.hits.is_empty() {
+            found.hits.extend(self.exact_symbol(query)?);
+        }
         Ok(found)
     }
 
@@ -55,6 +60,17 @@ impl Yahoo {
         );
         let body = self.send(&url, Auth::Crumb, LIST_STATUSES)?;
         parse_hits(&body)
+    }
+
+    /// The query as a hit when it is a ticker Yahoo's chart serves.
+    fn exact_symbol(&self, query: &str) -> Result<Option<SearchResult>, ProviderError> {
+        if query.len() > 24 || query.contains(char::is_whitespace) {
+            return Ok(None);
+        }
+        let symbol = query.to_uppercase();
+        Ok(self
+            .has_recent_bars(&symbol)?
+            .then(|| SearchResult::new(DataSource::Yahoo, symbol.clone(), symbol)))
     }
 
     /// What Yahoo lists `ticker` as, for a chart's header: the company and the exchange as
@@ -133,14 +149,11 @@ fn parse_hits(body: &str) -> Result<Vec<SearchResult>, ProviderError> {
     Ok(quotes.iter().filter_map(hit).collect())
 }
 
-/// One quote as a hit: a US equity or ETF with a ticker, named by its long name, else its short.
+/// One quote as a hit, whatever it is (a non-US listing, a crypto asset, a fund: the fork shows
+/// every Yahoo hit), named by its long name, else its short.
 fn hit(quote: &Value) -> Option<SearchResult> {
     let text = |name: &str| quote.get(name).and_then(Value::as_str).map(str::trim);
     let symbol = text("symbol").filter(|symbol| is_symbol(symbol))?;
-    // A hit names no currency: dollars follow from the exchange, and the chart checks it.
-    if !is_us_stock(text("exchange"), text("quoteType"), Some("USD")) {
-        return None;
-    }
     let symbol = symbol.to_uppercase();
     let label = match text("longname")
         .or_else(|| text("shortname"))
@@ -159,7 +172,7 @@ mod tests {
     use crate::yahoo::tests::{SEARCH, venue};
 
     #[test]
-    fn only_us_stocks_and_etfs_are_hits_named_by_their_company() {
+    fn every_hit_is_kept_named_by_its_company() {
         let hits = parse_hits(SEARCH).expect("hits");
         let labels: Vec<_> = hits
             .iter()
@@ -169,7 +182,9 @@ mod tests {
             labels,
             [
                 ("AAPL — Apple Inc.", "AAPL"),
-                ("SPY — SPDR S&P 500 ETF Trust", "SPY")
+                ("APC.DE — APPLE", "APC.DE"),
+                ("SPY — SPDR S&P 500 ETF Trust", "SPY"),
+                ("BTC-USD — Bitcoin USD", "BTC-USD")
             ]
         );
         assert!(hits.iter().all(|hit| hit.source == DataSource::Yahoo));
@@ -228,6 +243,26 @@ mod tests {
         assert_eq!(known.hits[0].full_symbol, "^GSPC");
         assert!(venue(&rig).known_tickers("apple").hits.is_empty());
         assert!(venue(&rig).known_tickers("  ").hits.is_empty());
+    }
+
+    #[test]
+    fn a_typed_ticker_yahoos_search_misses_is_offered_when_its_chart_holds_a_bar() {
+        let rig = Rig::new();
+        rig.http.on("/v1/finance/search?", r#"{"quotes":[]}"#);
+        rig.http.on(
+            "/v8/finance/chart/%5ETNX?",
+            r#"{"chart":{"result":[{"meta":{"symbol":"^TNX","currency":"USD",
+            "exchangeName":"CBOE","instrumentType":"INDEX"},"timestamp":[1794407400],
+            "indicators":{"quote":[{"open":[4],"high":[4],"low":[4],"close":[4],"volume":[0]}]}}],
+            "error":null}}"#,
+        );
+        let found = venue(&rig).search_tickers("^tnx").expect("found");
+        let hits: Vec<_> = found
+            .hits
+            .iter()
+            .map(|hit| (hit.symbol.as_str(), hit.full_symbol.as_str()))
+            .collect();
+        assert_eq!(hits, [("^TNX", "^TNX")]);
     }
 
     #[test]

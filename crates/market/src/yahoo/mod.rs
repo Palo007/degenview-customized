@@ -25,6 +25,24 @@ use degenview_market_core::DataSource;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// The trading hours a chart answer reports, as the app's session windows are written: `zone` is
+/// an IANA name, the others are `HHMM-HHMM:23456` in the exchange's local time. The app turns
+/// them into its own session type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionWindows {
+    pub zone: String,
+    pub regular: String,
+    pub pre: Option<String>,
+    pub post: Option<String>,
+}
+
+impl SessionWindows {
+    /// Whether the answer reports any hours outside the regular session.
+    pub fn has_extended_hours(&self) -> bool {
+        self.pre.is_some() || self.post.is_some()
+    }
+}
+
 pub struct Yahoo {
     http: Arc<dyn Http>,
     clock: Arc<dyn Clock>,

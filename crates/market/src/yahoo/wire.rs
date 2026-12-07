@@ -1,6 +1,7 @@
 //! What Yahoo answers in, and what its HTTP statuses mean. Adapted from yfinance-rs (MIT), see
 //! `NOTICE.md`.
 
+use super::SessionWindows;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use degenview_market_core::DataSource;
 use degenview_market_core::market::{contract, index};
@@ -33,6 +34,12 @@ pub(super) fn is_charted(
     }
 }
 
+/// Whether the lists of [`index`] and [`contract`] name `symbol`: its market is known, so an answer
+/// that describes another one is refused, where any other ticker is charted as Yahoo sends it.
+pub(super) fn is_listed(symbol: &str) -> bool {
+    index::find(symbol).is_some() || contract::find(symbol).is_some()
+}
+
 /// Whether a market Yahoo describes is a US stock or ETF on a US exchange, priced in dollars.
 /// Yahoo serves much more (`VOD.L` is a London share priced in pence), and a symbol can reach the
 /// venue from a watchlist, a script or a tool without passing the search that filters, so every
@@ -46,6 +53,52 @@ pub(super) fn is_us_stock(
     matches!(kind, Some("EQUITY" | "ETF"))
         && exchange.is_some_and(|code| US_EXCHANGES.contains(&code))
         && currency == Some("USD")
+}
+
+/// The trading hours a chart answer reports, as the app's session windows are written: `zone` is
+/// an IANA name, the others are `HHMM-HHMM:23456` in the exchange's local time. The app turns
+/// them into its own session type.
+pub(super) fn parse_sessions(meta: &Value) -> Option<SessionWindows> {
+    let zone = meta.get("exchangeTimezoneName")?.as_str()?;
+    let period = |name: &str| {
+        let periods = meta.get("tradingPeriods").and_then(|all| all.get(name));
+        // `tradingPeriods.<name>` is a list of one-period lists, one per day.
+        let first = periods
+            .and_then(Value::as_array)
+            .and_then(|days| days.first())
+            .and_then(|day| day.as_array().map_or(Some(day), |list| list.first()));
+        let current = meta
+            .get("currentTradingPeriod")
+            .and_then(|all| all.get(name));
+        window_text(first.or(current)?)
+    };
+    let regular = period("regular")?;
+    let (pre, post) = (period("pre"), period("post"));
+    // Without extended hours there is nothing for a chart to switch, and a weekday-only guess
+    // would misread a market that trades on weekends.
+    if pre.is_none() && post.is_none() {
+        return None;
+    }
+    Some(SessionWindows {
+        zone: zone.to_owned(),
+        regular,
+        pre,
+        post,
+    })
+}
+
+/// `"HHMM-HHMM:23456"` for a period `{start, end, gmtoffset}` (epoch seconds, offset in seconds).
+fn window_text(period: &Value) -> Option<String> {
+    let number = |key: &str| period.get(key).and_then(Value::as_i64);
+    let (start, end, offset) = (number("start")?, number("end")?, number("gmtoffset")?);
+    if end <= start {
+        return None;
+    }
+    let local = |seconds: i64| {
+        let minutes = (seconds + offset).div_euclid(60).rem_euclid(24 * 60);
+        format!("{:02}{:02}", minutes / 60, minutes % 60)
+    };
+    Some(format!("{}-{}:23456", local(start), local(end)))
 }
 
 /// The exchange as TradingView's legend names it ("NASDAQ"), from Yahoo's code. Arca and NYSE

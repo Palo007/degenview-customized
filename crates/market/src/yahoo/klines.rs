@@ -32,12 +32,12 @@
 //! A `period1` is never in a weekend: Yahoo answers `^VIX`'s days with a 500 ("Server caught an
 //! exception") for one on the Sunday US daylight saving time begins.
 
-use super::Yahoo;
 use super::auth::Auth;
 use super::wire::{
-    CHART_STATUSES, CHART_URL, api_error, is_charted, is_empty_range, is_symbol, json,
-    path_segment, price,
+    CHART_STATUSES, CHART_URL, api_error, is_charted, is_empty_range, is_listed, is_symbol, json,
+    parse_sessions, path_segment, price,
 };
+use super::{SessionWindows, Yahoo};
 use crate::candles::market_plan;
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::candles::{CandleRequest, CandleSource, Span};
@@ -45,7 +45,17 @@ use degenview_market_core::market::bucket::{FoldPlan, Grid};
 use degenview_market_core::market::session;
 use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::ops::Range;
+
+/// What a chart request asks beyond the regular session's bars (the fork's Regular / Extended
+/// switch), and the trading hours its first answer reported.
+#[derive(Default)]
+pub(super) struct How {
+    /// Whether the pre and post market are asked for (intraday candles only).
+    extended: bool,
+    sessions: RefCell<Option<SessionWindows>>,
+}
 
 const DAY_MS: i64 = 86_400_000;
 /// The most bars one fetch keeps.
@@ -152,6 +162,57 @@ fn earliest_start_ms(timeframe: Timeframe, now_ms: i64) -> i64 {
 
 impl CandleSource for Yahoo {
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
+        self.fetch_with(request, &How::default())
+    }
+}
+
+impl Yahoo {
+    /// The candles `request` names, and the session windows the first answer reported. With
+    /// `extended`, the bars of the pre- and post-market are asked for too; candles of a day or
+    /// longer are always the regular session. Hours are reported either way: the caller drops them
+    /// when an extended request found none outside the regular session.
+    pub fn fetch_with_sessions(
+        &self,
+        request: &CandleRequest<'_>,
+        extended: bool,
+    ) -> Result<(Vec<Kline>, Option<SessionWindows>), ProviderError> {
+        let how = How {
+            extended,
+            sessions: RefCell::default(),
+        };
+        let bars = self.fetch_with(request, &how)?;
+        Ok((bars, how.sessions.into_inner()))
+    }
+
+    /// Whether Yahoo's chart holds a bar of `symbol` from the last week: what a ticker typed into
+    /// the search is confirmed by when Yahoo's own search does not know it. A market it does not
+    /// know, or has nothing for, is `false`.
+    pub(super) fn has_recent_bars(&self, symbol: &str) -> Result<bool, ProviderError> {
+        if !is_symbol(symbol) {
+            return Ok(false);
+        }
+        let now = self.clock.now_ms();
+        match self.ask(
+            symbol,
+            Timeframe::DAY_1,
+            now - 7 * DAY_MS..now,
+            i64::MAX,
+            &How::default(),
+        ) {
+            Ok(bars) => Ok(!bars.is_empty()),
+            Err(ProviderError {
+                kind: ErrorKind::UnknownSymbol | ErrorKind::NoData | ErrorKind::Refused(_),
+                ..
+            }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn fetch_with(
+        &self,
+        request: &CandleRequest<'_>,
+        how: &How,
+    ) -> Result<Vec<Kline>, ProviderError> {
         let CandleRequest {
             symbol,
             timeframe,
@@ -166,8 +227,15 @@ impl CandleSource for Yahoo {
             Span::Latest(_) => {
                 let since =
                     lookback_start_ms(base, plan.grid(), requested as i64, now).max(earliest);
-                let fetched =
-                    self.fetch_bars(symbol.as_str(), plan, since..now, i64::MAX, requested, now)?;
+                let fetched = self.fetch_bars(
+                    symbol.as_str(),
+                    plan,
+                    since..now,
+                    i64::MAX,
+                    requested,
+                    now,
+                    how,
+                )?;
                 // A market with no bar in the newest window has nothing to chart.
                 if fetched.bars.is_empty() {
                     return Err(ProviderError::new(DataSource::Yahoo, ErrorKind::NoData));
@@ -183,19 +251,25 @@ impl CandleSource for Yahoo {
                 if start >= end_ms {
                     return Ok(Vec::new());
                 }
-                let fetched =
-                    self.fetch_bars(symbol.as_str(), plan, start..end_ms, end_ms, requested, now)?;
+                let fetched = self.fetch_bars(
+                    symbol.as_str(),
+                    plan,
+                    start..end_ms,
+                    end_ms,
+                    requested,
+                    now,
+                    how,
+                )?;
                 Ok(plan.shape_since(fetched.bars, requested, fetched.whole_from, max))
             }
         }
     }
-}
 
-impl Yahoo {
     /// The newest `limit` of `plan`'s base bars that open from `asked.start` and before `until`,
     /// oldest first, asked for in windows Yahoo serves over `asked`, newest window first. Only
     /// bars its grid takes are counted: Yahoo sends rows no candle is made of (`^VIX`'s on a
     /// holiday), which would otherwise leave the chart short of what it asked for.
+    #[allow(clippy::too_many_arguments)]
     fn fetch_bars(
         &self,
         symbol: &str,
@@ -204,6 +278,7 @@ impl Yahoo {
         until: i64,
         limit: usize,
         now: i64,
+        how: &How,
     ) -> Result<Bars, ProviderError> {
         if !is_symbol(symbol) {
             return Err(ProviderError::new(
@@ -230,7 +305,7 @@ impl Yahoo {
             }
             // An older window ends where the newer one starts.
             let before = if hi == asked.end { until } else { hi };
-            let (page, dropped) = self.fetch_window(symbol, bar, lo..hi, before, now)?;
+            let (page, dropped) = self.fetch_window(symbol, bar, lo..hi, before, now, how)?;
             bars.extend(plan.grid().retain_traded(page, bar));
             dropped_to = dropped_to.max(dropped);
             hi = lo;
@@ -254,6 +329,7 @@ impl Yahoo {
         asked: Range<i64>,
         before: i64,
         now: i64,
+        how: &How,
     ) -> Result<(Vec<Kline>, Option<i64>), ProviderError> {
         let Range {
             start: start_ms,
@@ -268,7 +344,7 @@ impl Yahoo {
         let lead = lead_ms(bar);
         let wanted_from = start_ms - lead;
         let from = wanted_from.max(earliest_start_ms(bar, self.clock.now_ms()));
-        let mut bars = self.ask(symbol, bar, from..end_ms, before)?;
+        let mut bars = self.ask(symbol, bar, from..end_ms, before, how)?;
         let mut dropped_to = None;
         // A day opens here at its date's midnight, before the moment Yahoo stamps and picks it by,
         // so a day's answer is kept as it is.
@@ -280,14 +356,14 @@ impl Yahoo {
                 dropped_to = Some(dropped.open_time + bar.nominal_ms());
             } else if let Some(first) = bars.first_mut().filter(|bar| bar.open_time >= start_ms) {
                 // No bar traded in the lead, so a wanted one came first.
-                self.ask_again(symbol, bar, first);
+                self.ask_again(symbol, bar, first, how);
             }
             bars.retain(|candle| candle.open_time >= start_ms);
         }
         // Yahoo ends an answer with the price now, past `period2` too.
         bars.retain(|candle| candle.open_time < before);
         if lead > 0 {
-            self.confirm_end(symbol, bar, &mut bars, end_ms, now);
+            self.confirm_end(symbol, bar, &mut bars, end_ms, now, how);
         }
         Ok((bars, dropped_to))
     }
@@ -303,6 +379,7 @@ impl Yahoo {
         bars: &mut Vec<Kline>,
         asked_to: i64,
         now: i64,
+        how: &How,
     ) {
         let quiet = bars.iter().rev().take_while(|bar| is_quiet(bar)).count();
         let Some(newest) = bars.last().filter(|_| quiet > 0).map(|bar| bar.open_time) else {
@@ -320,7 +397,7 @@ impl Yahoo {
             return;
         }
         let from = (open - bar.nominal_ms()).max(earliest_start_ms(bar, now));
-        let Ok(longer) = self.ask(symbol, bar, from..to, to) else {
+        let Ok(longer) = self.ask(symbol, bar, from..to, to, how) else {
             return;
         };
         // Only a trade shows what Yahoo made up: the price it appends is quiet too.
@@ -341,10 +418,10 @@ impl Yahoo {
     /// Replaces `first` by the same bar from a request that starts long before it, if that answer
     /// holds a bar before it. With none (a market that did not trade, or was not yet listed) the
     /// bar stays as it came, and so it does when the request is refused or fails.
-    fn ask_again(&self, symbol: &str, bar: Timeframe, first: &mut Kline) {
+    fn ask_again(&self, symbol: &str, bar: Timeframe, first: &mut Kline, how: &How) {
         let open = first.open_time;
         let from = (open - long_lead_ms(bar)).max(earliest_start_ms(bar, self.clock.now_ms()));
-        let Ok(answer) = self.ask(symbol, bar, from..open + bar.nominal_ms(), open) else {
+        let Ok(answer) = self.ask(symbol, bar, from..open + bar.nominal_ms(), open, how) else {
             return;
         };
         let at = answer.iter().position(|candle| candle.open_time == open);
@@ -361,9 +438,12 @@ impl Yahoo {
         bar: Timeframe,
         asked: Range<i64>,
         until: i64,
+        how: &How,
     ) -> Result<Vec<Kline>, ProviderError> {
+        // Days and longer are the regular session whatever is asked.
+        let extended = how.extended && bar.is_intraday();
         let url = format!(
-            "{CHART_URL}/{}?interval={}&period1={}&period2={}&includePrePost=false",
+            "{CHART_URL}/{}?interval={}&period1={}&period2={}&includePrePost={extended}",
             path_segment(symbol),
             token(bar),
             skip_weekend(DataSource::Yahoo.market_grid(symbol), asked.start).div_euclid(1000),
@@ -381,7 +461,14 @@ impl Yahoo {
                 crate::ports::http::Error::Status(answer.status),
             ));
         }
-        parse_bars(&answer.body, bar, until)
+        let (bars, sessions) = parse_chart(&answer.body, bar, until)?;
+        if how.extended {
+            let mut held = how.sessions.borrow_mut();
+            if held.is_none() {
+                *held = sessions;
+            }
+        }
+        Ok(bars)
     }
 }
 
@@ -451,7 +538,21 @@ fn take_closing_print(bars: &mut Vec<Kline>, length: Timeframe, grid: Grid) {
 /// `{"chart":{"result":[{"timestamp":[…],"indicators":{"quote":[{"open":[…],…}]}}],"error":null}}`.
 /// A row with a missing price is left out, its neighbours kept, as is one stamped after `until`
 /// (one at `until` may be the closing value of the candle before it).
+#[cfg(test)]
 fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, ProviderError> {
+    parse_chart(body, length, until).map(|(bars, _)| bars)
+}
+
+/// [`parse_bars`], with the session windows the answer's `meta` reports. A market outside the
+/// venue's lists (a London share, a crypto pair, any other index, future or currency pair) is
+/// charted as Yahoo sends it (the fork's behaviour): on the UTC grid, a day dated by its own
+/// exchange's clock, prices not rounded to a quote the lists know. One the lists name but whose
+/// answer describes another market is still refused.
+fn parse_chart(
+    body: &str,
+    length: Timeframe,
+    until: i64,
+) -> Result<(Vec<Kline>, Option<SessionWindows>), ProviderError> {
     let value = json(body)?;
     let chart = value
         .get("chart")
@@ -460,7 +561,7 @@ fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, P
         return Err(api_error(error));
     }
     let Some(result) = chart.pointer("/result/0") else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     };
     // Which market this is, before its prices are taken for dollars on the New York session.
     let meta = |name: &str| {
@@ -469,17 +570,25 @@ fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, P
             .and_then(Value::as_str)
     };
     let symbol = meta("symbol").unwrap_or_default();
-    if !is_charted(
+    let charted = is_charted(
         symbol,
         meta("exchangeName"),
         meta("instrumentType"),
         meta("currency"),
-    ) {
+    );
+    let other = !charted && !is_listed(symbol);
+    if !charted && !other {
         return Err(ProviderError::new(
             DataSource::Yahoo,
             ErrorKind::UnknownSymbol,
         ));
     }
+    let sessions = result.get("meta").and_then(parse_sessions);
+    let offset_ms = result
+        .pointer("/meta/gmtoffset")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        * 1_000;
     let stamps = result
         .get("timestamp")
         .and_then(Value::as_array)
@@ -513,24 +622,29 @@ fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, P
         ) else {
             continue;
         };
-        let opened = open_ms(length, grid, stamp * 1000);
+        let opened = if other && !length.is_intraday() {
+            (stamp * 1000 + offset_ms).div_euclid(DAY_MS) * DAY_MS
+        } else {
+            open_ms(length, grid, stamp * 1000)
+        };
+        let price = |value: f64| if other { value } else { price(symbol, value) };
         if opened > until {
             continue;
         }
         out.push(Kline {
             open_time: opened,
             close_time: close_ms(length, opened),
-            open: price(symbol, o),
-            high: price(symbol, h),
-            low: price(symbol, l),
-            close: price(symbol, c),
+            open: price(o),
+            high: price(h),
+            low: price(l),
+            close: price(c),
             volume: at(volume, row).filter(|_| has_volume).unwrap_or(0.0),
         });
     }
     if length.is_intraday() {
         take_closing_print(&mut out, length, grid);
     }
-    Ok(out)
+    Ok((out, sessions))
 }
 
 #[cfg(test)]
