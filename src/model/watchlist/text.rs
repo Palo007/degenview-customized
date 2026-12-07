@@ -800,6 +800,16 @@ mod tests {
     }
 
     #[test]
+    fn a_bitstamp_perpetual_is_refused_as_no_spot_symbol() {
+        let parsed = parse("BITSTAMP:BTCUSD.P");
+        assert!(parsed.rows.is_empty());
+        assert_eq!(
+            parsed.skipped[0].reason,
+            "Not a Bitstamp spot symbol (perpetuals and futures aren't supported)"
+        );
+    }
+
+    #[test]
     fn oanda_rows_are_instruments_written_base_underscore_quote() {
         let parsed = parse("OANDA:eur_usd\nOANDA:EURUSD\nOANDA:EUR-USD\nOANDA:EUR_USD_PERP");
         assert_eq!(parsed.rows.len(), 1);

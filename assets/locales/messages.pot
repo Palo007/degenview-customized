@@ -24343,3 +24343,7 @@ msgstr ""
 msgctxt "window button"
 msgid "Minimize"
 msgstr ""
+
+#: src/model/watchlist/text.rs
+msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
+msgstr ""
