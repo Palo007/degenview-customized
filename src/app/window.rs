@@ -119,6 +119,7 @@ fn show_window(
     };
     crate::ui::window::chrome::paint_rounded_corners(&ctx);
     native_bridge::center_traffic_lights(tab_bar::HEIGHT);
+    native_bridge::round_window_corners();
     let focused = ui.input(|input| input.viewport().focused == Some(true));
     if focused {
         crate::service::live::note_window_focused();
