@@ -7,6 +7,7 @@ use super::builtin_types::{self, value_type_name};
 use super::callables::{Callables, Given, NoFit, Resolution};
 use super::types::{Ty, TyId, Types};
 use crate::pine::compiler::registry;
+use crate::pine::outputs::visuals::FillForm;
 use crate::pine::syntax::ast::{
     Argument, AssignmentOperator, BinaryOperator, Blank, Expression, FunctionKind, Literal,
     Qualifier, Statement, TypeAnnotation, TypeRef, UnaryOperator,
@@ -75,6 +76,8 @@ pub struct Checked {
     pub user_type_histories: HashSet<usize>,
     /// The `fill()` call sites whose colours are all `const`.
     pub constant_fills: HashSet<usize>,
+    /// The form of each `fill()` call site, which says what its positional arguments are.
+    pub fill_forms: HashMap<usize, FillForm>,
     /// The structures and functions that give something other than `na` where their last line
     /// gives nothing, by the source offset they start at (see [`Blank`]).
     pub blanks: HashMap<usize, Blank>,
@@ -114,6 +117,7 @@ pub struct TypeChecker {
     maybe_builtin: HashSet<usize>,
     user_type_histories: HashSet<usize>,
     constant_fills: HashSet<usize>,
+    fill_forms: HashMap<usize, FillForm>,
     blanks: HashMap<usize, Blank>,
     request_blanks: HashMap<usize, Blank>,
     /// What each callable gives where its body's last line gives nothing, like `returns`.
@@ -187,6 +191,7 @@ impl TypeChecker {
             maybe_builtin: HashSet::new(),
             user_type_histories: HashSet::new(),
             constant_fills: HashSet::new(),
+            fill_forms: HashMap::new(),
             blanks: HashMap::new(),
             request_blanks: HashMap::new(),
             returns_blank: vec![Blank::Na; callables_len],
@@ -219,6 +224,7 @@ impl TypeChecker {
             maybe_builtin: checker.maybe_builtin,
             user_type_histories: checker.user_type_histories,
             constant_fills: checker.constant_fills,
+            fill_forms: checker.fill_forms,
             blanks: checker.blanks,
             request_blanks: checker.request_blanks,
         }
@@ -1342,6 +1348,11 @@ impl TypeChecker {
                 matches!(value.kind(), Some(ValueType::Int | ValueType::Float))
             });
         let handles = [handle(0), handle(1)];
+        let hlines = named(&["hline1", "hline2"])
+            || matches!(handles[0], Some((Ty::Hline, _)))
+            || (!named(&["plot1", "plot2"]) && matches!(handles[1], Some((Ty::Hline, _))));
+        self.fill_forms
+            .insert(site, FillForm::new(gradient, hlines));
         // The colour (or a gradient's two values and two colours) by position, after the handles.
         let colors = if gradient { 2..6 } else { 2..3 };
         let constant = colors
