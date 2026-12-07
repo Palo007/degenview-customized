@@ -778,8 +778,13 @@ mod tests {
     /// What a restart does: the tab row is written, read back and restored over the same store.
     fn restart(workspace: &ChartWorkspace) -> ChartWorkspace {
         let row = serde_json::to_string(&workspace.persisted()).expect("encode");
+        reopen(workspace, &row)
+    }
+
+    /// Restores a tab from a stored row over the same store, as a restart would.
+    fn reopen(workspace: &ChartWorkspace, row: &str) -> ChartWorkspace {
         ChartWorkspace::restored(
-            serde_json::from_str(&row).expect("decode"),
+            serde_json::from_str(row).expect("decode"),
             workspace.watchlist.clone(),
             workspace.quote_book.clone(),
             workspace.quote_coordinator.clone(),
@@ -1170,24 +1175,27 @@ mod tests {
     }
 
     #[test]
+    fn watchlist_shows_detail_defaults_to_visible_for_old_tabs() {
+        let workspace = empty_workspace(42);
+        let row = r#"{"id":42,"timeframe":"Hour","watchlist_visible":true,"charts":[],"columns":[],"focused":null}"#;
+
+        let restored = reopen(&workspace, row);
+
+        assert!(restored.watchlist_pane.shows_detail());
+    }
+
+    #[test]
     fn watchlist_shows_detail_persists_across_restart() {
-        let mut workspace = empty_workspace(42);
-        workspace.watchlist_pane.set_visible(true);
-        workspace.watchlist_pane.set_shows_detail(false);
+        for shows_detail in [true, false] {
+            let mut workspace = empty_workspace(42);
+            workspace.watchlist_pane.set_visible(true);
+            workspace.watchlist_pane.set_shows_detail(shows_detail);
 
-        let restored = restart(&workspace);
+            let restored = restart(&workspace);
 
-        assert!(!restored.watchlist_pane.shows_detail());
-        assert!(restored.watchlist_pane.is_visible());
-
-        // Also test the default (true) persists when watchlist is visible
-        let mut workspace2 = empty_workspace(43);
-        workspace2.watchlist_pane.set_visible(true);
-        // Default shows_detail is true, don't change it
-
-        let restored2 = restart(&workspace2);
-        assert!(restored2.watchlist_pane.shows_detail());
-        assert!(restored2.watchlist_pane.is_visible());
+            assert_eq!(restored.watchlist_pane.shows_detail(), shows_detail);
+            assert!(restored.watchlist_pane.is_visible());
+        }
     }
 }
 
