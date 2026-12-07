@@ -607,7 +607,7 @@ fn edit_with(
     now: Pos2,
     proj: &Projection,
 ) -> Drawing {
-    edit::edited(original, part, press, now, proj.anchor(now), proj)
+    edit::edited(original, part, press, now, proj.anchor(now), proj, false)
 }
 
 fn channel_width(drawing: &Drawing, proj: &Projection) -> f32 {
