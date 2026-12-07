@@ -409,7 +409,7 @@ impl<'a> TimeAxis<'a> {
                     day += 1;
                 }
             }
-            Some(Grid::Forex) => {
+            Some(Grid::Forex | Grid::Globex | Grid::Grains) => {
                 while !forex::is_trading_day(day) {
                     day += 1;
                 }
@@ -451,7 +451,7 @@ impl<'a> TimeAxis<'a> {
                 dated: true,
                 opens: match self.calendar.map(|calendar| calendar.grid) {
                     Some(Grid::UsEquities | Grid::CboeFull) => session::open_ms(day),
-                    Some(Grid::Forex) => forex::day_open_ms(day),
+                    Some(Grid::Forex | Grid::Globex | Grid::Grains) => forex::day_open_ms(day),
                     Some(Grid::Utc) | None => from,
                 },
             });
@@ -471,9 +471,7 @@ impl<'a> TimeAxis<'a> {
         let mut until = open.saturating_add(length.max(1));
         // The calendar's own bar ends where its session does, short of its length if need be.
         // A bar stamped off the grid is not one of those buckets.
-        if let Some(Calendar {
-            grid, timeframe, ..
-        }) = self.calendar
+        if let Some(Calendar { grid, timeframe }) = self.calendar
             && grid.bucket_start_ms(timeframe, open) == open
         {
             until = until.min(grid.next_bucket_start_ms(timeframe, open));
@@ -495,7 +493,7 @@ impl<'a> TimeAxis<'a> {
         let period = self.period_of(slot)?;
         let currency = self
             .calendar
-            .is_some_and(|calendar| calendar.grid == Grid::Forex);
+            .is_some_and(|calendar| calendar.grid.is_forex_day());
         Some(if currency && self.dated() {
             let opens = |midnight: i64| forex::day_open_ms(midnight.div_euclid(DAY_MS));
             BarPeriod {
