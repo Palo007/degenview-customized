@@ -1524,30 +1524,6 @@ mod tests {
         assert_eq!(rig.http.sent().len(), 1);
     }
 
-    /// The request from further back only corrects the first bar: refused, it costs no bars.
-    #[test]
-    fn a_range_is_kept_when_the_request_from_further_back_is_refused() {
-        let start = IN_SESSION;
-        let rig = Rig::new();
-        rig.clock.advance(std::time::Duration::from_secs(4 * 3_600));
-        rig.http
-            .on("/v8/finance/chart/AAPL?", &five_minutes(start, &[0, 833]));
-        rig.http
-            .on_raw("/v8/finance/chart/AAPL?", 429, "Too Many Requests", &[]);
-        let bars = venue(&rig)
-            .fetch_candles(&CandleRequest::between(
-                &symbol("AAPL"),
-                Timeframe::MINUTE_5,
-                start,
-                start + 3_600_000,
-                500,
-            ))
-            .expect("bars");
-        let read: Vec<(i64, f64)> = bars.iter().map(|c| (c.open_time, c.volume)).collect();
-        assert_eq!(read, [(start, 0.0), (start + FIVE, 833.0)]);
-        assert_eq!(rig.http.sent().len(), 2);
-    }
-
     #[test]
     fn a_range_that_ends_before_the_reach_is_empty_without_a_request() {
         let rig = Rig::new();

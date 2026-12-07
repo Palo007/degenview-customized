@@ -546,7 +546,7 @@ mod tests {
         assert_eq!(DataSource::from_watchlist_slug("binanceusdm"), Some(source));
         assert_eq!(source.base_asset("BTCUSDT"), "BTC");
         assert_eq!(source.quote_asset("BTCUSDT").as_deref(), Some("USDT"));
-        assert!(source.provides_volume());
+        assert!(source.provides_volume("BTCUSDT", Timeframe::MINUTE_1));
     }
 
     #[test]
