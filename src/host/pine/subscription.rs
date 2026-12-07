@@ -205,13 +205,13 @@ fn rearm_target(
 /// What the chart a script alert runs on feeds it. A price-based chart gives the script its
 /// constructed bars (`bars` are those, and `bar_seconds` is the market candles' length, which
 /// their times cannot tell); every other chart type gives the market's own candles. Either way
-/// `timeframe_seconds` is the length of the timeframe the chart is set to. Price alerts
+/// `timeframe` is the one the chart is set to. Price alerts
 /// are not affected: they read the market's quotes.
 #[derive(Clone, Debug, Default)]
 pub struct ChartRun {
     pub construction: Option<Construction>,
     pub bar_seconds: Option<f64>,
-    pub timeframe_seconds: Option<f64>,
+    pub timeframe: Option<Timeframe>,
     /// The market's candles under a Heikin Ashi chart, which a strategy with
     /// `fill_orders_on_standard_ohlc` fills at. Compared by presence only: they are the candles
     /// the bars were built from, which the bars already say.
@@ -222,6 +222,7 @@ impl PartialEq for ChartRun {
     fn eq(&self, other: &Self) -> bool {
         self.construction == other.construction
             && self.bar_seconds == other.bar_seconds
+            && self.timeframe == other.timeframe
             && self.standard_bars.is_some() == other.standard_bars.is_some()
     }
 }
@@ -235,12 +236,11 @@ impl ChartRun {
         timeframe: Timeframe,
         now_ms: i64,
     ) -> (Vec<Kline>, Self) {
-        let timeframe_seconds = Some(seconds_of(timeframe));
         let Some(construction) = construction else {
             return (
                 candles.to_vec(),
                 Self {
-                    timeframe_seconds,
+                    timeframe: Some(timeframe),
                     ..Self::default()
                 },
             );
@@ -254,8 +254,8 @@ impl ChartRun {
             bars,
             Self {
                 construction: Some(construction),
-                bar_seconds: timeframe_seconds,
-                timeframe_seconds,
+                bar_seconds: Some(seconds_of(timeframe)),
+                timeframe: Some(timeframe),
                 standard_bars,
             },
         )
@@ -538,8 +538,8 @@ impl PineSubscriptionHost {
                     }
                     _ => controller,
                 })
-                .map(|controller| match chart.timeframe_seconds {
-                    Some(seconds) => controller.with_timeframe_seconds(seconds),
+                .map(|controller| match chart.timeframe {
+                    Some(timeframe) => controller.with_timeframe(timeframe),
                     None => controller,
                 })
                 .map(|controller| match chart.bar_seconds {
@@ -1313,7 +1313,7 @@ mod tests {
         let chart = ChartRun {
             construction: Some(construction),
             bar_seconds: Some(3_600.0),
-            timeframe_seconds: Some(3_600.0),
+            timeframe: Some(Timeframe::HOUR_1),
             standard_bars: None,
         };
         let bricks = build_with(construction, &candles, LIVE_NOW + 2).klines();
@@ -1503,7 +1503,7 @@ mod tests {
         let chart = ChartRun {
             construction: Some(Construction::LineBreak { lines: 3 }),
             bar_seconds: Some(3_600.0),
-            timeframe_seconds: Some(3_600.0),
+            timeframe: Some(Timeframe::HOUR_1),
             standard_bars: None,
         };
         let feed = ChartFeed {

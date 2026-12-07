@@ -515,7 +515,7 @@ mod tests {
             visible_range: None,
             theme: ChartTheme::DARK,
             label: "TEST \u{b7} 1D".to_owned(),
-            timeframe_seconds: None,
+            timeframe: None,
         }
     }
 
