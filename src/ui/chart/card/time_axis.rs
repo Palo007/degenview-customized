@@ -7,9 +7,10 @@
 //!
 //! As on TradingView, the axis does not end at the newest bar: the empty slots past it carry the
 //! times of the bars still to come, by the series' own calendar, and take part in the choice of
-//! labels like any bar. A series without a calendar (`ChartCard::bar_calendar`: a price-based
-//! chart, a line chart, Oanda and its weekend closure) has no times to come that could be named,
-//! so its axis does end there.
+//! labels like any bar. A series without a calendar (`ChartCard::bar_calendar`: a line chart, Oanda
+//! and its weekend closure) has no clock to count by, so, where it takes part in the time sync, its
+//! times to come are the fork's simple linear ones: each slot one bar length after the last
+//! (`model::chart::sync::TimeAxis::time_at`). A price-based chart has no times to come.
 
 use super::*;
 use crate::i18n::{self, Locale};
@@ -96,10 +97,14 @@ const KEPT_SELECTIONS: usize = 6;
 /// more than a step of empty slots is in view.
 const AHEAD_STEP: usize = 256;
 
+/// The most empty slots past the newest bar that get a linear time: more than any plot is wide.
+const FUTURE_SLOTS_MAX: usize = 10_000;
+
 impl ChartCard {
     /// The labels across `plot` as `view` frames `bars`, with their grid lines: one chart-wide
     /// list so the grid, the labels and the axis never disagree. They run on past the newest bar
-    /// where the series has a `calendar`.
+    /// where the series has a `calendar`, and, `linear`, where it has none but takes part in the
+    /// time sync (a line chart, Oanda): one bar length a slot.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn time_labels(
         &self,
@@ -109,6 +114,7 @@ impl ChartCard {
         view: &View,
         plot: Rect,
         calendar: Option<Calendar>,
+        linear: bool,
     ) -> Vec<TimeLabel> {
         let (start, end, slot_width) = (view.start, view.end, view.slot_width);
         if bars.is_empty() || start >= end || end > bars.len() || slot_width <= 0.0 {
@@ -128,6 +134,11 @@ impl ChartCard {
         };
         let ahead = if calendar.is_some() {
             empty.max(1).next_multiple_of(AHEAD_STEP)
+        } else if linear {
+            empty
+                .max(1)
+                .next_multiple_of(AHEAD_STEP)
+                .min(FUTURE_SLOTS_MAX)
         } else {
             0
         };
@@ -200,8 +211,17 @@ impl TimeAxisCache {
             self.months = (1..=12).map(i18n::datetime::month_short).collect();
         }
         let by_the_day = matches!(cadence, Cadence::Days | Cadence::Weeks | Cadence::Months);
+        let linear: Vec<i64>;
         let coming = match (bars.last(), calendar) {
             (Some(newest), Some(calendar)) => self.ahead.opens(newest.open_time, calendar, ahead),
+            (Some(_), None) if ahead > 0 => {
+                let times = crate::model::chart::sync::TimeAxis::new(bars);
+                linear = (1..=ahead)
+                    .filter_map(|step| times.time_at((bars.len() - 1 + step) as f64))
+                    .map(|time| time.round() as i64)
+                    .collect();
+                &linear
+            }
             _ => &[],
         };
         let opens = bars

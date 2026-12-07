@@ -703,7 +703,8 @@ impl ChartCard {
 
         // The time labels, and the vertical grid that stands on them.
         let calendar = self.bar_calendar(data.chart_type, (data.symbol, data.source));
-        let time_labels = self.time_labels(painter, style, bars, view, plot, calendar);
+        let linear = calendar.is_none() && self.takes_part_in_sync(data.source);
+        let time_labels = self.time_labels(painter, style, bars, view, plot, calendar, linear);
         let tick_xs: Vec<f32> = time_labels.iter().map(|label| x_for(label.index)).collect();
         if data.constructed.is_none() {
             self.paint_extended_tint(&main_painter, plot, shown, &x_for, slot_width, style);
@@ -1469,6 +1470,3 @@ fn push_target(targets: &mut Vec<Target>, kind: Kind, shapes: PlotShapes) {
         targets.push(Target { kind, shapes });
     }
 }
-
-/// The most empty slots past the newest bar that get a time: more than any plot is wide.
-const FUTURE_SLOTS_MAX: usize = 10_000;

@@ -932,10 +932,11 @@ fn the_crosshair_names_the_time_past_the_newest_bar() {
     assert!(names_the_time_ahead(zoomed(100, -50.0)));
 }
 
-/// Oanda's markets shut for the weekend, which no calendar here counts: naming times ahead at the
-/// bars' average spacing would put candles into the closure.
+/// Fork behaviour (owner R2 A): a chart with no bar calendar (Oanda, whose markets shut for the
+/// weekend, which no calendar here counts; a line chart) still runs its time axis past the newest
+/// bar, one bar length a slot, as the fork always did.
 #[test]
-fn a_chart_without_a_bar_calendar_names_no_time_past_its_newest_bar() {
+fn a_chart_without_a_bar_calendar_names_linear_times_past_its_newest_bar() {
     let oanda = || {
         let mut harness = zoomed(100, -50.0);
         harness.source = DataSource::Oanda;
@@ -944,12 +945,11 @@ fn a_chart_without_a_bar_calendar_names_no_time_past_its_newest_bar() {
     let mut harness = oanda();
     let (labels, _) = time_axis_xs(&mut harness);
     let newest = newest_bar_x(&harness);
-    assert!(!labels.is_empty());
     assert!(
-        labels.iter().all(|x| *x <= newest + 1.0),
+        labels.iter().filter(|x| **x > newest + 1.0).count() >= 2,
         "newest at {newest}, labels {labels:?}"
     );
-    assert!(!names_the_time_ahead(oanda()));
+    assert!(names_the_time_ahead(oanda()));
 }
 
 #[test]
