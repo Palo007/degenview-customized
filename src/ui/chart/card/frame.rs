@@ -390,11 +390,21 @@ impl ChartCard {
                 Pos2::new(rect.max.x, plot_bottom),
             );
             let font = style.price_font();
-            let measure = |text: &str| {
-                price_text::PriceText::new(painter, text, font.clone(), style.text_color)
-                    .size()
-                    .x
+            // By the shape of the label, not its digits, so a price that ticks does not move
+            // the plot.
+            let measure_as = |text: &str, bold: bool| {
+                let text = price_text::widest_digits(painter, text, &font);
+                price_text::PriceText::weighted(
+                    painter,
+                    &text,
+                    font.clone(),
+                    style.text_color,
+                    bold,
+                )
+                .size()
+                .x
             };
+            let measure = |text: &str| measure_as(text, false);
             let mut widest = 0.0f32;
             // The countdown's width comes from what the chart could show, not from what it shows
             // now, so the axis keeps its width as the digits change and as the countdown comes
@@ -424,12 +434,10 @@ impl ChartCard {
                 chart_type,
             ) {
                 let scale = &view.scale;
-                let budget =
-                    chart::canvas::tick_budget(provisional.height(), style.price_tick_spacing());
-                let AxisTicks { prices, step } = scale.axis_ticks(budget);
+                let AxisTicks { prices, bold, step } = scale.axis_ticks(style.price_label_gap());
                 let format = self.price_format();
-                for price in &prices {
-                    widest = widest.max(measure(&scale.tick_label(format, *price, step)));
+                for (price, bold) in prices.iter().zip(&bold) {
+                    widest = widest.max(measure_as(&scale.tick_label(format, *price, step), *bold));
                 }
                 // The tags: the range's ends bound the crosshair's price, and the last closes
                 // sit in the range or off it, but are written in full wherever they are.
@@ -479,7 +487,7 @@ impl ChartCard {
                 {
                     let height = (pane_rect.height() - 16.0).max(0.0);
                     let pane_view = self.pane_view(*id, bars.len() - view.end);
-                    for (_, label) in pane_labels(
+                    for (_, label, bold) in pane_labels(
                         pine,
                         view.visible,
                         &bars[view.start..view.end],
@@ -488,7 +496,7 @@ impl ChartCard {
                         style,
                         pane_view,
                     ) {
-                        widest = widest.max(measure(&label));
+                        widest = widest.max(measure_as(&label, bold));
                     }
                     // The crosshair's tag has more places than a tick, and is longest at an end of
                     // the range. Only widths matter, so the provisional plot serves.
@@ -693,49 +701,11 @@ impl ChartCard {
             })
             .collect();
 
-        // Every time label is as wide: the same eleven (fourteen with seconds) monospaced
-        // characters.
-        let label_width = painter
-            .layout_no_wrap(
-                if self.shows_seconds() {
-                    "00-00 00:00:00"
-                } else {
-                    "00-00 00:00"
-                }
-                .to_owned(),
-                style.time_font(),
-                style.text_color,
-            )
-            .size()
-            .x;
-        // Time goes on past the newest bar, as on TradingView: the empty slots on the right are
-        // labelled with the times their bars would open, and the crosshair tags them. Only a chart
-        // whose slots are time has them, and only while the newest bar is the last one shown.
-        let future_axis = (view.end == bars.len() && self.takes_part_in_sync(data.source))
-            .then(|| crate::model::chart::sync::TimeAxis::new(bars));
-        let future_slots = match future_axis {
-            Some(_) if slot_width.is_finite() && slot_width > 0.0 => {
-                let free = plot.width() / slot_width - lead - shown.len() as f32;
-                (free.ceil().max(0.0) as usize).min(FUTURE_SLOTS_MAX)
-            }
-            _ => 0,
-        };
-        let slot_time = |index: usize| -> Option<i64> {
-            match shown.get(index) {
-                Some(bar) => Some(bar.open_time),
-                None if index < shown.len() + future_slots => future_axis?
-                    .time_at((view.start + index) as f64)
-                    .map(|time| time.round() as i64),
-                None => None,
-            }
-        };
-        let ticks = chart::canvas::time_ticks(
-            view.start,
-            shown.len() + future_slots,
-            slot_width,
-            label_width,
-        );
-        let tick_xs: Vec<f32> = ticks.iter().map(|index| x_for(*index)).collect();
+        // The time labels, and the vertical grid that stands on them.
+        let calendar = self.bar_calendar(data.chart_type, (data.symbol, data.source));
+        let linear = calendar.is_none() && self.takes_part_in_sync(data.source);
+        let time_labels = self.time_labels(painter, style, bars, view, plot, calendar, linear);
+        let tick_xs: Vec<f32> = time_labels.iter().map(|label| x_for(label.index)).collect();
         if data.constructed.is_none() {
             self.paint_extended_tint(&main_painter, plot, shown, &x_for, slot_width, style);
         }
@@ -868,7 +838,6 @@ impl ChartCard {
         }
 
         let format = self.price_format();
-        let calendar = self.bar_calendar(data.chart_type, (data.symbol, data.source));
         let projection = view.projection(plot, bars, format, calendar, painter.ctx());
         let surfaces = surfaces::surfaces(
             view.projection(plot, bars, format, calendar, painter.ctx()),
@@ -986,15 +955,7 @@ impl ChartCard {
                 },
             );
         }
-        self.draw_time_axis(
-            painter,
-            rect,
-            &slot_time,
-            &ticks,
-            &x_for,
-            plot.right(),
-            style,
-        );
+        self.draw_time_axis(painter, rect, &time_labels, &x_for, plot.right(), style);
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
         for (position, (pane_rect, (id, pine))) in layout.pane_rects[layout.script_start..]
@@ -1509,6 +1470,3 @@ fn push_target(targets: &mut Vec<Target>, kind: Kind, shapes: PlotShapes) {
         targets.push(Target { kind, shapes });
     }
 }
-
-/// The most empty slots past the newest bar that get a time: more than any plot is wide.
-const FUTURE_SLOTS_MAX: usize = 10_000;

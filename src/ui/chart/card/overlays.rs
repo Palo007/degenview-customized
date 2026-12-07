@@ -601,17 +601,19 @@ impl ChartCard {
         scale: &super::PriceScale,
         style: &CanvasStyle,
     ) -> f32 {
-        let budget = chart::canvas::tick_budget(scale.height, style.price_tick_spacing());
-        let super::AxisTicks { prices, step } = scale.axis_ticks(budget);
+        let super::AxisTicks { prices, bold, step } = scale.axis_ticks(style.price_label_gap());
         let format = self.appearance.price_format();
         prices
             .iter()
-            .map(|price| {
-                price_text::PriceText::new(
+            .zip(&bold)
+            .map(|(price, bold)| {
+                let text = scale.tick_label(format, *price, step);
+                price_text::PriceText::weighted(
                     painter,
-                    &scale.tick_label(format, *price, step),
+                    &price_text::widest_digits(painter, &text, &style.price_font()),
                     style.price_font(),
                     style.text_color,
+                    *bold,
                 )
                 .size()
                 .x
@@ -813,11 +815,10 @@ impl ChartCard {
         style: &CanvasStyle,
         grid: bool,
     ) {
-        let budget = chart::canvas::tick_budget(scale.height, style.price_tick_spacing());
-        let super::AxisTicks { prices, step } = scale.axis_ticks(budget);
+        let super::AxisTicks { prices, bold, step } = scale.axis_ticks(style.price_label_gap());
         let half = style.tag_half_height();
         let (top, bottom) = (scale.top, scale.top + scale.height);
-        for price in prices {
+        for (price, bold) in prices.into_iter().zip(bold) {
             let y = scale.y(price);
             if !y.is_finite() || y < top || y > bottom {
                 continue;
@@ -826,13 +827,14 @@ impl ChartCard {
                 canvas::horizontal(painter, (plot.left(), plot.right()), y, line);
             }
             if y - half >= top - half && y + half <= bottom + half {
-                price_text::paint(
+                price_text::paint_weighted(
                     painter,
                     Pos2::new(label_right - 7.0, y),
                     Align2::RIGHT_CENTER,
                     &scale.tick_label(self.appearance.price_format(), price, step),
                     style.price_font(),
                     style.text_color,
+                    bold,
                 );
             }
         }

@@ -499,7 +499,7 @@ fn every_axis_the_grid_can_draw_has_distinct_labels_with_the_same_places_below_o
                 for budget in [2, 3, 5, 8, 12] {
                     let minimum = low * 10f64.powi(exponent);
                     let maximum = minimum * (1.0 + span);
-                    let ticks = chart::canvas::price_ticks(minimum, maximum, false, budget);
+                    let ticks = ticks_for(minimum, maximum, budget);
                     if ticks.len() < 2 {
                         continue;
                     }
@@ -582,7 +582,7 @@ fn an_axis_through_zero_or_below_it_has_distinct_labels() {
                 for budget in [2, 4, 6, 10] {
                     let minimum = low * 10f64.powi(exponent);
                     let maximum = minimum + span * 10f64.powi(exponent);
-                    let ticks = chart::canvas::price_ticks(minimum, maximum, false, budget);
+                    let ticks = ticks_for(minimum, maximum, budget);
                     if ticks.len() < 2 {
                         continue;
                     }
@@ -751,7 +751,7 @@ fn the_vertical_grid_stands_on_the_time_labels() {
     let labels: Vec<f32> = drawn
         .texts
         .iter()
-        .filter(|(pos, text, _)| pos.y > rect.bottom() - 30.0 && text.contains(':'))
+        .filter(|(pos, text, _)| pos.y > rect.bottom() - 30.0 && is_time_label(text))
         .map(|(pos, ..)| pos.x)
         .collect();
     assert!(labels.len() >= 3, "{labels:?}");
@@ -771,6 +771,185 @@ fn the_vertical_grid_stands_on_the_time_labels() {
             "no grid line near the label at {centre}; lines {verticals:?}"
         );
     }
+}
+
+/// The x of the newest bar's slot on the last frame.
+fn newest_bar_x(harness: &Harness) -> f32 {
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let index = harness.candles.len() - 1 - probe.start;
+    probe.plot.left() + probe.slot_width * (index as f32 + 0.5 + probe.lead)
+}
+
+/// The x of every time label and of every vertical grid line on `harness`'s next frames.
+fn time_axis_xs(harness: &mut Harness) -> (Vec<f32>, Vec<f32>) {
+    let (drawn, pointer) = harness.draw();
+    let rect = pointer.rect.expect("chart");
+    let labels = drawn
+        .texts
+        .iter()
+        .filter(|(pos, text, _)| pos.y > rect.bottom() - 30.0 && is_time_label(text))
+        .map(|(pos, ..)| pos.x)
+        .collect();
+    let verticals = drawn
+        .segments
+        .iter()
+        .filter(|(points, _)| {
+            points[0].x == points[1].x && (points[1].y - points[0].y).abs() > 100.0
+        })
+        .map(|(points, _)| points[0].x)
+        .collect();
+    (labels, verticals)
+}
+
+#[test]
+fn the_time_axis_and_its_grid_run_on_past_the_newest_bar() {
+    // Panned until about half the plot is empty.
+    let mut harness = zoomed(100, -50.0);
+    let (labels, verticals) = time_axis_xs(&mut harness);
+    let newest = newest_bar_x(&harness);
+    let plot = harness.card.probe.expect("a frame was drawn").plot;
+    let ahead: Vec<f32> = labels.iter().copied().filter(|x| *x > newest).collect();
+    assert!(ahead.len() >= 2, "newest at {newest}, labels {labels:?}");
+    assert!(
+        labels
+            .iter()
+            .any(|x| *x > plot.right() - plot.width() / 4.0),
+        "up to the right edge: {labels:?}"
+    );
+    for x in ahead {
+        assert!(
+            verticals.iter().any(|line| (line - x).abs() < 6.0),
+            "no grid line at {x}: {verticals:?}"
+        );
+    }
+}
+
+/// Zoomed far out, a plot is wider than a step of slots: only the empty ones on screen are worked
+/// out, not as many as the plot holds, which at a hundred thousand bars stalled a frame.
+#[test]
+fn the_times_projected_follow_the_empty_slots_on_screen() {
+    let projected = |right_offset| {
+        let mut harness = zoomed(300, right_offset);
+        harness.draw();
+        harness
+            .card
+            .time_axis
+            .lock()
+            .expect("the cache")
+            .projected()
+    };
+    assert_eq!(projected(100.0), 256, "scrolled back into history");
+    assert_eq!(projected(0.0), 256, "the right margin alone");
+    assert_eq!(projected(-298.0), 512, "all but two bars scrolled away");
+}
+
+/// What the other charts of a workspace are told, and what a drawing anchored there stores: past
+/// the newest bar both are the times the axis names, on a stock across Christmas.
+#[test]
+fn a_place_past_the_newest_bar_is_the_same_time_to_the_axis_the_sync_and_a_drawing() {
+    use degenview_market_core::market::bucket::{Calendar, Grid};
+    let calendar = Calendar {
+        grid: Grid::UsEquities,
+        timeframe: Timeframe::DAY_1,
+    };
+    // Midnight UTC of Wednesday 2026-12-23: the 24th trades, then Christmas and a weekend.
+    let newest = 20_810 * 24 * HOUR;
+    let mut harness = Harness::new(ChartCanvas::default());
+    harness.source = DataSource::Yahoo;
+    harness.card.set_timeframe(Timeframe::DAY_1);
+    harness.candles = series(60)
+        .into_iter()
+        .enumerate()
+        .map(|(index, candle)| {
+            let open = calendar.after(newest, index as f64 - 59.0);
+            Kline {
+                open_time: open,
+                close_time: open + 24 * HOUR - 1,
+                ..candle
+            }
+        })
+        .collect();
+    harness.card.viewport.horizontal.right_offset = -30.0;
+    harness.draw();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    // The middle of the second empty slot.
+    let index = harness.candles.len() + 1 - probe.start;
+    let x = probe.plot.left() + probe.slot_width * (index as f32 + 0.5 + probe.lead);
+    harness.pointer = Some(Pos2::new(x, probe.plot.center().y));
+    let (_, pointer) = harness.draw();
+
+    let monday = calendar.after(newest, 2.0);
+    assert_eq!(
+        monday,
+        newest + 5 * 24 * HOUR,
+        "past the holiday and weekend"
+    );
+    let shared = pointer.hover_time.expect("a time to share") as i64;
+    assert!(
+        (monday..calendar.after(newest, 3.0)).contains(&shared),
+        "{shared} is not in Monday's slot"
+    );
+    let anchor = pointer.hover_anchor.expect("a place for a drawing");
+    assert_eq!(anchor.time_ms, monday);
+}
+
+#[test]
+fn a_price_based_charts_time_axis_ends_at_its_newest_bar() {
+    let mut harness = zoomed(100, -50.0);
+    harness.card.appearance_mut().style.chart_type = ChartType::Renko;
+    let (labels, _) = time_axis_xs(&mut harness);
+    let newest = newest_bar_x(&harness);
+    assert!(
+        labels.iter().all(|x| *x <= newest + 1.0),
+        "newest at {newest}, labels {labels:?}"
+    );
+}
+
+/// A chart panned into the empty space, with its own crosshair there: whether the time under it
+/// is named.
+fn names_the_time_ahead(mut harness: Harness) -> bool {
+    harness.crosshair = Some(CrosshairInfo {
+        frozen: false,
+        owner_id: 1,
+        x_fraction: 0.9,
+        time: None,
+        level: None,
+    });
+    let (drawn, _) = harness.draw();
+    let probe = harness.card.probe.expect("a frame was drawn");
+    let x = probe.plot.left() + probe.plot.width() * 0.9;
+    let slot = probe.start as i64
+        + ((x - probe.plot.left()) / probe.slot_width - probe.lead).floor() as i64;
+    assert!(slot >= harness.candles.len() as i64, "slot {slot} is empty");
+    let wanted = harness
+        .card
+        .time_text(slot * HOUR, DataSource::Binance.grid());
+    drawn.texts.iter().any(|(_, text, _)| *text == wanted)
+}
+
+#[test]
+fn the_crosshair_names_the_time_past_the_newest_bar() {
+    assert!(names_the_time_ahead(zoomed(100, -50.0)));
+}
+
+/// Fork behaviour (owner R2 A): a chart with no bar calendar (Oanda, whose markets shut for the
+/// weekend, which no calendar here counts; a line chart) still runs its time axis past the newest
+/// bar, one bar length a slot, as the fork always did.
+#[test]
+fn a_chart_without_a_bar_calendar_names_linear_times_past_its_newest_bar() {
+    let oanda = || {
+        let mut harness = zoomed(100, -50.0);
+        harness.source = DataSource::Oanda;
+        harness
+    };
+    let mut harness = oanda();
+    let (labels, _) = time_axis_xs(&mut harness);
+    let newest = newest_bar_x(&harness);
+    assert!(
+        labels.iter().filter(|x| **x > newest + 1.0).count() >= 2,
+        "newest at {newest}, labels {labels:?}"
+    );
+    assert!(names_the_time_ahead(oanda()));
 }
 
 #[test]
@@ -847,7 +1026,7 @@ fn the_scale_text_size_reaches_both_axes_and_widens_the_axis() {
                 if price {
                     pos.x > SIZE.x - 90.0 && text.parse::<f64>().is_ok()
                 } else {
-                    pos.y > rect_bottom - 40.0 && text.contains(':')
+                    pos.y > rect_bottom - 40.0 && is_time_label(text)
                 }
             })
             .map(|(_, _, size)| *size)
@@ -2595,7 +2774,7 @@ fn a_maximized_pane_stays_clear_of_the_header() {
             drawn
                 .texts
                 .iter()
-                .any(|(at, text, _)| at.y < top + HEADER + 24.0 && text.contains(':')),
+                .any(|(at, text, _)| at.y < top + HEADER + 24.0 && is_time_label(text)),
             "the time axis stays, under the header"
         );
         assert_eq!(
@@ -2642,7 +2821,7 @@ fn a_maximized_pane_leaves_the_time_axis_and_a_vanished_one_restores_the_chart()
     assert!(
         drawn.texts.iter().any(|(pos, text, _)| pos.y > rect.top()
             && pos.y < rect.top() + 40.0
-            && text.contains(':')),
+            && is_time_label(text)),
         "the time axis stays, at the top"
     );
     assert!(
@@ -2900,4 +3079,36 @@ fn every_drawing_and_label_survives_a_card_of_any_size() {
             }
         }
     }
+}
+
+/// The labelled prices between `minimum` and `maximum` on a plot with room for about `budget`
+/// labels, which is how many 30 point gaps it holds.
+fn ticks_for(minimum: f64, maximum: f64, budget: usize) -> Vec<f64> {
+    let height = budget as f32 * 30.0;
+    let y = |price: f64| (f64::from(height) * (maximum - price) / (maximum - minimum)) as f32;
+    degenview_chart_core::price_axis::marks(&degenview_chart_core::price_axis::PriceAxis {
+        top: maximum,
+        bottom: minimum,
+        height,
+        min_gap: 30.0,
+        decimals: None,
+        logarithmic: false,
+        y: &y,
+    })
+    .into_iter()
+    .map(|mark| mark.value)
+    .collect()
+}
+
+/// Whether `text` reads as a label of the time axis: a time, a day of the month, a month or a year.
+/// Which of them a zoom shows is the axis' own rule; a price has a point, a comma or a sign.
+pub(super) fn is_time_label(text: &str) -> bool {
+    text.contains(':')
+        || text
+            .parse::<u32>()
+            .is_ok_and(|number| number <= 31 || (1970..3000).contains(&number))
+        || [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ]
+        .contains(&text)
 }
