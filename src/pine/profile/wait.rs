@@ -61,4 +61,12 @@ impl SecurityDataProvider for WaitMeter {
     fn data_delay_ms(&self, symbol: &str) -> i64 {
         self.inner.data_delay_ms(symbol)
     }
+
+    fn replay_started(&self) {
+        self.inner.replay_started();
+    }
+
+    fn replay_finished(&self) {
+        self.inner.replay_finished();
+    }
 }

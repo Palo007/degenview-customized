@@ -169,6 +169,16 @@ impl ExecutionController {
             .map(|runtime| runtime.finish(completeness))
     }
 
+    /// How many candles of requests have something kept for their next live tick.
+    #[cfg(test)]
+    pub(crate) fn carried_candles(&self) -> usize {
+        self.session
+            .request_carried
+            .values()
+            .map(std::collections::HashMap::len)
+            .sum()
+    }
+
     /// Fixes the bar length scripts read as `timeframe.in_seconds()`. A price-based chart's bars
     /// follow price, so it cannot be told from their times; the chart passes its source
     /// candles' length.
@@ -328,6 +338,10 @@ impl ExecutionController {
                     );
                 }
             }
+        }
+        // An interrupted replay is run again, so it has not yet said what the script reads.
+        if takes_ticks && let Some(provider) = &self.session.security_data {
+            provider.replay_finished();
         }
         self.live_open_time = live.map(|bar| bar.open_time).filter(|_| takes_ticks);
         self.bars = bars.to_vec();
@@ -1460,5 +1474,41 @@ mod tests {
             stepped("60", Box::new(NewestThree)),
             [Some(10.0), Some(11.0), Some(12.0), Some(13.0), Some(14.0)]
         );
+    }
+
+    /// Says when a replay starts and ends, and what is asked for between.
+    struct Telling(Arc<std::sync::Mutex<Vec<&'static str>>>);
+    impl crate::pine::runtime::support::SecurityDataProvider for Telling {
+        fn candles(&self, _key: &crate::pine::runtime::support::SecurityKey) -> Option<Vec<Kline>> {
+            self.0.lock().unwrap().push("ask");
+            Some(hours(20))
+        }
+
+        fn replay_started(&self) {
+            self.0.lock().unwrap().push("started");
+        }
+
+        fn replay_finished(&self) {
+            self.0.lock().unwrap().push("finished");
+        }
+    }
+
+    #[test]
+    fn a_replay_tells_the_provider_what_it_reads_and_a_tick_does_not() {
+        let said = Arc::default();
+        let provider = Box::new(Telling(Arc::clone(&said)));
+        let (mut controller, _) = stepping("60", provider);
+        let heard = std::mem::take(&mut *said.lock().unwrap());
+        assert_eq!(heard.first(), Some(&"started"));
+        let finished = heard.iter().position(|word| *word == "finished");
+        let finished = finished.expect("the first run is a replay");
+        assert!(heard[..finished].contains(&"ask"));
+        assert!(heard[finished + 1..].iter().all(|word| *word == "ask"));
+
+        // Older history: the run starts over.
+        said.lock().unwrap().clear();
+        controller.update(&hours(18)[2..], None, AFTER);
+        let heard = said.lock().unwrap().clone();
+        assert_eq!(heard, ["started", "ask", "finished"]);
     }
 }
