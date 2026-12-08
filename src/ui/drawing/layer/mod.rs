@@ -1448,6 +1448,7 @@ impl DrawingLayer {
         }
     }
 
+    #[allow(clippy::collapsible_if)]
     fn continue_drag(
         &mut self,
         pointer: Pos2,
@@ -1498,8 +1499,15 @@ impl DrawingLayer {
                     .originals
                     .iter()
                     .map(|original| {
-                        let edited =
-                            edit::edited(original, edit.part, edit.press, pointer, target, proj, modifiers.shift);
+                        let edited = edit::edited(
+                            original,
+                            edit.part,
+                            edit.press,
+                            pointer,
+                            target,
+                            proj,
+                            modifiers.shift,
+                        );
                         // Shift holds a Gann square's ratio of price to time while a corner moves.
                         if modifiers.shift {
                             edit::keep_ratio(original, edited, edit.part, proj)
