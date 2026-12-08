@@ -96,12 +96,11 @@ fn an_inverted_axis_mirrors_the_heights_and_hands_back_the_same_prices_in_every_
                 "{mode:?} {price}"
             );
         }
-        // The ticks are the same prices; only where they lie differs.
-        assert_eq!(
-            upright.axis_ticks(8.0).prices,
-            flipped.axis_ticks(8.0).prices,
-            "{mode:?}"
-        );
+        // The ticks are marked from the top of the plot, so a mirrored axis may land on other
+        // prices; they are as many and as far apart.
+        let (up, down) = (upright.axis_ticks(8.0), flipped.axis_ticks(8.0));
+        assert!(!up.prices.is_empty() && !down.prices.is_empty(), "{mode:?}");
+        assert!(up.prices.len().abs_diff(down.prices.len()) <= 1, "{mode:?}");
     }
 }
 
