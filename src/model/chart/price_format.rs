@@ -118,7 +118,12 @@ impl PriceFormat {
         let magnitude = price.abs();
         let places = match self.decimals {
             Some(places) => usize::from(places.min(MAX_DECIMALS)),
-            None if !(magnitude >= SMALL_BELOW) => return self.format(amount),
+            None if magnitude
+                .partial_cmp(&SMALL_BELOW)
+                .is_none_or(|o| o.is_lt()) =>
+            {
+                return self.format(amount);
+            }
             None => auto_places(magnitude).max(if magnitude >= 1.0 { 2 } else { 0 }),
         };
         group_thousands(&format!("{:.places$}", amount.abs()))

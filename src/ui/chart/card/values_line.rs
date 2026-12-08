@@ -28,6 +28,7 @@ impl ChartCard {
     /// Paints the line for the bar `bar` names (its index among `info`'s, the bar and the close
     /// before it) at the top of `area`, the plot under the header. Returns where it ends, or
     /// `area`'s top when there is no room for it.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_values_line(
         &self,
         painter: &egui::Painter,
@@ -36,7 +37,7 @@ impl ChartCard {
         info: &CrosshairBars,
         (index, candle, previous_close): (usize, &Kline, Option<f64>),
         show_volume: bool,
-        (before, after): (Vec<(String, String)>, Vec<(String, String)>),
+        (before, after): super::crosshair::Readout,
     ) -> f32 {
         if area.height() < LINE_HEIGHT {
             return area.top();

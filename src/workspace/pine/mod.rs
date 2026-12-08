@@ -396,10 +396,6 @@ impl ChartWorkspace {
                 self.toggle_volume_dialog(chart_id);
                 true
             }
-            Action::ResetPoints(id) => {
-                self.reset_points(chart_id, *id);
-                true
-            }
             // A handle of the script was dragged on the chart: one undo step, none if unchanged.
             Action::SetScriptInputs(id, inputs) => self
                 .edit_script(
@@ -458,10 +454,6 @@ impl ChartWorkspace {
             }
             Action::OpenSource(id) => {
                 self.open_instance_source(chart_id, *id);
-                false
-            }
-            Action::OpenPineLogs(id) => {
-                self.open_pine_logs(chart_id, Some(*id));
                 false
             }
             Action::Select(kind) => {

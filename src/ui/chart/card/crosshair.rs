@@ -5,6 +5,11 @@ use crate::i18n::{tr, tr_c};
 use crate::model::chart::viewport::zoom::Slots;
 use degenview_market_core::market::bucket::Calendar;
 
+/// A label and its value, as the values line and the readout print them.
+pub(super) type Pair = (String, String);
+/// The pairs before and after the bar's own ones.
+pub(super) type Readout = (Vec<Pair>, Vec<Pair>);
+
 /// A part of the chart the crosshair's lines run through.
 #[derive(Clone, Copy, PartialEq)]
 enum Area {
@@ -347,12 +352,7 @@ impl ChartCard {
 
     /// The bar's own values and, for a constructed bar, which candles made it and whether it can
     /// still change.
-    fn bar_items(
-        &self,
-        info: &CrosshairBars,
-        index: usize,
-        candle: &Kline,
-    ) -> (Vec<(String, String)>, Vec<(String, String)>) {
+    fn bar_items(&self, info: &CrosshairBars, index: usize, candle: &Kline) -> Readout {
         let constructed = info.synthetic.and_then(|bars| bars.get(index));
         readout_items(info, constructed, candle, self.price_format(), &|time| {
             self.time_text(time)
@@ -366,8 +366,8 @@ impl ChartCard {
         info: &CrosshairBars,
         index: usize,
         volume_listed: bool,
-        chance: Option<(String, String)>,
-    ) -> (Vec<(String, String)>, Vec<(String, String)>) {
+        chance: Option<Pair>,
+    ) -> Readout {
         let after = if volume_listed {
             volume_ma_item(info, index).into_iter().collect()
         } else {
@@ -519,19 +519,6 @@ fn move_text(base: f64, close: f64, format: PriceFormat) -> Option<String> {
     ))
 }
 
-#[cfg(test)]
-mod change_tests {
-    use super::*;
-
-    #[test]
-    fn the_readout_change_has_a_sign_an_amount_and_a_percentage() {
-        let format = PriceFormat::default();
-        assert_eq!(move_text(100.0, 101.5, format).unwrap(), "+1.50 (+1.50%)");
-        assert_eq!(move_text(200.0, 190.0, format).unwrap(), "-10.00 (-5.00%)");
-        assert_eq!(move_text(0.0, 1.0, format), None);
-    }
-}
-
 /// The Volume MA's pair for the bar at `index`, once it has enough bars behind it.
 fn volume_ma_item(info: &CrosshairBars, index: usize) -> Option<(String, String)> {
     if !info.indicators.volume_ma_in_status {
@@ -554,7 +541,7 @@ fn readout_items(
     bar: &Kline,
     price_format: PriceFormat,
     time_text: &dyn Fn(i64) -> String,
-) -> (Vec<(String, String)>, Vec<(String, String)>) {
+) -> Readout {
     let ohlc = || {
         vec![
             (
@@ -722,4 +709,17 @@ pub(super) fn paint_value_tag(
         style.price_font(),
         Color32::WHITE,
     );
+}
+
+#[cfg(test)]
+mod change_tests {
+    use super::*;
+
+    #[test]
+    fn the_readout_change_has_a_sign_an_amount_and_a_percentage() {
+        let format = PriceFormat::default();
+        assert_eq!(move_text(100.0, 101.5, format).unwrap(), "+1.50 (+1.50%)");
+        assert_eq!(move_text(200.0, 190.0, format).unwrap(), "-10.00 (-5.00%)");
+        assert_eq!(move_text(0.0, 1.0, format), None);
+    }
 }
