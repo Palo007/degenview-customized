@@ -4,11 +4,12 @@
 //! reach outside the settings it owns (notifications, login items, alert reference bookkeeping) are
 //! handed back to the caller.
 
+pub mod graphics;
 mod paint;
 
 pub use paint::SettingsPaintData;
 
-use crate::graphics::prefs::GraphicsPrefs;
+use crate::graphics::prefs::{BackendChoice, GraphicsPrefs};
 use crate::host::alert::AlertHost;
 use crate::host::mcp::McpHost;
 use crate::i18n::tr;
@@ -117,6 +118,8 @@ pub struct SettingsHost {
     /// Adapter / backend lines for the Graphics page (filled by the app at start).
     graphics_adapter: String,
     graphics_active_backend: String,
+    /// The API choice this launch started with (set by the app).
+    graphics_started_with: BackendChoice,
     /// When the snapshot choices were last read again, for what iCloud Sync applied meanwhile.
     snapshots_read_at: Option<std::time::Instant>,
     state: SettingsState,
@@ -220,9 +223,11 @@ impl SettingsHost {
         &mut self,
         adapter: impl Into<String>,
         active_backend: impl Into<String>,
+        started_with: BackendChoice,
     ) {
         self.graphics_adapter = adapter.into();
         self.graphics_active_backend = active_backend.into();
+        self.graphics_started_with = started_with;
     }
 
     /// The page currently showing (for section-gated host snapshots).
@@ -385,7 +390,7 @@ impl SettingsHost {
         });
         let graphics_prefs = *self
             .graphics_prefs
-            .get(store.change_stamp(), || GraphicsPrefs::load(store));
+            .get(store.change_stamp(), || graphics::load(store));
         let proxy_status = proxy::status();
         self.collect_network();
         let input = SettingsInput {
@@ -417,6 +422,7 @@ impl SettingsHost {
                 prefs: graphics_prefs,
                 adapter: &self.graphics_adapter,
                 active_backend: &self.graphics_active_backend,
+                started_with: self.graphics_started_with,
             },
             updates,
             sync,
@@ -553,7 +559,7 @@ impl SettingsHost {
         out: &mut Vec<SettingsHostAction>,
     ) {
         let GraphicsAction::Save(prefs) = action;
-        if let Err(error) = prefs.save(store) {
+        if let Err(error) = graphics::save(store, prefs) {
             self.state.graphics.status = Some(StatusMessage::error(tr!(
                 "Could not save the settings: {error}",
                 error = error

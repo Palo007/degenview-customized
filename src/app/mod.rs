@@ -320,7 +320,7 @@ impl DegenViewApp {
         let graphics_prefs = store
             .lock()
             .ok()
-            .map(|store| crate::graphics::prefs::GraphicsPrefs::load(&store))
+            .map(|store| crate::host::settings::graphics::load(&store))
             .unwrap_or_default();
         let settings_host = Arc::new(Mutex::new(SettingsHost::new(
             snapshots.clone(),
@@ -336,7 +336,7 @@ impl DegenViewApp {
             };
             let backend = format!("{:?}", info.backend);
             if let Ok(mut host) = settings_host.lock() {
-                host.set_graphics_info(adapter, backend);
+                host.set_graphics_info(adapter, backend, graphics_prefs.backend);
             }
         }
         let mcp = {
