@@ -928,7 +928,7 @@ const LABEL_GAP: f32 = 7.0;
 
 /// Where a label whose plate is `outer` big goes, `along` px further along its push than at
 /// first. `room` is where a [`LabelPlace::Within`] label has to stay.
-pub(super) fn label_rect(label: &PivotLabel, outer: Vec2, along: f32, room: Rect) -> Rect {
+pub(super) fn label_rect(label: &PivotLabel, outer: egui::Vec2, along: f32, room: Rect) -> Rect {
     let distance = match label.place {
         LabelPlace::On | LabelPlace::Within => along,
         LabelPlace::Beside => LABEL_GAP + outer.y / 2.0 + along,

@@ -3,7 +3,7 @@
 use super::frame::{FrameData, FrameLayout};
 use super::scripts::shows_values;
 use super::*;
-use crate::model::BuiltIn;
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::canvas::StatusItem;
 use crate::model::chart::legend::{Mark, Row, built_in_row, inputs_text, script_values};
 use crate::model::chart::value_format::ValueFormat;

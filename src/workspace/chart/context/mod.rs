@@ -18,7 +18,7 @@ use crate::model::chart::context::IndicatorFacts;
 use crate::model::chart::context::{
     ChartContext, Command, Facts, Live, OrderFacts, PaneFacts, PaperAccess, TemplateRow,
 };
-use crate::model::chart::object_tree::{IndicatorKey, Key as TreeKey};
+use crate::model::chart::object_tree::Key as TreeKey;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
 use crate::model::drawings::pane::PaneRef;

@@ -17,6 +17,7 @@ use crate::model::pine::bundled::{self, BundledIndicator};
 use crate::model::pine::command::{NewScript, ScriptChange, ScriptCommand};
 use crate::model::pine::logs_view::SourceTarget;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig, IndicatorKey};
+use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
 use crate::ui::{self};

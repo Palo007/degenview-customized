@@ -66,8 +66,6 @@ impl ChartCard {
         let title_block_width = (header_width - reserved).max(96.0);
         let title_content_width = title_block_width - 18.0;
         let show_replay_badge = replaying && header_width >= 430.0;
-        // Where the price row ends, so the legend hangs under it and lines up with its text.
-        let mut price_row: Option<Rect> = None;
         let session_badge = self
             .shown_extended_quote()
             .map(|extended| extended.session)
@@ -272,7 +270,6 @@ impl ChartCard {
                                 ui.label(egui::RichText::new(text).color(color).size(11.0));
                             }
                         });
-                        price_row = Some(row.response.rect);
                     }
                 });
 

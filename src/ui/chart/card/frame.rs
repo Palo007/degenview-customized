@@ -14,7 +14,7 @@ use super::overlays::{OverlayFrame, OwnAxis};
 use super::scripts::shows_values;
 use super::*;
 use crate::i18n::tr;
-use crate::model::BuiltIn;
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::canvas::PaneHeights;
 use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
@@ -981,6 +981,7 @@ impl ChartCard {
             ),
             plot.max,
         );
+        let values_line = style.ohlc_readout && main_visible && named_bar.is_some();
         let legend_top = below_header.top()
             + if values_line {
                 values_line::LINE_HEIGHT

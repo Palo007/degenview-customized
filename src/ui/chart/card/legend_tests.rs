@@ -1,7 +1,7 @@
 use super::canvas_tests::{Harness, wait_for_run};
 use super::snapshot_tests::{input, settled};
 use super::*;
-use crate::model::BuiltIn;
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::canvas::ChartCanvas;
 use crate::model::chart::context::Target;
 use crate::ui::chart::indicator_action::Action;

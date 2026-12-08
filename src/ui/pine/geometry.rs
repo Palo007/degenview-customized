@@ -1133,8 +1133,6 @@ pub fn grid_lines(table: &TableOutput, layout: &TableLayout, frame: Rect) -> Vec
 
 // MARK: Series alignment
 
-pub use crate::pine::outputs::series_index;
-
 /// The visible candle slot of an absolute Pine `bar_index` (drawing-object coordinates); may be
 /// negative or past the last candle.
 pub fn candle_index_for_bar(bar: i64, bar_count: usize, candle_count: usize) -> i64 {
