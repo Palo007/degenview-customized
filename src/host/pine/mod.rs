@@ -563,6 +563,7 @@ fn run_script_with(
 
 /// Runs an already compiled, valid program over `bars`. `cancel` stops the run mid-history (the
 /// failure is then PINE8008). The optimizer compiles once and calls this for every combination.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_compiled(
     program: crate::pine::compiler::program::CompiledProgram,
     bars: &[Kline],
