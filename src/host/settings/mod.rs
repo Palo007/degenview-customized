@@ -21,6 +21,7 @@ use crate::service::cache::disk::{CacheStats, ClearOutcome};
 use crate::service::fundamentals;
 use crate::service::keychain::webhook_secrets::KeychainWebhookSecretStore;
 use crate::service::llm::prefs::AiPrefs;
+use crate::service::net::doh::{self, DohConfig};
 use crate::service::net::proxy::ProxyConfig;
 use crate::service::net::proxy::{self, ApplyReport};
 use crate::service::webhook::delivery::{self, Mode, UreqTransport, WebhookSecretStore};
@@ -113,6 +114,8 @@ pub struct SettingsHost {
     network_config: ChangeCached<ProxyConfig>,
     /// The saved SEC contact address, read again only after a write.
     sec_contact: ChangeCached<String>,
+    /// The `net.doh` setting the Network page shows, read again only after a write.
+    network_doh: ChangeCached<DohConfig>,
     /// The `graphics.prefs` setting the Graphics page shows.
     graphics_prefs: ChangeCached<GraphicsPrefs>,
     /// Adapter / backend lines for the Graphics page (filled by the app at start).
@@ -388,6 +391,9 @@ impl SettingsHost {
                 .setting::<String>(fundamentals::CONTACT_KEY)
                 .unwrap_or_default()
         });
+        let network_doh = self
+            .network_doh
+            .get(store.change_stamp(), || DohConfig::load(store));
         let graphics_prefs = *self
             .graphics_prefs
             .get(store.change_stamp(), || graphics::load(store));
@@ -415,6 +421,7 @@ impl SettingsHost {
             },
             network: crate::ui::settings::network::NetworkInput {
                 config: network_config.as_ref(),
+                doh: &network_doh,
                 status: &proxy_status,
             },
             sec_contact: &sec_contact,
@@ -579,7 +586,18 @@ impl SettingsHost {
     /// Saves the proxy setting and hands it to the proxy worker, which applies it whether or not
     /// this window stays open. A failure to save is said on the page.
     fn apply_network(&mut self, action: NetworkAction, store: &Store, ctx: &egui::Context) {
-        let NetworkAction::Save { config, password } = action;
+        let NetworkAction::Save {
+            config,
+            doh: doh_config,
+            password,
+        } = action;
+        if let Err(error) = doh_config.save(store) {
+            self.state.network.status = Some(StatusMessage::error(tr!(
+                "Could not save the settings: {error}",
+                error = error
+            )));
+            return;
+        }
         if let Err(error) = config.save(store) {
             self.state.network.status = Some(StatusMessage::error(tr!(
                 "Could not save the settings: {error}",
@@ -587,6 +605,7 @@ impl SettingsHost {
             )));
             return;
         }
+        doh::apply(doh_config);
         self.state.network.status = None;
         let repaint = ctx.clone();
         proxy::submit(
