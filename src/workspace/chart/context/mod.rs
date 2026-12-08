@@ -1752,7 +1752,7 @@ impl ChartWorkspace {
             self.context.tree.now = crate::model::drawings::unix_now();
         }
         let chart = &self.charts[index];
-        let venue = chart.source.display_name();
+        let venue = chart.source.name_beside(&chart.symbol);
         let name = chart.display_title();
         let title = format!("{name} · {venue}");
         let inputs = chart::object_tree::Inputs {
