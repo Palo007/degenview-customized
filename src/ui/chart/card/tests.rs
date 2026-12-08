@@ -833,7 +833,7 @@ fn the_headers_change_follows_the_title_and_wraps_under_it_on_a_narrow_card() {
 #[test]
 fn a_forex_pairs_change_is_written_to_the_places_it_is_quoted_in() {
     use crate::ui::render_tests::Screen;
-    let mut card = ChartCard::default();
+    let card = ChartCard::default();
     let bar = candle(1.14000, 1.14123);
     let candles = [bar.clone()];
     card.bar_change.set(BarChange::new(&bar, Some(1.14000), theme::UP));

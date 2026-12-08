@@ -29,7 +29,6 @@ impl ChartCard {
         action: &mut ChartCardAction,
         drag_id: u64,
     ) {
-        let header_rect = ui.max_rect();
         let header_width = ui.available_width();
         // The body sets the card's own copy; the header is drawn from the market it is given.
         let places = source.quoted_decimals(symbol);
@@ -79,7 +78,13 @@ impl ChartCard {
         let priced = !source.is_prediction_market() && source != DataSource::CoinMarketCap;
         let texts = |change: BarChange| {
             priced
-                .then(|| change.text(Some(self.appearance.price_format())))
+                .then(|| {
+                    let pinned = self.appearance.price_format();
+                    change.text(Some(PriceFormat {
+                        decimals: pinned.decimals.or(places),
+                        ..pinned
+                    }))
+                })
                 .into_iter()
                 .chain([change.text(None)])
                 .collect::<Vec<_>>()
@@ -121,19 +126,14 @@ impl ChartCard {
                         }
                         // The title takes what it needs, up to half the row while the bar's values
                         // follow it; they get the rest.
-                        let title_max_width = ((title_content_width
+                        let title_max_width = (title_content_width
                             - 26.0
                             - if show_replay_badge { 72.0 } else { 0.0 }
-                            - if session_badge.is_some() { 104.0 } else { 0.0 }))
+                            - if session_badge.is_some() { 104.0 } else { 0.0 })
                         .max(20.0);
                         // The timeframe and exchange follow the name when both fit; the name
                         // alone otherwise, never a name cut short to make room for them.
                         let name = self.header_name(symbol, source);
-                        let context = self.header_context(source).map(|context| {
-                            egui::RichText::new(context)
-                                .size(12.0)
-                                .color(theme::text_secondary())
-                        });
                         let name_width = ui
                             .painter()
                             .layout_no_wrap(
@@ -143,20 +143,31 @@ impl ChartCard {
                             )
                             .size()
                             .x;
-                        let context_width = context.as_ref().map_or(0.0, |context| {
-                            ui.painter()
-                                .layout_no_wrap(
-                                    format!("· {}", context.text()),
-                                    egui::FontId::proportional(12.0),
-                                    theme::text_secondary(),
-                                )
-                                .size()
-                                .x
-                                + ui.spacing().item_spacing.x
-                        });
-                        let context = context.filter(|_| {
-                            name_width + ui.spacing().item_spacing.x + context_width
-                                <= title_max_width
+                        let gap = ui.spacing().item_spacing.x;
+                        // The longest suffix that fits after the name: the timeframe with the
+                        // exchange, then the timeframe alone, else none.
+                        let context = self
+                            .header_contexts(source)
+                            .into_iter()
+                            .map(|text| {
+                                let width = ui
+                                    .painter()
+                                    .layout_no_wrap(
+                                        format!("· {text}"),
+                                        egui::FontId::proportional(12.0),
+                                        theme::text_secondary(),
+                                    )
+                                    .size()
+                                    .x
+                                    + gap;
+                                (text, width)
+                            })
+                            .find(|(_, width)| name_width + gap + width <= title_max_width);
+                        let context_width = context.as_ref().map_or(0.0, |(_, width)| *width);
+                        let context = context.map(|(text, _)| {
+                            egui::RichText::new(text)
+                                .size(12.0)
+                                .color(theme::text_secondary())
                         });
                         // The bar's change follows the title where the row holds all of it, and
                         // else wraps under it, as TradingView's legend does.

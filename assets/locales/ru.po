@@ -12759,10 +12759,6 @@ msgstr[2] "Удалить {count} индикаторов"
 msgid "Remove {name} from this chart"
 msgstr "Удалить {name} с этого графика"
 
-#: src/ui/chart/indicator_strip.rs
-msgid "Remove {title}"
-msgstr "Удалить {title}"
-
 #: src/ui/settings/card.rs
 msgid "Removed"
 msgstr "Удалено"
@@ -14278,10 +14274,6 @@ msgstr "Настройте аккаунт Oanda в Настройках пере
 #: src/ui/drawing/layer/menu.rs src/ui/window/tab_bar/mod.rs
 msgid "Settings"
 msgstr "Настройки"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Settings {title}"
-msgstr "Настройки {title}"
 
 #: src/model/chart/context/mod.rs src/native_bridge.rs
 #: src/ui/chart/card/overlay_card.rs src/ui/chart/indicator_strip.rs
@@ -16653,10 +16645,6 @@ msgstr ""
 #: src/ui/chart/settings/overlay.rs
 msgid "The value of each candle the line follows."
 msgstr "Значение каждой свечи, по которому строится линия."
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The values line above the chart is hidden. The crosshair stays."
-msgstr "Строка значений над графиком скрыта. Перекрестие остаётся."
 
 #: src/ui/trade/order_sheet/status.rs
 msgid "The venue would refuse this order."
@@ -24070,25 +24058,6 @@ msgstr "Remove from folder"
 msgid "Ungroup"
 msgstr "Ungroup"
 
-#: src/ui/chart/indicator_strip.rs
-msgid "Edit {title}"
-msgstr "Edit {title}"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Hide indicators"
-msgstr "Hide indicators"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "More for {title}"
-msgstr "More for {title}"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Show {count} indicator"
-msgid_plural "Show {count} indicators"
-msgstr[0] "Show {count} indicator"
-msgstr[1] "Show {count} indicators"
-msgstr[2] "Show {count} indicators"
-
 #: src/ui/pine/settings_popover.rs
 msgid "Remove my default"
 msgstr "Remove my default"
@@ -24104,7 +24073,6 @@ msgstr "The order book follows the focused chart when it is a Binance, Bybit or 
 #: src/ui/chart/card/script_inputs/note.rs
 msgid "{n} of {total}"
 msgstr "{n} of {total}"
-
 
 #: src/ui/chart/settings/indicators.rs
 msgid ""
@@ -24132,27 +24100,9 @@ msgstr ""
 "Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
 "Above 70 is conventionally overbought and below 30 oversold."
 
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Stopped on bar {bar} of {total} ({time})."
-msgstr "Остановлен на баре {bar} из {total} ({time})."
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Stopped on bar {bar} of {total}."
-msgstr "Остановлен на баре {bar} из {total}."
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart."
-msgstr "Pine Studio работает максимум на {max} барах. Укажите в нём дату «От» {date}, чтобы запустить его на тех же барах, что и этот график."
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart."
-msgstr "Pine Studio по умолчанию работает на последних {count} барах. Укажите в нём свойство «Бары» = {total}, чтобы запустить его на тех же барах, что и этот график."
-
 #: src/pine_studio/drawer/properties.rs
 msgid "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count."
 msgstr "История загружается до этого дня (UTC), не более {max} баров. Пусто — загружается число из «Бары»."
-
 
 #: src/ui/kit/chat/attach.rs
 msgid "Attach image"
@@ -24204,3 +24154,43 @@ msgstr "Это не фьючерс и не валютная пара, котор
 
 msgid "Trading days"
 msgstr "Торговые дни"
+
+msgid "Bar change values"
+msgstr "Значения изменения свечи"
+
+msgid "Each indicator's name in the legend, with its inputs."
+msgstr "Название каждого индикатора в легенде вместе с его входными параметрами."
+
+msgid "Each indicator's readings, in the colours it draws with."
+msgstr "Показания каждого индикатора цветами, которыми он рисует."
+
+msgid "Hide indicators legend"
+msgstr "Скрыть легенду индикаторов"
+
+msgid "How far the bar moved, beside the chart's title."
+msgstr "Насколько сдвинулась свеча, рядом с названием графика."
+
+msgid "Indicator inputs"
+msgstr "Входные параметры индикаторов"
+
+msgid "Indicator titles"
+msgstr "Названия индикаторов"
+
+msgid "Indicator values"
+msgstr "Значения индикаторов"
+
+msgid "Show indicators legend"
+msgstr "Показать легенду индикаторов"
+
+msgid "Status line"
+msgstr "Строка состояния"
+
+msgid "The settings an indicator is computed with, after its name."
+msgstr "Настройки, с которыми рассчитывается индикатор, после его названия."
+
+msgid "Turn on Indicator titles to show inputs."
+msgstr "Включите «Названия индикаторов», чтобы показать входные параметры."
+
+msgctxt "readout label"
+msgid "Chance"
+msgstr "Вероятность"

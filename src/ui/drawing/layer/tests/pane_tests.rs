@@ -54,7 +54,8 @@ fn a_line_started_in_the_pane_commits_there_in_pane_values() {
     let line = rig.last();
     assert_eq!(line.pane(), Some(&rsi()));
     let proj = pane_proj(&rig);
-    let expected = [proj.anchor(a), proj.anchor(b)];
+    let magnet = crate::model::MagnetMode::Off;
+    let expected = [proj.bar_anchor(a, magnet).0, proj.bar_anchor(b, magnet).0];
     for (got, want) in line.anchors().iter().zip(expected) {
         assert_eq!(got.time_ms, want.time_ms);
         assert!((got.price - want.price).abs() < 1e-6, "{got:?} {want:?}");

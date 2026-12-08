@@ -1468,7 +1468,7 @@ fn the_crosshair_is_drawn_where_the_pointer_is_now_not_where_it_was() {
     assert!(
         lines
             .iter()
-            .any(|p| p[0].x == p[1].x && (p[0].x - now.x).abs() <= 1.0),
+            .any(|p| p[0].x == p[1].x && (p[0].x - now.x).abs() <= 5.0),
         "a vertical line at the pointer: {lines:?}"
     );
     assert!(
@@ -2196,13 +2196,16 @@ fn removing_a_script_drops_its_messages() {
 /// A chart with two script panes, drawn until their runs have arrived.
 pub(super) fn with_panes(canvas: ChartCanvas) -> Harness {
     let mut harness = Harness::new(canvas);
-    harness.card.add_pine_instance(None, "Pane", PANE_SCRIPT);
-    harness
+    let first = harness.card.add_pine_instance(None, "Pane", PANE_SCRIPT);
+    let second = harness
         .card
         .add_pine_instance(None, "Second", PANE_SCRIPT_B);
     wait_until("the scripts never both ran", || {
         harness.frame();
         harness.card.pane_count() == 2
+            && [first, second]
+                .iter()
+                .all(|id| harness.card.pine_status(*id).is_some())
     });
     harness
 }

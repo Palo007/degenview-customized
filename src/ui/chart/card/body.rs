@@ -846,6 +846,10 @@ impl ChartCard {
         pointer.on_overlay_card = on_overlay_card;
         self.apply_legend(ui.ctx(), legend, &mut pointer);
         self.layer = layer;
+        let hovered =
+            self.crosshair_bar(crosshair, chart_id, (symbol, source), plot, &view, bars);
+        self.bar_change
+            .set(self.header_change(&data, &layout, hovered));
         // The "+" button: only while nothing else owns the pointer. Registered here, after the
         // plot's click-and-drag sense, so a press on it is the button's and never a pan.
         self.plus_live = self.plus_candidate.take().filter(|_| {

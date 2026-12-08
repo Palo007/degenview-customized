@@ -11894,10 +11894,6 @@ msgstr[0] "移除 {count} 个指标"
 msgid "Remove {name} from this chart"
 msgstr "从此图表中移除 {name}"
 
-#: src/ui/chart/indicator_strip.rs
-msgid "Remove {title}"
-msgstr "移除 {title}"
-
 #: src/ui/settings/card.rs
 msgid "Removed"
 msgstr "已移除"
@@ -13315,10 +13311,6 @@ msgstr "使用 Oanda 图表前，先在设置中配置 Oanda 账户。"
 #: src/ui/drawing/layer/menu.rs src/ui/window/tab_bar/mod.rs
 msgid "Settings"
 msgstr "设置"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Settings {title}"
-msgstr "{title} 设置"
 
 #: src/model/chart/context/mod.rs src/native_bridge.rs
 #: src/ui/chart/card/overlay_card.rs src/ui/chart/indicator_strip.rs
@@ -15490,10 +15482,6 @@ msgstr "图表所跟随的每根K线的取值。脚本仍读取真实的 OHLC。
 #: src/ui/chart/settings/overlay.rs
 msgid "The value of each candle the line follows."
 msgstr "线条所跟随的每根K线的取值。"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The values line above the chart is hidden. The crosshair stays."
-msgstr "图表上方的数值行已隐藏。十字线保留。"
 
 #: src/ui/trade/order_sheet/status.rs
 msgid "The venue would refuse this order."
@@ -22178,23 +22166,6 @@ msgstr "Remove from folder"
 msgid "Ungroup"
 msgstr "Ungroup"
 
-#: src/ui/chart/indicator_strip.rs
-msgid "Edit {title}"
-msgstr "Edit {title}"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Hide indicators"
-msgstr "Hide indicators"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "More for {title}"
-msgstr "More for {title}"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Show {count} indicator"
-msgid_plural "Show {count} indicators"
-msgstr[0] "Show {count} indicators"
-
 #: src/ui/pine/settings_popover.rs
 msgid "Remove my default"
 msgstr "Remove my default"
@@ -22210,7 +22181,6 @@ msgstr "The order book follows the focused chart when it is a Binance, Bybit or 
 #: src/ui/chart/card/script_inputs/note.rs
 msgid "{n} of {total}"
 msgstr "{n} of {total}"
-
 
 #: src/ui/chart/settings/indicators.rs
 msgid ""
@@ -22238,27 +22208,9 @@ msgstr ""
 "Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
 "Above 70 is conventionally overbought and below 30 oversold."
 
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Stopped on bar {bar} of {total} ({time})."
-msgstr "在第 {bar} 根K线停止（共 {total} 根，{time}）。"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Stopped on bar {bar} of {total}."
-msgstr "在第 {bar} 根K线停止（共 {total} 根）。"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart."
-msgstr "Pine Studio 最多运行 {max} 根K线。将其“从”日期设为 {date}，即可在与此图表相同的K线上运行。"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart."
-msgstr "除非另行设置，Pine Studio 只运行最近 {count} 根K线。将其“美国线”属性设为 {total}，即可在与此图表相同的K线上运行。"
-
 #: src/pine_studio/drawer/properties.rs
 msgid "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count."
 msgstr "历史数据加载到这一天（UTC），最多 {max} 根K线。留空则按“美国线”数量加载。"
-
 
 #: src/ui/kit/chat/attach.rs
 msgid "Attach image"
@@ -22310,3 +22262,43 @@ msgstr "不是 DegenView 绘制的期货或货币对"
 
 msgid "Trading days"
 msgstr "交易日"
+
+msgid "Bar change values"
+msgstr "K线涨跌值"
+
+msgid "Each indicator's name in the legend, with its inputs."
+msgstr "图例中每个指标的名称及其输入参数。"
+
+msgid "Each indicator's readings, in the colours it draws with."
+msgstr "每个指标的读数，使用其绘制所用的颜色。"
+
+msgid "Hide indicators legend"
+msgstr "隐藏指标图例"
+
+msgid "How far the bar moved, beside the chart's title."
+msgstr "K线涨跌幅，显示在图表标题旁。"
+
+msgid "Indicator inputs"
+msgstr "指标输入参数"
+
+msgid "Indicator titles"
+msgstr "指标标题"
+
+msgid "Indicator values"
+msgstr "指标数值"
+
+msgid "Show indicators legend"
+msgstr "显示指标图例"
+
+msgid "Status line"
+msgstr "状态栏"
+
+msgid "The settings an indicator is computed with, after its name."
+msgstr "指标计算所用的设置，显示在其名称之后。"
+
+msgid "Turn on Indicator titles to show inputs."
+msgstr "开启“指标标题”以显示输入参数。"
+
+msgctxt "readout label"
+msgid "Chance"
+msgstr "概率"

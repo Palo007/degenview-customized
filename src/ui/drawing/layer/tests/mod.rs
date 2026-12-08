@@ -1618,7 +1618,6 @@ fn the_hover_preview_is_the_point_a_click_places() {
 }
 
 #[test]
-#[test]
 fn a_brush_stroke_keeps_a_sample_per_bar_and_price_and_curves_them() {
     let mut rig = Rig::with_tool(Tool::Brush);
     // Across three of the rig's 100 px bars, then down within the third, 1 px at a time.

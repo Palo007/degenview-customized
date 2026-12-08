@@ -11936,10 +11936,6 @@ msgstr[1] "Quitar {count} indicadores"
 msgid "Remove {name} from this chart"
 msgstr "Quitar {name} de este gráfico"
 
-#: src/ui/chart/indicator_strip.rs
-msgid "Remove {title}"
-msgstr "Quitar {title}"
-
 #: src/ui/settings/card.rs
 msgid "Removed"
 msgstr "Eliminado"
@@ -13361,10 +13357,6 @@ msgstr "Configura tu cuenta de Oanda en Ajustes antes de usar sus gráficos."
 #: src/ui/drawing/layer/menu.rs src/ui/window/tab_bar/mod.rs
 msgid "Settings"
 msgstr "Ajustes"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Settings {title}"
-msgstr "Ajustes de {title}"
 
 #: src/model/chart/context/mod.rs src/native_bridge.rs
 #: src/ui/chart/card/overlay_card.rs src/ui/chart/indicator_strip.rs
@@ -15537,10 +15529,6 @@ msgstr "El valor de cada barra que sigue el gráfico. Los scripts siguen leyendo
 #: src/ui/chart/settings/overlay.rs
 msgid "The value of each candle the line follows."
 msgstr "El valor de cada vela que sigue la línea."
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The values line above the chart is hidden. The crosshair stays."
-msgstr "La línea de valores sobre el gráfico está oculta. La cruz se mantiene."
 
 #: src/ui/trade/order_sheet/status.rs
 msgid "The venue would refuse this order."
@@ -22376,24 +22364,6 @@ msgstr "Remove from folder"
 msgid "Ungroup"
 msgstr "Ungroup"
 
-#: src/ui/chart/indicator_strip.rs
-msgid "Edit {title}"
-msgstr "Edit {title}"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Hide indicators"
-msgstr "Hide indicators"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "More for {title}"
-msgstr "More for {title}"
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Show {count} indicator"
-msgid_plural "Show {count} indicators"
-msgstr[0] "Show {count} indicator"
-msgstr[1] "Show {count} indicators"
-
 #: src/ui/pine/settings_popover.rs
 msgid "Remove my default"
 msgstr "Remove my default"
@@ -22409,7 +22379,6 @@ msgstr "The order book follows the focused chart when it is a Binance, Bybit or 
 #: src/ui/chart/card/script_inputs/note.rs
 msgid "{n} of {total}"
 msgstr "{n} of {total}"
-
 
 #: src/ui/chart/settings/indicators.rs
 msgid ""
@@ -22437,27 +22406,9 @@ msgstr ""
 "Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
 "Above 70 is conventionally overbought and below 30 oversold."
 
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Stopped on bar {bar} of {total} ({time})."
-msgstr "Se detuvo en la barra {bar} de {total} ({time})."
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Stopped on bar {bar} of {total}."
-msgstr "Se detuvo en la barra {bar} de {total}."
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart."
-msgstr "Pine Studio se ejecuta como máximo en {max} barras. Pon su fecha «Desde» en {date} para ejecutarlo en las mismas barras que este gráfico."
-
-#: src/ui/chart/indicator_strip.rs
-msgid "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart."
-msgstr "Pine Studio se ejecuta en las últimas {count} barras salvo que se indique otra cosa. Pon su propiedad «Barras» en {total} para ejecutarlo en las mismas barras que este gráfico."
-
 #: src/pine_studio/drawer/properties.rs
 msgid "History loads back to this day (UTC), at most {max} bars. Empty loads the Bars count."
 msgstr "El historial se carga hasta este día (UTC), como máximo {max} barras. Vacío carga el número de «Barras»."
-
 
 #: src/ui/kit/chat/attach.rs
 msgid "Attach image"
@@ -22509,3 +22460,43 @@ msgstr "No es un futuro ni un par de divisas que DegenView represente"
 
 msgid "Trading days"
 msgstr "Días de negociación"
+
+msgid "Bar change values"
+msgstr "Valores del cambio de la barra"
+
+msgid "Each indicator's name in the legend, with its inputs."
+msgstr "El nombre de cada indicador en la leyenda, con sus entradas."
+
+msgid "Each indicator's readings, in the colours it draws with."
+msgstr "Las lecturas de cada indicador, en los colores con los que dibuja."
+
+msgid "Hide indicators legend"
+msgstr "Ocultar la leyenda de indicadores"
+
+msgid "How far the bar moved, beside the chart's title."
+msgstr "Cuánto se movió la barra, junto al título del gráfico."
+
+msgid "Indicator inputs"
+msgstr "Entradas de indicadores"
+
+msgid "Indicator titles"
+msgstr "Títulos de indicadores"
+
+msgid "Indicator values"
+msgstr "Valores de indicadores"
+
+msgid "Show indicators legend"
+msgstr "Mostrar la leyenda de indicadores"
+
+msgid "Status line"
+msgstr "Línea de estado"
+
+msgid "The settings an indicator is computed with, after its name."
+msgstr "Los ajustes con los que se calcula un indicador, tras su nombre."
+
+msgid "Turn on Indicator titles to show inputs."
+msgstr "Activa Títulos de indicadores para mostrar las entradas."
+
+msgctxt "readout label"
+msgid "Chance"
+msgstr "Probabilidad"

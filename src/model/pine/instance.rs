@@ -267,8 +267,11 @@ mod tests {
     fn only_a_saved_script_has_source_to_open() {
         use crate::model::pine::bundled;
         let from = |script_id: Option<String>| PineInstance::new(1, script_id, "S", "src");
-        let rsi = bundled::find("rsi").expect("bundled");
-        assert_eq!(from(Some(bundled::script_id(rsi))).saved_script_id(), None);
+        let bundled_one = &bundled::ALL[0];
+        assert_eq!(
+            from(Some(bundled::script_id(bundled_one))).saved_script_id(),
+            None
+        );
         assert_eq!(from(None).saved_script_id(), None);
         assert_eq!(from(Some("mine".into())).saved_script_id(), Some("mine"));
     }

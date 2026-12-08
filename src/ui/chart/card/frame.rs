@@ -449,7 +449,7 @@ impl ChartCard {
                     }
                     for (id, pine) in &pane_outputs {
                         for tag in indicator_tags::plot_tags(pine, self.indicator_name(*id)) {
-                            widest = widest.max(measure(&PriceFormat::AUTO.format(tag.value)));
+                            widest = widest.max(measure(&super::scripts::pane_format(pine).text(Some(tag.value))));
                         }
                     }
                     let (prices, rsi) = indicator_tags::builtin_tags(&builtin_readings);
@@ -616,10 +616,6 @@ impl ChartCard {
         let synthetic_bars = data.synthetic();
         let previous_close = view.start.checked_sub(1).map(|index| bars[index].close);
         let shown = &bars[view.start..view.end];
-        self.bar_change.set(bars.last().and_then(|bar| {
-            let previous = bars.len().checked_sub(2).map(|index| bars[index].close);
-            BarChange::new(bar, previous, colors.of(bar, previous))
-        }));
         let shown_synthetic = synthetic_bars.map(|all| &all[view.start..view.end]);
         let (scale, slot_width, lead) = (&view.scale, view.slot_width, view.lead);
         let x_for =
@@ -1035,7 +1031,7 @@ impl ChartCard {
                     &|value| {
                         pane_plot.bottom() - ((value - low) / span) as f32 * pane_plot.height()
                     },
-                    &|value| PriceFormat::AUTO.format(value),
+                    &|value| super::scripts::pane_format(pine).text(Some(value)),
                 );
                 indicator_tags::paint(painter, pane_plot, pane_rect.right(), style, tags);
                 // The pane's drawings go over its plots and under its title buttons.

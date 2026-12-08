@@ -780,6 +780,19 @@ impl ChartCard {
         }
     }
 
+    /// What can follow the name in the header, the longest first: the timeframe with the
+    /// exchange, then the timeframe alone.
+    fn header_contexts(&self, source: DataSource) -> Vec<String> {
+        let Some(full) = self.header_context(source) else {
+            return Vec::new();
+        };
+        let timeframe = self.timeframe.map(|timeframe| timeframe.label().to_string());
+        match timeframe {
+            Some(timeframe) if timeframe != full => vec![full, timeframe],
+            _ => vec![full],
+        }
+    }
+
     /// What follows the name in the header, as on TradingView: the timeframe, then the exchange
     /// where the provider names one. A prediction market's title is a question and an index has
     /// no timeframe, so neither has it.
@@ -813,24 +826,6 @@ impl ChartCard {
     /// The change across the candles on screen, by the same window the plot draws.
     pub fn visible_change(&self, candles: &[Kline]) -> Option<f64> {
         self.visible_move(candles).map(|(_, percent)| percent)
-    }
-
-    /// The change the header prints: on a chart of several outcomes that of the leading one,
-    /// whose probability the header names beside it, else of `candles`.
-    pub(super) fn header_move(&self, candles: &[Kline]) -> Option<(f64, f64)> {
-        let leader = self
-            .series
-            .iter()
-            .filter_map(|line| {
-                let shown = self.series_points(line).count();
-                let last = line.candles.get(shown.checked_sub(1)?)?;
-                Some((&line.candles[..shown], last.close))
-            })
-            .max_by(|a, b| a.1.total_cmp(&b.1));
-        match leader {
-            Some((points, _)) => self.visible_move(points),
-            None => self.visible_move(candles),
-        }
     }
 
     /// The change across the candles on screen as (price, percent).

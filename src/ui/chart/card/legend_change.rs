@@ -1,7 +1,11 @@
 //! The change of one bar, beside the chart's title, read as TradingView's legend reads it
 //! (measured on its charts): the bar's close against the previous bar's close, for the bar under
-//! the crosshair and else the last one, coloured as the bar is and not by the change's sign.
+//! the crosshair and else the last one. Where the plot draws bars it takes the bar's colour, not
+//! the change's sign; on a line or area it is green or red by the close against the one before.
+//! On a chart of several outcomes it is the leading one's, as the header's price is.
 
+use super::frame::{FrameData, FrameLayout};
+use super::view::View;
 use super::*;
 
 /// What one bar moved from the close before it.
@@ -45,6 +49,84 @@ impl BarChange {
             ),
             None => percent,
         }
+    }
+}
+
+impl ChartCard {
+    /// The index in `bars` of the bar in view under the crosshair.
+    pub(super) fn crosshair_bar(
+        &self,
+        crosshair: Option<&CrosshairInfo>,
+        chart_id: u64,
+        market: (&str, DataSource),
+        plot: Rect,
+        view: &View,
+        bars: &[Kline],
+    ) -> Option<usize> {
+        let slots = view.geometry(plot, bars.len()).slots();
+        let x = self.crosshair_column(crosshair?, chart_id, market.1, plot, slots, bars)?;
+        let shown = ((x - plot.left()) / view.slot_width - view.lead).floor() as isize;
+        let index = usize::try_from(view.start as isize + shown).ok()?;
+        (index >= view.start && index < view.end).then_some(index)
+    }
+
+    /// What the header of this live frame names: the change of the bar at `hovered`, else of the
+    /// last one.
+    pub(super) fn header_change(
+        &self,
+        data: &FrameData,
+        layout: &FrameLayout,
+        hovered: Option<usize>,
+    ) -> Option<BarChange> {
+        let bars = data.bars;
+        if data.line && !self.series.is_empty() {
+            let colors = self.bar_colors(data.chart_type);
+            return self.leader_change(hovered.map(|index| bars[index].open_time), colors);
+        }
+        let index = hovered.or_else(|| bars.len().checked_sub(1))?;
+        let previous = index.checked_sub(1).map(|before| bars[before].close);
+        // Up or down from the close before: the colour where no bar is drawn.
+        let direction = || {
+            let colors = self.bar_colors(data.chart_type);
+            previous.map_or(colors.up, |from| colors.segment(from, bars[index].close))
+        };
+        if data.line {
+            return BarChange::new(&bars[index], previous, direction());
+        }
+        let colors = self.bar_colors(data.chart_type);
+        let line_type = matches!(
+            data.chart_type,
+            ChartType::Line
+                | ChartType::LineWithMarkers
+                | ChartType::StepLine
+                | ChartType::Area
+                | ChartType::HlcArea
+        );
+        // A script's barcolor() wins, as it does where the bar is painted; a line or area of one
+        // colour says nothing of the bar, so it goes by the close against the one before.
+        let color = if line_type {
+            direction()
+        } else {
+            layout
+                .bar_color_outputs
+                .iter()
+                .find_map(|pine| chart_render::bar_color_at(pine, bars.len(), 0, index))
+                .unwrap_or_else(|| colors.of(&bars[index], previous))
+        };
+        BarChange::new(&bars[index], previous, color)
+    }
+
+    /// The leading outcome's move into its newest point, or its newest at the time `at`.
+    fn leader_change(&self, at: Option<i64>, colors: BarColors) -> Option<BarChange> {
+        let (line, _) = self.leading_line()?;
+        let (before, last) = self
+            .series_points(line)
+            .take_while(|point| at.is_none_or(|at| point.open_time <= at))
+            .fold((None, None), |(_, last), point| (last, Some(point)));
+        let last = last?;
+        let previous = before.map(|point: &Kline| point.close);
+        let color = previous.map_or(colors.up, |from| colors.segment(from, last.close));
+        BarChange::new(last, previous, color)
     }
 }
 

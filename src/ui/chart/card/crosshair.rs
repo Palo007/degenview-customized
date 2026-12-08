@@ -315,6 +315,15 @@ impl ChartCard {
         show_volume: bool,
     ) -> Vec<(String, String)> {
         let (mut rows, made_from) = self.bar_items(info, index, candle);
+        // What the bar moved from the close before it, as TradingView reads it after the C.
+        if info
+            .synthetic
+            .and_then(|bars| bars.get(index))
+            .is_none_or(|bar| matches!(bar.shape, BarShape::Ohlc))
+            && let Some(text) = bar_change_text(info, candle, self.price_format())
+        {
+            rows.push(("Chg".to_owned(), text));
+        }
         rows.extend(made_from);
         rows.extend(self.carried_items(info, index, candle, show_volume));
         rows.extend(self.script_bar_items(info, index));
@@ -477,6 +486,50 @@ pub(super) struct CrosshairBars<'a> {
     pub(super) indicator_config: &'a IndicatorConfig,
     /// The scripts with a pane of their own, whose plots the values tooltip lists too.
     pub(super) pane_pine: Vec<&'a VisualOutput>,
+}
+
+/// `+1.23 (+0.45%)`: the bar's close against the close of the bar before it in the market's own
+/// candles (the first bar in view uses `previous_close`; with neither, its own open). `None` when
+/// the base is zero, so no percentage can be taken.
+fn bar_change_text(info: &CrosshairBars, bar: &Kline, format: PriceFormat) -> Option<String> {
+    let candles = info.source_candles;
+    let at = candles.partition_point(|candle| candle.open_time < bar.open_time);
+    let found = candles
+        .get(at)
+        .is_some_and(|candle| candle.open_time == bar.open_time);
+    let base = match (found, at.checked_sub(1)) {
+        (true, Some(before)) => candles[before].close,
+        _ => info.previous_close.unwrap_or(bar.open),
+    };
+    move_text(base, bar.close, format)
+}
+
+/// The move from `base` to `close`; `None` when there is no base to take a percentage of.
+fn move_text(base: f64, close: f64, format: PriceFormat) -> Option<String> {
+    if base == 0.0 || !base.is_finite() {
+        return None;
+    }
+    let amount = close - base;
+    let percent = amount / base * 100.0;
+    let sign = if amount >= 0.0 { "+" } else { "-" };
+    Some(format!(
+        "{sign}{} ({sign}{:.2}%)",
+        format.format(amount.abs()),
+        percent.abs()
+    ))
+}
+
+#[cfg(test)]
+mod change_tests {
+    use super::*;
+
+    #[test]
+    fn the_readout_change_has_a_sign_an_amount_and_a_percentage() {
+        let format = PriceFormat::default();
+        assert_eq!(move_text(100.0, 101.5, format).unwrap(), "+1.50 (+1.50%)");
+        assert_eq!(move_text(200.0, 190.0, format).unwrap(), "-10.00 (-5.00%)");
+        assert_eq!(move_text(0.0, 1.0, format), None);
+    }
 }
 
 /// The Volume MA's pair for the bar at `index`, once it has enough bars behind it.
