@@ -134,7 +134,7 @@ impl Resolution {
                     .find(|result| result.full_symbol.eq_ignore_ascii_case(&request.name))
                     .map(market_of);
                 self.found = market.map(|market| {
-                    if request.own {
+                    if request.own && symbol::is_the_same_market(request.source) {
                         Match::Exact(market)
                     } else {
                         Match::Substitute(market)
@@ -223,8 +223,9 @@ mod tests {
     #[test]
     fn a_crypto_market_cap_matches_its_own_listing_exactly() {
         for (text, name) in [("CRYPTOCAP:BTC.D", "BTC.D"), ("CRYPTOCAP:TOTAL", "TOTAL")] {
-            let Match::Exact(market) = resolve_text(text) else {
-                panic!("{text} not matched");
+            // Both count the top 125 coins, but from different data and with a different past.
+            let Match::Substitute(market) = resolve_text(text) else {
+                panic!("{text} not matched as a substitute");
             };
             assert_eq!(
                 (market.source, market.symbol.as_str()),
