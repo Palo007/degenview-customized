@@ -4,6 +4,7 @@
 //! sidebar uses for clicks, drags and menus.
 
 use crate::i18n::{tr, tr_c, tr_n};
+use crate::model::PriceFormat;
 use crate::model::watchlist;
 use crate::model::watchlist::layout::Flags;
 use crate::model::watchlist::quote::{Direction, WatchlistQuote};
@@ -320,10 +321,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
     let quote = quote.filter(|_| item.card.is_none());
     let direction = watchlist::quote::direction(quote);
     let source = Some(item.instrument.source);
-    let places = item
-        .instrument
-        .source
-        .quoted_decimals(&item.instrument.symbol);
+    let format = PriceFormat::quoted(item.instrument.source, &item.instrument.symbol);
     // A late market is marked by its name, and says so under the pointer.
     let delay = item
         .instrument
@@ -348,7 +346,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                         Color32::from_rgb(255, 159, 10).gamma_multiply(alpha),
                     )
                 } else {
-                    let price = watchlist::quote::last_text(quote, source, places);
+                    let price = watchlist::quote::last_text(quote, source, format);
                     if change_under_price {
                         let price = kit::digits(
                             ui,
@@ -360,7 +358,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                         );
                         let change = kit::digits(
                             ui,
-                            &watchlist::quote::change_text(quote, source, places),
+                            &watchlist::quote::change_text(quote, source, format),
                             size::SUBHEADLINE,
                             kit::REGULAR,
                             change_color,
@@ -380,7 +378,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                 }
             }
             WatchlistColumn::Change => (
-                watchlist::quote::change_text(quote, source, places),
+                watchlist::quote::change_text(quote, source, format),
                 change_color,
             ),
             WatchlistColumn::ChangePercent => {
