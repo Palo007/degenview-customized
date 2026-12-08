@@ -245,7 +245,8 @@ impl IndicatorPicker {
         let mut section_to = None;
         let mut query_changed = false;
 
-        let response = egui::Modal::new(Id::unique("indicator_picker"))
+        let modal_id = crate::ui::kit::sheet::window_id(ctx, Id::unique("indicator_picker"));
+        let response = egui::Modal::new(modal_id)
             .backdrop_color(Color32::from_black_alpha(110))
             .frame(
                 egui::Frame::new()
