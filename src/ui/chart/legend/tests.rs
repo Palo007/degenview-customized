@@ -30,6 +30,7 @@ fn a_long_name_never_pushes_a_rows_buttons_past_the_plot() {
                     visible,
                     pending: false,
                     mark: None,
+                    warning: None,
                     has_settings: true,
                     has_source: true,
                 }],

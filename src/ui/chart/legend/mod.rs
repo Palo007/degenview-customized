@@ -525,7 +525,12 @@ fn show_row(
             outcome.status_menu = name.interact_pointer_pos();
         }
     }
-    name.on_hover_text(&row.full_title);
+    // On the warning mark, the tooltip says where the script failed and why.
+    let on_mark = row.warning.as_ref().filter(|_| {
+        name.hover_pos()
+            .is_some_and(|at| mark_at(named, place).contains(at))
+    });
+    name.on_hover_text(on_mark.unwrap_or(&row.full_title));
 
     if !open {
         paint_resting(Some(ui), painter, row, &rest, place, look);

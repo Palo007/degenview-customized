@@ -2,7 +2,7 @@
 //! point at.
 
 use super::events::{self, Placed as PlacedEvent};
-use super::frame::{FrameData, FrameLayout, Overlays, PaneSlot};
+use super::frame::{FrameData, FrameLayout, Overlays, PaneSlot, paint_pane_title, pane_title};
 use super::overlays::OverlayFrame;
 use super::*;
 use crate::ui::chart::legend as legend_ui;
@@ -204,7 +204,7 @@ impl Overlays for LiveOverlays<'_> {
         self.legend = legend_ui::show(self.ui, painter, self.chart_id, plan, look, live);
     }
 
-    fn pane(&mut self, _painter: &egui::Painter, layout: &FrameLayout, slot: &PaneSlot) {
+    fn pane(&mut self, painter: &egui::Painter, layout: &FrameLayout, slot: &PaneSlot) {
         // A script waiting for its inputs has nothing to act on yet.
         if slot
             .id
@@ -214,6 +214,7 @@ impl Overlays for LiveOverlays<'_> {
             return;
         }
         let hovered = self.ui.rect_contains_pointer(slot.rect);
+        paint_pane_title(painter, layout, slot, hovered);
         // The panes of waiting scripts come last and there is nothing in them to trade places with.
         let waiting = self
             .card
@@ -227,7 +228,11 @@ impl Overlays for LiveOverlays<'_> {
             egui::Id::new(("pane-buttons", self.chart_id, slot.id)),
             slot.rect,
             layout.plot.right(),
-            slot.legend,
+            if slot.name.is_empty() {
+                slot.legend
+            } else {
+                pane_title(painter, layout, slot).1
+            },
             slot.tables,
             &layout.style,
             buttons::PaneState {

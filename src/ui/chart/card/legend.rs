@@ -3,11 +3,13 @@
 use super::frame::{FrameData, FrameLayout};
 use super::scripts::shows_values;
 use super::*;
+use crate::host::pine::chart::FailedBar;
 use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::canvas::StatusItem;
 use crate::model::chart::legend::{Mark, Row, built_in_row, inputs_text, script_values};
 use crate::model::chart::value_format::ValueFormat;
 use crate::ui::chart::indicator_action::Action;
+use crate::pine::syntax::token::{Diagnostic, SourceRange};
 use crate::ui::chart::legend::{Look, Outcome, Plan, Stack};
 use std::time::Instant;
 
@@ -187,6 +189,18 @@ impl ChartCard {
             self.pine_busy(instance.id, Instant::now())
                 .then_some(Mark::Busy)
         };
+        let warning = if mark == Some(Mark::Warning) {
+            self.pine_status(instance.id).and_then(|status| {
+                let mut tip = error_tip(status.error?);
+                if let Some(failed) = status.failed_bar {
+                    let offset = |ms| self.utc_offset_secs(ms, failed.intraday);
+                    tip.push_str(&failed_bar_tip(&failed, offset));
+                }
+                Some(tip)
+            })
+        } else {
+            None
+        };
         Row {
             key: IndicatorKey::Script(instance.id),
             title,
@@ -196,6 +210,7 @@ impl ChartCard {
             visible: instance.visible,
             pending: false,
             mark,
+            warning,
             has_settings: true,
             has_source: instance.saved_script_id().is_some(),
         }
@@ -272,7 +287,132 @@ fn pending_row(id: u64, name: &str) -> Row {
         visible: true,
         pending: true,
         mark: Some(Mark::Busy),
+        warning: None,
         has_settings: false,
         has_source: false,
+    }
+}
+
+/// What the warning mark says when the pointer is on it: where the script failed and why. A
+/// failure with no message still says so, so the mark never has an empty tooltip.
+fn error_tip(error: &Diagnostic) -> String {
+    let message = error.message.trim();
+    let message = if message.is_empty() {
+        tr!("Script stopped with an error").to_owned()
+    } else {
+        message.to_owned()
+    };
+    // A failure with no place in the source (a timeout, a missing resource) has the zero range.
+    let start = error.range.start;
+    let mut tip = if start.line == 0 || error.range == SourceRange::ZERO {
+        message
+    } else {
+        tr!(
+            "Line {line}: {message}",
+            line = start.line,
+            message = message
+        )
+    };
+    if !error.code.trim().is_empty() {
+        tip.push_str(&format!(" ({})", error.code.trim()));
+    }
+    tip
+}
+
+/// The lines under a failure while running: the bar it stopped on, and how to get Pine Studio
+/// to run over the same bars when the chart hands the script more than Studio loads by default.
+/// `offset` gives the chart's seconds east of UTC at a time.
+fn failed_bar_tip(failed: &FailedBar, offset: impl Fn(i64) -> i64) -> String {
+    use crate::pine_studio::properties::{DEFAULT_BARS, MAX_BARS};
+    use crate::ui::kit::time_text::{date_text, date_time_text};
+    let when = |ms: i64| {
+        if failed.intraday {
+            date_time_text(ms, offset(ms))
+        } else {
+            date_text(ms + offset(ms) * 1_000)
+        }
+    };
+    let bar = failed.index + 1;
+    let total = failed.total;
+    let mut tip = String::from("\n");
+    tip.push_str(&match failed.open_time_ms {
+        Some(ms) => tr!(
+            "Stopped on bar {bar} of {total} ({time}).",
+            bar = bar,
+            total = total,
+            time = when(ms)
+        ),
+        None => tr!("Stopped on bar {bar} of {total}.", bar = bar, total = total),
+    });
+    if total > DEFAULT_BARS {
+        tip.push('\n');
+        match failed.first_open_time_ms.filter(|_| total > MAX_BARS) {
+            Some(first) => tip.push_str(&tr!(
+                "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart.",
+                max = MAX_BARS,
+                date = when(first)
+            )),
+            None => tip.push_str(&tr!(
+                "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart.",
+                count = DEFAULT_BARS,
+                total = total
+            )),
+        }
+    }
+    tip
+}
+
+#[cfg(test)]
+mod tip_tests {
+    use super::*;
+
+    #[test]
+    fn the_warning_tip_says_where_and_why_and_is_never_empty() {
+        use crate::pine::syntax::token::DiagnosticCategory;
+        let mut error = Diagnostic::error(
+            "PINE-RT-001",
+            DiagnosticCategory::Runtime,
+            "Index 5 is out of bounds",
+            SourceRange::ZERO,
+        );
+        assert_eq!(error_tip(&error), "Index 5 is out of bounds (PINE-RT-001)");
+        error.range.start.line = 12;
+        assert_eq!(
+            error_tip(&error),
+            "Line 12: Index 5 is out of bounds (PINE-RT-001)"
+        );
+        error.message = "  ".into();
+        error.code = String::new();
+        assert_eq!(error_tip(&error), "Line 12: Script stopped with an error");
+    }
+
+    #[test]
+    fn a_failure_far_back_names_its_bar_and_how_pine_studio_reaches_it() {
+        let failed = |index, total| FailedBar {
+            index,
+            total,
+            open_time_ms: Some(1_700_000_000_000),
+            first_open_time_ms: Some(1_600_000_000_000),
+            intraday: false,
+        };
+        let utc = |_| 0;
+        // Within what Pine Studio loads: only where it stopped.
+        assert_eq!(
+            failed_bar_tip(&failed(9, 300), utc),
+            "\nStopped on bar 10 of 300 (Nov 14, 2023)."
+        );
+        let tip = failed_bar_tip(&failed(99, 3_000), utc);
+        assert!(tip.contains("Stopped on bar 100 of 3000"), "{tip}");
+        assert!(tip.contains("Set its Bars property to 3000"), "{tip}");
+        let tip = failed_bar_tip(&failed(99, 30_000), utc);
+        assert!(tip.contains("Set its From date to Sep 13, 2020"), "{tip}");
+        let tip = failed_bar_tip(
+            &FailedBar {
+                open_time_ms: None,
+                ..failed(4, 10)
+            },
+            utc,
+        );
+        assert_eq!(tip, "\nStopped on bar 5 of 10.");
     }
 }

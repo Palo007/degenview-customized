@@ -167,6 +167,24 @@ fn the_snapshot_keeps_the_chart_the_price_and_the_time_of_the_click() {
 }
 
 #[test]
+fn the_volume_row_offers_settings_as_the_ema_row_does() {
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    for kind in [BuiltIn::Ema, BuiltIn::Volume] {
+        let facts = rig
+            .workspace
+            .indicator_facts(chart, IndicatorKey::BuiltIn(kind))
+            .expect("facts");
+        assert!(facts.has_settings, "{kind:?}");
+    }
+    let facts = rig
+        .workspace
+        .indicator_facts(chart, IndicatorKey::BuiltIn(BuiltIn::Rsi))
+        .expect("facts");
+    assert!(!facts.has_settings);
+}
+
+#[test]
 fn a_new_right_click_replaces_the_open_menu() {
     let mut rig = Rig::new();
     let first = rig.chart("BTCUSDT", 100.0);

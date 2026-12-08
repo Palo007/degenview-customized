@@ -12868,6 +12868,22 @@ msgstr "Skript gelöscht"
 msgid "Script doesn't compile"
 msgstr "Skript kompiliert nicht"
 
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total} ({time})."
+msgstr "Angehalten bei Balken {bar} von {total} ({time})."
+
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total}."
+msgstr "Angehalten bei Balken {bar} von {total}."
+
+#: src/ui/chart/card/legend.rs
+msgid "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart."
+msgstr "Pine Studio läuft auf höchstens {max} Balken. Setze dort das Datum „Von“ auf {date}, um auf denselben Balken wie dieses Chart zu laufen."
+
+#: src/ui/chart/card/legend.rs
+msgid "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart."
+msgstr "Pine Studio läuft ohne andere Angabe auf den letzten {count} Balken. Setze dort die Eigenschaft „Balken“ auf {total}, um auf denselben Balken wie dieses Chart zu laufen."
+
 #: src/ui/alert/script_list.rs
 msgid "Script stopped with an error"
 msgstr "Skript mit Fehler gestoppt"

@@ -627,7 +627,7 @@ impl ChartWorkspace {
             IndicatorKey::BuiltIn(kind) => Some(IndicatorFacts {
                 visible: !kind.hidden(&chart.indicators),
                 pending: false,
-                has_settings: kind == BuiltIn::Ema,
+                has_settings: matches!(kind, BuiltIn::Ema | BuiltIn::Volume),
                 ema_period: (kind == BuiltIn::Ema).then_some(chart.indicators.ema_period),
                 order: None,
                 has_points: false,
@@ -839,6 +839,9 @@ impl ChartWorkspace {
                 let at = ctx.pointer_latest_pos().unwrap_or_default();
                 let anchor = Rect::from_min_size(at, Vec2::ZERO);
                 self.apply_indicator_action(chart_id, &Action::ConfigureScript(instance, anchor));
+            }
+            Command::IndicatorSettings(IndicatorKey::BuiltIn(BuiltIn::Volume)) => {
+                self.apply_indicator_action(chart_id, &Action::ConfigureVolume);
             }
             Command::IndicatorSettings(IndicatorKey::BuiltIn(_)) => {
                 self.apply_indicator_action(chart_id, &Action::OpenIndicatorSettings);

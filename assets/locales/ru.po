@@ -71,6 +71,22 @@ msgstr "История цен"
 msgid "Script doesn't compile"
 msgstr "Скрипт не компилируется"
 
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total} ({time})."
+msgstr "Остановлен на баре {bar} из {total} ({time})."
+
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total}."
+msgstr "Остановлен на баре {bar} из {total}."
+
+#: src/ui/chart/card/legend.rs
+msgid "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart."
+msgstr "Pine Studio работает максимум на {max} барах. Укажите в нём дату «От» {date}, чтобы запустить его на тех же барах, что и этот график."
+
+#: src/ui/chart/card/legend.rs
+msgid "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart."
+msgstr "Pine Studio по умолчанию работает на последних {count} барах. Укажите в нём свойство «Бары» = {total}, чтобы запустить его на тех же барах, что и этот график."
+
 #: src/ui/alert/script_list.rs
 msgid "Script stopped with an error"
 msgstr "Скрипт остановлен из-за ошибки"

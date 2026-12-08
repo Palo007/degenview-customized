@@ -56,6 +56,8 @@ pub struct Row {
     /// The script waits for its inputs and is not on the chart yet: it can only be taken off.
     pub pending: bool,
     pub mark: Option<Mark>,
+    /// What the warning mark says when the pointer is on it: where the script failed and why.
+    pub warning: Option<String>,
     pub has_settings: bool,
     /// Whether its source can be opened in the editor.
     pub has_source: bool,
@@ -111,6 +113,7 @@ pub fn built_in_row(
         visible,
         pending: false,
         mark: None,
+        warning: None,
         has_settings: matches!(kind, BuiltIn::Ema | BuiltIn::Volume),
         has_source: false,
     }

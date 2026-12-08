@@ -131,10 +131,49 @@ pub(super) struct PaneSlot<'a> {
     pub rect: Rect,
     pub collapsed: bool,
     pub maximized: bool,
+    /// A compared market's name, which it carries as a title; a script pane's legend row names it.
+    pub name: &'a str,
     /// The corner the pane's legend row takes, which the pane's buttons keep clear of.
     pub legend: Rect,
     /// Where the script's tables stand in the pane.
     pub tables: &'a [Rect],
+}
+
+/// The title a market pane carries when its buttons are wanted: the buttons' own cue. A strip with
+/// no room for the pane's chart always carries it, having nothing else to say what it is. A
+/// snapshot shows it as the idle chart does.
+pub(super) fn paint_pane_title(
+    painter: &egui::Painter,
+    layout: &FrameLayout,
+    slot: &PaneSlot,
+    hovered: bool,
+) {
+    if slot.name.is_empty() {
+        return;
+    }
+    let wanted = layout.style.pane_buttons.wanted(hovered)
+        || !super::scripts::shows_values(slot.rect)
+        || slot.maximized;
+    if wanted && crate::ui::chart::buttons::pane_fits(slot.rect, layout.plot.right()) {
+        let (title, place) = pane_title(painter, layout, slot);
+        painter.galley(place.min, title, layout.style.text_color);
+    }
+}
+
+/// A market pane's title as it is set, and where it stands. Known whether or not it is painted:
+/// the pane's buttons keep clear of it, and must not move as it comes and goes.
+pub(super) fn pane_title(
+    painter: &egui::Painter,
+    layout: &FrameLayout,
+    slot: &PaneSlot,
+) -> (std::sync::Arc<egui::Galley>, Rect) {
+    let title = painter.layout_no_wrap(
+        super::truncated(slot.name, 36),
+        egui::FontId::proportional(11.0),
+        layout.style.text_color,
+    );
+    let place = Rect::from_min_size(slot.rect.min + egui::vec2(8.0, 6.0), title.size());
+    (title, place)
 }
 
 /// What the live chart adds to a frame, in the places it adds it.
@@ -919,6 +958,12 @@ impl ChartCard {
                 (pane_rect.top(), pane_rect.bottom()),
                 canvas::solid(style.scale_line),
             );
+            let name = self
+                .overlay
+                .config
+                .get(overlay_id)
+                .map(|overlay| overlay.name())
+                .unwrap_or_default();
             overlays.pane(
                 painter,
                 layout,
@@ -929,6 +974,7 @@ impl ChartCard {
                     rect: *pane_rect,
                     collapsed: spec.collapsed,
                     maximized: layout.maximized == Some(spec.id),
+                    name: &name,
                     legend: Rect::NOTHING,
                     tables: &[],
                 },
@@ -1069,6 +1115,7 @@ impl ChartCard {
                         rect: *pane_rect,
                         collapsed,
                         maximized,
+                        name: "",
                         legend: reach,
                         tables: &pane_tables,
                     },

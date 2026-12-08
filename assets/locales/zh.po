@@ -12822,6 +12822,22 @@ msgstr "脚本已删除"
 msgid "Script doesn't compile"
 msgstr "脚本无法编译"
 
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total} ({time})."
+msgstr "在第 {bar} 根K线停止（共 {total} 根，{time}）。"
+
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total}."
+msgstr "在第 {bar} 根K线停止（共 {total} 根）。"
+
+#: src/ui/chart/card/legend.rs
+msgid "Pine Studio runs on at most {max} bars. Set its From date to {date} to run on the same bars as this chart."
+msgstr "Pine Studio 最多运行 {max} 根K线。将其“从”日期设为 {date}，即可在与此图表相同的K线上运行。"
+
+#: src/ui/chart/card/legend.rs
+msgid "Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars property to {total} to run on the same bars as this chart."
+msgstr "除非另行设置，Pine Studio 只运行最近 {count} 根K线。将其“美国线”属性设为 {total}，即可在与此图表相同的K线上运行。"
+
 #: src/ui/alert/script_list.rs
 msgid "Script stopped with an error"
 msgstr "脚本因错误停止"
