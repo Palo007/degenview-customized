@@ -16,6 +16,7 @@ use super::gateio::Gate;
 use super::hyperliquid::Hyperliquid;
 use super::kalshi::Kalshi;
 use super::kraken::Kraken;
+use super::kucoin::KuCoin;
 use super::mexc::Mexc;
 use super::oanda::Oanda;
 use super::okx::Okx;
@@ -44,6 +45,7 @@ pub struct Venues {
     pub hyperliquid: Hyperliquid,
     pub kalshi: Kalshi,
     pub kraken: Kraken,
+    pub kucoin: KuCoin,
     pub mexc: Mexc,
     pub oanda: Oanda,
     pub tiingo: Tiingo,
@@ -74,6 +76,7 @@ impl Venues {
             hyperliquid: Hyperliquid::new(context),
             kalshi: Kalshi::new(context),
             kraken: Kraken::new(context),
+            kucoin: KuCoin::new(context),
             mexc: Mexc::new(context),
             oanda: Oanda::new(context),
             tiingo: Tiingo::new(context),
@@ -120,6 +123,7 @@ impl Venues {
             DataSource::Hyperliquid => &self.hyperliquid,
             DataSource::Kalshi => &self.kalshi,
             DataSource::Kraken => &self.kraken,
+            DataSource::KuCoin => &self.kucoin,
             DataSource::Mexc => &self.mexc,
             DataSource::Oanda => &self.oanda,
             DataSource::Tiingo => &self.tiingo,

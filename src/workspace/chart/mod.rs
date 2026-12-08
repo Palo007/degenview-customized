@@ -265,6 +265,7 @@ impl Chart {
             | DataSource::Kraken
             | DataSource::Bybit
             | DataSource::Bitget
+            | DataSource::KuCoin
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::Bitvavo

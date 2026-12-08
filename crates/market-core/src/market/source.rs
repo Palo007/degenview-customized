@@ -54,6 +54,9 @@ pub enum DataSource {
     /// Biquote's keyless markets (currencies, metals, indices, shares, coins), kept after the
     /// fork's own sources like Bitget, for the same reason.
     Biquote,
+    /// KuCoin's spot markets, kept after the fork's own sources like Bitget, for the same
+    /// reason.
+    KuCoin,
 }
 
 #[cfg(not(any(test, feature = "per-thread-mask")))]
@@ -133,6 +136,7 @@ impl DataSource {
             Self::Kraken => "Kraken",
             Self::Bybit => "Bybit",
             Self::Bitget => "Bitget",
+            Self::KuCoin => "KuCoin",
             Self::Gate => "Gate.io",
             Self::Mexc => "MEXC",
             Self::Bitvavo => "Bitvavo",
@@ -162,6 +166,7 @@ impl DataSource {
             Self::Kraken => "KRAKEN",
             Self::Bybit => "BYBIT",
             Self::Bitget => "BITGET",
+            Self::KuCoin => "KUCOIN",
             Self::Gate => "GATEIO",
             Self::Mexc => "MEXC",
             Self::Bitvavo => "BITVAVO",
@@ -182,13 +187,14 @@ impl DataSource {
     }
 
     /// Every source, in the order the pickers list them.
-    pub const ALL: [DataSource; 23] = [
+    pub const ALL: [DataSource; 24] = [
         DataSource::Binance,
         DataSource::Coinbase,
         DataSource::Okx,
         DataSource::Kraken,
         DataSource::Bybit,
         DataSource::Bitget,
+        DataSource::KuCoin,
         DataSource::Gate,
         DataSource::Mexc,
         DataSource::Bitvavo,
@@ -244,6 +250,7 @@ impl DataSource {
             | Self::Kraken
             | Self::Bybit
             | Self::Bitget
+            | Self::KuCoin
             | Self::Gate
             | Self::Mexc
             | Self::Bitvavo
@@ -406,6 +413,7 @@ impl DataSource {
                 | Self::Kraken
                 | Self::Bybit
                 | Self::Bitget
+                | Self::KuCoin
                 | Self::Gate
                 | Self::Mexc
                 | Self::Bitvavo
@@ -611,6 +619,7 @@ mod tests {
         assert_eq!(DataSource::Tiingo as u32, 18);
         assert_eq!(DataSource::Bitget as u32, 19);
         assert_eq!(DataSource::Hyperliquid as u32, 20);
+        assert_eq!(DataSource::KuCoin as u32, 22);
         assert_eq!(DataSource::Yahoo as u32, 16);
         assert_eq!(source.display_name(), "Binance Futures");
         assert_eq!(source.watchlist_slug(), "BINANCEUSDM");

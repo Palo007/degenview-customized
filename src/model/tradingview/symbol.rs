@@ -99,15 +99,15 @@ impl fmt::Display for TvSymbol {
 
 /// The exchanges a pair missing from its own venue is looked for on, in order: the ones that
 /// trade real currencies first for a pair priced in one.
-pub fn substitutes(quote: &str) -> [DataSource; 9] {
-    use DataSource::{Binance, Bitget, Bitvavo, Bybit, Coinbase, Gate, Kraken, Mexc, Okx};
+pub fn substitutes(quote: &str) -> [DataSource; 10] {
+    use DataSource::{Binance, Bitget, Bitvavo, Bybit, Coinbase, Gate, Kraken, KuCoin, Mexc, Okx};
     if matches!(quote, "USD" | "EUR" | "GBP" | "CHF" | "CAD" | "AUD" | "JPY") {
         [
-            Coinbase, Kraken, Bitvavo, Binance, Okx, Bybit, Bitget, Gate, Mexc,
+            Coinbase, Kraken, Bitvavo, Binance, Okx, Bybit, Bitget, KuCoin, Gate, Mexc,
         ]
     } else {
         [
-            Binance, Coinbase, Okx, Kraken, Bybit, Bitget, Gate, Mexc, Bitvavo,
+            Binance, Coinbase, Okx, Kraken, Bybit, Bitget, KuCoin, Gate, Mexc, Bitvavo,
         ]
     }
 }
@@ -174,6 +174,7 @@ mod tests {
             ("OKX:OMIUSDT", DataSource::Okx, "OMI-USDT"),
             ("KRAKEN:XBTUSD", DataSource::Kraken, "BTC/USD"),
             ("GATEIO:PEPEUSDT", DataSource::Gate, "PEPE_USDT"),
+            ("KUCOIN:KCSUSDT", DataSource::KuCoin, "KCS-USDT"),
             ("BITVAVO:BTCEUR", DataSource::Bitvavo, "BTC-EUR"),
             ("BITVAVO:PEPEEUR", DataSource::Bitvavo, "PEPE-EUR"),
             ("BITVAVO:ETHUSDC", DataSource::Bitvavo, "ETH-USDC"),
