@@ -36,15 +36,18 @@ impl ChartCard {
         info: &CrosshairBars,
         (index, candle, previous_close): (usize, &Kline, Option<f64>),
         show_volume: bool,
+        (before, after): (Vec<(String, String)>, Vec<(String, String)>),
     ) -> f32 {
         if area.height() < LINE_HEIGHT {
             return area.top();
         }
         let color = self.bar_colors(info.chart_type).of(candle, previous_close);
         let font = FontId::proportional(TEXT_SIZE);
-        let galleys: Vec<_> = self
-            .line_items(info, index, candle, show_volume)
+        let items = self.line_items(info, index, candle, show_volume);
+        let galleys: Vec<_> = before
             .into_iter()
+            .chain(items)
+            .chain(after)
             .map(|(label, value)| {
                 let mut job = egui::text::LayoutJob::default();
                 job.append(

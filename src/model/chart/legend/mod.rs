@@ -21,6 +21,8 @@ pub enum Ink {
     Plot(u32),
     Ema,
     Bollinger,
+    /// The built-in RSI's line.
+    Rsi,
     /// The chart's rising and falling bar colours.
     Up,
     Down,
@@ -84,6 +86,10 @@ pub fn built_in_row(
             })
             .into_iter()
             .collect(),
+        BuiltIn::Rsi => vec![Value {
+            text: ValueFormat::Fixed(2).text(at(&series.rsi)),
+            ink: Ink::Rsi,
+        }],
         BuiltIn::Ema => vec![value(at(&series.ema), Ink::Ema)],
         BuiltIn::Bollinger => series
             .bollinger

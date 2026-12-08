@@ -245,6 +245,7 @@ impl BuiltIn {
     pub fn legend_title(self) -> &'static str {
         match self {
             Self::Volume => tr_c!("indicator chip", "Vol"),
+            Self::Rsi => "RSI",
             Self::Ema => "EMA",
             Self::Bollinger => tr!("Bollinger Bands"),
             Self::TrendFlips => tr!("Trend Flips"),
@@ -255,6 +256,7 @@ impl BuiltIn {
     pub fn legend_inputs(self, config: &IndicatorConfig) -> String {
         match self {
             Self::Volume => String::new(),
+            Self::Rsi => format!("{RSI_PERIOD} close"),
             Self::Ema => format!("{} close", config.ema_period),
             Self::Bollinger => format!("{BOLLINGER_PERIOD} {BOLLINGER_MULTIPLIER}"),
             Self::TrendFlips => format!("{SUPERTREND_PERIOD} {SUPERTREND_MULTIPLIER}"),

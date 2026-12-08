@@ -342,6 +342,23 @@ impl ChartCard {
         })
     }
 
+    /// The values line's extra pairs the legend does not say: the Volume MA while a Volume legend
+    /// row stands for the volume itself, and a prediction market's chance.
+    pub(super) fn line_extras(
+        &self,
+        info: &CrosshairBars,
+        index: usize,
+        volume_listed: bool,
+        chance: Option<(String, String)>,
+    ) -> (Vec<(String, String)>, Vec<(String, String)>) {
+        let after = if volume_listed {
+            volume_ma_item(info, index).into_iter().collect()
+        } else {
+            Vec::new()
+        };
+        (chance.into_iter().collect(), after)
+    }
+
     /// What goes with the bar: its volume, and the market's price beside a constructed bar.
     fn carried_items(
         &self,
@@ -359,14 +376,7 @@ impl ChartCard {
                 crate::model::watchlist::quote::compact_number(candle.volume),
             ));
             // The Volume MA beside it, once it has enough bars behind it.
-            if info.indicators.volume_ma_in_status
-                && let Some(average) = info.indicators.volume_ma.get(index).copied().flatten()
-            {
-                items.push((
-                    "Vol MA".to_owned(),
-                    crate::model::watchlist::quote::compact_number(average),
-                ));
-            }
+            items.extend(volume_ma_item(info, index));
         }
         // The market's own price, apart from the constructed bar's.
         if constructed.is_some()
@@ -456,6 +466,18 @@ pub(super) struct CrosshairBars<'a> {
     pub(super) indicator_config: &'a IndicatorConfig,
     /// The scripts with a pane of their own, whose plots the values tooltip lists too.
     pub(super) pane_pine: Vec<&'a VisualOutput>,
+}
+
+/// The Volume MA's pair for the bar at `index`, once it has enough bars behind it.
+fn volume_ma_item(info: &CrosshairBars, index: usize) -> Option<(String, String)> {
+    if !info.indicators.volume_ma_in_status {
+        return None;
+    }
+    let average = info.indicators.volume_ma.get(index).copied().flatten()?;
+    Some((
+        "Vol MA".to_owned(),
+        crate::model::watchlist::quote::compact_number(average),
+    ))
 }
 
 /// The crosshair's values for one bar. A candle chart reads open, high, low and close; a

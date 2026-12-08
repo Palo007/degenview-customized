@@ -9,7 +9,7 @@ use crate::host::pine::chart::{
     ChartFrame, ChartRuns, InstanceStatus, PineLogs, RunRevision, Series,
 };
 use crate::host::pine::declaration::Declarations;
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_c};
 use crate::model::chart;
 use crate::model::chart::canvas::{PaneSpec, Window};
 use crate::model::chart::countdown::{self, Countdown};
@@ -1029,6 +1029,25 @@ impl ChartCard {
                     .map(|candle| (line.label.as_str(), candle.close))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// A prediction market's chance for the values line, as the header's price row said it:
+    /// the leading outcome and its chance, or the chance of a single outcome at `candle`.
+    pub(super) fn chance_item(
+        &self,
+        source: DataSource,
+        candle: &Kline,
+    ) -> Option<(String, String)> {
+        if !source.is_prediction_market() {
+            return None;
+        }
+        Some(match self.leading_line() {
+            Some((line, last)) => (line.label.clone(), format::chance(last.close)),
+            None => (
+                tr_c!("readout label", "Chance").to_owned(),
+                format::chance(candle.close),
+            ),
+        })
     }
 
     pub fn set_y_zoom(&mut self, y_zoom: f64) {

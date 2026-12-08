@@ -6,8 +6,8 @@
 //! with the row's buttons, 28x22 each.
 
 use crate::i18n::tr;
-use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::legend::{Ink, Mark, Row};
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::chart::indicator_action::Action;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
@@ -81,6 +81,7 @@ impl Look {
             Ink::Plot(color) => crate::ui::pine::geometry::rgba(color),
             Ink::Ema => theme::EMA,
             Ink::Bollinger => theme::BOLLINGER,
+            Ink::Rsi => theme::RSI,
             Ink::Up => self.up,
             Ink::Down => self.down,
         }

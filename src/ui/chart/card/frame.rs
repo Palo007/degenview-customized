@@ -834,12 +834,7 @@ impl ChartCard {
             projection.header_bottom += values_line::LINE_HEIGHT;
             surface_projection.header_bottom += values_line::LINE_HEIGHT;
         }
-        let surfaces = surfaces::surfaces(
-            surface_projection,
-            main_visible,
-            layout.rect,
-            pane_data,
-        );
+        let surfaces = surfaces::surfaces(surface_projection, main_visible, layout.rect, pane_data);
         // A plot with no room can be inside out, which the drawings' geometry is not made for.
         let event_markers = if main_visible {
             if let Some(main) = surfaces.main() {
@@ -1319,6 +1314,12 @@ impl ChartCard {
                 &whole,
                 (index, &bars[index], previous),
                 show_volume && !volume_listed,
+                self.line_extras(
+                    &whole,
+                    index,
+                    show_volume && volume_listed,
+                    self.chance_item(data.source, &bars[index]),
+                ),
             );
             status_bottom = status_bottom.max(bottom);
         }
