@@ -193,6 +193,11 @@ Read [chart overlays](../chart-overlays.md) first.
   `"since": N` in the drawing body and raise `DRAWING_FORMAT` to N (`model/drawings/mod.rs`), or the
   older build strips it and syncs the stripped copy over yours. Table:
   [iCloud Sync](../icloud-sync.md#newer-versions).
+- **Drawing format numbers (fork trap).** `since` 2 = market, 3 = filed (name and groups, key
+  `filing`, as upstream), 4 = pane (fork only; user data already carries it, so never renumber).
+  Legacy fork format-3 rows (key `label`: name and one folder) are read as a name and a group
+  (`Drawing::migrated`) and never written again; `label` keeps only `ai` and `changed_at`. If
+  upstream ever takes 4 for something else, give that one 5 and say so here.
 - Main pane and script panes: a drawing's `pane` picks its surface (`ui/drawing/layer/surface.rs`); use the surface's drawn bars (constructed, replay-cut; in a pane, the indicator's series), never index candles directly.
 - Text/note/content tools ([Annotation tools](../annotation-tools.md)) add: size boxes with
   `Projection.measure` (painting context), never guess. Nothing painted at the click spot → needs

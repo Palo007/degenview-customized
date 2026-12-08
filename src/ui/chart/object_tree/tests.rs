@@ -1172,3 +1172,85 @@ fn a_touch_long_press_picks_a_row_up_and_letting_go_drops_it() {
     assert_eq!(rig.actions, [above(8, 7)]);
     assert_eq!(rig.state.dragging, None);
 }
+
+
+// MARK: Manage layout drawings
+
+fn layout_symbols() -> Vec<crate::model::drawings::layout::Symbol> {
+    use crate::model::drawings::layout::{Entry, Symbol};
+    let entry = |id, name: &str, on_screen| Entry {
+        chart: 1,
+        id,
+        name: name.to_owned(),
+        on_screen,
+        changed_at: None,
+    };
+    vec![
+        Symbol {
+            market: "binance:BTCUSDT".into(),
+            label: "BTCUSDT".into(),
+            detail: "Binance".into(),
+            entries: vec![entry(2, "Rectangle 1", true), entry(1, "Entry", true)],
+        },
+        Symbol {
+            market: "coinbase:ETH-USD".into(),
+            label: "ETH-USD".into(),
+            detail: "coinbase".into(),
+            entries: vec![entry(5, "Trend line 1", false)],
+        },
+    ]
+}
+
+#[test]
+fn manage_layout_lists_symbols_and_asks_before_removing() {
+    let mut rig = Rig::new();
+    rig.state.managing = true;
+    rig.state.layout = layout_symbols();
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty());
+    rig.state.removing = Some(Removal::Symbol("coinbase:ETH-USD".into()));
+    rig.frame(Vec::new());
+    assert!(
+        rig.actions.is_empty(),
+        "nothing is removed before the answer"
+    );
+    assert!(rig.state.removing.is_some());
+}
+
+const DAY: i64 = 86_400;
+const NOW: i64 = 1_800 * DAY;
+
+/// The layout's drawings with times: one fresh, two old (130 and 400 days), one of unknown age.
+fn dated_symbols() -> Vec<crate::model::drawings::layout::Symbol> {
+    let mut symbols = layout_symbols();
+    let ages = [Some(130), Some(3), Some(400)];
+    for (entry, age) in symbols.iter_mut().flat_map(|s| &mut s.entries).zip(ages) {
+        entry.changed_at = age.map(|days| NOW - days * DAY);
+    }
+    let mut unknown = symbols[1].entries[0].clone();
+    (unknown.id, unknown.name, unknown.changed_at) = (6, "Text 1".into(), None);
+    symbols[1].entries.push(unknown);
+    symbols
+}
+
+#[test]
+fn manage_old_drawings_asks_before_removing_what_is_shown() {
+    use crate::model::drawings::layout::{older_than, removal_of};
+    let mut rig = Rig::new();
+    rig.state.managing = true;
+    rig.state.old = true;
+    rig.state.now = NOW;
+    rig.state.layout = dated_symbols();
+    rig.frame(Vec::new());
+    assert!(rig.actions.is_empty());
+    let old = older_than(&rig.state.layout, NOW, 90);
+    let count: usize = old.iter().map(|s| s.entries.len()).sum();
+    assert_eq!(count, 2, "the 130 and the 400 days old");
+    rig.state.removing = Some(removal_of(&old));
+    rig.frame(Vec::new());
+    assert!(
+        rig.actions.is_empty(),
+        "nothing is removed before the answer"
+    );
+    assert!(rig.state.removing.is_some());
+}

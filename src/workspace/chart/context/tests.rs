@@ -2697,3 +2697,44 @@ fn the_pills_write_the_remembered_size_compactly() {
     let _ = chart;
     assert_eq!(rig.workspace.charts[0].chart.paper.order_size, "1.5K");
 }
+
+
+#[test]
+fn removing_a_layout_symbol_is_one_undoable_step_and_a_parked_one_is_dropped_for_good() {
+    use crate::model::drawings::layout::Removal;
+    use crate::ui::chart::object_tree::TreeAction;
+    let (mut rig, chart) = tree_rig();
+    let market = rig.chart_mut(chart).drawing_market();
+    let kept = rig.chart_mut(chart).drawings.clone();
+    rig.chart_mut(chart)
+        .parked_drawings
+        .put("coinbase:ETH-USD", kept.clone());
+    let steps = rig.workspace.history.steps();
+    rig.workspace
+        .apply_tree_action(&rig.ctx, chart, TreeAction::Remove(Removal::Symbol(market)));
+    assert!(rig.drawing_ids(chart).is_empty());
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.drawing_ids(chart), [1, 2]);
+    let first = kept[0].stored_id();
+    rig.workspace.apply_tree_action(
+        &rig.ctx,
+        chart,
+        TreeAction::Remove(Removal::Drawing {
+            market: "coinbase:ETH-USD".into(),
+            chart,
+            id: first,
+        }),
+    );
+    let left = rig.workspace.layout_symbols();
+    let parked = left
+        .iter()
+        .find(|s| s.market == "coinbase:ETH-USD")
+        .unwrap();
+    assert_eq!(parked.entries.len(), kept.len() - 1);
+    assert_eq!(
+        rig.workspace.history.steps(),
+        steps,
+        "a parked removal is no undo step"
+    );
+}
