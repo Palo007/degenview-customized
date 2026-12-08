@@ -21,7 +21,8 @@ use std::collections::{HashMap, HashSet};
 
 impl QuoteSource for Yahoo {
     fn batch_size(&self, _: Market) -> usize {
-        50
+        // The fork polls Yahoo in short rounds, as TradingView.
+        10
     }
 
     fn fetch_quotes(&self, _: Market, requests: &[QuoteRequest]) -> Result<Fetched, ProviderError> {

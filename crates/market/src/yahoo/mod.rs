@@ -70,7 +70,7 @@ impl Yahoo {
 
 static INFO: VenueInfo = VenueInfo {
     id: DataSource::Yahoo,
-    caching: Caching::Always(Duration::ZERO),
+    caching: Caching::Never,
     pace: None,
 };
 

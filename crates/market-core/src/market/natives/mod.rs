@@ -421,7 +421,7 @@ impl DataSource {
     /// everything else the UTC day.
     pub(crate) const fn grid(self) -> Grid {
         match self {
-            Self::Alpaca => Grid::UsEquities,
+            Self::Alpaca | Self::Yahoo => Grid::UsEquities,
             Self::Tiingo => Grid::Forex,
             _ => Grid::Utc,
         }

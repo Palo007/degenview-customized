@@ -47,9 +47,7 @@ const SLOW_RETRY_INTERVAL: Duration = Duration::from_secs(45);
 
 /// Whether `source` gives few requests, so that a failure is not asked again at once.
 pub(super) fn is_rationed(source: DataSource) -> bool {
-    service::is_paced(source)
-        || source.metered_poll(None).is_some()
-        || matches!(source, DataSource::TradingView | DataSource::Yahoo)
+    service::is_paced(source) || source.metered_poll(None).is_some()
 }
 
 /// A replay that leaves a chart fewer bars than this has it fetch older ones.
@@ -532,7 +530,10 @@ impl Chart {
         if self.error.is_some() {
             // A failed fetch is asked again as soon as any other, open market or not; where
             // requests are rationed it is left alone rather than spending them on retries.
-            return if is_rationed(self.source) {
+            // TradingView and Yahoo answer slowly and refuse bursts: they too wait out an error.
+            let waits = is_rationed(self.source)
+                || matches!(self.source, DataSource::TradingView | DataSource::Yahoo);
+            return if waits {
                 cadence.max(SLOW_RETRY_INTERVAL)
             } else {
                 cadence

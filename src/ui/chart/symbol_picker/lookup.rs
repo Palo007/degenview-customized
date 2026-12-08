@@ -392,7 +392,7 @@ mod tests {
         );
         assert_eq!(
             names(&of("eur", Scope::Forex), Scope::Forex),
-            ["Yahoo Finance", "Tiingo", "Oanda", "biquote"]
+            ["Tiingo", "Oanda", "Yahoo Finance", "biquote"]
         );
     }
 }

@@ -44,6 +44,7 @@ pub const GROUPS: [(&str, &[DataSource]); 5] = [
             DataSource::CoinGecko,
             DataSource::DexScreener,
             DataSource::CoinMarketCap,
+            DataSource::Biquote,
         ],
     ),
 ];
