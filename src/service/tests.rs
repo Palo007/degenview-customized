@@ -8,7 +8,7 @@ use crate::service::{
 use DataSource::BinanceUsdm;
 use DataSource::{
     Alpaca, Binance, Bitget, Bitvavo, Bybit, CoinGecko, CoinMarketCap, Coinbase, DexScreener, Gate,
-    Hyperliquid, Kalshi, Kraken, Mexc, Oanda, Okx, Polymarket, Tiingo, Yahoo,
+    Hyperliquid, Kalshi, Kraken, KuCoin, Mexc, Oanda, Okx, Polymarket, Tiingo, Yahoo,
 };
 use degenview_market::error::ErrorKind;
 use degenview_market::venue::Venue;
