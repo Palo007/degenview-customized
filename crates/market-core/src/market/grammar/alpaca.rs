@@ -9,6 +9,11 @@ impl SymbolGrammar for Grammar {
         symbol.to_uppercase()
     }
 
+    /// An option is shown with the logo of what it is on.
+    fn multiple_of(&self, id: &str) -> Option<String> {
+        crate::market::option::parse(id).map(|contract| contract.root)
+    }
+
     fn base_asset(&self, symbol: &str) -> String {
         super::stock_ticker_of(symbol)
     }

@@ -11,6 +11,7 @@ use super::samples;
 use super::source::DataSource;
 use crate::market::formula;
 use crate::market::index::IndexHours;
+use crate::market::option;
 use crate::{InstrumentId, TimeUnit, Timeframe};
 use std::borrow::Cow;
 use std::time::Duration;
@@ -505,6 +506,9 @@ impl DataSource {
         if let Some(contract) = self.contract(symbol) {
             return contract.delay;
         }
+        if self.option(symbol).is_some() {
+            return Some(option::DELAY);
+        }
         match self.index(symbol) {
             Some(index) => index.delay,
             None => self.default_delay(),
@@ -564,7 +568,7 @@ impl DataSource {
     }
 
     /// Whether `symbol` has a pre and post market beside its regular session. An index is only
-    /// calculated in the session.
+    /// calculated in the session, and an option trades in it.
     pub fn has_extended_hours(self, symbol: &str) -> bool {
         // A formula keeps a leg's hours, and has no price of its own outside them.
         self != Self::Formula
@@ -574,6 +578,7 @@ impl DataSource {
             && !self.is_other_market(symbol)
             // A European fund keeps its own exchange's hours, which carry no pre or post market.
             && !(self == Self::Yahoo && crate::market::yahoo_listing::currency(symbol).is_some())
+            && self.option(symbol).is_none()
     }
 
     /// The grid the opening times of the bars of `symbol` can be counted on past the data held.
