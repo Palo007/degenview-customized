@@ -161,6 +161,10 @@ fn earliest_start_ms(timeframe: Timeframe, now_ms: i64) -> i64 {
 }
 
 impl CandleSource for Yahoo {
+    fn request_reach(&self) -> Option<usize> {
+        Some(MAX_BARS)
+    }
+
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
         self.fetch_with(request, &How::default())
     }
