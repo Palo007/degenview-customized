@@ -15,11 +15,12 @@ use crate::model::alert::pine::ChartKey;
 use crate::model::overlay::OverlayCommand;
 use crate::model::pine::bundled::{self, BundledIndicator};
 use crate::model::pine::command::{NewScript, ScriptChange, ScriptCommand};
-use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig};
-use crate::ui::chart::indicator_strip::Kind;
+use crate::model::pine::logs_view::SourceTarget;
+use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig, IndicatorKey};
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
 use crate::ui::{self};
+use crate::workspace::WorkspaceAction;
 use crate::workspace::pine::setup::AddOutcome;
 use degenview_market_core::{InstrumentId, Timeframe};
 use eframe::egui;
@@ -339,9 +340,9 @@ impl ChartWorkspace {
     pub fn apply_indicator_action(
         &mut self,
         chart_id: u64,
-        action: &ui::chart::indicator_strip::Action,
+        action: &ui::chart::indicator_action::Action,
     ) -> bool {
-        use ui::chart::indicator_strip::{Action, Kind};
+        use ui::chart::indicator_action::{Action, Kind};
         let saved_volume = self.saved_volume_default();
         // A chart that takes no indicators (a prediction market, a gauge) can still be told to
         // take one off, to clear what an older layout left on it; adding is refused.
@@ -411,7 +412,7 @@ impl ChartWorkspace {
                     ),
                 )
                 .unwrap_or(false),
-            Action::ToggleVisible(Kind::Script(id)) => {
+            Action::ToggleVisible(IndicatorKey::Script(id)) => {
                 self.toggle_script(chart_id, *id);
                 true
             }
@@ -454,8 +455,8 @@ impl ChartWorkspace {
                 self.toggle_script_popover(chart_id, *id, *anchor);
                 false
             }
-            Action::OpenPineLogs(id) => {
-                self.open_pine_logs(chart_id, Some(*id));
+            Action::OpenSource(id) => {
+                self.open_instance_source(chart_id, *id);
                 false
             }
             Action::Select(kind) => {
@@ -470,6 +471,35 @@ impl ChartWorkspace {
                 self.apply_overlay_command(chart_id, *command);
                 true
             }
+        }
+    }
+
+    /// Asks for the editor on the saved script an instance came from.
+    fn open_instance_source(&mut self, chart_id: u64, instance_id: u64) {
+        let target = self
+            .charts
+            .iter()
+            .find(|chart| chart.id == chart_id)
+            .and_then(|chart| {
+                chart
+                    .chart
+                    .pine_instances()
+                    .iter()
+                    .find(|instance| instance.id == instance_id)
+            })
+            .and_then(|instance| {
+                Some(SourceTarget {
+                    script_id: Some(instance.saved_script_id()?.to_owned()),
+                    library: None,
+                    offset: 0,
+                    // Nothing ran at this position, so an edit since is nothing to warn about.
+                    ran_source: None,
+                })
+            });
+        if let Some(target) = target {
+            self.context
+                .logs
+                .ask(WorkspaceAction::OpenPineSource(target));
         }
     }
 
@@ -639,7 +669,6 @@ impl ChartWorkspace {
             self.close_script_popover();
         }
         let Some(mut popover) = self.script_popover.take() else {
-            ui::chart::indicator_strip::set_open_script_popover(ctx, None);
             return;
         };
         let (chart_id, instance_id) = (popover.chart_id(), popover.instance_id());
@@ -655,8 +684,6 @@ impl ChartWorkspace {
                     .find(|instance| instance.id == instance_id)
             });
         let Some(applied) = applied else {
-            // The script is gone: nothing to put back.
-            ui::chart::indicator_strip::set_open_script_popover(ctx, None);
             return;
         };
         popover.follow(applied);
@@ -683,14 +710,10 @@ impl ChartWorkspace {
         let (chart_id, instance_id) = (popover.chart_id(), popover.instance_id());
         match outcome {
             settings_popover::Outcome::Open => {
-                ui::chart::indicator_strip::set_open_script_popover(
-                    ctx,
-                    Some((chart_id, instance_id)),
-                );
                 self.script_popover = Some(popover);
             }
             settings_popover::Outcome::Preview(preview) => {
-                ui::chart::indicator_strip::set_open_script_popover(
+                ui::chart::indicator_action::set_open_script_popover(
                     ctx,
                     Some((chart_id, instance_id)),
                 );
@@ -710,13 +733,13 @@ impl ChartWorkspace {
                 self.script_popover = Some(popover);
             }
             settings_popover::Outcome::Cancel => {
-                ui::chart::indicator_strip::set_open_script_popover(ctx, None);
+                ui::chart::indicator_action::set_open_script_popover(ctx, None);
                 if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
                     Self::restore_script(chart, popover.original());
                 }
             }
             settings_popover::Outcome::Defaults(request) => {
-                ui::chart::indicator_strip::set_open_script_popover(
+                ui::chart::indicator_action::set_open_script_popover(
                     ctx,
                     Some((chart_id, instance_id)),
                 );
@@ -741,7 +764,7 @@ impl ChartWorkspace {
                 style,
                 visibility,
             } => {
-                ui::chart::indicator_strip::set_open_script_popover(ctx, None);
+                ui::chart::indicator_action::set_open_script_popover(ctx, None);
                 let original = popover.original();
                 let changed = inputs.is_some() || style.is_some() || visibility.is_some();
                 let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
@@ -1167,7 +1190,7 @@ mod tests {
 
     #[test]
     fn indicator_actions_apply_to_the_chart_they_name_only() {
-        use crate::ui::chart::indicator_strip::Action;
+        use crate::ui::chart::indicator_action::Action;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(9);
         let a = workspace

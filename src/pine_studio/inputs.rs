@@ -1136,6 +1136,7 @@ mod tests {
             step: None,
             options: None,
             option_titles: None,
+            display: crate::pine::outputs::DISPLAY_ALL,
             active: None,
         }
     }

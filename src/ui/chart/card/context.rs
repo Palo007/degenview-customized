@@ -10,9 +10,9 @@ use super::{ChartCard, PriceScale};
 use crate::model::chart::context::Target;
 use crate::model::chart::pane::PaneKey;
 use crate::model::chart::price_scale::PriceScaleMode;
-use crate::model::{Anchor, Tool};
+use crate::model::{Anchor, MagnetMode, Tool};
 use crate::ui::alert::lines;
-use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::chart::indicator_action::Kind;
 use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::drawing::layer::Projection;
 use eframe::egui::{self, Pos2, Rect};
@@ -71,11 +71,11 @@ pub(super) fn request(
     let finite = |price: f64| price.is_finite().then_some(price);
     let (time_ms, price, target) = match spot {
         Spot::Plot => {
-            let Anchor { time_ms, price } = projection.anchor(at);
+            let Anchor { time_ms, price } = projection.bar_anchor(at, MagnetMode::Off).0;
             (Some(time_ms), finite(price), Target::Background)
         }
         Spot::PriceAxis => (None, finite(scale.price(at.y)), Target::PriceAxis),
-        Spot::TimeAxis => (Some(projection.time(at.x)), None, Target::TimeAxis),
+        Spot::TimeAxis => (Some(projection.bar_time(at.x)), None, Target::TimeAxis),
         Spot::Pane(index) => match pane_keys.get(index).and_then(|key| key.script()) {
             Some(instance) => (None, None, Target::Pane { instance }),
             None => (None, None, Target::Background),
@@ -108,6 +108,7 @@ impl ChartCard {
         // Every candidate is taken, so one that is not chosen cannot open on a later frame.
         let marker = self.paper.menu.take();
         let alert = self.alert_menu.take();
+        let indicator = self.indicator_menu.take();
         // The layer reports a plot click it did not use (no drawing, no draft to finish).
         let background = drawing.background_click.take();
         if let Some(marker) = marker {
@@ -116,6 +117,14 @@ impl ChartCard {
                 time_ms: None,
                 price: None,
                 target: marker.target,
+            });
+        }
+        if let Some((key, at)) = indicator {
+            return Some(ContextRequest {
+                at,
+                time_ms: None,
+                price: None,
+                target: key.map_or(Target::StatusLine, |key| Target::Indicator { key }),
             });
         }
         if let Some(menu) = alert {

@@ -99,7 +99,9 @@ opacity. Every row writes straight into the chart, which repaints at once.
 - **Crosshair.** Colour, opacity, thickness (1–4 pt) and style. The vertical line runs through the
   price chart and on through every pane; the horizontal line and price tag belong to the chart
   under the pointer. It is drawn above the series, the scripts and the drawings. Restyling does
-  not move it. (The crosshair follows the pointer freely; it does not snap to a bar.)
+  not move it. (The crosshair's vertical line stands in the middle of the bar slot under the pointer; only its horizontal line follows the pointer freely.)
+- **Status line.** The switches live on their own page: Chart values, Bar change values, and the
+  legend's titles, inputs and values (see [Indicator legend](indicator-legend.md)).
 - **Extended-hours tint.** On/off (default on, `ChartCanvas::extended_tint`): three faint washes, as on
   TradingView (`CanvasStyle::extended_tint`, an `ExtendedTint`): warm orange behind the bars that open
   in the pre-market, cool blue behind the after-hours and violet (156,39,176) behind the overnight
@@ -122,18 +124,15 @@ opacity. Every row writes straight into the chart, which repaints at once.
   Replay), on a source with a candle stream, and while the close is ahead: a stale bar (closed
   market) hides it. It asks for a repaint once a second. At the plot's foot, where the longer label
   would cover the time axis, the line waits.
-- **OHLC values.** On/off for the box of values in the plot's top-left corner while the pointer is
-  over the chart (open, high, low, close, and volume, `Mkt`, constructed-bar and script-candle values
-  where they apply). On by default. Off hides the whole box; the crosshair lines, the price and time
-  tags and the ring on a line chart's bar stay. The switch is DegenView's own, not stated by the
-  TradingView pages cited above. Snapshots never contain the box (it belongs to the crosshair).
-- **Countdown to bar close.** On/off for the time the forming bar has left, a second row inside the
-  main series' last-price tag on the price axis ([the countdown](#countdown-to-bar-close) below).
-  Per chart, in the Scales section of this page and in the price axis' right-click menu. On by
-  default (TradingView's Supercharts default could not be established: its charting library's is
-  off, the chart the page was checked on had it on). Persisted in the canvas, so templates and
-  layouts carry it; a row with the setting on is written without the key, so a build that predates
-  it reads and writes the row unchanged.
+- **Chart values.** On/off for the values line under the header (`card/values_line.rs`): one row, as
+  TradingView's status line, with open, high, low, close and volume, `Mkt`, constructed-bar and
+  script-candle values where they apply. It names the bar under the crosshair (a linked chart's too),
+  or else the last bar, also while that is panned out of view. Under a cursor with no readout
+  (Demonstration, Eraser) it stays on the last bar. It never wraps: what does not fit is left out
+  from the end, a constructed bar's source candles first. On by default (`ohlc_readout`); the
+  crosshair itself does not depend on it. A pane maximized over the price chart hides it. Snapshots
+  contain it, naming the last bar. TradingView measures: 24px row, 13px text, a half-transparent
+  patch of the chart's background (probed 2026-12-04).
 - **Watermark.** Hidden, Symbol (market and timeframe, with the source) or Replay mode. Centred in
   the plot, sized to the plot (at most 72 pt, never above 70 % of its width or 24 % of its height
   for the title) and left out when it would be under 16 pt. It is painted behind everything the
@@ -446,7 +445,8 @@ the chart and its layout (`PersistedChart::session`, `ChartConfig::session`), ne
 - No per-pane background, grid or scale text settings; one canvas serves every pane.
 - The time zone is System, UTC or a fixed offset, not TradingView's list of named cities, and the
   chart's zone is not shared with the exchange's.
-- The crosshair does not snap to bars or have TradingView's Magnet modes.
+- The crosshair has none of TradingView's Magnet modes: its horizontal line never snaps to a
+  bar's prices (a drawing tool's magnet is separate).
 - The watermark has no separate symbol/description/interval toggles or custom text.
 - Only solid/dashed/dotted line styles (TradingView's library has more).
 - Pine `chart.bg_color`/`fg_color` follow the app theme, not a custom backdrop.

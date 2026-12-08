@@ -187,7 +187,7 @@ mod tests {
     use crate::model::pine::instance::StoredInput;
     use crate::model::pine::script::{LocalScript, ScriptType};
     use crate::pine::compiler::program::InputValue;
-    use crate::ui::chart::indicator_strip::Action;
+    use crate::ui::chart::indicator_action::Action;
     use crate::workspace::test_support::empty_workspace;
     use degenview_market_core::{DataSource, InstrumentId};
     use std::collections::HashMap;

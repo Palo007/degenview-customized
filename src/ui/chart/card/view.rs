@@ -180,6 +180,7 @@ impl View {
     ) -> Projection<'a> {
         Projection {
             plot,
+            header_bottom: self.scale.top,
             pixels_per_point: ctx.pixels_per_point(),
             measure: TextMeasure::new(ctx),
             format,
@@ -220,49 +221,6 @@ impl ChartCard {
             Pos2::new(plot.min.x, (plot.min.y + self.top_inset).min(plot.max.y)),
             plot.max,
         )
-    }
-
-    /// The height the indicator legend under the header takes on this chart; nothing on a
-    /// CoinMarketCap index, which has no indicators. Body and header both read it, so the cards the
-    /// body draws under the legend line up with the legend the header draws.
-    pub(in crate::ui) fn legend_height(
-        &self,
-        ctx: &egui::Context,
-        config: &IndicatorConfig,
-        source: DataSource,
-        chart_id: u64,
-    ) -> f32 {
-        if source == DataSource::CoinMarketCap {
-            return 0.0;
-        }
-        // The legend starts under the header's price row: that drop counts as part of its height,
-        // so the cards under the legend stay clear of both.
-        let drop = Self::legend_anchor(ctx, chart_id).y - HEADER_HEIGHT;
-        let strip = crate::ui::chart::indicator_strip::height(
-            ctx,
-            self,
-            config,
-            chart_id,
-            (self.legend_room() - drop).max(0.0),
-        );
-        if strip > 0.0 { strip + drop } else { 0.0 }
-    }
-
-    /// Where the legend's top-left corner sits, from the header's top-left: under the price row,
-    /// its names in line with the price. The header measures it each frame; before it has, the
-    /// legend sits right under the header row.
-    pub(in crate::ui) fn legend_anchor(ctx: &egui::Context, chart_id: u64) -> Vec2 {
-        ctx.data(|data| data.get_temp(legend_anchor_id(chart_id)))
-            .unwrap_or(Vec2::new(READOUT_MARGIN, HEADER_HEIGHT))
-    }
-
-    pub(in crate::ui) fn set_legend_anchor(ctx: &egui::Context, chart_id: u64, anchor: Vec2) {
-        ctx.data_mut(|data| data.insert_temp(legend_anchor_id(chart_id), anchor));
-    }
-
-    /// The most the legend may take: the card under the header, less the time axis and a margin.
-    pub(in crate::ui) fn legend_room(&self) -> f32 {
-        (self.body_rect.height() - self.top_inset - LEGEND_FOOT).max(0.0)
     }
 
     /// The live chart's own framing: its viewport and the extent its scripts last reached.
@@ -487,9 +445,3 @@ impl ChartCard {
     }
 }
 
-/// What the legend leaves free at the card's bottom: the time axis and a margin over it.
-const LEGEND_FOOT: f32 = 48.0;
-
-fn legend_anchor_id(chart_id: u64) -> egui::Id {
-    egui::Id::new(("chart-legend-anchor", chart_id))
-}

@@ -161,7 +161,7 @@ mod tests {
         workspace.charts[0].indicators.volume = VolumeSettings::default();
         workspace.apply_indicator_action(
             chart_id,
-            &crate::ui::chart::indicator_strip::Action::Add(crate::model::BuiltIn::Volume),
+            &crate::ui::chart::indicator_action::Action::Add(crate::model::BuiltIn::Volume),
         );
         assert_eq!(volume(&workspace), saved);
 

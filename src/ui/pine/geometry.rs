@@ -7,6 +7,7 @@
 use crate::model::chart::canvas::Window;
 use crate::model::chart::viewport::MIN_VISIBLE;
 use crate::pine::compiler::program::VisualOutput;
+pub use crate::pine::outputs::series_index;
 use crate::pine::outputs::{
     DISPLAY_PANE, FillAnchors, FontFamily, Horizontal, LabelStyle, LineExtend, LineOutput,
     LineStyle, MarkerLocation, MarkerOutput, MarkerShape, PlotOutput, PlotStyle, Size, TableCell,

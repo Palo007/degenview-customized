@@ -4,7 +4,7 @@ use super::canvas_tests::{Harness, wait_for_run};
 use super::*;
 use crate::model::BuiltIn;
 use crate::model::{Anchor, ChartCanvas, Drawing, IndicatorConfig, Tool};
-use crate::ui::chart::indicator_strip::{Action, Kind};
+use crate::ui::chart::indicator_action::{Action, Kind};
 use crate::ui::replay::overlay::ReplayChartFrame;
 use eframe::egui::vec2;
 

@@ -6,10 +6,12 @@ use super::events;
 use super::frame::FrameLayout;
 use super::*;
 use crate::i18n::tr;
+use crate::model::MagnetMode;
 use crate::model::chart::sync::TimeAxis;
 use crate::pine::time::bucket::seconds_of;
 use crate::service::provider_message;
 use crate::ui::paper::chart_trading::{MarkerMenu, PaperOverlayAction};
+use degenview_market_core::market::cmc::LatestReading;
 
 /// What one call to [`ChartCard::body`] draws and reports on.
 pub(super) struct BodyArgs<'a> {
@@ -77,7 +79,26 @@ pub(super) fn source_bar_seconds(
     (seconds > 0.0).then(|| seconds.round())
 }
 
+/// Whether the card's body is a CoinMarketCap "Latest" gauge: it writes the reading itself, and
+/// draws no series.
+pub(super) fn draws_gauge(symbol: &str, source: DataSource) -> bool {
+    source == DataSource::CoinMarketCap && degenview_market_core::market::cmc::is_latest(symbol)
+}
+
 impl ChartCard {
+    /// The gauge of a "Latest" card, in what the header leaves of the plot. Returns its
+    /// accessibility description.
+    pub(super) fn paint_gauge(
+        &self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        plot: Rect,
+        symbol: &str,
+        reading: &LatestReading,
+    ) -> String {
+        crate::ui::chart::cmc_gauge::paint(ui, painter, self.below_header(plot), symbol, reading)
+    }
+
     /// What stands in for the chart when there is nothing to plot: the error, nothing, or the CMC
     /// gauge. `true` when it did, and the frame ends there.
     pub(super) fn paint_placeholder(
@@ -121,12 +142,9 @@ impl ChartCard {
             }
             return true;
         }
-        if args.source == DataSource::CoinMarketCap
-            && degenview_market_core::market::cmc::is_latest(args.symbol)
-        {
+        if draws_gauge(args.symbol, args.source) {
             if let Some(reading) = crate::service::cmc_latest_reading(args.symbol) {
-                let description =
-                    crate::ui::chart::cmc_gauge::paint(ui, painter, rect, args.symbol, &reading);
+                let description = self.paint_gauge(ui, painter, rect, args.symbol, &reading);
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Panel, true, &description)
                 });
@@ -238,7 +256,9 @@ impl ChartCard {
         // under it. An armed tool comes first, as it does over everything else on the plot.
         let on_marker = self.marker_has_pointer(ui.ctx())
             && self.markers_take_pointer(drawing.tool, layout.main_visible, replay.selecting);
-        let held = on_marker || self.pointer_is_held(layout.main_visible, replay.selecting);
+        let held = on_marker
+            || self.legend_has_pointer(ui.ctx())
+            || self.pointer_is_held(layout.main_visible, replay.selecting);
         let zooming = self.zoom_is_live(layout.main_visible, replay.selecting);
         // A script's point being picked takes the clicks: nothing is drawn or selected.
         let picking = self.picking_point(drawing.tool, replay.selecting || held || zooming);
@@ -466,7 +486,8 @@ impl ChartCard {
 
 /// Where the pointer is on the chart, for the workspace's crosshair and the other charts'. The
 /// price plot and the panes under it share the time axis, so either gives a column; a script pane
-/// gives a level on its own scale. `time` is the chart's time scale, given only when its slots are
+/// gives a level on its own scale. The time shared is the period of the bar under the pointer. `time` is
+/// the chart's time scale, given only when its slots are
 /// time (see [`ChartCard::takes_part_in_sync`]): the other charts find the pointer's column by it.
 /// Returns the open pane under the pointer (a market pane too) and the pointer's height, for the
 /// card's own crosshair line and tag in it.
@@ -499,11 +520,13 @@ pub(super) fn report_hover(
     pointer.hover_x_fraction = Some(((position.x - plot.left()) / plot.width()) as f64);
     pointer.hover_time = time.and_then(|axis| {
         let slots = view.geometry(plot, axis.len()).slots();
-        axis.time_at(slots.at(position.x))
+        // The slot the column stands on, which at an edge of the plot is not always the pointer's.
+        let column = slots.middle_under(position.x, (plot.left(), plot.right()));
+        axis.bar_period(slots.at(column))
     });
     if on_plot {
         pointer.hover_level = Some(HoverLevel::Price(view.scale.price(position.y)));
-        pointer.hover_anchor = Some(projection.anchor(position));
+        pointer.hover_anchor = Some(projection.bar_anchor(position, MagnetMode::Off).0);
     } else if let Some((index, pane, key)) = on_pane
         && let Some(index) = index.checked_sub(layout.script_start)
         && let Some((id, pine)) = layout.pane_outputs.get(index)
@@ -622,6 +645,7 @@ impl ChartCard {
         pointer.rect = Some(rect);
         self.body_rect = rect;
         self.axis_width = 0.0;
+        self.bar_change.set(None);
         let style = CanvasStyle::resolve(&self.appearance.canvas);
         let full_rect = rect;
         canvas::paint_background(&painter, rect, style.fill);
@@ -666,6 +690,7 @@ impl ChartCard {
             constructed: constructed.as_deref(),
             outputs: &outputs,
             indicators,
+            scripts: None,
             countdown: self.countdown,
             extended: self.shown_extended_quote(),
         };
@@ -754,6 +779,7 @@ impl ChartCard {
             input_move: None,
             events: Default::default(),
             markers_enabled,
+            legend: Default::default(),
         };
         self.paint_frame(
             &painter,
@@ -792,6 +818,7 @@ impl ChartCard {
             input_cancelled,
             input_move,
             events,
+            legend,
             ..
         } = overlays;
         if input_cancelled {
@@ -817,6 +844,7 @@ impl ChartCard {
             .or(self.show_overlay_menu(ui));
         pointer.overlay_action = overlay_action;
         pointer.on_overlay_card = on_overlay_card;
+        self.apply_legend(ui.ctx(), legend, &mut pointer);
         self.layer = layer;
         // The "+" button: only while nothing else owns the pointer. Registered here, after the
         // plot's click-and-drag sense, so a press on it is the button's and never a pan.
@@ -860,7 +888,7 @@ impl ChartCard {
         pointer.overlay_action = pointer
             .overlay_action
             .take()
-            .or(removed.map(crate::ui::chart::indicator_strip::Action::RemoveScript));
+            .or(removed.map(crate::ui::chart::indicator_action::Action::RemoveScript));
         let taken = replay.selecting
             || self.pointer_is_held(layout.main_visible, replay.selecting)
             || self.zoom_is_live(layout.main_visible, replay.selecting);
@@ -882,7 +910,7 @@ impl ChartCard {
         {
             let mut merged = instance.input_values();
             merged.extend(moved.changes);
-            pointer.input_move = Some(crate::ui::chart::indicator_strip::Action::SetScriptInputs(
+            pointer.input_move = Some(crate::ui::chart::indicator_action::Action::SetScriptInputs(
                 moved.instance_id,
                 merged,
             ));

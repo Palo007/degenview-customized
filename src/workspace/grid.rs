@@ -21,7 +21,7 @@ enum ChartCommand {
     Focus(u64),
     Settings(u64),
     Remove(u64),
-    Indicator(u64, crate::ui::chart::indicator_strip::Action),
+    Indicator(u64, crate::ui::chart::indicator_action::Action),
     /// A chart's pick of a script's points ended.
     InputPick(u64, crate::ui::InputPickEnd),
     Move {
@@ -532,6 +532,12 @@ impl ChartWorkspace {
                                         }
                                         chart.chart.set_setup_view(setup);
                                         chart.chart.set_selected_indicator(selected_here);
+                                        chart.chart.set_configuring(
+                                            self.script_popover.as_ref().and_then(|popover| {
+                                                (popover.chart_id() == chart_id)
+                                                    .then(|| popover.instance_id())
+                                            }),
+                                        );
                                         chart.chart.set_marked_script(marked_here);
                                         let countdown = chart.bar_countdown(
                                             timeframe,
@@ -609,12 +615,12 @@ impl ChartWorkspace {
                                                     + egui::Vec2::splat(padding),
                                                 egui::vec2(
                                                     ui.available_width() - 2.0 * padding,
-                                                    ui::CHART_HEADER_HEIGHT,
+                                                    chart.chart.header_height(),
                                                 ),
                                             );
                                             chart
                                                 .chart
-                                                .set_top_inset(padding + ui::CHART_HEADER_HEIGHT);
+                                                .set_top_inset(padding + header_rect.height());
                                             let selected = selected_drawing
                                                 .as_ref()
                                                 .filter(|(chart, _)| *chart == chart_id)
@@ -740,7 +746,6 @@ impl ChartWorkspace {
                                                 &mut header_ui,
                                                 &chart.symbol,
                                                 chart.source,
-                                                &chart.indicators,
                                                 candles,
                                                 replay_ms.is_some(),
                                                 favorites.contains(&instrument.key()),
@@ -821,7 +826,7 @@ impl ChartWorkspace {
                                                     && !self.over_charts.press_spent
                                                     && !matches!(
                                                         pointer.overlay_action,
-                                                        Some(crate::ui::chart::indicator_strip::Action::Select(_))
+                                                        Some(crate::ui::chart::indicator_action::Action::Select(_))
                                                     );
                                             }
                                             if pointer.on_overlay_card && crosshair_update.is_none()
@@ -879,9 +884,6 @@ impl ChartWorkspace {
                                 }
                                 if drawn.inner.settings_requested {
                                     commands.push(ChartCommand::Settings(chart_id));
-                                }
-                                if let Some(action) = drawn.inner.indicator_action {
-                                    commands.push(ChartCommand::Indicator(chart_id, action));
                                 }
                                 if drawn.inner.toggle_favorite {
                                     favorite_toggles.push(chart_id);
@@ -971,7 +973,7 @@ impl ChartWorkspace {
                     self.settings_chart = Some(chart_id);
                 }
                 ChartCommand::Indicator(chart_id, action) => {
-                    use crate::ui::chart::indicator_strip::Action;
+                    use crate::ui::chart::indicator_action::Action;
                     match action {
                         Action::ConfigureVolume => self.toggle_volume_dialog(chart_id),
                         _ => {
@@ -1249,7 +1251,12 @@ mod freeze_tests {
             frozen: false,
             owner_id,
             x_fraction: 0.25,
-            time: Some(1_700_000_000_000.0),
+            time: Some(crate::model::chart::sync::BarPeriod {
+                from: 1_700_000_000_000,
+                until: 1_700_003_600_000,
+                dated: false,
+                opens: 1_700_000_000_000,
+            }),
             level: Some(HoverLevel::Price(12.5)),
         }
     }
@@ -1260,11 +1267,7 @@ mod freeze_tests {
         assert!(frozen.frozen);
         assert_eq!(
             (frozen.x_fraction, frozen.time, frozen.level),
-            (
-                0.25,
-                Some(1_700_000_000_000.0),
-                Some(HoverLevel::Price(12.5))
-            )
+            (0.25, crosshair(3).time, Some(HoverLevel::Price(12.5)))
         );
         assert!(
             freeze(Some(crosshair(3)), 4).is_none(),

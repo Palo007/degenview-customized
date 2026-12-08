@@ -16,6 +16,11 @@ use std::sync::Arc;
 pub struct ScriptDeclaration {
     /// The `indicator()` / `strategy()` title, when it has one.
     pub title: Option<String>,
+    /// `shorttitle`: what the legend calls the script, when it gives one.
+    pub short_title: Option<String>,
+    /// `format` and `precision`: how the script's values are written.
+    pub format: Option<String>,
+    pub precision: Option<i64>,
     pub overlay: bool,
     pub schema: InputSchema,
     pub points: Vec<PointInput>,
@@ -27,10 +32,14 @@ impl ScriptDeclaration {
     pub fn of(source: &str) -> Self {
         let program = compiler::compile(source, Limits::default(), &LibraryRegistry);
         let valid = program.is_valid();
-        let title = program.declaration.title.trim();
+        let named = |title: &str| Some(title.trim().to_owned()).filter(|title| !title.is_empty());
+        let declared = &program.declaration;
         Self {
-            title: (!title.is_empty()).then(|| title.to_owned()),
-            overlay: program.declaration.overlay,
+            title: named(&declared.title),
+            short_title: declared.short_title.as_deref().and_then(named),
+            format: declared.format.clone(),
+            precision: declared.precision,
+            overlay: declared.overlay,
             points: points::points(&program.input_schema),
             schema: program.input_schema,
             valid,
@@ -135,5 +144,24 @@ mod tests {
         declarations.retain(|id| id == 1);
         assert!(removed.upgrade().is_none());
         assert_eq!(Arc::strong_count(&kept), 2);
+    }
+
+    #[test]
+    fn an_instance_follows_its_source() {
+        let declarations = Declarations::default();
+        let one = "//@version=6\nindicator(\"One\")\nplot(close)";
+        let two = "//@version=6\nindicator(\"Two\")\nplot(close)";
+        let libraries = LibraryRegistry::revision();
+        let first = declarations.of_instance(1, one);
+        let again = declarations.of_instance(1, one);
+        // Another test publishing a library in between compiles everything again, rightly.
+        if LibraryRegistry::revision() == libraries {
+            assert!(Arc::ptr_eq(&first, &again));
+        }
+        assert_eq!(
+            declarations.of_instance(1, two).title.as_deref(),
+            Some("Two")
+        );
+        assert_eq!(first.title.as_deref(), Some("One"));
     }
 }

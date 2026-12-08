@@ -7,7 +7,7 @@ use super::super::{ChartCard, View, overlay};
 use crate::model::PriceFormat;
 use crate::pine::compiler::program::InputValue;
 use crate::pine::inputs::pick::{Step, Want};
-use crate::ui::chart::indicator_strip::{Kind, open_script_popover};
+use crate::ui::chart::indicator_action::{Kind, open_script_popover};
 use crate::ui::drawing::layer::Projection;
 use crate::ui::theme;
 use eframe::egui::{self, CursorIcon, Id, Key, Pos2, Rect, Response, Sense, Stroke, Ui};

@@ -25,9 +25,9 @@ impl ChartWorkspace {
             return;
         }
         // A text field (the properties dialog's) keeps its own undo.
-        let typing = ui.ctx().egui_wants_keyboard_input();
+        let reach = crate::ui::kit::focus::chords_reach(ui);
         // `/` opens the indicator picker, like TradingView's; Alt+Shift+O the Object tree.
-        if !typing
+        if reach
             && !self.symbol_picker.is_open()
             && !self.indicator_picker.is_open()
             && self
@@ -38,59 +38,59 @@ impl ChartWorkspace {
             self.indicator_picker.open();
             return;
         }
-        if !typing && ui.input_mut(|input| shortcut::GO_TO_DATE.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::GO_TO_DATE.consume(input)) {
             self.open_go_to_date_for_focused();
         }
-        if !typing && ui.input_mut(|input| shortcut::TOGGLE_OBJECT_TREE.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::TOGGLE_OBJECT_TREE.consume(input)) {
             self.toggle_focused_object_tree();
         }
-        self.chart_only_key(ui, typing);
-        if !typing && ui.input_mut(|input| shortcut::TOGGLE_COPILOT.consume(input)) {
+        self.chart_only_key(ui, !reach);
+        if reach && ui.input_mut(|input| shortcut::TOGGLE_COPILOT.consume(input)) {
             self.copilot.toggle();
         }
         let (undo, redo) =
             ui.input(|input| (shortcut::UNDO.peek(input), shortcut::REDO.peek(input)));
-        if undo && !typing {
+        if undo && reach {
             self.undo(ui.ctx());
         }
-        if redo && !typing {
+        if redo && reach {
             self.redo(ui.ctx());
         }
-        if !typing && ui.input_mut(|input| shortcut::HIDE_DRAWINGS.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::HIDE_DRAWINGS.consume(input)) {
             self.tools.toggle_hide_all();
         }
-        if !typing && ui.input_mut(|input| shortcut::HIDE_POSITIONS.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::HIDE_POSITIONS.consume(input)) {
             self.trade.toggle_lines_hidden();
         }
         // TradingView's Alt+R and Alt+W, and the sidebar's own toggle. Option+letter types a
         // character on a Mac, so a text field keeps them.
-        if !typing && ui.input_mut(|input| shortcut::RESET_CHART_VIEW.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::RESET_CHART_VIEW.consume(input)) {
             self.reset_focused_view();
         }
-        if !typing && ui.input_mut(|input| shortcut::MAXIMIZE_CHART.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::MAXIMIZE_CHART.consume(input)) {
             self.toggle_maximized_focused();
         }
-        if !typing && ui.input_mut(|input| shortcut::WATCHLIST_ADD.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::WATCHLIST_ADD.consume(input)) {
             self.add_focused_to_watchlist();
         }
-        if !typing && ui.input_mut(|input| shortcut::WATCHLIST_TOGGLE.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::WATCHLIST_TOGGLE.consume(input)) {
             self.watchlist_pane.toggle();
         }
         // Alt+A starts an alert on the focused chart's market, like the toolbar's Alert.
-        if !typing && ui.input_mut(|input| shortcut::CREATE_ALERT.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::CREATE_ALERT.consume(input)) {
             self.create_alert_for_focused_chart();
         }
         // Alt+Shift+S / Alt+Shift+B: sell or buy at the crosshair price, as the "+" menu's rows.
-        if !typing && ui.input_mut(|input| shortcut::SELL_AT_CURSOR.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::SELL_AT_CURSOR.consume(input)) {
             self.request_order_at_cursor(crate::model::paper::PaperOrderSide::Sell);
         }
-        if !typing && ui.input_mut(|input| shortcut::BUY_AT_CURSOR.consume(input)) {
+        if reach && ui.input_mut(|input| shortcut::BUY_AT_CURSOR.consume(input)) {
             self.request_order_at_cursor(crate::model::paper::PaperOrderSide::Buy);
         }
         self.handle_navigation_keys(ui);
         // Alt (Option) and a letter arm a line tool, like the strip's tile does. Option+letter
         // types a character on a Mac, so a text field keeps it.
-        if !typing {
+        if reach {
             for tool in Tool::GROUPED {
                 let pressed = shortcut::tool(tool)
                     .is_some_and(|shortcut| ui.input_mut(|input| shortcut.consume(input)));
@@ -101,8 +101,8 @@ impl ChartWorkspace {
             }
         }
         // Alt+P and Alt+L switch the focused chart's price scale, and press again to go back to
-        // Regular. They are letters on a Mac too, so a text field keeps them.
-        if !typing && let Some(chart_id) = self.resolved_focused_id() {
+        // Regular.
+        if reach && let Some(chart_id) = self.resolved_focused_id() {
             for target in [PriceScaleMode::Percent, PriceScaleMode::Logarithmic] {
                 let pressed = shortcut::scale_mode(target)
                     .is_some_and(|shortcut| ui.input_mut(|input| shortcut.consume(input)));
@@ -114,7 +114,7 @@ impl ChartWorkspace {
             }
         }
         // Alt+I flips the focused chart's price axis. A letter on a Mac too, so a text field keeps it.
-        if !typing
+        if reach
             && let Some(chart_id) = self.resolved_focused_id()
             && ui.input_mut(|input| shortcut::SCALE_INVERT.consume(input))
         {
@@ -122,7 +122,7 @@ impl ChartWorkspace {
         }
         // The snapshot shortcuts act on the focused chart, the one whose frame is lit. Option+S
         // types a letter on a Mac, so they leave a text field alone.
-        if !typing && let Some(chart_id) = self.resolved_focused_id() {
+        if reach && let Some(chart_id) = self.resolved_focused_id() {
             for action in [
                 SnapshotAction::Download,
                 SnapshotAction::CopyImage,
@@ -235,7 +235,7 @@ impl ChartWorkspace {
         if let Some(id) = self.resolved_focused_id()
             && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == id)
         {
-            chart.chart.reset_view();
+            chart.chart.reset_view_for_user();
         }
     }
 }

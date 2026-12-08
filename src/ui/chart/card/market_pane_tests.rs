@@ -9,7 +9,7 @@ use super::*;
 use crate::model::chart::pane::{PaneKey, PaneZoom};
 use crate::model::overlay::{OverlayCommand as C, OverlayId, OverlayPlacement};
 use crate::ui::chart::buttons::PaneAction;
-use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::chart::indicator_action::Kind;
 use eframe::egui::{Shape, pos2, vec2};
 
 const FIRST: OverlayId = OverlayId(1);
@@ -286,7 +286,7 @@ fn delete_removes_the_selected_compared_line() {
     let action = chart.frame().1.overlay_action;
     assert_eq!(
         action,
-        Some(crate::ui::chart::indicator_strip::Action::Overlay(
+        Some(crate::ui::chart::indicator_action::Action::Overlay(
             C::Remove(SECOND)
         ))
     );

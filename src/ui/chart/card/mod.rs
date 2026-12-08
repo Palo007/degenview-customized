@@ -9,7 +9,7 @@ use crate::host::pine::chart::{
     ChartFrame, ChartRuns, InstanceStatus, PineLogs, RunRevision, Series,
 };
 use crate::host::pine::declaration::Declarations;
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_c};
 use crate::model::chart;
 use crate::model::chart::canvas::{PaneSpec, Window};
 use crate::model::chart::countdown::{self, Countdown};
@@ -17,12 +17,14 @@ use crate::model::chart::kind::{ChartStyle, ChartType, DataClass};
 use crate::model::chart::look::Palette;
 use crate::model::chart::pane::PaneKey;
 use crate::model::chart::price_scale::PriceScaleMode;
+use crate::model::chart::sync::BarPeriod;
 use crate::model::chart::synthetic::{BarShape, Construction, SyntheticBar, SyntheticSeries};
 use crate::model::chart::viewport::{ChartViewport, PriceRange, SavedViewport};
 use crate::model::paper::PaperOrderSide;
 use crate::model::pine::instance::{PineInstance, VisualOrder};
 use crate::model::{
-    Anchor, BollingerSeries, ChartAppearance, IndicatorConfig, IndicatorSeries, PriceFormat,
+    Anchor, BollingerSeries, ChartAppearance, IndicatorCache, IndicatorConfig, IndicatorSeries,
+    PriceFormat,
 };
 use crate::pine::compiler::program::ChartTheme;
 use crate::pine::compiler::program::{InputValue, SymbolInfo, VisualOutput};
@@ -32,7 +34,7 @@ use crate::service::provider_message;
 use crate::ui::alert::lines;
 use crate::ui::chart::buttons::{self, PaneAction};
 use crate::ui::chart::canvas::{self, CanvasStyle};
-use crate::ui::chart::indicator_strip;
+use crate::ui::chart::indicator_action;
 use crate::ui::chart::price_text;
 use crate::ui::chart::scale_menu;
 use crate::ui::chart::series::{self, SeriesFrame};
@@ -45,6 +47,7 @@ use crate::ui::pine::geometry::{OverlayExtent, VisibleBars, overlay_extent, over
 use crate::ui::replay::overlay::{self, ReplayChartFrame};
 use crate::ui::theme;
 use degenview_market::error::ProviderError;
+use degenview_market::venue::search::StockListing;
 use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
 use degenview_market_core::{DataSource, Kline, PmSeries, Timeframe};
 use eframe::egui::{
@@ -56,10 +59,11 @@ use std::time::Instant;
 
 /// The least the price axis is wide, for a chart whose labels are short.
 const PRICE_AXIS_WIDTH: f32 = 44.0;
-/// The header row's height: one line, as on TradingView (the indicator legend hangs under it,
-/// over the plot). The header is drawn over the top of the plot (`set_top_inset`), which reaches
-/// the card's top edge.
+/// The header's height: one row, the name and what follows it. The header is drawn over the top of
+/// the plot (`set_top_inset`), which reaches the card's top edge.
 pub const HEADER_HEIGHT: f32 = 30.0;
+/// Its height with a second row: the bar's change, where the title's row has no room for it.
+const HEADER_TWO_ROWS: f32 = 45.0;
 /// A plot shorter than this is not drawn: only the time axis stays.
 const MIN_PLOT_HEIGHT: f32 = 16.0;
 /// How many screens from the oldest bar held the view asks for an older page.
@@ -102,8 +106,7 @@ pub struct ChartCardAction {
     pub settings_requested: bool,
     /// CoinMarketCap charts have no settings sheet, so removal lives in the header.
     pub remove_requested: bool,
-    pub indicator_action: Option<indicator_strip::Action>,
-    /// A header SELL / BUY pill was clicked: place a market order on that side (one-click rules).
+    /// A header SELL / BUY pill was clicked: open the order ticket on that side.
     pub quick_trade: Option<PaperOrderSide>,
     /// The size between the header pills was clicked: open the order ticket.
     pub quick_size: bool,
@@ -127,12 +130,12 @@ pub struct CrosshairInfo {
     /// readouts are drawn (no lines, no tags).
     pub frozen: bool,
     pub owner_id: u64,
-    /// Where the pointer is on the owner's plot, as a share of its width. Only the owner reads
-    /// it: another chart's plot has other bars under that share.
+    /// Where the pointer is on the owner's plot, as a share of its width; the column stands in
+    /// the middle of the slot under it. Only the owner reads it: another chart's plot has other bars under that share.
     pub x_fraction: f64,
-    /// The time (ms) under the pointer, when the owner's slots have one. A price-based chart's
-    /// do not, and then no other chart has a column to draw.
-    pub time: Option<f64>,
+    /// The period of the bar under the pointer, when the owner's slots are time. A price-based
+    /// chart's are not, and then no other chart has a column to draw.
+    pub time: Option<BarPeriod>,
     /// What the pointer is level with on the owner: the horizontal line and its tag.
     pub level: Option<HoverLevel>,
 }
@@ -150,6 +153,7 @@ pub enum HoverLevel {
 use bar_colors::BarColors;
 pub use context::{ChartKey, ContextRequest};
 use crosshair::{CrosshairBars, READOUT_MARGIN, READOUT_PAD, READOUT_ROW_GAP};
+use legend_change::BarChange;
 use live_overlays::LiveOverlays;
 use overlays::TagBand;
 pub use points::{PendingScript, PickView, PointMove, SetupEvent, SetupView};
@@ -175,7 +179,7 @@ pub struct ChartPointer {
     /// Where the pointer is across the plot's width: on the price plot or a script pane under it.
     pub hover_x_fraction: Option<f64>,
     /// The time (ms) under the pointer, on a chart whose slots are time.
-    pub hover_time: Option<f64>,
+    pub hover_time: Option<BarPeriod>,
     /// What the pointer is level with: on the price plot, or in a script pane that has a scale.
     pub hover_level: Option<HoverLevel>,
     /// The time and price under the pointer on the price plot, through the chart's own projection.
@@ -185,13 +189,13 @@ pub struct ChartPointer {
     pub hover_pane: Option<(crate::model::drawings::pane::PaneRef, Anchor)>,
     /// The chart's plot area, once allocated.
     pub rect: Option<Rect>,
-    /// What a control on the overlay card asked for.
-    pub overlay_action: Option<indicator_strip::Action>,
-    /// The pointer is on the overlay card, which takes it from the plot.
+    /// What a control on the overlay card or the indicator legend asked for.
+    pub overlay_action: Option<indicator_action::Action>,
+    /// The pointer is on the overlay card or the legend, which take it from the plot.
     pub on_overlay_card: bool,
     /// A dragged input handle was released: the script's new inputs (never dropped for an
     /// `overlay_action` of the same frame).
-    pub input_move: Option<indicator_strip::Action>,
+    pub input_move: Option<indicator_action::Action>,
     /// An input pick ended this frame: the values, or cancelled.
     pub input_pick: Option<InputPickEnd>,
 }
@@ -327,9 +331,14 @@ pub struct ChartCard {
     /// How wide the price axis was at the last frame, in points (0 while no plot is drawn): the
     /// header, drawn after the body over the plot, keeps its trade pills left of the axis.
     axis_width: f32,
+    /// The change the header names beside the title: set by each frame for its last bar, then by
+    /// the crosshair for the bar it is on. A `Cell` because frames are painted through `&self`.
+    bar_change: std::cell::Cell<Option<BarChange>>,
     /// How much of the plot's top the header covers: the price scale starts below it, and what
     /// anchors to the plot's top (readouts, tags) sits under it. A snapshot has no header.
     top_inset: f32,
+    /// Whether the header last drawn needed a second row.
+    header_wraps: std::cell::Cell<bool>,
     /// A human-readable title shown instead of an opaque provider id.
     title: Option<String>,
     /// The choices of a multi-choice prediction market; empty for every other chart.
@@ -419,12 +428,18 @@ pub struct ChartCard {
     market_volume: bool,
     /// The bars weighed for the time axis and the labels picked at the zooms seen lately.
     time_axis: std::sync::Mutex<TimeAxisCache>,
+    /// The built-in indicators of the bars last painted. Behind a lock for painting, which only
+    /// reads the card.
+    indicator_cache: std::sync::Mutex<IndicatorCache>,
     /// The time the forming bar has left, which the workspace works out each frame from the
     /// chart's data and the clock. The card draws it and never looks at either.
     countdown: Option<Countdown>,
     /// The pre or post market price of a stock, which the workspace reads from the quote book.
     /// Drawn as a second price tag; not part of a replayed chart.
     extended: Option<ExtendedQuote>,
+    /// What a stock is listed as (company, exchange), which the workspace reads from its listing
+    /// book. Names the market in the header, as TradingView does.
+    listing: Option<StockListing>,
     /// The script pane that fills the chart, if one does. View state, not saved.
     maximized_pane: Option<PaneKey>,
     /// The price chart fills the chart and the script panes fold to their strips (a double click
@@ -432,9 +447,9 @@ pub struct ChartCard {
     maximized_main: bool,
     /// The indicator picked on the plot (click), for the legend row and the plot to show it and
     /// for Delete to remove. View state, not saved.
-    selected_indicator: Option<indicator_strip::Kind>,
+    selected_indicator: Option<indicator_action::Kind>,
     /// The indicator the pointer was on at the last frame, if it may pick one.
-    hovered_indicator: Option<indicator_strip::Kind>,
+    hovered_indicator: Option<indicator_action::Kind>,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
     /// Every pane the last frame laid out, top to bottom: the market panes, then the scripts'.
@@ -509,6 +524,15 @@ pub struct ChartCard {
     setup: SetupView,
     setup_events: Vec<SetupEvent>,
     declarations: Declarations,
+    /// The indicator legend: folded away by its toggle, where it took the pointer last frame, the
+    /// indicator menu it asked for, and the script whose settings are up.
+    legend_collapsed: bool,
+    legend_covered: Vec<Rect>,
+    #[cfg(test)]
+    legend_toggle: Option<Rect>,
+    /// The menu a row asked for: an indicator's, or the status line's.
+    indicator_menu: Option<(Option<IndicatorKey>, Pos2)>,
+    configuring: Option<u64>,
     /// The highest instance id this card has given out.
     last_instance_id: u64,
     /// The script whose points show.
@@ -556,7 +580,9 @@ impl Default for ChartCard {
             pine_sessions: None,
             pine_session_mode: crate::model::SessionMode::Regular,
             axis_width: 0.0,
+            bar_change: Default::default(),
             top_inset: 0.0,
+            header_wraps: Default::default(),
             title: None,
             series: Vec::new(),
             series_cutoff: None,
@@ -598,8 +624,10 @@ impl Default for ChartCard {
             timeframe: None,
             market_volume: true,
             time_axis: Default::default(),
+            indicator_cache: Default::default(),
             countdown: None,
             extended: None,
+            listing: None,
             maximized_pane: None,
             maximized_main: false,
             selected_indicator: None,
@@ -639,6 +667,12 @@ impl Default for ChartCard {
             setup: SetupView::default(),
             setup_events: Vec::new(),
             declarations: Declarations::default(),
+            legend_collapsed: false,
+            legend_covered: Vec::new(),
+            #[cfg(test)]
+            legend_toggle: None,
+            indicator_menu: None,
+            configuring: None,
             last_instance_id: 0,
             marked: None,
             marker_drag: None,
@@ -732,6 +766,44 @@ impl ChartCard {
         self.extended = extended;
     }
 
+    /// What the chart's stock is listed as, once the workspace knows.
+    pub fn set_listing(&mut self, listing: Option<StockListing>) {
+        self.listing = listing;
+    }
+
+    /// The market's name in the header: an explicit title, else a stock's company, else the
+    /// market's own symbol.
+    fn header_name(&self, symbol: &str, source: DataSource) -> String {
+        match (&self.title, &self.listing) {
+            (None, Some(listing)) if source == DataSource::Alpaca => listing.company.clone(),
+            _ => self.display_title(symbol, source),
+        }
+    }
+
+    /// What follows the name in the header, as on TradingView: the timeframe, then the exchange
+    /// where the provider names one. A prediction market's title is a question and an index has
+    /// no timeframe, so neither has it.
+    fn header_context(&self, source: DataSource) -> Option<String> {
+        if source.is_prediction_market() || source == DataSource::CoinMarketCap {
+            return None;
+        }
+        let timeframe = self.timeframe?.label();
+        Some(
+            match self
+                .listing
+                .as_ref()
+                .and_then(|listing| listing.exchange.as_deref())
+                .filter(|_| source == DataSource::Alpaca)
+            {
+                Some(exchange) => tr!(
+                    "{timeframe} · {source}",
+                    timeframe = timeframe,
+                    source = exchange
+                ),
+                None => timeframe.to_string(),
+            },
+        )
+    }
 
     /// What of the extended price this chart shows: nothing while a replay cuts the series.
     pub fn shown_extended_quote(&self) -> Option<ExtendedQuote> {
@@ -963,8 +1035,9 @@ impl ChartCard {
             .take_while(move |candle| cutoff.is_none_or(|cutoff| candle.open_time <= cutoff))
     }
 
-    /// The choice with the highest probability right now, for the header's readout.
-    fn leading_choice(&self) -> Option<(&str, f64)> {
+    /// The line of the choice with the highest probability right now and its newest point: what
+    /// the header's change is of.
+    fn leading_line(&self) -> Option<(&SeriesLine, &Kline)> {
         self.series
             .iter()
             .filter_map(|line| {
@@ -973,6 +1046,25 @@ impl ChartCard {
                     .map(|candle| (line.label.as_str(), candle.close))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// A prediction market's chance for the values line, as the header's price row said it:
+    /// the leading outcome and its chance, or the chance of a single outcome at `candle`.
+    pub(super) fn chance_item(
+        &self,
+        source: DataSource,
+        candle: &Kline,
+    ) -> Option<(String, String)> {
+        if !source.is_prediction_market() {
+            return None;
+        }
+        Some(match self.leading_line() {
+            Some((line, last)) => (line.label.clone(), format::chance(last.close)),
+            None => (
+                tr_c!("readout label", "Chance").to_owned(),
+                format::chance(candle.close),
+            ),
+        })
     }
 
     pub fn set_y_zoom(&mut self, y_zoom: f64) {
@@ -1058,6 +1150,8 @@ mod frame;
 mod header;
 mod indicator_pick;
 mod indicator_tags;
+mod legend;
+mod legend_change;
 mod live_overlays;
 mod navigation;
 mod overlay_card;
@@ -1077,6 +1171,7 @@ mod snapshot_select;
 pub(in crate::ui) mod surfaces;
 mod sync;
 mod table;
+mod values_line;
 mod values_tooltip;
 mod view;
 mod zoom_rect;
@@ -1110,6 +1205,8 @@ mod session_tests;
 #[cfg(test)]
 mod surfaces_tests;
 #[cfg(test)]
+mod values_line_tests;
+#[cfg(test)]
 mod values_tooltip_tests;
 
 #[cfg(test)]
@@ -1133,6 +1230,8 @@ mod drawing_tests;
 #[cfg(test)]
 mod price_scale_tests;
 
+#[cfg(test)]
+mod legend_tests;
 #[cfg(test)]
 mod market_switch_tests;
 

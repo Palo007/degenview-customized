@@ -14,8 +14,9 @@ enum Area {
 }
 
 impl ChartCard {
-    /// Where the crosshair's column lies on this chart's plot. The owner's is under its pointer.
-    /// Any other chart's is at the same instant, wherever that falls on its own bars; a chart
+    /// Where the crosshair's column lies on this chart's plot: always the middle of a slot. The
+    /// owner's is the slot under its pointer, as TradingView's, which jumps from bar to bar.
+    /// Any other chart's is on its own bar that holds the time of the bar under that pointer; a chart
     /// without a time scale, or one that does not reach the instant on screen, has none.
     pub(super) fn crosshair_column(
         &self,
@@ -27,12 +28,14 @@ impl ChartCard {
         bars: &[Kline],
     ) -> Option<f32> {
         if crosshair.owner_id == chart_id {
-            return Some(plot.left() + plot.width() * crosshair.x_fraction as f32);
+            let pointer = plot.left() + plot.width() * crosshair.x_fraction as f32;
+            return Some(slots.middle_under(pointer, (plot.left(), plot.right())));
         }
         if !self.takes_part_in_sync(source) {
             return None;
         }
-        let x = slots.x(self.sync_axis(source, bars).x_at(crosshair.time?)?);
+        let slot = self.sync_axis(source, bars).slot_of(crosshair.time?)?;
+        let x = slots.x(slot + 0.5);
         plot.x_range().contains(x).then_some(x)
     }
 
@@ -129,7 +132,6 @@ impl ChartCard {
         candles: &[Kline],
         slot_width: f32,
         lead: f32,
-        show_volume: bool,
         style: &CanvasStyle,
         main_visible: bool,
         info: &CrosshairBars,
@@ -199,7 +201,10 @@ impl ChartCard {
                     let y = scale.y(value);
                     pane.y_range()
                         .contains(y)
-                        .then(|| (Area::Pane(index), y, pane_tag_label(&scale, value)))
+                        .then(|| {
+                            let label = pane_tag_label(pane_outputs[index].1, &scale, value);
+                            (Area::Pane(index), y, label)
+                        })
                 }
             })
             .filter(|(area, ..)| {
@@ -247,21 +252,6 @@ impl ChartCard {
         let below_header = self.below_header(plot);
         let (overlay_frame, overlay_view) = info.overlays;
         self.paint_overlay_rings(painter, below_header, overlay_frame, overlay_view, index, x);
-        overlay_card::remember(painter.ctx(), chart_id, index, info.legend_bottom);
-        if self.shows_values_tooltip() && crosshair.owner_id == chart_id && !crosshair.frozen {
-            let previous_close = match index.checked_sub(1) {
-                Some(before) => Some(candles[before].close),
-                None => info.previous_close,
-            };
-            self.draw_values_tooltip(
-                painter,
-                plot,
-                style,
-                info,
-                (index, candle, previous_close),
-                show_volume,
-            );
-        }
 
         // Line, area and baseline charts follow one value: ring it on the bar under the pointer.
         if info.chart_type.data_class() == DataClass::StandardLine
@@ -316,32 +306,70 @@ impl ChartCard {
         );
     }
 
-    /// What the header's first row reads for the bar at `index` of the bars in view: its values,
-    /// in the bar's colour.
-    pub(super) fn header_readout(
+    /// The `(label, value)` pairs naming the bar at `index`: the first rows of the values tooltip.
+    pub(super) fn readout_rows(
         &self,
-        style: &CanvasStyle,
         info: &CrosshairBars,
-        bars: &[Kline],
         index: usize,
+        candle: &Kline,
         show_volume: bool,
-    ) -> Option<HeaderReadout> {
-        let candle = bars.get(index)?;
-        let previous_close = match index.checked_sub(1) {
-            Some(before) => Some(bars[before].close),
-            None => info.previous_close,
-        };
-        Some(HeaderReadout {
-            items: self.readout_rows(style, info, index, candle, show_volume),
-            color: self.bar_colors(info.chart_type).of(candle, previous_close),
+    ) -> Vec<(String, String)> {
+        let (mut rows, made_from) = self.bar_items(info, index, candle);
+        rows.extend(made_from);
+        rows.extend(self.carried_items(info, index, candle, show_volume));
+        rows.extend(self.script_bar_items(info, index));
+        rows
+    }
+
+    /// The values line's pairs, in the order it keeps them while it narrows: the candles that
+    /// made a constructed bar go first.
+    pub(super) fn line_items(
+        &self,
+        info: &CrosshairBars,
+        index: usize,
+        candle: &Kline,
+        show_volume: bool,
+    ) -> Vec<(String, String)> {
+        let (mut items, made_from) = self.bar_items(info, index, candle);
+        items.extend(self.carried_items(info, index, candle, show_volume));
+        items.extend(made_from);
+        items
+    }
+
+    /// The bar's own values and, for a constructed bar, which candles made it and whether it can
+    /// still change.
+    fn bar_items(
+        &self,
+        info: &CrosshairBars,
+        index: usize,
+        candle: &Kline,
+    ) -> (Vec<(String, String)>, Vec<(String, String)>) {
+        let constructed = info.synthetic.and_then(|bars| bars.get(index));
+        readout_items(info, constructed, candle, self.price_format(), &|time| {
+            self.time_text(time)
         })
     }
 
-    /// The `(label, value)` pairs naming the bar at `index`: what the header's first row shows, and
-    /// the first rows of the values tooltip.
-    pub(super) fn readout_rows(
+    /// The values line's extra pairs the legend does not say: the Volume MA while a Volume legend
+    /// row stands for the volume itself, and a prediction market's chance.
+    pub(super) fn line_extras(
         &self,
-        _style: &CanvasStyle,
+        info: &CrosshairBars,
+        index: usize,
+        volume_listed: bool,
+        chance: Option<(String, String)>,
+    ) -> (Vec<(String, String)>, Vec<(String, String)>) {
+        let after = if volume_listed {
+            volume_ma_item(info, index).into_iter().collect()
+        } else {
+            Vec::new()
+        };
+        (chance.into_iter().collect(), after)
+    }
+
+    /// What goes with the bar: its volume, and the market's price beside a constructed bar.
+    fn carried_items(
+        &self,
         info: &CrosshairBars,
         index: usize,
         candle: &Kline,
@@ -349,29 +377,14 @@ impl ChartCard {
     ) -> Vec<(String, String)> {
         let constructed = info.synthetic.and_then(|bars| bars.get(index));
         let price_format = self.price_format();
-        let mut items = readout_items(info, constructed, candle, price_format, &|time| {
-            self.time_text(time)
-        });
-        // What the bar moved from the close before it, as TradingView reads it after the C.
-        if constructed.is_none_or(|bar| matches!(bar.shape, BarShape::Ohlc))
-            && let Some(text) = bar_change_text(info, candle, price_format)
-        {
-            items.push(("Chg".to_owned(), text));
-        }
+        let mut items = Vec::new();
         if show_volume {
             items.push((
                 tr_c!("readout label", "Vol").to_owned(),
                 crate::model::watchlist::quote::compact_number(candle.volume),
             ));
             // The Volume MA beside it, once it has enough bars behind it.
-            if info.indicators.volume_ma_in_status
-                && let Some(average) = info.indicators.volume_ma.get(index).copied().flatten()
-            {
-                items.push((
-                    "Vol MA".to_owned(),
-                    crate::model::watchlist::quote::compact_number(average),
-                ));
-            }
+            items.extend(volume_ma_item(info, index));
         }
         // The market's own price, apart from the constructed bar's.
         if constructed.is_some()
@@ -382,6 +395,14 @@ impl ChartCard {
                 price_format.format(last.close),
             ));
         }
+        items
+    }
+
+    /// The scripts' own candles and bars under the pointer, apart from the chart's. The values
+    /// line leaves them to the legend's rows.
+    fn script_bar_items(&self, info: &CrosshairBars, index: usize) -> Vec<(String, String)> {
+        let price_format = self.price_format();
+        let mut items = Vec::new();
         // The script's own candles and bars under the pointer, apart from the chart's.
         let hovered_from_end = info.shown_len + info.tail;
         for pine in &info.pine {
@@ -428,6 +449,7 @@ impl ChartCard {
 
 /// What the crosshair needs to name the bar under it: how the chart is drawn and, for a
 /// price-based type, the bars it constructed with the candles they came from.
+#[derive(Clone)]
 pub(super) struct CrosshairBars<'a> {
     /// The frame's bar calendar, for a time where there is no bar.
     pub(super) calendar: Option<Calendar>,
@@ -457,6 +479,18 @@ pub(super) struct CrosshairBars<'a> {
     pub(super) pane_pine: Vec<&'a VisualOutput>,
 }
 
+/// The Volume MA's pair for the bar at `index`, once it has enough bars behind it.
+fn volume_ma_item(info: &CrosshairBars, index: usize) -> Option<(String, String)> {
+    if !info.indicators.volume_ma_in_status {
+        return None;
+    }
+    let average = info.indicators.volume_ma.get(index).copied().flatten()?;
+    Some((
+        "Vol MA".to_owned(),
+        crate::model::watchlist::quote::compact_number(average),
+    ))
+}
+
 /// The crosshair's values for one bar. A candle chart reads open, high, low and close; a
 /// constructed bar says what it is first, then what is meaningful for its shape (a Kagi segment
 /// has a start and an end, not a body), then which candles made it and whether it can still
@@ -467,7 +501,7 @@ fn readout_items(
     bar: &Kline,
     price_format: PriceFormat,
     time_text: &dyn Fn(i64) -> String,
-) -> Vec<(String, String)> {
+) -> (Vec<(String, String)>, Vec<(String, String)>) {
     let ohlc = || {
         vec![
             (
@@ -489,7 +523,7 @@ fn readout_items(
         ]
     };
     let Some(made) = constructed else {
-        return ohlc();
+        return (ohlc(), Vec::new());
     };
     let mut items = vec![(
         match info.chart_type {
@@ -531,98 +565,30 @@ fn readout_items(
             items.push((if rising { "X" } else { "O" }.to_owned(), boxes.to_string()));
         }
     }
+    let mut made_from = Vec::new();
     if let (Some(first), Some(last)) = (
         info.source_candles.get(made.first_source),
         info.source_candles.get(made.last_source),
     ) {
         let (first, last) = (time_text(first.open_time), time_text(last.open_time));
-        items.push((tr!("From candle").to_owned(), first[5..].to_owned()));
+        made_from.push((tr!("From candle").to_owned(), first[5..].to_owned()));
         if made.last_source != made.first_source {
-            items.push((
+            made_from.push((
                 tr_c!("readout label", "to").to_owned(),
                 last[5..].to_owned(),
             ));
         }
     }
     if !made.confirmed {
-        items.push((tr!("Live").to_owned(), String::new()));
+        made_from.push((tr!("Live").to_owned(), String::new()));
     }
-    items
-}
-
-/// `+1.23 (+0.45%)`: the bar's close against the close of the bar before it in the market's own
-/// candles (the first bar in view uses `previous_close`; with neither, its own open). `None` when
-/// the base is zero, so no percentage can be taken.
-fn bar_change_text(info: &CrosshairBars, bar: &Kline, format: PriceFormat) -> Option<String> {
-    let candles = info.source_candles;
-    let at = candles.partition_point(|candle| candle.open_time < bar.open_time);
-    let found = candles
-        .get(at)
-        .is_some_and(|candle| candle.open_time == bar.open_time);
-    let base = match (found, at.checked_sub(1)) {
-        (true, Some(before)) => candles[before].close,
-        _ => info.previous_close.unwrap_or(bar.open),
-    };
-    move_text(base, bar.close, format)
-}
-
-/// The move from `base` to `close`; `None` when there is no base to take a percentage of.
-fn move_text(base: f64, close: f64, format: PriceFormat) -> Option<String> {
-    if base == 0.0 || !base.is_finite() {
-        return None;
-    }
-    let amount = close - base;
-    let percent = amount / base * 100.0;
-    let sign = if amount >= 0.0 { "+" } else { "-" };
-    Some(format!(
-        "{sign}{} ({sign}{:.2}%)",
-        format.format(amount.abs()),
-        percent.abs()
-    ))
-}
-
-#[cfg(test)]
-mod change_tests {
-    use super::*;
-
-    #[test]
-    fn the_readout_change_has_a_sign_an_amount_and_a_percentage() {
-        let format = PriceFormat::default();
-        assert_eq!(move_text(100.0, 101.5, format).unwrap(), "+1.50 (+1.50%)");
-        assert_eq!(move_text(200.0, 190.0, format).unwrap(), "-10.00 (-5.00%)");
-        assert_eq!(move_text(0.0, 1.0, format), None);
-    }
+    (items, made_from)
 }
 
 pub(super) const READOUT_MARGIN: f32 = 8.0;
 pub(super) const READOUT_PAD: Vec2 = Vec2::new(8.0, 5.0);
 pub(super) const READOUT_ROW_GAP: f32 = 2.0;
 
-/// The values the header's first row shows, as TradingView writes them after the market's name:
-/// `(label, value)` pairs, the values in the bar's colour.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(in crate::ui) struct HeaderReadout {
-    pub items: Vec<(String, String)>,
-    pub color: Color32,
-}
-
-fn readout_id(chart_id: u64) -> egui::Id {
-    egui::Id::new(("header-readout", chart_id))
-}
-
-/// Leaves the chart's readout for its header, which is drawn after the body in the same frame;
-/// `None` when the readout is off.
-pub(super) fn remember_readout(ctx: &egui::Context, chart_id: u64, readout: Option<HeaderReadout>) {
-    ctx.data_mut(|data| data.insert_temp(readout_id(chart_id), readout));
-}
-
-/// The readout the chart's body left for its header this frame.
-pub(super) fn readout_for_header(ctx: &egui::Context, chart_id: u64) -> Option<HeaderReadout> {
-    ctx.data(|data| data.get_temp::<Option<HeaderReadout>>(readout_id(chart_id)))
-        .flatten()
-}
-
-/// The price axis tag at height `y`: from the plot's right edge to the chart's right edge.
 pub(super) fn price_tag_rect(plot: Rect, rect: Rect, y: f32, style: &CanvasStyle) -> Rect {
     let half = style.tag_half_height();
     Rect::from_min_max(

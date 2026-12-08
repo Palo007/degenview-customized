@@ -27,7 +27,7 @@ use crate::model::overlay::{
     AxisSide, ChartOverlay, OverlayCommand, OverlayId, OverlayList, OverlayScale, OverlayStyle,
 };
 use crate::ui::chart::canvas::{self, CanvasStyle};
-use crate::ui::chart::indicator_strip::Kind;
+use crate::ui::chart::indicator_action::Kind;
 use crate::ui::pine::chart_render::PlotShapes;
 use crate::ui::{
     chart::{price_text, series},

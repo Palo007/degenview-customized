@@ -247,7 +247,9 @@ impl ChartCard {
             self.gesture = None;
         }
 
-        if response.hovered() && !self.snapshot_select {
+        // A row of the legend takes presses from the plot, not the wheel.
+        let wheeled = response.hovered() || self.legend_has_pointer(ui.ctx());
+        if wheeled && !self.snapshot_select {
             self.scroll_and_zoom(ui, nav);
         }
 
@@ -326,7 +328,10 @@ impl ChartCard {
                 wheel::pinch(input),
             )
         });
-        let pointer = nav.response.hover_pos();
+        let pointer = nav
+            .response
+            .hover_pos()
+            .or_else(|| ui.ctx().pointer_latest_pos());
         // Over an own scale's axis the wheel and a pinch stretch that scale alone, about its
         // centre, and its autoscale goes off.
         if let Some(axis) = pointer.and_then(|point| nav.own_axis_at(point)) {

@@ -219,7 +219,7 @@ fn selected_pivot() -> (Harness, u64) {
     ]);
     harness.card.set_pine_instance_inputs(id, &values);
     wait_for_run(&mut harness, id);
-    harness.card.selected_indicator = Some(indicator_strip::Kind::Script(id));
+    harness.card.selected_indicator = Some(indicator_action::Kind::Script(id));
     for _ in 0..4 {
         harness.frame();
     }
@@ -246,7 +246,7 @@ fn drag(
     from: egui::Pos2,
     to: egui::Pos2,
     escape: bool,
-) -> Vec<indicator_strip::Action> {
+) -> Vec<indicator_action::Action> {
     let mut actions = Vec::new();
     let mut run = |harness: &mut Harness| {
         let pointer = harness.frame().1;
@@ -296,7 +296,7 @@ fn an_unselected_script_shows_no_handles() {
 fn no_handles_while_the_scripts_settings_are_open() {
     let (mut harness, id) = selected_pivot();
     let probe = harness.card.probe.expect("a frame was drawn");
-    indicator_strip::set_open_script_popover(&harness.ctx, Some((1, id)));
+    indicator_action::set_open_script_popover(&harness.ctx, Some((1, id)));
     let shown = texts(&mut harness);
     let expected = clock(&harness, probe.start + 30);
     assert!(!shown.contains(&expected), "{expected} among {shown:?}");
@@ -318,7 +318,7 @@ fn drag_with(
     harness: &mut Harness,
     to: egui::Pos2,
     middle: impl FnOnce(&mut Harness),
-) -> Vec<indicator_strip::Action> {
+) -> Vec<indicator_action::Action> {
     let probe = harness.card.probe.expect("a frame was drawn");
     let from = egui::pos2(bar_x(harness, probe.start + 30), probe.plot.bottom() + 10.0);
     let mut actions = Vec::new();
@@ -517,7 +517,7 @@ plot(close)
                         ),
                     ]),
                 );
-                card.selected_indicator = Some(indicator_strip::Kind::Script(id));
+                card.selected_indicator = Some(indicator_action::Kind::Script(id));
                 for _ in 0..200 {
                     frame(&mut screen, &mut card, Vec::new());
                     std::thread::sleep(std::time::Duration::from_millis(20));

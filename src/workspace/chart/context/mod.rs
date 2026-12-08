@@ -14,6 +14,7 @@ use crate::model::alert::LineTarget;
 use crate::model::alert::{AlertCondition, AlertState};
 use crate::model::chart;
 use crate::model::chart::clipboard::DrawingClip;
+use crate::model::chart::context::IndicatorFacts;
 use crate::model::chart::context::{
     ChartContext, Command, Facts, Live, OrderFacts, PaneFacts, PaperAccess, TemplateRow,
 };
@@ -24,10 +25,13 @@ use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::{arrange, folders, layout};
 use crate::model::overlay::{Move, OverlayCommand};
 use crate::model::paper::{PaperOrderRole, PaperOrderSide, PaperOrderType};
+use crate::model::pine::bundled;
 use crate::model::pine::command::ScriptCommand;
 use crate::model::session_stats;
+use crate::model::{BuiltIn, IndicatorConfig, IndicatorKey};
 use crate::ui::ContextRequest;
 use crate::ui::chart::context_menu::{self, MenuState, Outcome};
+use crate::ui::chart::indicator_action::Action;
 use crate::ui::chart::object_tree::{self as tree_view, Rename, TreeAction, TreeState};
 use crate::ui::chart::session_stats_view::{self, StatsViewState};
 use crate::ui::chart::settings::templates::{self, TemplateState};
@@ -36,7 +40,7 @@ use crate::workspace::alerts::AlertRequest;
 use crate::workspace::overlay::actions::reverts_to_regular;
 use crate::workspace::undo::Snapshot;
 use crate::workspace::*;
-use eframe::egui::{Context, Id, Pos2};
+use eframe::egui::{Context, Id, Pos2, Rect, Vec2};
 
 /// How long a message stays up.
 const NOTICE_LIFETIME: Duration = Duration::from_secs(4);
@@ -444,6 +448,7 @@ impl ChartWorkspace {
             explain_range: chart.is_market() && self.copilot.can_run(),
             scale_mode: chart.scale_mode,
             bar_countdown: appearance.canvas.bar_countdown,
+            status: appearance.canvas,
             bar_countdown_eligible: chart::countdown::eligible(
                 chart.chart.effective_chart_type(chart.source),
                 chart.source,
@@ -467,6 +472,9 @@ impl ChartWorkspace {
                         fit_visible: instance.pane_fit_visible,
                         scale_adjusted: chart.chart.pane_scale_adjusted(instance.id),
                     });
+            }
+            chart::context::Target::Indicator { key } => {
+                facts.indicator = self.indicator_facts(context.chart_id, *key);
             }
             chart::context::Target::Alert { id } => {
                 facts.alert = self
@@ -534,6 +542,14 @@ impl ChartWorkspace {
             chart: chart.map(|chart| (chart.symbol.clone(), chart.source)),
             instances: chart
                 .map(|chart| chart.chart.pine_instances().iter().map(|i| i.id).collect())
+                .unwrap_or_default(),
+            built_ins: chart
+                .map(|chart| {
+                    BuiltIn::ALL
+                        .into_iter()
+                        .filter(|kind| kind.applied(&chart.indicators))
+                        .collect()
+                })
                 .unwrap_or_default(),
             alerts: self.context.alerts.iter().map(|alert| alert.id).collect(),
             orders: chart
@@ -603,6 +619,50 @@ impl ChartWorkspace {
         self.show_snapshot_sheets(ctx);
         self.show_notice(ctx);
         actions
+    }
+
+    /// What the menu of the legend row `key` on `chart_id` offers.
+    fn indicator_facts(&self, chart_id: u64, key: IndicatorKey) -> Option<IndicatorFacts> {
+        let chart = self.charts.iter().find(|chart| chart.id == chart_id)?;
+        match key {
+            IndicatorKey::BuiltIn(kind) => Some(IndicatorFacts {
+                visible: !kind.hidden(&chart.indicators),
+                pending: false,
+                has_settings: kind == BuiltIn::Ema,
+                ema_period: (kind == BuiltIn::Ema).then_some(chart.indicators.ema_period),
+                order: None,
+                has_points: false,
+                has_source: false,
+            }),
+            IndicatorKey::Script(id) => {
+                let Some(instance) = chart
+                    .chart
+                    .pine_instances()
+                    .iter()
+                    .find(|instance| instance.id == id)
+                else {
+                    return Some(IndicatorFacts {
+                        visible: true,
+                        pending: true,
+                        has_settings: false,
+                        ema_period: None,
+                        order: None,
+                        has_points: false,
+                        has_source: false,
+                    });
+                };
+                let overlay = chart.chart.declaration(&instance.source).overlay;
+                Some(IndicatorFacts {
+                    visible: instance.visible,
+                    pending: false,
+                    has_settings: true,
+                    ema_period: None,
+                    order: overlay.then_some(instance.visual_order),
+                    has_points: chart.chart.has_point_inputs(id),
+                    has_source: instance.saved_script_id().is_some(),
+                })
+            }
+        }
     }
 
     fn show_template_dialogs(&mut self, ctx: &Context) {
@@ -754,6 +814,41 @@ impl ChartWorkspace {
             }
             Command::PaneResetScale(instance) => {
                 self.charts[index].chart.reset_pane_scale(instance)
+            }
+            Command::ToggleStatus(item) => {
+                let mut appearance = self.charts[index].chart.appearance();
+                appearance.canvas.toggle(item);
+                self.charts[index].chart.set_appearance(appearance);
+            }
+            Command::OpenStatusSettings => {
+                self.settings_state = ChartSettingsState::default();
+                self.settings_state.tab = chart_settings::Tab::StatusLine;
+                self.settings_chart = Some(chart_id);
+            }
+            Command::ToggleIndicator(key) => {
+                self.apply_indicator_action(chart_id, &Action::ToggleVisible(key));
+            }
+            Command::RemoveIndicator(key) => {
+                let action = match key {
+                    IndicatorKey::BuiltIn(kind) => Action::Remove(kind),
+                    IndicatorKey::Script(instance) => Action::RemoveScript(instance),
+                };
+                self.apply_indicator_action(chart_id, &action);
+            }
+            Command::IndicatorSettings(IndicatorKey::Script(instance)) => {
+                // The popover stands beside the menu row that asked for it.
+                let at = ctx.pointer_latest_pos().unwrap_or_default();
+                let anchor = Rect::from_min_size(at, Vec2::ZERO);
+                self.apply_indicator_action(chart_id, &Action::ConfigureScript(instance, anchor));
+            }
+            Command::IndicatorSettings(IndicatorKey::BuiltIn(_)) => {
+                self.apply_indicator_action(chart_id, &Action::OpenIndicatorSettings);
+            }
+            Command::IndicatorSource(instance) => {
+                self.apply_indicator_action(chart_id, &Action::OpenSource(instance));
+            }
+            Command::EmaPeriod(period) => {
+                self.apply_indicator_action(chart_id, &Action::EmaPeriod(period));
             }
             Command::OpenPineStudio => actions.push(WorkspaceAction::OpenPineScripts),
             Command::PineLogs(instance) => self.open_pine_logs(chart_id, Some(instance)),
@@ -1065,7 +1160,7 @@ impl ChartWorkspace {
         let cell_selected = crate::ui::take_table_cell_selected(ctx);
         if self.indicator_picker.is_open()
             || self.sheet_over_charts()
-            || ctx.egui_wants_keyboard_input()
+            || !crate::ui::kit::focus::chords_reach(ui)
             || cell_selected
         {
             return;

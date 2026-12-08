@@ -8,7 +8,7 @@
 use super::ChartCard;
 use crate::model::BuiltIn;
 use crate::model::overlay::OverlayCommand;
-use crate::ui::chart::indicator_strip::{Action, Kind};
+use crate::ui::chart::indicator_action::{Action, Kind};
 use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::pine::chart_render::{LINE_REACH, PlotShapes};
 use crate::ui::theme;

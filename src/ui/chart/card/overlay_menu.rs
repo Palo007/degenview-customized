@@ -9,7 +9,7 @@ use crate::model::overlay::{
     AxisSide, Move, OverlayCommand, OverlayId, OverlayList, OverlayPlacement, OverlayScale,
     OverlayStyle, ScaleChoice,
 };
-use crate::ui::chart::indicator_strip::{self, Action};
+use crate::ui::chart::indicator_action::{self, Action};
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use eframe::egui::{self, Pos2, Rect, Ui};
@@ -162,7 +162,7 @@ pub(super) fn menu_body(ui: &mut Ui, facts: &Facts, row: Rect) -> Option<Action>
         ("Axis", axis_rows(facts), facts.axis_enabled()),
     ] {
         kit::menu_separator(ui);
-        indicator_strip::menu_heading(ui, heading);
+        kit::menu_heading(ui, heading);
         for (label, command, marked) in rows {
             let clicked = ui
                 .add_enabled_ui(enabled, |ui| {
@@ -179,7 +179,7 @@ pub(super) fn menu_body(ui: &mut Ui, facts: &Facts, row: Rect) -> Option<Action>
         }
     }
     kit::menu_separator(ui);
-    indicator_strip::menu_heading(ui, "Scale");
+    kit::menu_heading(ui, "Scale");
     let own = facts.scale == OverlayScale::Own(id);
     let shared = matches!(facts.scale, OverlayScale::Own(group) if group != id);
     if kit::menu_item_marked(
@@ -203,7 +203,7 @@ pub(super) fn menu_body(ui: &mut Ui, facts: &Facts, row: Rect) -> Option<Action>
         }
     }
     kit::menu_separator(ui);
-    indicator_strip::menu_heading(ui, "Visual order");
+    kit::menu_heading(ui, "Visual order");
     for (label, to, enabled) in [
         ("Bring to front", Move::ToFront, !facts.last),
         ("Bring forward", Move::Forward, !facts.last),

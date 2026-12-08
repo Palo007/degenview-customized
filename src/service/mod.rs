@@ -35,7 +35,7 @@ use degenview_market::error::ProviderError;
 use degenview_market::venue::Venue;
 use degenview_market::venue::candles::{CandleRequest, Span};
 use degenview_market::venue::exchange::ExchangeVenue;
-use degenview_market::venue::search::SearchResult;
+use degenview_market::venue::search::{SearchResult, StockListing};
 use degenview_market_core::exchange::Exchange;
 use degenview_market_core::market::cmc::LatestReading;
 use degenview_market_core::market::oanda::OandaCredentials;
@@ -484,6 +484,10 @@ fn search_listed(source: DataSource, query: &str) -> Result<Vec<SearchResult>, P
 /// the failure of a [`search`].
 pub fn known_matches(source: DataSource, query: &str) -> Vec<SearchResult> {
     discovery::rank::settle(for_source(source).search().known_tickers(query))
+/// What Alpaca lists a US stock as, company and exchange, for a chart's header. Reads the asset
+/// list searches use, so it may download it: never from a frame.
+pub fn stock_listing(ticker: &str) -> Result<Option<StockListing>, ProviderError> {
+    wiring::venues().alpaca.stock_listing(ticker)
 }
 
 /// Whether a provider can say which markets are busiest right now (Kalshi cannot).

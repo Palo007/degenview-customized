@@ -257,6 +257,7 @@ fn inputs_fit_the_drawer() {
         step: None,
         options: None,
         option_titles: None,
+        display: crate::pine::outputs::DISPLAY_ALL,
         active: None,
     };
     let six = InputSchema {

@@ -6,7 +6,7 @@
 //! it", and a key that matches no output is ignored.
 
 use super::plot_kind::{PlotKind, line_style_from_raw};
-use super::{ColorOutput, DISPLAY_PANE, LineStyle, MarkerKind};
+use super::{ColorOutput, DISPLAY_PANE, DISPLAY_STATUS_LINE, LineStyle, MarkerKind};
 use crate::pine::compiler::program::VisualOutput;
 use std::collections::HashMap;
 
@@ -222,7 +222,8 @@ impl StyleOverrides {
 
         for plot in &mut result.plots {
             if self.is_hidden(StyleKind::Plot, plot.id) {
-                plot.display &= !DISPLAY_PANE;
+                // A plot switched off is gone from the legend too.
+                plot.display &= !(DISPLAY_PANE | DISPLAY_STATUS_LINE);
             }
             if let Some(override_color) = self.color(StyleKind::Plot, plot.id) {
                 plot.color = recolored(plot.color, override_color);
@@ -293,7 +294,7 @@ impl StyleOverrides {
 
         for candle in &mut result.candles {
             if self.is_hidden(StyleKind::Candle, candle.id) {
-                candle.display &= !DISPLAY_PANE;
+                candle.display &= !(DISPLAY_PANE | DISPLAY_STATUS_LINE);
             }
             let body = self.color(StyleKind::Candle, candle.id);
             let wick = self.color(StyleKind::CandleWick, candle.id);

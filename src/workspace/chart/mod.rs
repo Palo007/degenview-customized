@@ -4,6 +4,7 @@ pub(in crate::workspace) mod collection;
 pub(in crate::workspace) mod context;
 mod drawing_sets;
 pub(in crate::workspace) mod extended;
+pub(in crate::workspace) mod listing;
 pub(in crate::workspace) mod live;
 pub(in crate::workspace) mod market_state;
 pub(in crate::workspace) mod settings;
@@ -463,6 +464,7 @@ impl Chart {
         chart.chart.set_y_zoom(saved.y_zoom);
         chart.chart.set_appearance(saved.appearance);
         chart.chart.set_pine_instances(instances);
+        chart.chart.set_legend_collapsed(saved.legend_collapsed);
         chart.chart.set_visible_candles(saved.candle_count as usize);
         chart.chart.restore_viewport(saved.viewport);
         chart.indicators = saved.indicators;
@@ -1368,6 +1370,7 @@ mod tests {
             ],
             image_url: Some("https://img/fed.png".into()),
             overlays: Default::default(),
+            legend_collapsed: false,
         };
         let encoded = serde_json::to_value(&saved).expect("serialize");
         assert_eq!(encoded["pm_series"][0]["tokenID"], "111");

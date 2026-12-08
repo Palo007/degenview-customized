@@ -287,8 +287,11 @@ fn the_price_scale_starts_below_the_header_while_the_plot_reaches_the_top() {
     // The part of the card under the header is still the plot: a snapshot loses it.
     let mut card = ChartCard::default();
     card.set_top_inset(HEADER_HEIGHT);
-    card.set_snapshot_size_for_tests(Vec2::new(500.0, 300.0 + HEADER_HEIGHT));
-    assert_eq!(card.snapshot_size(), Vec2::new(500.0, 300.0));
+    card.set_snapshot_size_for_tests(Vec2::new(500.0, 345.0));
+    assert_eq!(
+        card.snapshot_size(),
+        Vec2::new(500.0, 345.0 - HEADER_HEIGHT)
+    );
     assert_eq!(card.below_header(plot).top(), plot.top() + HEADER_HEIGHT);
 }
 
@@ -323,13 +326,19 @@ fn the_price_range_covers_every_line_not_only_the_candles() {
     assert!(with_lines > 0.9 && with_lines > alone);
 }
 
+/// The leading choice's name and newest value.
+fn leader(card: &ChartCard) -> Option<(&str, f64)> {
+    card.leading_line()
+        .map(|(line, last)| (line.label.as_str(), last.close))
+}
+
 #[test]
 fn replay_cuts_lines_at_the_cutoff_and_the_leader_follows() {
     let mut card = ChartCard::default();
     card.set_series(two_lines());
-    assert_eq!(card.leading_choice(), Some(("Hold", 0.9)));
+    assert_eq!(leader(&card), Some(("Hold", 0.9)));
     card.set_series_cutoff(Some(0));
-    assert_eq!(card.leading_choice(), Some(("Hold", 0.5)));
+    assert_eq!(leader(&card), Some(("Hold", 0.5)));
     assert_eq!(card.series_points(&card.series[0]).count(), 1);
 }
 
@@ -351,7 +360,7 @@ fn a_title_replaces_the_market_id_in_the_header() {
 }
 
 #[test]
-fn header_change_uses_visible_closes_after_pan_and_zoom() {
+fn the_visible_change_uses_visible_closes_after_pan_and_zoom() {
     let candles = [
         candle(80.0, 100.0),
         candle(105.0, 110.0),
@@ -364,53 +373,6 @@ fn header_change_uses_visible_closes_after_pan_and_zoom() {
     assert_eq!(percent(2, 1.0), Some(-20.0 / 110.0 * 100.0));
     assert_eq!(percent(1, 0.0), None);
     assert_eq!(visible_price_move(&[], 2, 0.0, 0), None);
-}
-
-#[test]
-fn the_header_change_of_several_outcomes_is_the_leaders() {
-    let mut card = ChartCard::default();
-    let line = |label: &str, closes: [f64; 2]| SeriesLine {
-        label: label.into(),
-        color: egui::Color32::WHITE,
-        candles: vec![point(0, closes[0]), point(1, closes[1])],
-    };
-    card.set_series(vec![line("A", [0.5, 0.2]), line("B", [0.4, 0.8])]);
-    let first = [point(0, 0.5), point(1, 0.2)];
-    let (_, percent) = card.header_move(&first).expect("a move");
-    assert!(
-        (percent - 100.0).abs() < 1e-9,
-        "B rose from 0.4 to 0.8, not A's fall"
-    );
-}
-
-#[test]
-fn the_header_change_reads_in_price_and_percent() {
-    let candles = [
-        candle(80.0, 100.0),
-        candle(105.0, 110.0),
-        candle(95.0, 90.0),
-    ];
-    assert_eq!(
-        visible_price_move(&candles, 2, 0.0, 0),
-        Some((-20.0, -20.0 / 110.0 * 100.0))
-    );
-    assert_eq!(
-        header::change_text(Some((67.125, "USDT")), 0.1, None),
-        "+$67.125 (+0.10%)"
-    );
-    assert_eq!(
-        header::change_text(Some((-20.0, "USD")), -18.18, None),
-        "-$20.00 (-18.18%)"
-    );
-    assert_eq!(
-        header::change_text(Some((-20.0, "EUR")), -18.18, None),
-        "-€20.00 (-18.18%)"
-    );
-    assert_eq!(
-        header::change_text(Some((0.125, "JPY")), 0.1, None),
-        "+0.125 JPY (+0.10%)"
-    );
-    assert_eq!(header::change_text(None, 0.0, None), "+0.00%");
 }
 
 fn hourly(closes: &[f64]) -> Vec<Kline> {
@@ -577,10 +539,8 @@ fn a_bars_colour_follows_the_reference_the_painted_type_colours_from() {
 /// The x positions along a header's middle where a press lands on a SELL or BUY pill (paper or
 /// live), as `(leftmost, rightmost)`.
 fn pill_span(card: &ChartCard, width: f32) -> (f32, f32) {
-    use crate::model::IndicatorConfig;
     use crate::ui::render_tests::Screen;
     let _restore = theme::RestoreDefaultTheme;
-    let indicators = IndicatorConfig::default();
     let candles = [candle(64_000.0, 64_348.0)];
     let mut screen = Screen::new(Vec2::new(width, 60.0));
     // A press lands within a few points of a widget by default: only its own rect counts here.
@@ -590,7 +550,7 @@ fn pill_span(card: &ChartCard, width: f32) -> (f32, f32) {
     let mut pressed = Vec::new();
     let mut x = 2.0;
     while x < width {
-        let at = egui::pos2(x, HEADER_HEIGHT / 2.0);
+        let at = egui::pos2(x, 10.0);
         let mut action = ChartCardAction::default();
         for (pressed_now, last) in [(true, false), (false, true)] {
             let mut events = vec![egui::Event::PointerMoved(at)];
@@ -610,7 +570,6 @@ fn pill_span(card: &ChartCard, width: f32) -> (f32, f32) {
                             ui,
                             "BTC-USD",
                             DataSource::Coinbase,
-                            &indicators,
                             &candles,
                             false,
                             false,
@@ -709,4 +668,384 @@ fn a_removed_script_releases_what_was_compiled_for_it() {
     let preview = compiled(&card, PREVIEW_INSTANCE);
     card.set_pine_source(None);
     assert!(preview.upgrade().is_none());
+}
+
+#[test]
+fn a_stock_header_reads_company_timeframe_and_exchange() {
+    use degenview_market::venue::search::StockListing;
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::DAY_1);
+    // Until the listing is known the header is the ticker and the timeframe.
+    assert_eq!(card.header_name("AAPL", DataSource::Alpaca), "AAPL");
+    assert_eq!(
+        card.header_context(DataSource::Alpaca).as_deref(),
+        Some("1D")
+    );
+    card.set_listing(Some(StockListing {
+        company: "Apple Inc.".to_owned(),
+        exchange: Some("NASDAQ".to_owned()),
+    }));
+    assert_eq!(card.header_name("AAPL", DataSource::Alpaca), "Apple Inc.");
+    assert_eq!(
+        card.header_context(DataSource::Alpaca).as_deref(),
+        Some("1D · NASDAQ")
+    );
+    // A listing without an exchange, or an explicit title, changes only what it names.
+    card.set_listing(Some(StockListing {
+        company: "Old Corp".to_owned(),
+        exchange: None,
+    }));
+    assert_eq!(
+        card.header_context(DataSource::Alpaca).as_deref(),
+        Some("1D")
+    );
+    card.set_title(Some("My title".to_owned()));
+    assert_eq!(card.header_name("OLD", DataSource::Alpaca), "My title");
+}
+
+#[test]
+fn only_a_price_series_has_a_timeframe_after_its_name() {
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::HOUR_1);
+    assert_eq!(
+        card.header_context(DataSource::Binance).as_deref(),
+        Some("1h")
+    );
+    assert_eq!(card.header_context(DataSource::Polymarket), None);
+    assert_eq!(card.header_context(DataSource::CoinMarketCap), None);
+    // A stock's listing never names another venue's market.
+    card.set_listing(Some(degenview_market::venue::search::StockListing {
+        company: "Apple Inc.".to_owned(),
+        exchange: Some("NASDAQ".to_owned()),
+    }));
+    assert_eq!(card.header_name("BTCUSDT", DataSource::Binance), "BTCUSDT");
+    assert_eq!(card.header_contexts(DataSource::Binance), ["1h"]);
+}
+
+/// Pictures of a stock's header from wide to tight, to look at by hand: `DEGENVIEW_GALLERY_DIR`
+/// names the folder.
+#[test]
+#[ignore = "writes pictures"]
+fn gallery_of_the_stock_header() {
+    for width in [900, 450, 400, 360, 320, 260] {
+        let (screen, output) = stock_header_frame(width as f32, "MSFT", "Microsoft Corporation");
+        let mut screen = screen;
+        screen.save(&format!("stock-header-{width}"), output);
+    }
+}
+
+/// The words the header paints for a stock whose company is known, in a card `width` wide.
+fn stock_header_words(width: f32) -> (Vec<String>, Vec<String>) {
+    use crate::ui::render_tests::Screen;
+    let (_, output) = stock_header_frame(width, "MSFT", "Microsoft Corporation");
+    (Screen::words(&output), Screen::truncated_text(&output))
+}
+
+fn stock_header_frame(
+    width: f32,
+    ticker: &str,
+    company: &str,
+) -> (crate::ui::render_tests::Screen, egui::FullOutput) {
+    use crate::ui::render_tests::Screen;
+    use degenview_market::venue::search::StockListing;
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::DAY_1);
+    card.set_listing(Some(StockListing {
+        company: company.to_owned(),
+        exchange: Some("NASDAQ".to_owned()),
+    }));
+    let bar = candle(258.50, 266.10);
+    let candles = [bar.clone()];
+    card.bar_change = BarChange::new(&bar, Some(258.50), theme::UP);
+    let mut screen = Screen::new(egui::vec2(width, 60.0));
+    let mut output = None;
+    for _ in 0..3 {
+        output = Some(screen.run(Vec::new(), |ui| {
+            card.header(
+                ui,
+                ticker,
+                DataSource::Alpaca,
+                &candles,
+                false,
+                false,
+                &[],
+                &mut ChartCardAction::default(),
+                1,
+            );
+        }));
+    }
+    (screen, output.expect("ran"))
+}
+
+#[test]
+fn a_stock_headers_suffix_gives_way_before_its_name_is_cut() {
+    // Narrowing the card: the full suffix, then the timeframe alone, then nothing, and the name is
+    // cut only once nothing follows it.
+    let mut stage = 0;
+    let mut seen = [false; 4];
+    for width in (200..=900).rev().step_by(10) {
+        let (words, cut) = stock_header_words(width as f32);
+        let has = |text: &str| words.iter().any(|word| word == text);
+        let now = if has("1D · NASDAQ") {
+            0
+        } else if has("1D") {
+            1
+        } else {
+            2
+        };
+        assert!(now >= stage, "the suffix came back at {width}: {words:?}");
+        stage = now;
+        seen[now] = true;
+        if now < 2 {
+            assert!(
+                cut.is_empty(),
+                "the name was cut beside its suffix at {width}"
+            );
+        }
+        if !cut.is_empty() {
+            seen[3] = true;
+        }
+    }
+    assert_eq!(seen, [true; 4], "every stage shows at some width: {seen:?}");
+}
+
+#[test]
+fn the_headers_change_follows_the_title_and_wraps_under_it_on_a_narrow_card() {
+    use crate::ui::render_tests::Screen;
+    // How far down the header the change stands.
+    let change_at = |width: f32| {
+        let (_, output) = stock_header_frame(width, "MSFT", "Microsoft Corporation");
+        assert!(
+            !Screen::words(&output)
+                .iter()
+                .any(|word| word.contains("266.10") && !word.contains('%')),
+            "no price under the title at {width}"
+        );
+        Screen::position_of(&output, "+7.60 (+2.94%)")
+            .unwrap_or_else(|| panic!("the change is lost at {width}"))
+            .y
+    };
+    assert!(
+        change_at(360.0) - change_at(900.0) > 8.0,
+        "beside the title where it fits, else on a row under it"
+    );
+}
+
+#[test]
+fn a_forex_pairs_change_is_written_to_the_places_it_is_quoted_in() {
+    use crate::ui::render_tests::Screen;
+    let mut card = ChartCard::default();
+    let bar = candle(1.14000, 1.14123);
+    let candles = [bar.clone()];
+    card.bar_change = BarChange::new(&bar, Some(1.14000), theme::UP);
+    let mut screen = Screen::new(egui::vec2(700.0, 60.0));
+    let output = screen.run(Vec::new(), |ui| {
+        card.header(
+            ui,
+            "eurusd",
+            DataSource::Tiingo,
+            &candles,
+            false,
+            false,
+            &[],
+            &mut ChartCardAction::default(),
+            1,
+        );
+    });
+    let words = Screen::words(&output);
+    assert!(
+        words.iter().any(|word| word == "+0.00123 (+0.11%)"),
+        "{words:?}"
+    );
+}
+
+/// A market with no volume at the chart's timeframe draws candles, and keeps the choice for the
+/// timeframes that have it.
+#[test]
+fn volume_candles_wait_for_a_market_that_has_volume() {
+    let mut card = ChartCard::default();
+    card.set_chart_type(ChartType::VolumeCandles);
+    card.set_market_volume(false);
+    assert_eq!(
+        card.effective_chart_type(DataSource::Yahoo),
+        ChartType::Candles
+    );
+    card.set_market_volume(true);
+    assert_eq!(
+        card.effective_chart_type(DataSource::Yahoo),
+        ChartType::VolumeCandles
+    );
+}
+
+/// The room after a name, with contexts of 90 and 30 and marks of 80 and 20.
+fn fit_late(room: f32) -> super::header::TitleFit {
+    super::header::fit_title(
+        room,
+        &[90.0, 30.0],
+        Some(super::header::DelayWidths {
+            words: 80.0,
+            badge: 20.0,
+        }),
+    )
+}
+
+#[test]
+fn a_late_markets_title_shortens_its_context_before_its_words() {
+    use super::header::{DelayMark, TitleFit};
+    let fit = |context, mark| TitleFit {
+        context,
+        delay: Some(mark),
+    };
+    assert_eq!(fit_late(170.0), fit(Some(0), DelayMark::Words));
+    assert_eq!(fit_late(169.0), fit(Some(1), DelayMark::Words));
+    assert_eq!(fit_late(110.0), fit(Some(1), DelayMark::Words));
+    assert_eq!(fit_late(109.0), fit(Some(1), DelayMark::Badge));
+    assert_eq!(fit_late(50.0), fit(Some(1), DelayMark::Badge));
+    assert_eq!(fit_late(49.0), fit(None, DelayMark::Badge));
+    assert_eq!(fit_late(-30.0), fit(None, DelayMark::Badge));
+}
+
+#[test]
+fn a_late_markets_header_always_says_so() {
+    use crate::ui::render_tests::Screen;
+    let words = |width: f32, symbol: &str| {
+        let mut card = ChartCard::default();
+        card.set_timeframe(Timeframe::DAY_1);
+        let candles = [candle(18.0, 19.0)];
+        let mut screen = Screen::new(egui::vec2(width, 60.0));
+        let mut output = None;
+        for _ in 0..3 {
+            output = Some(screen.run(Vec::new(), |ui| {
+                card.header(
+                    ui,
+                    symbol,
+                    DataSource::Yahoo,
+                    &candles,
+                    false,
+                    false,
+                    &[],
+                    &mut ChartCardAction::default(),
+                    1,
+                );
+            }));
+        }
+        Screen::words(&output.expect("ran"))
+    };
+    let has = |words: &[String], text: &str| words.iter().any(|word| word == text);
+    assert!(has(&words(900.0, "^VIX"), "15 min delayed"));
+    for width in (200..=900).step_by(10) {
+        let said = words(width as f32, "^VIX");
+        assert!(
+            has(&said, "15 min delayed") != has(&said, "D"),
+            "one mark at {width}: {said:?}"
+        );
+    }
+    let on_time = words(900.0, "^GSPC");
+    assert!(!has(&on_time, "D") && !has(&on_time, "15 min delayed"));
+}
+
+/// Hovering the words of a late chart's header says what they mean.
+#[test]
+fn a_late_markets_header_words_explain_themselves() {
+    use crate::ui::render_tests::Screen;
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::DAY_1);
+    let candles = [candle(18.0, 19.0)];
+    let mut screen = Screen::new(egui::vec2(900.0, 200.0));
+    let mut frame = |events: Vec<egui::Event>| {
+        screen.run(events, |ui| {
+            card.header(
+                ui,
+                "^VIX",
+                DataSource::Yahoo,
+                &candles,
+                false,
+                false,
+                &[],
+                &mut ChartCardAction::default(),
+                1,
+            );
+        })
+    };
+    let drawn = (0..3).map(|_| frame(Vec::new())).last().expect("drawn");
+    let at = Screen::position_of(&drawn, "15 min delayed").expect("the words");
+    let over = at + egui::vec2(10.0, 6.0);
+    frame(vec![egui::Event::PointerMoved(over)]);
+    let said = (0..12)
+        .map(|_| Screen::words(&frame(Vec::new())))
+        .any(|words| words.iter().any(|word| word == "Data is delayed"));
+    assert!(said);
+}
+
+/// A "Latest" gauge card writes its reading itself, so only the index charts that draw a series,
+/// which have no price axis tag, write the value under their title.
+#[test]
+fn only_a_cmc_series_writes_its_value_under_the_title() {
+    use crate::ui::render_tests::Screen;
+    use degenview_market_core::market::cmc;
+    let candles = [point(0, 56.0)];
+    for (symbol, _) in cmc::CHART_TYPES {
+        let card = ChartCard::default();
+        let mut screen = Screen::new(egui::vec2(700.0, 60.0));
+        let output = screen.run(Vec::new(), |ui| {
+            card.header(
+                ui,
+                symbol,
+                DataSource::CoinMarketCap,
+                &candles,
+                false,
+                false,
+                &[],
+                &mut ChartCardAction::default(),
+                1,
+            );
+        });
+        let series = !cmc::is_latest(symbol);
+        let words = Screen::words(&output);
+        assert_eq!(
+            words.iter().any(|word| word == "56 / 100"),
+            series,
+            "{symbol}: {words:?}"
+        );
+        assert_eq!(card.header_height() > HEADER_HEIGHT, series, "{symbol}");
+    }
+}
+
+/// The header is drawn over the top of the plot, so a gauge keeps every word it writes below it.
+#[test]
+fn a_cmc_gauge_stays_clear_of_the_header() {
+    use crate::ui::render_tests::Screen;
+    use degenview_market_core::market::cmc::{self, Classification, LatestReading};
+    let reading = LatestReading {
+        value: 56.0,
+        classification: Classification::Greed,
+        yearly_high: Some((68.0, "2026-12-03".to_owned())),
+        yearly_low: Some((14.0, "2025-12-19".to_owned())),
+        altcoin_market_cap: Some(7.5e11),
+        history: (0..90)
+            .map(|day| (day * 86_400_000, (day % 100) as f64))
+            .collect(),
+    };
+    let mut card = ChartCard::default();
+    card.set_top_inset(HEADER_HEIGHT);
+    for symbol in [cmc::FEAR_GREED_LATEST, cmc::ALTCOIN_LATEST] {
+        for size in [
+            egui::vec2(360.0, 180.0),
+            egui::vec2(520.0, 260.0),
+            egui::vec2(900.0, 600.0),
+        ] {
+            let plot = Rect::from_min_size(egui::pos2(0.0, 0.0), size);
+            let mut screen = Screen::new(size);
+            let output = screen.run(Vec::new(), |ui| {
+                card.paint_gauge(ui, ui.painter(), plot, symbol, &reading);
+            });
+            for word in Screen::words(&output) {
+                let at = Screen::position_of(&output, &word).expect("drawn");
+                assert!(
+                    at.y >= HEADER_HEIGHT,
+                    "{symbol} at {size:?}: {word:?} at {at:?} is under the header"
+                );
+            }
+        }
+    }
 }

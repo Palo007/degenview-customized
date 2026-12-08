@@ -19269,6 +19269,10 @@ msgstr ""
 msgid "Turn off approvals?"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
+msgid "Turn on Indicator titles to show inputs."
+msgstr ""
+
 #: src/host/snapshot/mod.rs
 msgid "Turn on a snapshot host in Settings ▸ Snapshots to share."
 msgstr ""
@@ -22399,10 +22403,6 @@ msgstr ""
 
 #: src/model/chart/snapshot/mod.rs
 msgid "{label} took too long to answer."
-msgstr ""
-
-#: src/ui/chart/card/header.rs
-msgid "{label} · {price}"
 msgstr ""
 
 #: src/ui/kit/markdown_view.rs

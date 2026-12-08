@@ -85,6 +85,14 @@ impl Screen {
             .collect()
     }
 
+    /// Where the first text reading `word` was painted.
+    pub(crate) fn position_of(output: &egui::FullOutput, word: &str) -> Option<egui::Pos2> {
+        painted_texts(output)
+            .into_iter()
+            .find(|text| text.galley.text() == word)
+            .map(|text| text.pos)
+    }
+
     /// `output` (a frame this screen ran) rasterized as the app would show it.
     pub(crate) fn image(&mut self, output: egui::FullOutput) -> egui::ColorImage {
         let ppp = output.pixels_per_point;
