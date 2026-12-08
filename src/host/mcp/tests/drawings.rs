@@ -208,10 +208,7 @@ fn an_existing_folder_of_that_name_is_reused_and_a_blank_name_files_nothing() {
     let folders = folders_of(&workspace, chart_id);
     assert_eq!(folders.len(), 1, "{folders:?}");
     let data = workspace.chart_data(chart_id).unwrap();
-    assert_eq!(
-        members_of(data.drawings, folders[0].0),
-        4
-    );
+    assert_eq!(members_of(data.drawings, folders[0].0), 4);
     add_drawings(&mut workspace, chart_id, &kinds[4..5], Some("  ")).unwrap();
     assert_eq!(folders_of(&workspace, chart_id).len(), 1);
 }

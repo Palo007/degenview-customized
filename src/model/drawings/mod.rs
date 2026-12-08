@@ -1710,6 +1710,44 @@ impl Drawing {
         }
     }
 
+    /// Whether the row still carries a name or folder the way the fork's flat folders saved them
+    /// (format 3 `label` key); [`Self::migrated`] files them as a name and a group.
+    pub(crate) fn has_flat_filing(&self) -> bool {
+        match self {
+            Self::Brush { label, .. } | Self::Shape { label, .. } => !label.is_plain(),
+            Self::Ruler { .. } | Self::Unreadable(_) => false,
+        }
+    }
+
+    /// The drawing with the name and folder of the fork's flat folders moved into its filing: the
+    /// name stays the name and the folder becomes a one-level group of the same id and name, so a
+    /// chart saved before groups loses no name and no folder. A name or group already filed wins.
+    pub fn migrated(mut self) -> Self {
+        let (Self::Brush { label, filing, .. } | Self::Shape { label, filing, .. }) = &mut self
+        else {
+            return self;
+        };
+        if label.is_plain() {
+            return self;
+        }
+        if filing.name.is_empty() {
+            filing.name = crate::model::drawings::filing::clean_name(&label.name);
+        }
+        if filing.groups.is_empty()
+            && let Some(folder) = label.folder.take()
+        {
+            filing
+                .groups
+                .push(crate::model::drawings::filing::GroupTag {
+                    id: folder.id,
+                    name: crate::model::drawings::filing::clean_name(&folder.name),
+                });
+        }
+        label.name.clear();
+        label.folder = None;
+        self
+    }
+
     /// The style, for the drawings that carry one (the brush and every shape).
     pub fn style(&self) -> Option<&DrawingStyle> {
         match self {
@@ -2013,7 +2051,14 @@ pub mod lenient {
         deserializer: D,
     ) -> Result<Vec<Drawing>, D::Error> {
         let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
-        Ok(values.into_iter().map(read).collect())
+        let mut drawings: Vec<Drawing> = values.into_iter().map(read).collect();
+        // Folders of the fork's flat Object tree become groups; a group's members must sit
+        // together, which a folder's did not.
+        if drawings.iter().any(Drawing::has_flat_filing) {
+            drawings = drawings.into_iter().map(Drawing::migrated).collect();
+            super::groups::normalize(&mut drawings);
+        }
+        Ok(drawings)
     }
 
     /// One stored drawing: as it was drawn, or [`Drawing::Unreadable`] when this build cannot
@@ -3058,6 +3103,81 @@ mod tests {
         assert_eq!(future.stored_id(), 41);
         assert_eq!(lenient_one(r#""garbage""#).stored_id(), 0);
         assert_eq!(rect(7).stored_id(), 7);
+    }
+
+    /// A saved row of the fork's flat folders: the `label` key holds a name and a folder.
+    fn flat_row(id: u64, name: &str, folder: Option<(u64, &str)>, pane: bool) -> String {
+        let mut value = serde_json::to_value(rect(id)).unwrap();
+        let shape = value.get_mut("Shape").unwrap();
+        let mut label = serde_json::json!({"name": name, "ai": true});
+        if let Some((folder_id, folder_name)) = folder {
+            label["folder"] = serde_json::json!({"id": folder_id, "name": folder_name});
+        }
+        shape["label"] = label;
+        if pane {
+            shape["pane"] = serde_json::json!({"instance": 4, "script": "rsi"});
+        }
+        value.to_string()
+    }
+
+    #[test]
+    fn a_flat_folder_row_is_read_as_a_name_and_a_group() {
+        let rows = [
+            flat_row(1, "Entry", Some((2, "Plan")), false),
+            flat_row(2, "", None, false),
+            flat_row(3, "Target", Some((2, "Plan")), false),
+        ];
+        let holder: Holder =
+            serde_json::from_str(&format!(r#"{{"drawings":[{}]}}"#, rows.join(","))).unwrap();
+        let drawings = holder.drawings;
+        let filing = |index: usize| drawings[index].filing().unwrap().clone();
+        assert_eq!(filing(0).name, "Entry");
+        assert_eq!(filing(0).groups.len(), 1);
+        assert_eq!(filing(0).groups[0].id, 2);
+        assert_eq!(filing(0).groups[0].name, "Plan");
+        assert_eq!(filing(2).groups, filing(0).groups);
+        // The members of a group sit together after reading.
+        assert!(drawings[0..2].iter().any(|d| d.stored_id() == 3));
+        assert_eq!(
+            drawings
+                .iter()
+                .find(|d| d.stored_id() == 2)
+                .unwrap()
+                .filing()
+                .unwrap()
+                .name,
+            ""
+        );
+        // The fork's other marks stay, and the name and folder are not kept twice.
+        assert!(drawings.iter().all(|d| d.ai()));
+        assert!(drawings.iter().all(|d| !d.has_flat_filing()));
+        assert_eq!(drawings[0].format(), FILED_FORMAT);
+        let written = serde_json::to_value(&drawings[0]).unwrap();
+        assert!(written["Shape"]["label"].get("name").is_none());
+        assert!(written["Shape"]["label"].get("folder").is_none());
+    }
+
+    #[test]
+    fn a_pane_row_with_a_folder_keeps_its_pane_and_files_the_folder() {
+        let row = flat_row(5, "RSI level", Some((7, "Levels")), true);
+        let drawing = lenient_one(&row);
+        assert_eq!(drawing.pane().map(|pane| pane.instance), Some(4));
+        assert_eq!(drawing.format(), PANE_FORMAT);
+        let filing = drawing.filing().unwrap();
+        assert_eq!(filing.name, "RSI level");
+        assert_eq!(filing.groups[0].name, "Levels");
+    }
+
+    #[test]
+    fn a_filing_already_saved_wins_over_a_leftover_folder() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&flat_row(1, "Old", Some((2, "Plan")), false)).unwrap();
+        value["Shape"]["filing"] =
+            serde_json::json!({"name": "New", "groups": [{"id": 9, "name": "Mine"}]});
+        let drawing = lenient_one(&value.to_string());
+        let filing = drawing.filing().unwrap();
+        assert_eq!(filing.name, "New");
+        assert_eq!(filing.groups[0].id, 9);
     }
 
     fn lenient_one(json: &str) -> Drawing {

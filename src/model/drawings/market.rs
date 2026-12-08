@@ -135,8 +135,8 @@ fn filed(market: &str, drawing: &Drawing) -> Result<Value, serde_json::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::drawings::pane::PaneRef;
     use crate::model::drawings::filing::{Filing, GroupTag};
+    use crate::model::drawings::pane::PaneRef;
     use crate::model::drawings::{Anchor, FILED_FORMAT, MARKET_FORMAT, PANE_FORMAT, Tool};
 
     #[test]
@@ -268,7 +268,10 @@ mod tests {
         );
         let back: MarketDrawings = serde_json::from_value(Value::Array(values)).unwrap();
         assert_eq!(back, drawings);
-        assert_eq!(back.get("BINANCE:BTCUSDT")[0].filing().unwrap().name, "Entry");
+        assert_eq!(
+            back.get("BINANCE:BTCUSDT")[0].filing().unwrap().name,
+            "Entry"
+        );
     }
 
     #[test]

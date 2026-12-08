@@ -36,11 +36,15 @@ pub struct Label {
 }
 
 impl Label {
+    /// No name and no folder: nothing for [`Drawing::migrated`] to move into the filing.
+    pub fn is_plain(&self) -> bool {
+        self.name.is_empty() && self.folder.is_none()
+    }
+
     /// Nothing to store: no name, no folder, not AI-made and no time of change.
     pub fn is_empty(&self) -> bool {
         self.is_plain() && !self.ai && self.changed_at.is_none()
     }
-
 }
 
 /// Plain user text as a name: control characters dropped, trimmed, at most [`MAX_NAME_CHARS`]
