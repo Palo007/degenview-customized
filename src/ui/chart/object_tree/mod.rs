@@ -16,11 +16,14 @@ use crate::model::chart::object_tree::{
     targets, unfolded, wholly_in, without,
 };
 use crate::model::drawings::groups::{Item, Place};
+use crate::model::drawings::layout::{self, Removal, Symbol};
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
 use crate::ui::{accessibility, kit, theme};
 use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
 use std::collections::HashSet;
+
+mod layout_view;
 
 const TOOLBAR_HEIGHT: f32 = 44.0;
 const ROW_HEIGHT: f32 = 32.0;
@@ -33,6 +36,9 @@ const FIELD_MARGIN: f32 = 12.0;
 /// How much further right each group's rows sit, and the deepest that still moves them.
 const INDENT: f32 = 18.0;
 const MAX_INDENTS: u8 = 6;
+/// How long after the click that selected a drawing a second click on its name still counts as
+/// the slow click that renames it (sooner is a double-click, which opens its settings).
+const SLOW_CLICK: std::ops::RangeInclusive<f64> = 0.5..=2.0;
 
 #[derive(Default)]
 pub struct TreeState {
@@ -51,15 +57,45 @@ pub struct TreeState {
     /// What the last click in the tree picked, a group clicked itself as the group
     /// (`object_tree::targets`).
     pub picked: Vec<Item>,
+    /// The last click that selected a drawing, and when: a slow second click on its name renames
+    /// it.
+    last_click: Option<(Key, f64)>,
+    /// Whether the panel lists the layout's drawings by symbol instead of the tree.
+    pub managing: bool,
+    /// While `managing`: list the old drawings by age instead of every drawing.
+    pub old: bool,
+    /// How old "Manage old drawings" starts at, in days; 0 is the default.
+    pub age: i64,
+    /// How "Manage layout drawings" orders its list.
+    pub sort: layout::Sort,
+    /// The time now (unix seconds), for the ages: the owner fills it each frame while `managing`.
+    pub now: i64,
+    /// The layout's drawings by symbol: the owner fills it each frame while `managing`.
+    pub layout: Vec<Symbol>,
+    /// The symbols of that list that are opened (market keys).
+    layout_open: HashSet<String>,
+    /// A removal waiting for the answer to "Remove drawings?".
+    removing: Option<Removal>,
 }
 
 impl TreeState {
+    /// The age "Manage old drawings" lists from, in days.
+    fn age_days(&self) -> i64 {
+        if self.age == 0 {
+            layout::DEFAULT_AGE
+        } else {
+            self.age
+        }
+    }
+
     /// Lets go of what was about the rows of the chart the tree showed.
     pub fn forget_chart(&mut self) {
         self.renaming = None;
         self.dragging = None;
         self.anchor = None;
         self.picked.clear();
+        self.last_click = None;
+        self.removing = None;
     }
 }
 
@@ -77,6 +113,8 @@ pub enum TreeAction {
     Select(Key),
     /// These drawings are the selection now.
     Pick(Vec<u64>),
+    /// Drawings of the layout were removed from "Manage layout drawings", and confirmed.
+    Remove(Removal),
     /// A row was double-clicked or "Settings…" was chosen.
     Settings(Key),
     /// An indicator's or a compared market's eye.
@@ -169,8 +207,12 @@ pub fn show(
     // The content fills the panel however short the list is.
     ui.set_min_height(ui.available_height());
     let selection = Selection::new(every, selected, &mut state.picked);
-    toolbar(ui, title, &selection, &mut actions);
+    toolbar(ui, title, state, &selection, &mut actions);
     kit::divider(ui);
+    if state.managing {
+        layout_view::show(ui, state, &mut actions);
+        return actions;
+    }
     ui.add_space(10.0);
     search(ui, state);
     ui.add_space(8.0);
@@ -272,16 +314,44 @@ fn tool_button(ui: &mut Ui, icon: Icon, tip: &str, enabled: bool) -> bool {
     false
 }
 
-fn toolbar(ui: &mut Ui, title: &str, selection: &Selection, actions: &mut Vec<TreeAction>) {
+fn toolbar(
+    ui: &mut Ui,
+    title: &str,
+    state: &mut TreeState,
+    selection: &Selection,
+    actions: &mut Vec<TreeAction>,
+) {
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
         vec2(width, TOOLBAR_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-            ui.add_space(16.0);
+            if state.managing {
+                ui.add_space(8.0);
+                let back = icons::button(
+                    ui,
+                    Icon::ChevronLeft,
+                    26.0,
+                    theme::text_secondary(),
+                    tr!("Back to the object tree"),
+                );
+                if back.clicked() {
+                    state.managing = false;
+                    state.old = false;
+                    state.removing = None;
+                }
+            } else {
+                ui.add_space(16.0);
+            }
             ui.label(kit::text(
-                tr!("Object tree"),
+                if state.old {
+                    tr!("Manage old drawings")
+                } else if state.managing {
+                    tr!("Manage layout drawings")
+                } else {
+                    tr!("Object tree")
+                },
                 kit::size::HEADLINE,
                 kit::SEMIBOLD,
                 theme::text_primary(),
@@ -299,6 +369,30 @@ fn toolbar(ui: &mut Ui, title: &str, selection: &Selection, actions: &mut Vec<Tr
                     actions.push(TreeAction::Close);
                 }
                 ui.spacing_mut().item_spacing.x = 2.0;
+                if state.managing {
+                    return;
+                }
+                let manage = icons::button(
+                    ui,
+                    Icon::Layers,
+                    26.0,
+                    theme::text_secondary(),
+                    tr!("Manage layout drawings"),
+                );
+                if manage.clicked() {
+                    state.managing = true;
+                }
+                let old = icons::button(
+                    ui,
+                    Icon::Clock,
+                    26.0,
+                    theme::text_secondary(),
+                    tr!("Manage old drawings"),
+                );
+                if old.clicked() {
+                    state.managing = true;
+                    state.old = true;
+                }
                 let some = !selection.ids.is_empty();
                 if tool_button(ui, Icon::CopyDoc, tr!("Duplicate"), some) {
                     actions.push(TreeAction::Clone(selection.ids.clone()));
@@ -1058,6 +1152,7 @@ fn row_ui(
         icon_color,
     );
     let text_left = left + 40.0;
+    let mut label_rect = None;
     if renaming {
         name_field(ui, rect, text_left, state, actions);
     } else {
@@ -1074,8 +1169,19 @@ fn row_ui(
             galley.clone(),
             color,
         );
+        let mut after_label = text_left + galley.size().x + 8.0;
+        if row.ai {
+            after_label = paint_ai_chip(ui, pos2(after_label, rect.center().y), right) + 6.0;
+        }
+        label_rect = Some(
+            Rect::from_min_size(
+                pos2(text_left, rect.center().y - galley.size().y / 2.0),
+                galley.size(),
+            )
+            .expand(4.0),
+        );
         if !row.detail.is_empty() {
-            let detail_left = text_left + galley.size().x + 8.0;
+            let detail_left = after_label;
             let room = right - detail_left - 6.0;
             if room > 30.0 {
                 let detail = kit::galley(
@@ -1105,9 +1211,28 @@ fn row_ui(
             key => actions.push(TreeAction::Settings(key)),
         }
     } else if response.clicked() {
-        if row.members.is_empty() {
+        let now = ui.input(|input| input.time);
+        let on_name = label_rect
+            .zip(response.interact_pointer_pos())
+            .is_some_and(|(label, at)| label.contains(at));
+        let plain_click = !ui.input(|input| input.modifiers.command || input.modifiers.shift);
+        let slow = is_selected
+            && plain_click
+            && on_name
+            && matches!(row.key, Key::Drawing(_))
+            && readable(row)
+            && state
+                .last_click
+                .is_some_and(|(key, at)| key == row.key && SLOW_CLICK.contains(&(now - at)));
+        if slow {
+            // A second click, a moment after the one that selected it, on its name.
+            state.last_click = None;
+            start_renaming(state, row);
+        } else if row.members.is_empty() {
+            state.last_click = None;
             actions.push(TreeAction::Select(row.key));
         } else {
+            state.last_click = matches!(row.key, Key::Drawing(_)).then_some((row.key, now));
             let modifiers = ui.input(|input| input.modifiers);
             let (ids, items) = pick(row, view, &mut state.anchor, modifiers);
             state.picked = items;
@@ -1124,6 +1249,37 @@ fn row_ui(
     if !carried {
         row_menu(ui, &response, row, view, state, actions);
     }
+}
+
+/// A small gray "AI" tag, hairline-framed, whose left edge is at `at.x`, vertically centred on
+/// `at.y`; nothing is drawn when it would not fit before `right`. Returns where it ends (where
+/// it started when it was not drawn).
+fn paint_ai_chip(ui: &Ui, at: Pos2, right: f32) -> f32 {
+    let text = kit::galley(
+        ui,
+        "AI",
+        kit::size::CAPTION,
+        kit::SEMIBOLD,
+        theme::text_secondary(),
+        40.0,
+    );
+    let size = text.size() + vec2(8.0, 2.0);
+    if at.x + size.x > right {
+        return at.x;
+    }
+    let chip = Rect::from_min_size(pos2(at.x, at.y - size.y / 2.0), size);
+    ui.painter().rect_stroke(
+        chip,
+        3.0,
+        egui::Stroke::new(1.0, theme::border()),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(
+        pos2(chip.left() + 4.0, chip.center().y - text.size().y / 2.0),
+        text,
+        theme::text_secondary(),
+    );
+    chip.right()
 }
 
 fn start_renaming(state: &mut TreeState, row: &Row) {
@@ -1354,11 +1510,20 @@ fn row_menu(
         return;
     }
     let groups = menu_entries(row, view);
-    let labels: Vec<(&str, Option<&str>)> = groups
+    // A drawing can be filed under a group the menu lists, or taken out of the one it is in.
+    let filing = match row.key {
+        Key::Drawing(id) if row.members.len() == 1 && readable(row) => Some(Filing::of(id, row, view)),
+        _ => None,
+    };
+    let mut labels: Vec<(&str, Option<&str>)> = groups
         .iter()
         .flatten()
         .map(|entry| (entry.label, None))
         .collect();
+    if filing.is_some() {
+        labels.push((tr!("Move to group"), None));
+        labels.push((tr!("Remove from group"), None));
+    }
     let mut rename = false;
     kit::fitted_context_menu(ui, response, &labels, |ui| {
         for (index, group) in groups.into_iter().enumerate() {
@@ -1381,9 +1546,104 @@ fn row_menu(
                 }
             }
         }
+        if let Some(filing) = &filing {
+            kit::menu_separator(ui);
+            move_menu(ui, filing, actions);
+        }
     });
     if rename {
         start_renaming(state, row);
+    }
+}
+
+/// Where a drawing can be filed from its menu: the groups there are, and the one it is in.
+struct Filing {
+    id: u64,
+    /// The group the drawing is in, if any.
+    parent: Option<u64>,
+    /// Every group, in the order the tree lists them: id, name, how deep.
+    groups: Vec<(u64, String, u8)>,
+}
+
+impl Filing {
+    fn of(id: u64, row: &Row, view: &View) -> Self {
+        let position = view.rows.iter().position(|other| other.key == row.key);
+        let parent = position
+            .zip(row.depth.checked_sub(1))
+            .and_then(|(at, depth)| {
+                view.rows[..at].iter().rev().find_map(|other| match other.key {
+                    Key::Group(group) if other.depth == depth => Some(group),
+                    _ => None,
+                })
+            });
+        let groups = view
+            .rows
+            .iter()
+            .filter_map(|other| match other.key {
+                Key::Group(group) => Some((group, other.label.clone(), other.depth)),
+                _ => None,
+            })
+            .collect();
+        Self { id, parent, groups }
+    }
+}
+
+/// A drawing's "Move to group" submenu (the groups there are, and a new one) and, when it is in
+/// one, "Remove from group", which sets it just above that group.
+fn move_menu(ui: &mut Ui, filing: &Filing, actions: &mut Vec<TreeAction>) {
+    let item = Item::Drawing(filing.id);
+    let names: Vec<String> = filing
+        .groups
+        .iter()
+        .map(|(_, name, depth)| format!("{}{name}", "  ".repeat(usize::from(*depth))))
+        .collect();
+    let widest: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .chain([tr!("New group")])
+        .collect();
+    let width = kit::menu_width_for(ui, &widest, 0.0) - kit::MENU_FRAME_MARGIN;
+    let parent = kit::MenuRow {
+        icon: Some(Icon::Folder),
+        ..kit::MenuRow::new(tr!("Move to group"))
+    };
+    kit::menu_submenu(ui, parent, width, |ui| {
+        for ((group, _, _), label) in filing.groups.iter().zip(&names) {
+            let current = filing.parent == Some(*group);
+            let chosen = kit::menu_row(
+                ui,
+                kit::MenuRow {
+                    icon: Some(Icon::Folder),
+                    current,
+                    ..kit::MenuRow::new(label)
+                },
+            );
+            if chosen.clicked() {
+                if !current {
+                    actions.push(TreeAction::Move {
+                        items: vec![item],
+                        place: Place::Into(*group),
+                    });
+                }
+                ui.close();
+            }
+        }
+        if !filing.groups.is_empty() {
+            kit::menu_separator(ui);
+        }
+        if kit::menu_item(ui, Icon::Plus, tr!("New group"), true, false) {
+            actions.push(TreeAction::Group(vec![item]));
+            ui.close();
+        }
+    });
+    if let Some(parent) = filing.parent
+        && kit::menu_item(ui, Icon::Layers, tr!("Remove from group"), true, false)
+    {
+        actions.push(TreeAction::Move {
+            items: vec![item],
+            place: Place::Above(Item::Group(parent)),
+        });
+        ui.close();
     }
 }
 

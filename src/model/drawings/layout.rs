@@ -137,14 +137,14 @@ fn entries(chart: u64, set: &[Drawing], on_screen: bool) -> Vec<Entry> {
             let tool = drawing.tool()?.label();
             let number = counts.entry(tool).or_insert(0);
             *number += 1;
-            let name = &drawing.label().name;
+            let name = drawing.filing().map_or("", |filing| filing.name.as_str());
             Some(Entry {
                 chart,
                 id: drawing.stored_id(),
                 name: if name.is_empty() {
                     format!("{tool} {number}")
                 } else {
-                    name.clone()
+                    name.to_owned()
                 },
                 on_screen,
                 changed_at: drawing.changed_at(),

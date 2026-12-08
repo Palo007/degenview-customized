@@ -431,14 +431,6 @@ pub const DUPLICATE_DRAWING: Shortcut = Shortcut::new(
     &[Chord::new(Key::D).primary()],
 );
 
-/// Files the selected drawings in a new folder, from the Object tree (TradingView's "Create a
-/// group of objects"). The Pine editor's Find Next has the same chord; the editor has the keyboard
-/// whenever it is on screen.
-pub const GROUP_DRAWINGS: Shortcut = Shortcut::new(
-    &[Chord::new(Key::G).primary()],
-    &[Chord::new(Key::G).primary()],
-);
-
 /// Copies the selected drawings. The platform reports this as an `Event::Copy`, not a key, so
 /// the chart answers that event; the chord is here so the menus print the real binding.
 pub const COPY: Shortcut = Shortcut::new(
@@ -769,7 +761,6 @@ pub(crate) mod tests {
         ("add cursor above", ADD_CURSOR_ABOVE),
         ("add cursor below", ADD_CURSOR_BELOW),
         ("duplicate drawing", DUPLICATE_DRAWING),
-        ("group drawings", GROUP_DRAWINGS),
         ("cut", CUT),
         ("copy", COPY),
         ("paste", PASTE),
@@ -940,15 +931,12 @@ pub(crate) mod tests {
                     if let Some((_, other)) = seen.iter().find(|(c, _)| c == chord) {
                         // ⌘D is Duplicate on the chart and Select Next in the editor; the editor
                         // has the keyboard whenever it is on screen.
-                        // ⌘G is Group on the chart's Object tree and Find Next in the editor, by
-                        // the same rule.
                         let pair = |a: &str, b: &str| {
                             [*name, *other].contains(&a) && [*name, *other].contains(&b)
                         };
                         // F11 is Step Into while a Pine Studio debug session exists, and Full
                         // screen otherwise.
                         let scoped = pair("select next occurrence", "duplicate drawing")
-                            || pair("find next", "group drawings")
                             || pair("debug step into", "fullscreen");
                         if scoped {
                             continue;

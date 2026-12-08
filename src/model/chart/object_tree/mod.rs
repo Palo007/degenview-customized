@@ -94,6 +94,8 @@ pub struct Row {
     pub height: u8,
     /// The drawings the row stands for: itself, or all a group holds. Empty for every other row.
     pub members: Vec<u64>,
+    /// Whether an AI client drew the drawing, which the row says with a small tag.
+    pub ai: bool,
 }
 
 impl Row {
@@ -110,6 +112,7 @@ impl Row {
             depth: 0,
             height: 0,
             members: Vec::new(),
+            ai: false,
         }
     }
 }
@@ -345,6 +348,7 @@ impl Writer {
             tool: Some(tool),
             depth,
             members: vec![drawing.id()],
+            ai: drawing.ai(),
             ..Row::plain(Key::Drawing(drawing.id()), label)
         })
     }

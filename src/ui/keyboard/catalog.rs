@@ -111,15 +111,6 @@ pub const GROUPS: &[Group] = &[
             chord("Paste", shortcut::PASTE),
             key("Remove the selected drawing", "Delete"),
             key("Remove the selected indicator", "Delete"),
-            chord(
-                "Group the selected drawings in the Object tree",
-                shortcut::GROUP_DRAWINGS,
-            ),
-            chord(
-                "Select every drawing in the Object tree",
-                shortcut::SELECT_ALL,
-            ),
-            key("Clear the Object tree selection or a drag", "Esc"),
         ],
     },
     Group {

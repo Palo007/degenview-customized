@@ -24,6 +24,7 @@ use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
 use crate::model::drawings::filing::{MAX_GROUP_DEPTH, new_group_id};
 use crate::model::drawings::groups;
+use crate::model::drawings::layout;
 use crate::model::drawings::pane::PaneRef;
 use crate::model::overlay::{Move, OverlayCommand};
 use crate::model::paper::{PaperOrderRole, PaperOrderSide, PaperOrderType};
@@ -1722,6 +1723,10 @@ impl ChartWorkspace {
         let Some(index) = self.chart_index(chart_id) else {
             return;
         };
+        if self.context.tree.managing {
+            self.context.tree.layout = self.layout_symbols();
+            self.context.tree.now = crate::model::drawings::unix_now();
+        }
         let chart = &self.charts[index];
         let title = format!("{} · {}", chart.symbol, chart.source.display_name());
         let inputs = chart::object_tree::Inputs {
@@ -1743,6 +1748,46 @@ impl ChartWorkspace {
         }
     }
 
+    /// The drawings of every chart of the layout, symbol by symbol.
+    fn layout_symbols(&self) -> Vec<layout::Symbol> {
+        let markets: Vec<String> = self.charts.iter().map(Chart::drawing_market).collect();
+        let sources: Vec<_> = self
+            .charts
+            .iter()
+            .zip(&markets)
+            .map(|(chart, market)| layout::ChartDrawings {
+                chart: chart.id,
+                market,
+                label: &chart.symbol,
+                detail: chart.source.display_name(),
+                shown: &chart.drawings,
+                parked: &chart.parked_drawings,
+            })
+            .collect();
+        layout::list(&sources)
+    }
+
+    /// "Manage layout drawings" removed these: drawings on screen go as one undoable step per
+    /// chart, those of symbols no chart shows are dropped for good.
+    fn remove_layout_drawings(&mut self, removal: &layout::Removal) {
+        for cut in layout::plan(&self.layout_symbols(), removal) {
+            if cut.on_screen {
+                let commands = cut
+                    .ids
+                    .iter()
+                    .map(|id| DrawingCommand::Remove(*id))
+                    .collect();
+                self.apply_drawing_commands(cut.chart, commands);
+                for id in cut.ids {
+                    self.tools.deselect(id);
+                }
+            } else if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == cut.chart) {
+                layout::remove_parked(&mut chart.parked_drawings, &cut.market, &cut.ids);
+                self.layout.drawings_edited();
+            }
+        }
+    }
+
     /// What the user did in the Object Tree, through the paths the chart's own controls use.
     fn apply_tree_action(&mut self, ctx: &Context, chart_id: u64, action: TreeAction) {
         let Some(index) = self.chart_index(chart_id) else {
@@ -1757,6 +1802,7 @@ impl ChartWorkspace {
         };
         match action {
             TreeAction::Close => self.context.tree_chart = None,
+            TreeAction::Remove(removal) => self.remove_layout_drawings(&removal),
             TreeAction::Select(_) => self.focus_chart(chart_id),
             TreeAction::Pick(ids) => {
                 self.select_drawings(chart_id, ids);
