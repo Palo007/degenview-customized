@@ -224,7 +224,7 @@ impl ChartCard {
             .and_then(|index| candles.get(index).map(|candle| (index, candle)));
         // Past the newest bar the axis goes on, so the time is named there too; and a point can
         // be picked where there is no bar at all.
-        let ahead = info.calendar.is_some() && raw_index >= candles.len() as isize;
+        let ahead = (info.calendar.is_some() || info.linear) && raw_index >= candles.len() as isize;
         let time = bar.map(|(_, candle)| candle.open_time).or_else(|| {
             (ahead || asked.is_some())
                 .then(|| TimeIndex::new(candles, info.calendar).time_at(raw_index as f64))
@@ -426,6 +426,9 @@ impl ChartCard {
 pub(super) struct CrosshairBars<'a> {
     /// The frame's bar calendar, for a time where there is no bar.
     pub(super) calendar: Option<Calendar>,
+    /// A series with no calendar that still runs its time axis past the newest bar, one bar length
+    /// a slot (owner R2 A).
+    pub(super) linear: bool,
     pub(super) chart_type: ChartType,
     pub(super) synthetic: Option<&'a [SyntheticBar]>,
     /// The close of the bar before the first one in view, for colouring by the previous close.

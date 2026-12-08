@@ -64,7 +64,7 @@ const MARGIN_LABEL_PANE: &str = "//@version=6
 indicator(\"Margin label\")
 plot(close)
 if barstate.islast
-    label.new(bar_index + 2, 99.0, \"x\")
+    label.new(bar_index + 2, 60.0, \"x\")
 ";
 
 fn painted(harness: &Harness, input: &SnapshotInput) -> Vec<ClippedShape> {
@@ -459,7 +459,7 @@ fn a_pane_label_in_the_right_margin_is_on_the_panes_axis() {
     let lowest = axis.iter().copied().fold(f64::MAX, f64::min);
     assert!(
         lowest < 120.0,
-        "the pane reaches the label at 99 (the close is above 200): {axis:?}"
+        "the pane reaches the label at 60 (the close is above 200): {axis:?}"
     );
 }
 

@@ -1186,6 +1186,7 @@ impl ChartCard {
         let below_header = self.below_header(plot).top();
         let bars_info = CrosshairBars {
             calendar,
+            linear,
             chart_type,
             synthetic: shown_synthetic,
             previous_close,
