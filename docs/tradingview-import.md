@@ -120,6 +120,10 @@ most of its drawings were made on.
   stays unmatched, with Search Again. A match the search made can be changed or skipped, one the
   user made changed or reset (`ui::kit::matching` draws these rows and the CoinMarketCap import's).
   Nothing is dropped for being unreadable: every stored chart keeps its grid place.
+  TradingView writes a pair joined (`BTCTRY`), so each venue's grammar says what it prices in beyond
+  the shared quotes (`SymbolGrammar::extra_quotes`); check it against the venue's listing when a
+  pair is not found. A quote that would misread other pairs is named by whole pair instead
+  (Kraken's `AUSD`, `RLUSD`).
 - **Grids** (`model::tradingview::grid`): the web app's own arrangement table; `h` is side by side,
   `v` stacked. DegenView grids are columns, so a chart spanning columns sits in the first, and its
   cards are one height in every column: a chart TradingView draws full height beside two stacked ones
