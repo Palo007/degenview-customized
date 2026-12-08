@@ -393,7 +393,24 @@ impl DataSource {
     /// corporate events and a pre and post market, and what a portfolio can hold. An index, a
     /// future or a currency pair of the same source is none.
     pub fn is_stock(self, symbol: &str) -> bool {
-        self.trades_us_session() && self.index(symbol).is_none() && self.contract(symbol).is_none()
+        self.trades_us_session()
+            && self.index(symbol).is_none()
+            && self.contract(symbol).is_none()
+            && !self.is_other_market(symbol)
+    }
+
+    /// Whether `symbol` is a Yahoo ticker no list here names and no US stock is written as: a
+    /// crypto pair (`BTC-USD`), a share on another exchange (`VOD.L`), an index or future that is
+    /// not listed (`^TNX`, `ES=F`). Yahoo charts these as it sends them, on the UTC clock with no
+    /// session of New York (a US share class is `BRK-B`, one letter after the hyphen).
+    pub fn is_other_market(self, symbol: &str) -> bool {
+        if self != Self::Yahoo || self.index(symbol).is_some() || self.contract(symbol).is_some() {
+            return false;
+        }
+        let hyphen_pair = symbol
+            .rsplit_once('-')
+            .is_some_and(|(_, quote)| quote.len() >= 3);
+        symbol.starts_with('^') || symbol.contains(['=', '.']) || hyphen_pair
     }
 
     /// Whether an order for `symbol` is of whole units: the markets of a stock source, and the
@@ -759,6 +776,21 @@ mod tests {
         // The list is Yahoo's: another source's market of that name is not one.
         assert!(DataSource::Alpaca.index("^GSPC").is_none());
         assert_eq!(DataSource::Binance.syminfo_kind("BTCUSDT"), "crypto");
+    }
+
+    #[test]
+    fn an_unlisted_yahoo_ticker_keeps_the_utc_day_and_has_no_extended_hours() {
+        use crate::market::bucket::Grid;
+        let yahoo = DataSource::Yahoo;
+        for symbol in ["BTC-USD", "VOD.L", "^TNX", "ES=F"] {
+            assert!(!yahoo.is_stock(symbol), "{symbol}");
+            assert!(!yahoo.has_extended_hours(symbol), "{symbol}");
+            assert_eq!(yahoo.market_grid(symbol), Grid::Utc, "{symbol}");
+        }
+        for symbol in ["AAPL", "BRK-B"] {
+            assert!(yahoo.has_extended_hours(symbol), "{symbol}");
+            assert_eq!(yahoo.market_grid(symbol), Grid::UsEquities, "{symbol}");
+        }
     }
 
     #[test]

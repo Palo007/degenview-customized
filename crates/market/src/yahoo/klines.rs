@@ -142,7 +142,7 @@ fn lookback_start_ms(timeframe: Timeframe, grid: Grid, requested: i64, now_ms: i
 /// currency pair do, from Sunday evening: its window is asked for as it is, and an answer that
 /// holds no bar is an empty range.
 fn skip_weekend(grid: Grid, start_ms: i64) -> i64 {
-    if grid == Grid::Forex {
+    if matches!(grid, Grid::Forex | Grid::Utc) {
         return start_ms;
     }
     let mut day = start_ms.div_euclid(DAY_MS);
@@ -222,7 +222,13 @@ impl Yahoo {
             timeframe,
             span,
         } = *request;
-        let plan = market_plan(symbol, timeframe)?;
+        let mut plan = market_plan(symbol, timeframe)?;
+        // The pre and post market bars lie outside the session grid, which would drop them: an
+        // extended chart of stocks is cut on the UTC clock, as the bars are stamped.
+        if how.extended && timeframe.is_intraday() && plan.grid() == Grid::UsEquities {
+            plan = FoldPlan::in_grid(Grid::Utc, timeframe, symbol.listing().natives())
+                .unwrap_or(plan);
+        }
         let requested = plan.base_count(span.count()).min(MAX_BARS);
         let now = self.clock.now_ms();
         let base = plan.base();

@@ -226,8 +226,13 @@ impl ChartCard {
         // be picked where there is no bar at all.
         let ahead = (info.calendar.is_some() || info.linear) && raw_index >= candles.len() as isize;
         let time = bar.map(|(_, candle)| candle.open_time).or_else(|| {
-            (ahead || asked.is_some())
-                .then(|| TimeIndex::new(candles, info.calendar).time_at(raw_index as f64))
+            (ahead || asked.is_some()).then(|| match info.calendar {
+                Some(_) => TimeIndex::new(candles, info.calendar).time_at(raw_index as f64),
+                // Named as the axis under it names the slot.
+                None => crate::model::chart::sync::TimeAxis::new(candles)
+                    .time_at(raw_index as f64)
+                    .map_or(0, |time| time.round() as i64),
+            })
         });
         if let Some(time_ms) = time
             && caps.axis_tags

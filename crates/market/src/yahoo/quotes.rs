@@ -6,7 +6,7 @@
 use super::Yahoo;
 use super::auth::Auth;
 use super::wire::price as clean;
-use super::wire::{LIST_STATUSES, QUOTE_URL, is_charted, is_symbol, json};
+use super::wire::{LIST_STATUSES, QUOTE_URL, is_charted, is_listed, is_symbol, json};
 use crate::error::ProviderError;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::number as raw_number;
@@ -68,12 +68,16 @@ fn parse(
             continue;
         };
         let text = |name: &str| entry.get(name).and_then(Value::as_str);
-        if !is_charted(
-            symbol,
-            text("exchange"),
-            text("quoteType"),
-            text("currency"),
-        ) {
+        // A listed market must be the one Yahoo describes; any other ticker is priced as Yahoo
+        // sends it, as the fork did.
+        if is_listed(symbol)
+            && !is_charted(
+                symbol,
+                text("exchange"),
+                text("quoteType"),
+                text("currency"),
+            )
+        {
             rejected.insert(symbol.to_uppercase());
             continue;
         }

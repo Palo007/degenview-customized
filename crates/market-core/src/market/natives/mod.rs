@@ -361,6 +361,9 @@ impl DataSource {
         if self.contract(symbol).is_some() {
             return Grid::Forex;
         }
+        if self.is_other_market(symbol) {
+            return Grid::Utc;
+        }
         match self.index(symbol).map(|index| index.hours) {
             Some(IndexHours::CboeFull) => Grid::CboeFull,
             Some(IndexHours::Stocks) | None => self.grid(),
@@ -433,6 +436,7 @@ impl DataSource {
         self.grid() == Grid::UsEquities
             && self.index(symbol).is_none()
             && self.contract(symbol).is_none()
+            && !self.is_other_market(symbol)
     }
 
     /// The grid the opening times of the bars of `symbol` can be counted on past the data held.

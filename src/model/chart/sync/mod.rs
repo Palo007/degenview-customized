@@ -193,6 +193,12 @@ impl<'a> TimeAxis<'a> {
         spacing.max(1) as f64
     }
 
+    /// How long the newest bar lasts (see `span`): what the slots past it are as wide as on a chart
+    /// with no calendar. `None` for no bars.
+    pub fn newest_span(&self) -> Option<f64> {
+        self.bars.len().checked_sub(1).map(|last| self.span(last))
+    }
+
     /// Where the slot `ahead` places past the newest bar begins, by the series' calendar: the open
     /// of the bar to come there.
     fn coming(&self, calendar: Calendar, ahead: f64) -> f64 {

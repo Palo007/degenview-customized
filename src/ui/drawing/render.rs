@@ -3,6 +3,7 @@
 //! anchors through its time/price scales and hands the results to these helpers.
 
 use crate::i18n::{tr, tr_n};
+use crate::model::chart::sync::TimeAxis;
 use crate::model::{Anchor, PriceFormat};
 use crate::ui::theme;
 use degenview_market_core::Kline;
@@ -235,6 +236,9 @@ pub fn duration(secs: i64) -> String {
 pub struct TimeIndex<'a> {
     candles: &'a [Kline],
     interval: f64,
+    /// The span of the newest bar, as the time axis counts the slots past it on a chart with no
+    /// calendar; `None` where the average `interval` is all there is.
+    newest_span: Option<f64>,
     calendar: Option<Calendar>,
 }
 
@@ -246,10 +250,23 @@ impl<'a> TimeIndex<'a> {
             }
             _ => 60_000.0,
         };
+        let newest_span = (candles.len() > 1)
+            .then(|| TimeAxis::new(candles).newest_span())
+            .flatten();
         Self {
             candles,
             interval,
+            newest_span,
             calendar,
+        }
+    }
+
+    /// The interval a no-calendar series counts at from the bar opening at `from`: past the newest
+    /// bar it is that bar's span, so a time ahead reads as the axis names it.
+    fn interval_from(&self, from: i64) -> f64 {
+        match (self.newest_span, self.candles.last()) {
+            (Some(span), Some(last)) if last.open_time == from => span,
+            _ => self.interval,
         }
     }
 
@@ -257,7 +274,7 @@ impl<'a> TimeIndex<'a> {
     fn steps(&self, from: i64, time_ms: i64) -> f64 {
         match self.calendar {
             Some(calendar) => calendar.steps(from, time_ms),
-            None => (time_ms - from) as f64 / self.interval,
+            None => (time_ms - from) as f64 / self.interval_from(from),
         }
     }
 
@@ -265,7 +282,7 @@ impl<'a> TimeIndex<'a> {
     fn after(&self, from: i64, steps: f64) -> i64 {
         match self.calendar {
             Some(calendar) => calendar.after(from, steps),
-            None => from + (steps * self.interval).round() as i64,
+            None => from + (steps * self.interval_from(from)).round() as i64,
         }
     }
 
@@ -589,7 +606,10 @@ mod tests {
 
     #[test]
     fn time_index_round_trips_inside_and_outside() {
-        let data = candles(&[1_000, 2_000, 3_000, 4_000]);
+        let mut data = candles(&[1_000, 2_000, 3_000, 4_000]);
+        for bar in &mut data {
+            bar.close_time = bar.open_time + 999;
+        }
         let index = TimeIndex::new(&data, None);
         assert_eq!(index.index_of(1_000), 0.0);
         assert_eq!(index.index_of(3_500), 2.5);
@@ -597,6 +617,22 @@ mod tests {
         assert_eq!(index.index_of(0), -1.0);
         for time in [0, 1_000, 2_250, 4_000, 6_000] {
             assert_eq!(index.time_at(index.index_of(time)), time);
+        }
+    }
+
+    #[test]
+    fn a_time_ahead_on_a_chart_with_no_calendar_follows_the_newest_bar_span_as_the_axis_does() {
+        // Uneven spacing: the average interval is 2_000, the newest bar lasts 1_000.
+        let mut data = candles(&[0, 1_000, 5_000, 6_000]);
+        for bar in &mut data {
+            bar.close_time = bar.open_time + 999;
+        }
+        let index = TimeIndex::new(&data, None);
+        let axis = TimeAxis::new(&data);
+        for ahead in [1.0, 2.5, 4.0] {
+            let slot = (data.len() - 1) as f64 + ahead;
+            let named = axis.time_at(slot).expect("time");
+            assert_eq!(index.time_at(slot), named.round() as i64, "{ahead}");
         }
     }
 

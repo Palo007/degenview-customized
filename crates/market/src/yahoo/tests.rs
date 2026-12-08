@@ -229,8 +229,52 @@ fn a_market_that_is_not_a_us_stock_in_dollars_is_charted_as_yahoo_sends_it_but_n
             &[QuoteRequest::plain(DataSource::Yahoo, "VOD.L")],
         )
         .expect("an answer");
+    // Fork behaviour (owner R1): any Yahoo ticker is priced, as Yahoo sent it.
+    assert_eq!(fetched.outcome.quotes["VOD.L"].price, 107.2);
+    assert!(fetched.outcome.rejected.is_empty());
+}
+
+#[test]
+fn a_listed_market_that_yahoo_describes_otherwise_is_still_refused_a_price() {
+    let rig = Rig::new();
+    rig.http.on(
+        "/v7/finance/quote?",
+        r#"{"quoteResponse":{"result":[{"symbol":"^GSPC","exchange":"SNP","quoteType":"EQUITY",
+        "currency":"GBp","regularMarketPrice":5000}],"error":null}}"#,
+    );
+    let fetched = venue(&rig)
+        .fetch_quotes(
+            Market::Spot,
+            &[QuoteRequest::plain(DataSource::Yahoo, "^GSPC")],
+        )
+        .expect("an answer");
     assert!(fetched.outcome.quotes.is_empty());
-    assert!(fetched.outcome.rejected.contains("VOD.L"));
+    assert!(fetched.outcome.rejected.contains("^GSPC"));
+}
+
+const EXTENDED_MINUTES: &str = r#"{"chart":{"result":[{"meta":{"symbol":"AAPL","currency":"USD","exchangeName":"NMS","instrumentType":"EQUITY","dataGranularity":"5m"},
+"timestamp":[1794574800,1794580200],
+"indicators":{"quote":[{"open":[99,100],"high":[100,101],"low":[98,99],"close":[99.5,100.5],"volume":[10,1000]}]}}],"error":null}}"#;
+
+#[test]
+fn an_extended_request_keeps_the_pre_market_bars_and_a_regular_one_drops_them() {
+    use crate::venue::candles::CandleRequest;
+    use degenview_market_core::{Timeframe, VenueSymbol};
+    let symbol = VenueSymbol::new(DataSource::Yahoo, "AAPL");
+    let count = |extended: bool| {
+        let rig = Rig::new();
+        rig.http.on("/v8/finance/chart/AAPL?", EXTENDED_MINUTES);
+        venue(&rig)
+            .fetch_with_sessions(
+                &CandleRequest::latest(&symbol, Timeframe::MINUTE_5, 10),
+                extended,
+            )
+            .expect("bars")
+            .0
+            .len()
+    };
+    assert_eq!(count(true), 2);
+    assert_eq!(count(false), 1);
 }
 
 #[test]
