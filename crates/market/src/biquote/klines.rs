@@ -12,7 +12,7 @@ use super::{BASE_URL, Biquote, DAY_MS};
 use crate::candles::normalize;
 use crate::error::ProviderError;
 use crate::kline_endpoint::{self, KlineEndpoint};
-use crate::paging::Paging;
+use crate::paging::{HistoryStart, Paging};
 use crate::ports::http::{Http, Request};
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource};
@@ -30,6 +30,7 @@ const PAGING: Paging = Paging {
     page: MAX_PER_REQUEST,
     max_candles: MAX_PER_REQUEST,
     pause: Duration::ZERO,
+    history_start: HistoryStart::ShortPage,
 };
 
 pub(super) fn bars_url(id: &str, bar: Timeframe, limit: usize, before: Option<i64>) -> String {
