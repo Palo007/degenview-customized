@@ -22,7 +22,7 @@ impl ChartCard {
     /// The time scale of `candles` as this chart shares it with the others: past its newest bar it
     /// runs on by the same calendar as its time axis.
     pub(super) fn sync_axis<'a>(&self, source: DataSource, candles: &'a [Kline]) -> TimeAxis<'a> {
-        let drawn = self.appearance.style.effective_type(source);
+        let drawn = self.effective_chart_type(source);
         TimeAxis::new(candles).counted_by(self.bar_calendar(drawn, (&self.bar_symbol, source)))
     }
 

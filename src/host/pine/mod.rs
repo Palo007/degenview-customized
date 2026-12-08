@@ -521,7 +521,7 @@ fn run_holding(
     visible_range: Option<(i64, i64)>,
     hold: SeriesHold,
 ) -> (VisualOutput, Option<Diagnostic>) {
-    run_script_with(source, bars, symbol, inputs, visible_range, None)
+    run_script_with(source, bars, symbol, inputs, visible_range, None, hold)
 }
 
 fn run_script_with(
@@ -531,6 +531,7 @@ fn run_script_with(
     inputs: &HashMap<String, InputValue>,
     visible_range: Option<(i64, i64)>,
     properties: Option<&crate::pine::strategy::properties::StrategyProperties>,
+    hold: SeriesHold,
 ) -> (VisualOutput, Option<Diagnostic>) {
     let program = compiler::compile(source, Limits::default(), &LibraryRegistry);
     if !program.is_valid() || program.statements.is_empty() {
@@ -556,6 +557,7 @@ fn run_script_with(
         visible_range,
         properties,
         None,
+        hold,
     )
 }
 
@@ -569,6 +571,7 @@ pub(crate) fn run_compiled(
     visible_range: Option<(i64, i64)>,
     properties: Option<&crate::pine::strategy::properties::StrategyProperties>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    hold: SeriesHold,
 ) -> (VisualOutput, Option<Diagnostic>) {
     let mut session = Session::new(
         program,
@@ -604,7 +607,7 @@ pub fn run_strategy(
     inputs: &HashMap<String, InputValue>,
     properties: &crate::pine::strategy::properties::StrategyProperties,
 ) -> (VisualOutput, Option<Diagnostic>) {
-    run_script_with(source, bars, symbol, inputs, None, Some(properties))
+    run_script_with(source, bars, symbol, inputs, None, Some(properties), SeriesHold::default())
 }
 
 #[cfg(test)]

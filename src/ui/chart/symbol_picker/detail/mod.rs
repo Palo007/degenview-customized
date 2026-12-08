@@ -124,7 +124,7 @@ fn market(
         ui,
         fit.price.min,
         fit.price.width(),
-        result.source,
+        result,
         detail.quote,
     );
 
@@ -399,9 +399,10 @@ fn price_line(
     ui: &Ui,
     at: Pos2,
     width: f32,
-    source: DataSource,
+    result: &SearchResult,
     quote: Option<&WatchlistQuote>,
 ) -> f32 {
+    let source = result.source;
     // What the watchlist shows: the regular session's figures while it is shut.
     let shown = quote.map(WatchlistQuote::shown).unwrap_or_default();
     let Some(last) = shown.last else {

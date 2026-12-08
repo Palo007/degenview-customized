@@ -28,6 +28,7 @@ fn input<'a>(timeframe: Timeframe, newest: Option<&'a Kline>, now_ms: i64) -> Co
     CountdownInput {
         chart_type: ChartType::Candles,
         source: DataSource::Binance,
+        symbol: "BTCUSDT",
         timeframe,
         newest,
         now_ms,
@@ -290,7 +291,7 @@ fn price_based_types_have_no_countdown_and_heikin_ashi_has() {
             "{chart_type:?}"
         );
         assert_eq!(
-            eligible(chart_type, DataSource::Binance),
+            eligible(chart_type, DataSource::Binance, "BTCUSDT"),
             chart_type.is_time_based()
         );
     }

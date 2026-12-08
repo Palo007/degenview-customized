@@ -169,7 +169,7 @@ impl Scope {
                 Self::Indices => class == Class::Index,
                 Self::Crypto => class == Class::Crypto,
                 Self::Forex => class == Class::Forex,
-                Self::Predictions | Self::Dashboards => false,
+                Self::Futures | Self::Predictions | Self::Dashboards => false,
             };
         }
         self.includes(result.source)
@@ -528,7 +528,7 @@ impl SymbolSearch {
                 ),
                 Some(Err(error)) => {
                     errors.push((*source, error.clone()));
-                    let known = (self.backend.known)(*source, &key);
+                    let known = (self.backend.known)(*source, &key_of(*source));
                     groups.push(known.into_iter().filter(|r| scope.shows(r)).collect());
                 }
                 None => searching = true,
@@ -981,13 +981,13 @@ mod tests {
             )),
         );
         let yahoo = Some(DataSource::Yahoo);
-        let indices = search.listing(&ctx, "dow", Scope::Indices, yahoo);
+        let indices = search.listing(&ctx, &Lookup::of("dow", Scope::Indices, yahoo), Scope::Indices);
         let names: Vec<&str> = indices.results.iter().map(|r| &*r.full_symbol).collect();
         assert_eq!(names, ["^DJI"]);
         assert_eq!(indices.errors.len(), 1);
 
         // The stocks tab shows no index, so the failure is all there is to say.
-        let stocks = search.listing(&ctx, "dow", Scope::Stocks, yahoo);
+        let stocks = search.listing(&ctx, &Lookup::of("dow", Scope::Stocks, yahoo), Scope::Stocks);
         assert!(stocks.results.is_empty());
         assert_eq!(stocks.errors.len(), 1);
     }

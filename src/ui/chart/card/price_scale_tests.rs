@@ -98,8 +98,8 @@ fn an_inverted_axis_mirrors_the_heights_and_hands_back_the_same_prices_in_every_
         }
         // The ticks are the same prices; only where they lie differs.
         assert_eq!(
-            upright.axis_ticks(8).prices,
-            flipped.axis_ticks(8).prices,
+            upright.axis_ticks(8.0).prices,
+            flipped.axis_ticks(8.0).prices,
             "{mode:?}"
         );
     }

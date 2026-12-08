@@ -243,6 +243,8 @@ pub(super) fn step_from_keyboard(
     {
         state.selected_entry = Some(item.id);
         state.reveal_selected = true;
+        // The lit row is the one Enter and Delete act on next.
+        state.keys_armed = true;
         actions.push(WatchlistAction::Open(item.clone()));
     }
 }

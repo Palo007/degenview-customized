@@ -233,7 +233,10 @@ impl ChartCard {
                                         .x
                                 };
                                 let full = change_text(
-                                    wide.then_some((amount, currency.as_str())),
+                                    currency
+                                        .as_deref()
+                                        .filter(|_| wide)
+                                        .map(|currency| (amount, currency)),
                                     percent,
                                     places,
                                 );
@@ -565,7 +568,7 @@ pub(super) fn change_text(amount: Option<(f64, &str)>, percent: f64, places: Opt
     match amount {
         Some((amount, currency)) => format!(
             "{sign}{} ({sign}{:.2}%)",
-            format::headline(amount.abs(), currency, places),
+            format::headline(amount.abs(), Some(currency), places),
             percent.abs()
         ),
         None => format!("{sign}{:.2}%", percent.abs()),

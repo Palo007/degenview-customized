@@ -154,6 +154,7 @@ impl MarketSessions {
             regular: parse("0215-0826:23456,0830-1515:23456"),
             premarket: None,
             postmarket: None,
+            overnight: None,
             half_day: Some(HalfDay {
                 regular: parse("0215-0826:23456,0830-1215:23456"),
                 postmarket: None,

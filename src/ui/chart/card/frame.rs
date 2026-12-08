@@ -411,7 +411,7 @@ impl ChartCard {
             // and goes with the connection.
             if let Some(timeframe) = self
                 .timeframe
-                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source))
+                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source, data.symbol))
             {
                 for text in countdown::widest_texts(timeframe) {
                     widest = widest.max(
@@ -1264,7 +1264,7 @@ impl ChartCard {
                         &bars_info,
                         shown,
                         index,
-                        data.source.provides_volume(),
+                        self.has_volume(data.source),
                     )
                 });
             crosshair::remember_readout(painter.ctx(), decor.chart_id, readout);

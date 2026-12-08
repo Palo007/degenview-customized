@@ -275,10 +275,10 @@ fn resolve(source: DataSource, ticker: &str, base: &str) -> (Option<String>, boo
         return (None, false);
     }
     if source.trades_us_session() {
-        return stock_icon(ticker);
+        return (stock_icon(ticker), false);
     }
     match source.biquote_class(ticker) {
-        Some(Class::Stock) => return stock_icon(ticker),
+        Some(Class::Stock) => return (stock_icon(ticker), false),
         // No coin and no company stands behind a currency pair or an index.
         Some(Class::Forex | Class::Index) => return (None, false),
         Some(Class::Crypto) | None => {}

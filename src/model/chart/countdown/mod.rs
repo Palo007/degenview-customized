@@ -79,6 +79,8 @@ pub struct CountdownInput<'a> {
     /// The type the chart draws (`ChartStyle::effective_type`).
     pub chart_type: ChartType,
     pub source: DataSource,
+    /// The symbol charted (a provider counts down only some of its markets).
+    pub symbol: &'a str,
     pub timeframe: Timeframe,
     /// The newest candle of the market, which is the forming bar while the market is live.
     pub newest: Option<&'a Kline>,

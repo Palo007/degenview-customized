@@ -923,7 +923,7 @@ fn names_the_time_ahead(mut harness: Harness) -> bool {
     assert!(slot >= harness.candles.len() as i64, "slot {slot} is empty");
     let wanted = harness
         .card
-        .time_text(slot * HOUR, DataSource::Binance.grid());
+        .time_text(slot * HOUR);
     drawn.texts.iter().any(|(_, text, _)| *text == wanted)
 }
 

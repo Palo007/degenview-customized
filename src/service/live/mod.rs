@@ -132,7 +132,7 @@ impl LiveFeed {
             .collect();
         Some(Self {
             inbox,
-            partial: false,
+            partial: stream.partial(),
             signature: (symbols, base),
             shutdown,
         })
@@ -178,7 +178,7 @@ impl LiveFeed {
             .collect();
         Some(Self {
             inbox,
-            partial: stream.partial(),
+            partial: false,
             signature: (symbols, base),
             shutdown,
         })
@@ -370,7 +370,7 @@ mod tests {
         let started = std::time::Instant::now();
         let mut heard = Vec::new();
         while started.elapsed() < std::time::Duration::from_secs(75) {
-            if let Some((symbol, kline)) = feed.inbox.drain().pop() {
+            if let Some((symbol, _mode, kline)) = feed.inbox.drain().pop() {
                 assert_eq!(symbol, "BTCUSD");
                 assert!(kline.low > 0.0 && kline.high >= kline.close);
                 heard.push(started.elapsed().as_secs());

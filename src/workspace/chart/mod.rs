@@ -47,7 +47,9 @@ const SLOW_RETRY_INTERVAL: Duration = Duration::from_secs(45);
 
 /// Whether `source` gives few requests, so that a failure is not asked again at once.
 pub(super) fn is_rationed(source: DataSource) -> bool {
-    service::is_paced(source) || source.metered_poll(None).is_some()
+    service::is_paced(source)
+        || source.metered_poll(None).is_some()
+        || matches!(source, DataSource::TradingView | DataSource::Yahoo)
 }
 
 /// A replay that leaves a chart fewer bars than this has it fetch older ones.
@@ -590,6 +592,7 @@ impl Chart {
         Countdown::resolve(&CountdownInput {
             chart_type: self.chart.effective_chart_type(self.source),
             source: self.source,
+            symbol: self.symbol.as_str(),
             timeframe,
             newest: self.candles.last(),
             now_ms,

@@ -3,7 +3,7 @@
 //! (axes, combinations, scores, ranking) lives in `pine::strategy::optimizer`; the background
 //! job (`start`) and the one-run pick job (`start_pick`) wrap it for the views.
 
-use super::run_compiled;
+use super::{SeriesHold, run_compiled};
 use crate::pine::compiler::program::{InputValue, ScriptType, SymbolInfo};
 use crate::pine::compiler::{self, program::CompiledProgram};
 use crate::pine::strategy::StrategyReport;
@@ -107,6 +107,7 @@ fn execute(
         None,
         Some(properties),
         Some(Arc::clone(stop)),
+        SeriesHold::default(),
     );
     if let Some(error) = failure {
         if error.code == "PINE8008" && stop.load(Ordering::Acquire) {
@@ -407,6 +408,7 @@ fn pick(
         None,
         Some(&request.properties),
         Some(cancel),
+        SeriesHold::default(),
     );
     if let Some(error) = failure {
         return Err(error.message);
