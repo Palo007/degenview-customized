@@ -21,6 +21,7 @@ use crate::pine::runtime::support::{
 };
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 use crate::pine::time::bucket::timeframe_of;
+use crate::service::keychain::api_keys;
 use crate::store::scripts::registry::LibraryRegistry;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::retry::while_transient;
@@ -548,7 +549,11 @@ fn source_for_slug(slug: &str) -> Option<DataSource> {
         "POLYMARKET" => Some(DataSource::Polymarket),
         "KALSHI" => Some(DataSource::Kalshi),
         "CMC" => Some(DataSource::CoinMarketCap),
-        _ => None,
+        // A US exchange (`NASDAQ:AAPL`) names a listing: Alpaca's with keys saved, else Yahoo's.
+        other => degenview_market_core::market::venue::source_for_prefix(
+            other,
+            api_keys::stock_source_looked_up(),
+        ),
     }
 }
 
@@ -1300,6 +1305,7 @@ mod tests {
             resolve_symbol("BINANCE:BTCUSDT"),
             Some((DataSource::Binance, "BTCUSDT".to_owned()))
         );
+        drop(stores);
         assert_eq!(
             resolve_symbol("BINANCE:.P"),
             Some((DataSource::Binance, ".P".to_owned()))

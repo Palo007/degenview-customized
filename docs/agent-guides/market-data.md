@@ -154,7 +154,7 @@ watchlists.
   provider left alone for the back-off). A search that does not fit (Binance's two lists, Alpaca's
   company names) matches on its own and says what it looked for and keeps in the same `Found`.
 - `VENUE:SYMBOL` text (`BINANCE:BTCUSDT`, `NASDAQ:AAPL`) is read only by `degenview_market_core::market::venue`
-  (watchlist slugs plus `US_EXCHANGES`, which are Alpaca); the watchlist import and the picker both use
+  (watchlist slugs plus `US_EXCHANGES`, which are Alpaca's with keys saved, else Yahoo Finance's: the caller says which, `us_stocks`, `api_keys::stock_source`); the watchlist import and the picker both use
   it. A new provider's slug is `DataSource::watchlist_slug`; do not add a second prefix table.
 
 ## Prices carry the market's currency
