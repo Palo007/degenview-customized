@@ -24198,3 +24198,18 @@ msgstr "Слишком много изображений для одного с�
 #: src/ui/kit/chat/attach.rs
 msgid "Use PNG or JPEG."
 msgstr "Используйте PNG или JPEG."
+
+msgid "A day is the trading day, from 17:00 to 17:00 in New York."
+msgstr "День — это торговый день, с 17:00 до 17:00 по нью-йоркскому времени."
+
+msgid "Currency pairs"
+msgstr "Валютные пары"
+
+msgid "Futures"
+msgstr "Фьючерсы"
+
+msgid "Not a future or currency pair DegenView charts"
+msgstr "Это не фьючерс и не валютная пара, которые отображает DegenView"
+
+msgid "Trading days"
+msgstr "Торговые дни"

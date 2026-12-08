@@ -23,7 +23,6 @@ use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
 use degenview_market_core::DataSource;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 /// The trading hours a chart answer reports, as the app's session windows are written: `zone` is
 /// an IANA name, the others are `HHMM-HHMM:23456` in the exchange's local time. The app turns

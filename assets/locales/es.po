@@ -22498,3 +22498,18 @@ msgstr "Demasiadas imágenes para un mensaje."
 #: src/ui/kit/chat/attach.rs
 msgid "Use PNG or JPEG."
 msgstr "Usa PNG o JPEG."
+
+msgid "A day is the trading day, from 17:00 to 17:00 in New York."
+msgstr "Un día es la jornada de negociación, de 17:00 a 17:00 en Nueva York."
+
+msgid "Currency pairs"
+msgstr "Pares de divisas"
+
+msgid "Futures"
+msgstr "Futuros"
+
+msgid "Not a future or currency pair DegenView charts"
+msgstr "No es un futuro ni un par de divisas que DegenView represente"
+
+msgid "Trading days"
+msgstr "Días de negociación"

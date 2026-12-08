@@ -681,7 +681,7 @@ fn a_missing_oanda_login_prompts_only_where_oanda_is_the_venue() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(
-            |text| text == "Nothing matches “zzz”. Searched: Yahoo Finance, Tiingo, Oanda, and biquote."
+            |text| text == "Nothing matches “zzz”. Searched: Tiingo, Oanda, Yahoo Finance, and biquote."
         ),
         "{shown:?}"
     );

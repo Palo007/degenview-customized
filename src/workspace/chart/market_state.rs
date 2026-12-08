@@ -50,6 +50,12 @@ mod tests {
         workspace
             .charts
             .push(Chart::blank(1, "EURUSD", DataSource::Biquote));
+        // The countdown is off until asked for; only a chart that shows it asks the provider.
+        workspace.charts[0]
+            .chart
+            .appearance_mut()
+            .canvas
+            .bar_countdown = true;
         let key = InstrumentId::new(DataSource::Biquote, "EURUSD").key();
         let mut said = |freshness| {
             let quote = WatchlistQuote {

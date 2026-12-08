@@ -18,23 +18,16 @@ fn targets(source: DataSource, lookup: &Lookup, scope: Scope, listing: &Listing)
     lookup.venue == Some(source) || nothing_searched(scope, listing)
 }
 
-/// Whether every venue of `scope` that needs a key failed for a missing one, so the tab found
-/// nothing from them: its first such venue's card (Tiingo's on the Forex tab) says what to set up.
-/// A venue that needs none (Yahoo's few futures and currency pairs, on the same tab; biquote) lists only its
-/// own markets and is no reason to leave the others unexplained.
+/// Whether every venue of `scope` failed for a missing key, so the tab found nothing at all: its
+/// first venue's card (Tiingo's on the Forex tab) says what to set up. A venue that needs no key
+/// (Yahoo, biquote) answers, so the tab did search somewhere.
 fn nothing_searched(scope: Scope, listing: &Listing) -> bool {
-    let mut keyed = scope
-        .venues()
-        .into_iter()
-        .filter(|venue| SettingsPage::for_source(*venue).is_some())
-        .peekable();
-    keyed.peek().is_some()
-        && keyed.all(|venue| {
-            listing
-                .errors
-                .iter()
-                .any(|(source, error)| *source == venue && error.missing_key().is_some())
-        })
+    scope.venues().iter().all(|venue| {
+        listing
+            .errors
+            .iter()
+            .any(|(source, error)| source == venue && error.missing_key().is_some())
+    })
 }
 
 /// The card to show, if any. `blocked` is the login a pick was just refused for. Credential

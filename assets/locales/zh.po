@@ -22299,3 +22299,18 @@ msgstr "一条消息中的图片过多。"
 #: src/ui/kit/chat/attach.rs
 msgid "Use PNG or JPEG."
 msgstr "请使用 PNG 或 JPEG。"
+
+msgid "A day is the trading day, from 17:00 to 17:00 in New York."
+msgstr "一天指交易日，纽约时间 17:00 至次日 17:00。"
+
+msgid "Currency pairs"
+msgstr "货币对"
+
+msgid "Futures"
+msgstr "期货"
+
+msgid "Not a future or currency pair DegenView charts"
+msgstr "不是 DegenView 绘制的期货或货币对"
+
+msgid "Trading days"
+msgstr "交易日"

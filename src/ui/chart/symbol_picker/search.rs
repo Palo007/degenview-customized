@@ -124,7 +124,7 @@ impl Scope {
     fn lists(self, source: DataSource) -> bool {
         // biquote lists every kind of market; [`Self::shows`] sorts them.
         if source == DataSource::Biquote {
-            return !matches!(self, Self::Predictions | Self::Dashboards);
+            return !matches!(self, Self::Predictions | Self::Dashboards | Self::Futures);
         }
         match self {
             Self::All | Self::Watchlists => PROVIDERS.contains(&source),
