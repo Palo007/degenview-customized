@@ -558,6 +558,11 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   share, from February 2024, held to the free plan's delay as SIP bars are (`Series`). Checked live
   2026-12-08: the indicative feed carries implied volatility for only some contracts (none for
   BRK.B or a same-day expiry), and a stock it does not know is a 422.
+  A share class loses its separator in the root
+  (`BRKB`), so such a chart does not reopen its chain. ETF options trade to 16:15, but bars past
+  16:00 are dropped by the stock session grid.
+  A watchlist row names one by stock, strike and right (`AAPL 200C`) over its expiry, since a narrow
+  row would cut the full name before the strike.
 - **Binance, Bybit and Bitget have two markets under one source.** `BTCUSDT` is the spot pair, `BTCUSDT.P`
   its linear perpetual (USDⓈ-M on Binance, USDT-margined on Bitget), and inverse for Bybit's `USD` ones
   (`BTCUSD.P`). The suffix is read only by
