@@ -561,8 +561,8 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   A share class loses its separator in the root
   (`BRKB`), so such a chart does not reopen its chain. ETF options trade to 16:15, but bars past
   16:00 are dropped by the stock session grid.
-  A watchlist row names one by stock, strike and right (`AAPL 200C`) over its expiry, since a narrow
-  row would cut the full name before the strike.
+  A watchlist row leads with strike and right (`200 Call`) over stock and expiry, since a narrow row
+  would cut the full name before the strike.
 - **Binance, Bybit and Bitget have two markets under one source.** `BTCUSDT` is the spot pair, `BTCUSDT.P`
   its linear perpetual (USDⓈ-M on Binance, USDT-margined on Bitget), and inverse for Bybit's `USD` ones
   (`BTCUSD.P`). The suffix is read only by
