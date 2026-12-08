@@ -16,7 +16,7 @@ use crate::model::pine::instance::PineInstance;
 use crate::model::{BuiltIn, IndicatorConfig, Tool};
 
 /// An indicator row's identity.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum IndicatorKey {
     BuiltIn(BuiltIn),
     /// A script instance, by its id on the chart.

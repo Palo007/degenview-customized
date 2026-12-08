@@ -119,7 +119,7 @@ impl ChartCard {
     /// name the bar itself (they take its colour). Built from what the frame already holds.
     pub(super) fn values_rows(
         &self,
-        style: &CanvasStyle,
+        _style: &CanvasStyle,
         info: &CrosshairBars,
         index: usize,
         candle: &Kline,
@@ -127,7 +127,7 @@ impl ChartCard {
     ) -> (Vec<(String, String)>, usize) {
         let price_format = self.price_format();
         // The bar's own rows, change included, are the readout's.
-        let mut rows = self.readout_rows(style, info, index, candle, show_volume);
+        let mut rows = self.readout_rows(info, index, candle, show_volume);
         let bar_rows = rows.len();
         let series = info.indicators;
         let at = |values: &[Option<f64>]| values.get(index).copied().flatten();

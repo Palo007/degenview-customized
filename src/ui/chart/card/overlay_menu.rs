@@ -9,7 +9,7 @@ use crate::model::overlay::{
     AxisSide, Move, OverlayCommand, OverlayId, OverlayList, OverlayPlacement, OverlayScale,
     OverlayStyle, ScaleChoice,
 };
-use crate::ui::chart::indicator_action::{self, Action};
+use crate::ui::chart::indicator_action::Action;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use eframe::egui::{self, Pos2, Rect, Ui};

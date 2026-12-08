@@ -519,7 +519,7 @@ fn show_row(
             let anchor = Rect::from_x_y_ranges(x..=x, resting.y_range());
             outcome.action = Some(settings_action(row, anchor));
         } else if name.clicked() {
-            outcome.action = Some(Action::Select(row.key));
+            outcome.action = Some(Action::Select(row.key.into()));
         }
         if name.secondary_clicked() {
             outcome.status_menu = name.interact_pointer_pos();
@@ -596,7 +596,7 @@ fn show_button(
         return;
     }
     match button {
-        Button::Eye => outcome.action = Some(Action::ToggleVisible(row.key)),
+        Button::Eye => outcome.action = Some(Action::ToggleVisible(row.key.into())),
         Button::Settings => outcome.action = Some(settings_action(row, slot)),
         Button::Source => {
             if let IndicatorKey::Script(id) = row.key {

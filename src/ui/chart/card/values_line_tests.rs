@@ -8,7 +8,7 @@ use crate::model::chart::canvas::ChartCanvas;
 use eframe::egui::{Rect, Shape, Vec2};
 
 /// The line's items as written, left to right, and the plot they were written in.
-fn line(harness: &mut Harness) -> (Vec<(String, Rect)>, Rect) {
+pub(super) fn line(harness: &mut Harness) -> (Vec<(String, Rect)>, Rect) {
     harness.draw();
     let (shapes, _) = harness.frame();
     let probe = harness.card.probe.expect("the chart was drawn");
@@ -34,7 +34,7 @@ fn words(items: &[(String, Rect)]) -> Vec<String> {
     items.iter().map(|(text, _)| text.clone()).collect()
 }
 
-fn names(items: &[(String, Rect)]) -> Vec<String> {
+pub(super) fn names(items: &[(String, Rect)]) -> Vec<String> {
     items
         .iter()
         .map(|(text, _)| text.split(' ').next().unwrap_or_default().to_owned())

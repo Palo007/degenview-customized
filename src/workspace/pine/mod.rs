@@ -16,7 +16,7 @@ use crate::model::overlay::OverlayCommand;
 use crate::model::pine::bundled::{self, BundledIndicator};
 use crate::model::pine::command::{NewScript, ScriptChange, ScriptCommand};
 use crate::model::pine::logs_view::SourceTarget;
-use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig, IndicatorKey};
+use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig};
 use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
@@ -413,7 +413,7 @@ impl ChartWorkspace {
                     ),
                 )
                 .unwrap_or(false),
-            Action::ToggleVisible(IndicatorKey::Script(id)) => {
+            Action::ToggleVisible(Kind::Script(id)) => {
                 self.toggle_script(chart_id, *id);
                 true
             }
@@ -458,6 +458,10 @@ impl ChartWorkspace {
             }
             Action::OpenSource(id) => {
                 self.open_instance_source(chart_id, *id);
+                false
+            }
+            Action::OpenPineLogs(id) => {
+                self.open_pine_logs(chart_id, Some(*id));
                 false
             }
             Action::Select(kind) => {

@@ -32,10 +32,7 @@ impl PlusButton {
                 Some(HoverLevel::Price(price)) => price,
                 _ => f64::NAN,
             },
-            time_ms: crosshair
-                .time
-                .filter(|time| time.is_finite())
-                .map(|time| time as i64),
+            time_ms: crosshair.time.map(|period| period.from),
         }
     }
 
@@ -110,7 +107,12 @@ mod tests {
             frozen: false,
             owner_id: 1,
             x_fraction: 0.5,
-            time: Some(1_700_000_000_000.0),
+            time: Some(crate::model::chart::sync::BarPeriod {
+                from: 1_700_000_000_000,
+                until: 1_700_000_060_000,
+                dated: false,
+                opens: 1_700_000_000_000,
+            }),
             level: Some(HoverLevel::Price(118_151.0)),
         };
         let button = PlusButton::at(plot, 120.0, &crosshair);

@@ -18,6 +18,7 @@ fn def(id: &str, group: Option<&str>, inline: Option<&str>, tip: Option<&str>) -
         step: None,
         options: None,
         option_titles: None,
+        display: crate::pine::outputs::DISPLAY_ALL,
         active: None,
     }
 }

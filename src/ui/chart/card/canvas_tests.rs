@@ -1697,27 +1697,25 @@ fn the_ohlc_readout_hides_without_touching_the_crosshair() {
             .filter(|(_, stroke)| stroke.color == colour)
             .count()
     };
-    // The values go to the header, which reads them from what the body left.
-    let readout = |harness: &Harness| {
-        super::crosshair::readout_for_header(&harness.ctx, 1)
-            .map(|readout| {
-                ["O", "H", "L", "C"]
-                    .into_iter()
-                    .filter(|label| readout.items.iter().any(|(name, _)| name == label))
-                    .count()
-            })
-            .unwrap_or(0)
+    // The values go to the values line under the header.
+    let readout = |harness: &mut Harness| {
+        let (items, _) = super::values_line_tests::line(harness);
+        let names = super::values_line_tests::names(&items);
+        ["O", "H", "L", "C"]
+            .into_iter()
+            .filter(|label| names.iter().any(|name| name == label))
+            .count()
     };
     let (shown, _) = harness.draw();
     assert_eq!(
-        readout(&harness),
+        readout(&mut harness),
         4,
-        "open, high, low and close go to the header"
+        "open, high, low and close go to the values line"
     );
 
     harness.card.appearance_mut().canvas.ohlc_readout = false;
     let (hidden, _) = harness.draw();
-    assert_eq!(readout(&harness), 0, "the header gets no values");
+    assert_eq!(readout(&mut harness), 0, "the values line is gone");
     assert_eq!(
         crosshair_lines(&hidden),
         crosshair_lines(&shown),
@@ -1734,12 +1732,12 @@ fn each_cursor_keeps_only_its_own_parts_of_the_crosshair() {
     use crate::model::CursorMode;
     let line = Color32::from_gray(135).gamma_multiply(0.6);
     let tag = Color32::from_gray(79);
-    let readout = |harness: &Harness| {
-        super::crosshair::readout_for_header(&harness.ctx, 1).is_some_and(|readout| {
-            ["O", "H", "L", "C"]
-                .into_iter()
-                .all(|label| readout.items.iter().any(|(name, _)| name == label))
-        })
+    let readout = |harness: &mut Harness| {
+        let (items, _) = super::values_line_tests::line(harness);
+        let names = super::values_line_tests::names(&items);
+        ["O", "H", "L", "C"]
+            .into_iter()
+            .all(|label| names.iter().any(|name| name == label))
     };
     for (mode, lines, tags) in [
         (CursorMode::Cross, true, true),
@@ -1764,7 +1762,7 @@ fn each_cursor_keeps_only_its_own_parts_of_the_crosshair() {
         let drawn_tags = drawn.rects.iter().filter(|(_, fill)| *fill == tag).count();
         assert_eq!(drawn_lines > 0, lines, "{mode:?} lines: {drawn_lines}");
         assert_eq!(drawn_tags, if tags { 2 } else { 0 }, "{mode:?} tags");
-        assert!(readout(&harness), "{mode:?} still names the bar");
+        assert!(readout(&mut harness), "{mode:?} still names the bar");
     }
 }
 

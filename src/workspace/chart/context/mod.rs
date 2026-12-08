@@ -25,10 +25,9 @@ use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::{arrange, folders, layout};
 use crate::model::overlay::{Move, OverlayCommand};
 use crate::model::paper::{PaperOrderRole, PaperOrderSide, PaperOrderType};
-use crate::model::pine::bundled;
 use crate::model::pine::command::ScriptCommand;
 use crate::model::session_stats;
-use crate::model::{BuiltIn, IndicatorConfig, IndicatorKey};
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::ContextRequest;
 use crate::ui::chart::context_menu::{self, MenuState, Outcome};
 use crate::ui::chart::indicator_action::Action;
@@ -651,7 +650,7 @@ impl ChartWorkspace {
                         has_source: false,
                     });
                 };
-                let overlay = chart.chart.declaration(&instance.source).overlay;
+                let overlay = chart.chart.declaration(instance).overlay;
                 Some(IndicatorFacts {
                     visible: instance.visible,
                     pending: false,
@@ -826,7 +825,7 @@ impl ChartWorkspace {
                 self.settings_chart = Some(chart_id);
             }
             Command::ToggleIndicator(key) => {
-                self.apply_indicator_action(chart_id, &Action::ToggleVisible(key));
+                self.apply_indicator_action(chart_id, &Action::ToggleVisible(key.into()));
             }
             Command::RemoveIndicator(key) => {
                 let action = match key {

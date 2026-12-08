@@ -152,6 +152,7 @@ pub(in crate::ui) fn surfaces<'a>(
             pane: Some(pane.pane.clone()),
             proj: Projection {
                 plot: pane.plot,
+                header_bottom: main.header_bottom,
                 pixels_per_point: main.pixels_per_point,
                 format: PriceFormat::AUTO,
                 scale: pane.scale.clone(),

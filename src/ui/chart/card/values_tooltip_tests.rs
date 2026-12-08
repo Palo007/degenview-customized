@@ -460,11 +460,7 @@ fn the_readout_and_the_tooltip_take_the_drawn_types_colours() {
                         && text.galley.job.sections[sections - 1].format.color == up)
             })
         };
-        assert_eq!(
-            super::crosshair::readout_for_header(&harness.ctx, 1).map(|readout| readout.color),
-            Some(up),
-            "{chart_type:?}: the readout"
-        );
+        assert!(inked(&mut harness, 2), "{chart_type:?}: the values line");
         assert!(!inked(&mut harness, 1), "{chart_type:?}: no tooltip yet");
         press(&mut harness);
         wait(&mut harness, LONG);

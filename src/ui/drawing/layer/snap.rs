@@ -84,19 +84,19 @@ mod tests {
     #[test]
     fn a_strong_magnet_in_a_pane_takes_the_nearest_plotted_value() {
         // Bar 5 is at x = 550; 68 is at y = 128, 70 at y = 120.
-        let snapped = in_pane(|proj| snap(Pos2::new(550.0, 128.0), proj, MagnetMode::Strong));
+        let snapped = in_pane(|proj| snap(Pos2::new(550.0, 128.0), 550.0, proj, MagnetMode::Strong));
         assert_eq!(snapped.map(|anchor| anchor.price), Some(70.0));
         // Far from both plots it still takes the nearer one, and never the bars' 50.
-        let snapped = in_pane(|proj| snap(Pos2::new(550.0, 200.0), proj, MagnetMode::Strong));
+        let snapped = in_pane(|proj| snap(Pos2::new(550.0, 200.0), 550.0, proj, MagnetMode::Strong));
         assert_eq!(snapped.map(|anchor| anchor.price), Some(70.0));
     }
 
     #[test]
     fn a_weak_magnet_in_a_pane_leaves_a_far_pointer_alone() {
-        let near = in_pane(|proj| snap(Pos2::new(550.0, 128.0), proj, MagnetMode::Weak));
+        let near = in_pane(|proj| snap(Pos2::new(550.0, 128.0), 550.0, proj, MagnetMode::Weak));
         assert_eq!(near.map(|anchor| anchor.price), Some(70.0));
         // 25 px from the plot at 70 (y = 120).
-        let far = in_pane(|proj| snap(Pos2::new(550.0, 145.0), proj, MagnetMode::Weak));
+        let far = in_pane(|proj| snap(Pos2::new(550.0, 145.0), 550.0, proj, MagnetMode::Weak));
         assert!(far.is_none());
     }
 }

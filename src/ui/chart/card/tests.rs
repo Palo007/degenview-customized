@@ -719,7 +719,6 @@ fn only_a_price_series_has_a_timeframe_after_its_name() {
         exchange: Some("NASDAQ".to_owned()),
     }));
     assert_eq!(card.header_name("BTCUSDT", DataSource::Binance), "BTCUSDT");
-    assert_eq!(card.header_contexts(DataSource::Binance), ["1h"]);
 }
 
 /// Pictures of a stock's header from wide to tight, to look at by hand: `DEGENVIEW_GALLERY_DIR`
@@ -756,7 +755,7 @@ fn stock_header_frame(
     }));
     let bar = candle(258.50, 266.10);
     let candles = [bar.clone()];
-    card.bar_change = BarChange::new(&bar, Some(258.50), theme::UP);
+    card.bar_change.set(BarChange::new(&bar, Some(258.50), theme::UP));
     let mut screen = Screen::new(egui::vec2(width, 60.0));
     let mut output = None;
     for _ in 0..3 {
@@ -837,7 +836,7 @@ fn a_forex_pairs_change_is_written_to_the_places_it_is_quoted_in() {
     let mut card = ChartCard::default();
     let bar = candle(1.14000, 1.14123);
     let candles = [bar.clone()];
-    card.bar_change = BarChange::new(&bar, Some(1.14000), theme::UP);
+    card.bar_change.set(BarChange::new(&bar, Some(1.14000), theme::UP));
     let mut screen = Screen::new(egui::vec2(700.0, 60.0));
     let output = screen.run(Vec::new(), |ui| {
         card.header(

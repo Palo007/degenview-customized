@@ -1014,7 +1014,8 @@ fn painted(drawing: Drawing, proj: &Projection, text: &str) -> Option<Rect> {
     let mut layer = DrawingLayer::default();
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
         let frame = DrawingFrame::new(&drawings, Tool::Cursor, None, 2);
-        layer.paint(&ui.painter().clone(), proj, &frame);
+        let surfaces = Surfaces::main_only(proj.clone(), Rect::EVERYTHING);
+        layer.paint(&ui.painter().clone(), &surfaces, &frame);
     });
     output.textures_delta.clear();
     output

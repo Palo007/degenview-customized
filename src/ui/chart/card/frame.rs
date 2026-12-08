@@ -22,7 +22,6 @@ use crate::model::overlay::{AxisSide, OverlayId};
 use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::legend as legend_ui;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
-use degenview_market_core::market::bucket::Grid;
 
 /// A script's output, how it is ordered against the chart, and the instance it belongs to.
 pub(super) type Placed = (Arc<VisualOutput>, VisualOrder, u64);
@@ -924,12 +923,6 @@ impl ChartCard {
                 (pane_rect.top(), pane_rect.bottom()),
                 canvas::solid(style.scale_line),
             );
-            let name = self
-                .overlay
-                .config
-                .get(overlay_id)
-                .map(|overlay| overlay.name())
-                .unwrap_or_default();
             overlays.pane(
                 painter,
                 layout,
@@ -940,17 +933,12 @@ impl ChartCard {
                     rect: *pane_rect,
                     collapsed: spec.collapsed,
                     maximized: layout.maximized == Some(spec.id),
-                    name: &name,
+                    legend: Rect::NOTHING,
                     tables: &[],
                 },
             );
         }
         self.draw_time_axis(painter, rect, &time_labels, &x_for, plot.right(), style);
-        // The tags of the lines at a price or a time sit on the axes, which the drawings'
-        // clipped painter cannot reach.
-        if main_visible {
-            layer.paint_tags(&main_painter, rect, plot, &projection, style);
-        }
         // The bar under the crosshair, or else the last one: what the values line and the legend
         // name.
         let named_bar = decor
@@ -1224,7 +1212,10 @@ impl ChartCard {
         } else {
             self.pane_hover
         };
-        let show_volume = data.source.provides_volume();
+        let show_volume = self.timeframe.map_or_else(
+            || data.source.reports_volume(),
+            |timeframe| data.source.provides_volume(data.symbol, timeframe),
+        );
         let info = CrosshairBars {
             calendar,
             linear,
@@ -1248,7 +1239,6 @@ impl ChartCard {
                 .map(|(_, output)| &***output)
                 .collect(),
         };
-        let mut drawn_bar = None;
         let mut hovered_slot = None;
         if let Some((crosshair, x)) =
             live_crosshair
@@ -1260,7 +1250,7 @@ impl ChartCard {
                         .map(|x| (crosshair, x))
                 })
         {
-            drawn_bar = self.draw_crosshair(
+            let drawn_bar = self.draw_crosshair(
                 painter,
                 plot,
                 rect,

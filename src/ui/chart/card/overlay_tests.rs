@@ -496,12 +496,12 @@ fn a_frozen_crosshair_keeps_the_ohlc_box_and_the_card_but_draws_no_lines_or_tags
         has(&moving, "ETHUSDT") && has(&frozen, "ETHUSDT"),
         "the card stays"
     );
-    let header = super::crosshair::readout_for_header(&chart.ctx, 1).expect("the frozen bar");
+    let (items, _) = super::values_line_tests::line(&mut chart);
+    let names = super::values_line_tests::names(&items);
     for label in ["O", "C", "Vol"] {
         assert!(
-            header.items.iter().any(|(name, _)| name == label),
-            "{label} stays in the header: {:?}",
-            header.items
+            names.iter().any(|name| name == label),
+            "{label} stays in the values line: {names:?}"
         );
     }
     assert!(

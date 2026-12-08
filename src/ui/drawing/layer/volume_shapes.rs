@@ -174,7 +174,7 @@ fn vwap(
     screen.handles = vertex_handles(&[at]);
     // A VWAP runs from its anchor to the newest bar.
     let newest = bars.len().saturating_sub(1) as f64;
-    let end = proj.x_at_index(newest) + proj.width_at(newest) / 2.0;
+    let end = proj.x_at_index(newest) + proj.slot_width / 2.0;
     if reaches(proj, at.x, end) {
         if series.is_empty() && first < bars.len() {
             screen.labels.push(note_above(at, tr!("No volume data")));

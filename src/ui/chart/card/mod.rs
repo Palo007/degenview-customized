@@ -1043,9 +1043,9 @@ impl ChartCard {
             .filter_map(|line| {
                 self.series_points(line)
                     .last()
-                    .map(|candle| (line.label.as_str(), candle.close))
+                    .map(|candle| (line, candle))
             })
-            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .max_by(|a, b| a.1.close.total_cmp(&b.1.close))
     }
 
     /// A prediction market's chance for the values line, as the header's price row said it:

@@ -1,10 +1,10 @@
 use super::canvas_tests::{Harness, wait_for_run};
 use super::snapshot_tests::{input, settled};
 use super::*;
-use crate::model::{BuiltIn, IndicatorKey};
+use crate::model::BuiltIn;
 use crate::model::chart::canvas::ChartCanvas;
 use crate::model::chart::context::Target;
-use crate::ui::chart::indicator_action::Action;
+use crate::ui::chart::indicator_action::{Action, Kind};
 use eframe::egui::{Pos2, Shape, Vec2};
 
 const PANE: &str = "//@version=6\nindicator(\"Oscillator\", shorttitle = \"Osc\")\n\
@@ -88,7 +88,7 @@ fn a_click_selects_and_a_second_one_asks_for_the_settings() {
     let first = tap(&mut harness, name);
     assert_eq!(
         first.overlay_action,
-        Some(Action::Select(IndicatorKey::BuiltIn(BuiltIn::Ema)))
+        Some(Action::Select(Kind::BuiltIn(BuiltIn::Ema)))
     );
     assert!(!first.clicked, "the chart under the row is not clicked");
     harness.tap = true;

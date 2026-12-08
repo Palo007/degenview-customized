@@ -15,7 +15,7 @@ pub enum Action {
     AddScript(Arc<LocalScript>),
     /// Apply an indicator bundled with the app to the chart, after the ones already there.
     AddBundled(&'static BundledIndicator),
-    ToggleVisible(IndicatorKey),
+    ToggleVisible(Kind),
     /// Open the Volume indicator's settings (bar colours, moving average).
     ConfigureVolume,
     Remove(BuiltIn),
@@ -36,7 +36,7 @@ pub enum Action {
     /// Open the Pine logs pane on a script.
     OpenPineLogs(u64),
     /// Select an indicator: a script then shows its points on the chart.
-    Select(IndicatorKey),
+    Select(Kind),
     OpenIndicatorSettings,
     /// Open (or put away) a compared market's settings popover, pointing at its row `Rect` on
     /// the chart's overlay card.

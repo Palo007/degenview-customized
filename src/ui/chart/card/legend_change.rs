@@ -50,7 +50,7 @@ impl BarChange {
 
 #[cfg(test)]
 mod tests {
-    use super::super::canvas_tests::{Harness, SIZE};
+    use super::super::canvas_tests::{Harness, SIZE, wait_for_run};
     use super::*;
     use crate::model::ChartCanvas;
 
@@ -139,7 +139,7 @@ mod tests {
 
     fn drawn(harness: &mut Harness) -> BarChange {
         harness.draw();
-        harness.card.bar_change.expect("a change")
+        harness.card.bar_change.get().expect("a change")
     }
 
     #[test]

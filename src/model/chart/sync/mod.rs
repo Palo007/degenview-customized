@@ -358,7 +358,7 @@ impl<'a> TimeAxis<'a> {
     fn date_of(&self, open: i64) -> i64 {
         let mut day = open.saturating_add(STAMP_TO_DATE_MS).div_euclid(DAY_MS);
         match self.calendar.map(|calendar| calendar.grid) {
-            Some(Grid::UsEquities) => {
+            Some(Grid::UsEquities | Grid::CboeFull) => {
                 while !session::is_trading_day(day) {
                     day += 1;
                 }
@@ -404,7 +404,7 @@ impl<'a> TimeAxis<'a> {
                 until: Grid::Utc.next_bucket_start_ms(timeframe, date),
                 dated: true,
                 opens: match self.calendar.map(|calendar| calendar.grid) {
-                    Some(Grid::UsEquities) => session::open_ms(day),
+                    Some(Grid::UsEquities | Grid::CboeFull) => session::open_ms(day),
                     Some(Grid::Forex) => forex::day_open_ms(day),
                     Some(Grid::Utc) | None => from,
                 },

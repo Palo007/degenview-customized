@@ -197,7 +197,7 @@ impl Overlays for LiveOverlays<'_> {
             && self.card.setup.pick.is_none()
             && !self.response.dragged();
         let live = legend_ui::Live {
-            selected: self.card.selected_indicator(),
+            selected: self.card.selected_indicator().and_then(|kind| kind.key()),
             open: self.card.configuring,
             interactive,
         };

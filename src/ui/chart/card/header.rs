@@ -74,6 +74,7 @@ impl ChartCard {
         // something, and the percent alone where it does not or the room is too tight.
         let change = self
             .bar_change
+            .get()
             .filter(|_| self.appearance.canvas.status_line.bar_change);
         let priced = !source.is_prediction_market() && source != DataSource::CoinMarketCap;
         let texts = |change: BarChange| {
@@ -157,6 +158,32 @@ impl ChartCard {
                             name_width + ui.spacing().item_spacing.x + context_width
                                 <= title_max_width
                         });
+                        // The bar's change follows the title where the row holds all of it, and
+                        // else wraps under it, as TradingView's legend does.
+                        let before_change = name_width
+                            + if context.is_some() {
+                                ui.spacing().item_spacing.x + context_width
+                            } else {
+                                0.0
+                            };
+                        if let Some(change) = change
+                            && let Some(text) = texts(change).into_iter().next()
+                        {
+                            let text_width = ui
+                                .painter()
+                                .layout_no_wrap(
+                                    text.clone(),
+                                    egui::FontId::proportional(12.0),
+                                    change.color,
+                                )
+                                .size()
+                                .x;
+                            if before_change + ui.spacing().item_spacing.x + text_width
+                                <= title_max_width
+                            {
+                                inline_change = Some((text, change.color));
+                            }
+                        }
                         let name_max_width = match context {
                             Some(_) => name_width + 4.0,
                             None => title_max_width,

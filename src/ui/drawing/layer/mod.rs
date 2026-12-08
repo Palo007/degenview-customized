@@ -322,6 +322,7 @@ impl<'a> DrawingFrame<'a> {
 }
 
 /// Anchor <-> screen mapping for the current frame.
+#[cfg_attr(test, derive(Clone))]
 pub(in crate::ui) struct Projection<'a> {
     pub plot: Rect,
     /// Where what the chart paints over the plot's top ends (the header and the values line

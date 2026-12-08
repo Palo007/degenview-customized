@@ -233,6 +233,7 @@ pub fn duration(secs: i64) -> String {
 /// anchored in the future or before the first bar still has a position. A series
 /// whose bars follow no clock (a price-based chart) extrapolates at the average
 /// interval.
+#[derive(Clone)]
 pub struct TimeIndex<'a> {
     candles: &'a [Kline],
     interval: f64,
