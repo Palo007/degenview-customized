@@ -73,9 +73,8 @@ mod tests {
             assert_eq!(plan.base(), Timeframe::MINUTE_1, "{length}");
             assert_ne!(share.plan(length).unwrap().base(), Timeframe::MINUTE_1);
         }
-        for length in [Timeframe::DAY_1, Timeframe::WEEK_1] {
-            assert_eq!(contract.plan(length), share.plan(length), "{length}");
-        }
+        // The fork's Yahoo serves weeks itself, a contract folds them from days.
+        assert_eq!(contract.plan(Timeframe::DAY_1), share.plan(Timeframe::DAY_1));
     }
 
     /// A market on its source's hours is made as its source's are.

@@ -123,7 +123,7 @@ pub fn subtitle(item: &WatchlistInstrument) -> String {
     if item.card.is_some() {
         return item.label.clone();
     }
-    let source = item.instrument.source.display_name();
+    let source = item.instrument.source.name_beside(&item.instrument.symbol);
     // A prediction market's label is the provider's opaque token (rows saved before it was
     // dropped still carry it), so only the provider names the row.
     if item.instrument.source.is_prediction_market()
@@ -422,7 +422,10 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                 let color = direction_color(direction, ui.visuals().weak_text_color());
                 (percent, color.gamma_multiply(alpha))
             }
-                        WatchlistColumn::Exchange => (item.instrument.source.display_name().to_owned(), weak),
+            WatchlistColumn::Exchange => {
+                let venue = item.instrument.source.name_beside(&item.instrument.symbol);
+                (venue.to_owned(), weak)
+            }
             WatchlistColumn::Status => {
                 let freshness = quote.map_or(watchlist::quote::Freshness::Unavailable, |quote| {
                     quote.freshness

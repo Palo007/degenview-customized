@@ -179,7 +179,7 @@ pub fn paint_header(
         painter,
         &format!(
             "{} · {}",
-            labels::chart_feed(chart.source(), chart.timeframe()).to_uppercase(),
+            labels::chart_feed(chart.source(), chart.symbol(), chart.timeframe()).to_uppercase(),
             chart.timeframe().label()
         ),
         (height * SUBLINE_SHARE).max(9.0),

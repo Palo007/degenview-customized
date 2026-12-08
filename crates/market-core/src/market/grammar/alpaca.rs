@@ -1,6 +1,8 @@
-//! Alpaca's ids are stock tickers, `AAPL`, filed and requested in capitals.
+//! Alpaca's ids are stock tickers, `AAPL`, and option contracts as `AAPL261218C00200000`, filed
+//! and requested in capitals.
 
 use super::SymbolGrammar;
+use crate::market::option;
 
 pub struct Grammar;
 
@@ -11,7 +13,7 @@ impl SymbolGrammar for Grammar {
 
     /// An option is shown with the logo of what it is on.
     fn multiple_of(&self, id: &str) -> Option<String> {
-        crate::market::option::parse(id).map(|contract| contract.root)
+        option::parse(id).map(|contract| contract.root)
     }
 
     fn base_asset(&self, symbol: &str) -> String {

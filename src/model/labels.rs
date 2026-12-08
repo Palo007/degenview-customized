@@ -54,10 +54,10 @@ pub fn timeframe_description(timeframe: Timeframe) -> String {
 /// How a chart of `timeframe` names where its bars come from: the market's exchange and, where
 /// the data is not the exchange's own, what it is. The crypto market caps are CoinMarketCap's
 /// website data, which it does not document.
-pub fn chart_feed(source: DataSource, timeframe: Timeframe) -> &'static str {
+pub fn chart_feed(source: DataSource, symbol: &str, timeframe: Timeframe) -> &'static str {
     match source {
         DataSource::CryptoCap => tr!("CoinMarketCap website data (unofficial)"),
-        _ => source.chart_feed_label(timeframe),
+        _ => source.chart_feed_label(symbol, timeframe),
     }
 }
 
@@ -141,18 +141,18 @@ mod tests {
     fn a_charts_feed_is_named_by_its_exchange_and_the_market_caps_say_their_data_is_unofficial() {
         for timeframe in [Timeframe::MINUTE_5, Timeframe::DAY_1] {
             assert_eq!(
-                chart_feed(DataSource::CryptoCap, timeframe),
+                chart_feed(DataSource::CryptoCap, "AAPL", timeframe),
                 "CoinMarketCap website data (unofficial)"
             );
-            assert_eq!(chart_feed(DataSource::Binance, timeframe), "Binance");
+            assert_eq!(chart_feed(DataSource::Binance, "AAPL", timeframe), "Binance");
         }
         assert_eq!(
-            chart_feed(DataSource::Alpaca, Timeframe::DAY_1),
+            chart_feed(DataSource::Alpaca, "AAPL", Timeframe::DAY_1),
             "Alpaca (SIP · 15 min delay on Basic)"
         );
         with_locale(Locale::PSEUDO, || {
             assert_ne!(
-                chart_feed(DataSource::CryptoCap, Timeframe::HOUR_1),
+                chart_feed(DataSource::CryptoCap, "AAPL", Timeframe::HOUR_1),
                 "CoinMarketCap website data (unofficial)"
             );
         });
