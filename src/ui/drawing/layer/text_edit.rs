@@ -634,7 +634,9 @@ fn edited_drawing(
         .drawings
         .iter()
         .find(|drawing| drawing.id() == editing.id)
-        .filter(|drawing| !drawing.locked() && frame.shows(drawing) && drawing.pane() == surface.as_ref())
+        .filter(|drawing| {
+            !drawing.locked() && frame.shows(drawing) && drawing.pane() == surface.as_ref()
+        })
         .cloned();
     match stored {
         Some(drawing) => Some((drawing, true)),
