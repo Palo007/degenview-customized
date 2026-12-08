@@ -172,13 +172,15 @@ impl PortfolioAsset {
 }
 
 /// Whether a portfolio can hold the market `symbol` names on `source`: a perpetual is a contract,
-/// an index a number, and a future or a currency pair a rate to trade, none an asset to own. A source with no tradable price (a formula's arithmetic, a
+/// an index a number, a future or a currency pair a rate to trade and an option a right on a hundred
+/// shares that expires, none an asset to own. A source with no tradable price (a formula's arithmetic, a
 /// whole market's cap) names nothing to own either.
 pub fn holdable(source: DataSource, symbol: &str) -> bool {
     source.has_tradable_price()
         && InstrumentId::new(source, symbol).market() == Market::Spot
         && source.index(symbol).is_none()
         && source.contract(symbol).is_none()
+        && source.option(symbol).is_none()
 }
 
 /// How a portfolio sorts its holdings table.
@@ -440,6 +442,12 @@ mod tests {
         for formula in ["BINANCE:SHIBUSDT/BINANCE:BTCUSDT", "BINANCE:BTCUSDT-48796"] {
             assert!(!holdable(DataSource::Formula, formula), "{formula}");
         }
+    }
+
+    #[test]
+    fn an_option_is_not_an_asset_a_portfolio_holds() {
+        assert!(holdable(DataSource::Yahoo, "AAPL"));
+        assert!(!holdable(DataSource::Yahoo, "AAPL261218C00200000"));
     }
 
     #[test]
