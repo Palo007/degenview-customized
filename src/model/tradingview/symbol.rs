@@ -191,6 +191,29 @@ mod tests {
     }
 
     #[test]
+    fn a_kucoin_pair_is_read_at_every_quote_kucoin_trades() {
+        for (tv, name) in [
+            ("KUCOIN:BTCUSDT", "BTC-USDT"),
+            ("KUCOIN:ETHUSDC", "ETH-USDC"),
+            ("KUCOIN:BTCUSD1", "BTC-USD1"),
+            ("KUCOIN:BTCUSDG", "BTC-USDG"),
+            ("KUCOIN:SHIBDOGE", "SHIB-DOGE"),
+            ("KUCOIN:KCSBTC", "KCS-BTC"),
+            ("KUCOIN:KCSETH", "KCS-ETH"),
+            ("KUCOIN:XRPKCS", "XRP-KCS"),
+            ("KUCOIN:BTCEUR", "BTC-EUR"),
+            ("KUCOIN:WINTRX", "WIN-TRX"),
+        ] {
+            assert_eq!(
+                native_name(&symbol(tv)),
+                Some((DataSource::KuCoin, name.to_owned())),
+                "{tv}"
+            );
+        }
+        // Not traded on KuCoin, but still a pair to look for elsewhere.
+        assert_eq!(symbol("KUCOIN:BTCUSD").pair(), Some(("BTC", "USD")));
+    }
+
     #[test]
     fn the_crypto_market_caps_are_served_under_tradingviews_exchange_for_them() {
         for (tv, name) in [
