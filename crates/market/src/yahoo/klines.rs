@@ -720,16 +720,15 @@ mod tests {
                 .volume,
             500.0
         );
-        // Other hours, so not listed; and a listed symbol that is not what the list says.
-        for (symbol, kind) in [("^TNX", "INDEX"), ("^GSPC", "EQUITY")] {
-            assert_eq!(
-                parse_bars(&body(symbol, kind), Timeframe::DAY_1, i64::MAX)
-                    .unwrap_err()
-                    .kind,
-                ErrorKind::UnknownSymbol,
-                "{symbol} {kind}"
-            );
-        }
+        // An index the lists do not know is charted as Yahoo sends it (fork behaviour, owner R1);
+        // a listed symbol that is not what the list says is refused.
+        assert!(parse_bars(&body("^TNX", "INDEX"), Timeframe::DAY_1, i64::MAX).is_ok());
+        assert_eq!(
+            parse_bars(&body("^GSPC", "EQUITY"), Timeframe::DAY_1, i64::MAX)
+                .unwrap_err()
+                .kind,
+            ErrorKind::UnknownSymbol
+        );
     }
 
     /// A chart answer for `symbol`, a market of `kind` priced in `currency`, one bar to a stamp.
@@ -775,9 +774,10 @@ mod tests {
             bars("EURUSD=X", "CURRENCY", "USD").expect("euro")[0].volume,
             0.0
         );
-        // Not listed, or not what the list says it is.
+        // Not listed: charted as Yahoo sends it (fork behaviour, owner R1).
+        assert!(bars("ES=F", "FUTURE", "USD").is_ok());
+        // Not what the list says it is.
         for (symbol, kind, currency) in [
-            ("ES=F", "FUTURE", "USD"),
             ("GC=F", "EQUITY", "USD"),
             ("GC=F", "FUTURE", "JPY"),
             ("EURUSD=X", "CURRENCY", "JPY"),

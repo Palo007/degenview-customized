@@ -47,7 +47,8 @@ pub struct Emblem {
 }
 
 /// Chemical symbols of the metals, by the code they are quoted under.
-const METALS: [(&str, &str); 9] = [
+const METALS: [(&str, &str); 10] = [
+    ("COPPER", "Cu"),
     ("XAG", "Ag"),
     ("XAL", "Al"),
     ("XAU", "Au"),

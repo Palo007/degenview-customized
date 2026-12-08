@@ -289,12 +289,15 @@ fn lines_follow_any_timeframe() {
 #[test]
 fn tradingview_and_yahoo_fold_to_what_they_lack() {
     assert_eq!(DataSource::TradingView.natives().len(), 9);
-    assert_eq!(DataSource::Yahoo.natives().len(), 8);
+    assert_eq!(DataSource::Yahoo.natives().len(), 7);
     for source in [DataSource::TradingView, DataSource::Yahoo] {
         for text in TABLE {
             assert!(source.serves(tf(text)), "{source:?} {text}");
         }
-        assert!(source.plan(tf("1h")).unwrap().is_native());
+        assert_eq!(
+            source.plan(tf("1h")).unwrap().is_native(),
+            source == DataSource::TradingView
+        );
         assert!(source.history_outlasts_a_page(tf("1D")));
     }
     assert!(DataSource::TradingView.plan(tf("4h")).unwrap().is_native());

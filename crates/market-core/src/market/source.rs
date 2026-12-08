@@ -523,7 +523,7 @@ mod tests {
     #[test]
     fn every_source_is_listed_once_and_starts_enabled() {
         let unique: std::collections::HashSet<_> = DataSource::ALL.into_iter().collect();
-        assert_eq!(unique.len(), 21);
+        assert_eq!(unique.len(), 22);
         assert!(DataSource::ALL.into_iter().all(DataSource::is_enabled));
         assert!(DataSource::disabled().is_empty());
     }
@@ -572,7 +572,7 @@ mod tests {
         DataSource::set_disabled(&[DataSource::Yahoo]);
         assert_eq!(DataSource::disabled(), [DataSource::Yahoo]);
         DataSource::set_disabled(&DataSource::ALL);
-        assert_eq!(DataSource::disabled().len(), 21);
+        assert_eq!(DataSource::disabled().len(), 22);
     }
     #[test]
     fn forex_markets_say_the_places_they_are_quoted_in() {

@@ -282,13 +282,13 @@ const TRADINGVIEW: [Timeframe; 9] = [
     Timeframe::MONTH_1,
 ];
 
-/// Yahoo Finance's chart intervals: 1m, 5m, 15m, 30m, 60m, 1d, 1wk and 1mo.
-const YAHOO: [Timeframe; 8] = [
+/// Yahoo Finance's chart intervals: 1m, 5m, 15m, 30m, 1d, 1wk and 1mo. Its 60m bars are not
+/// asked for: hours fold from half hours, which a session opening at 09:30 cuts the same.
+const YAHOO: [Timeframe; 7] = [
     minutes(1),
     minutes(5),
     minutes(15),
     minutes(30),
-    hours(1),
     Timeframe::DAY_1,
     Timeframe::WEEK_1,
     Timeframe::MONTH_1,
@@ -430,7 +430,9 @@ impl DataSource {
     /// Whether `symbol` has a pre and post market beside its regular session. An index is only
     /// calculated in the session.
     pub fn has_extended_hours(self, symbol: &str) -> bool {
-        self.grid() == Grid::UsEquities && self.index(symbol).is_none()
+        self.grid() == Grid::UsEquities
+            && self.index(symbol).is_none()
+            && self.contract(symbol).is_none()
     }
 
     /// The grid the opening times of the bars of `symbol` can be counted on past the data held.
