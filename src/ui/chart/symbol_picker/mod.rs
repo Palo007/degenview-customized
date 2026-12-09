@@ -635,6 +635,7 @@ impl SymbolPicker {
             }
             Scope::All
             | Scope::Stocks
+            | Scope::Etfs
             | Scope::Indices
             | Scope::Crypto
             | Scope::Forex

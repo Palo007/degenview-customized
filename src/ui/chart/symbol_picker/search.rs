@@ -84,7 +84,10 @@ pub fn opens_as_market(source: DataSource) -> bool {
 pub enum Scope {
     /// Crypto, stocks and forex together.
     All,
+    /// The shares of US companies; the funds are on their own tab.
     Stocks,
+    /// The exchange-traded funds of Alpaca and Yahoo (`SearchResult::etf`).
+    Etfs,
     /// Stock market indices: Yahoo's, biquote's, and Oanda's and Tiingo's CFDs on them; and the
     /// crypto market caps and dominances.
     Indices,
@@ -103,9 +106,10 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub const TABS: [Self; 9] = [
+    pub const TABS: [Self; 10] = [
         Self::All,
         Self::Stocks,
+        Self::Etfs,
         Self::Indices,
         Self::Crypto,
         Self::Forex,
@@ -119,6 +123,7 @@ impl Scope {
         match self {
             Self::All => tr!("All"),
             Self::Stocks => tr!("Stocks"),
+            Self::Etfs => tr!("ETFs"),
             Self::Indices => tr!("Indices"),
             Self::Crypto => tr!("Crypto"),
             Self::Forex => tr!("Forex"),
@@ -137,11 +142,14 @@ impl Scope {
     fn lists(self, source: DataSource) -> bool {
         // biquote lists every kind of market; [`Self::shows`] sorts them.
         if source == DataSource::Biquote {
-            return !matches!(self, Self::Predictions | Self::Dashboards | Self::Futures);
+            return !matches!(
+                self,
+                Self::Etfs | Self::Futures | Self::Predictions | Self::Dashboards
+            );
         }
         match self {
             Self::All | Self::Watchlists => opens_as_market(source),
-            Self::Stocks => source.is_stock_source(),
+            Self::Stocks | Self::Etfs => source.is_stock_source(),
             Self::Indices => {
                 source == DataSource::Yahoo || source.is_forex() || source == DataSource::CryptoCap
             }
@@ -190,7 +198,7 @@ impl Scope {
                     Self::Indices => class == Class::Index,
                     Self::Crypto => class == Class::Crypto,
                     Self::Forex => class == Class::Forex,
-                    Self::Futures | Self::Predictions | Self::Dashboards => false,
+                    Self::Etfs | Self::Futures | Self::Predictions | Self::Dashboards => false,
                 };
         }
         self.includes(result.source)
@@ -199,6 +207,12 @@ impl Scope {
                 Self::Indices => result.source.is_index(&result.full_symbol),
                 Self::Stocks => {
                     !result.source.is_index(&result.full_symbol)
+                        && result.source.contract(&result.full_symbol).is_none()
+                        && !result.etf
+                }
+                Self::Etfs => {
+                    result.etf
+                        && !result.source.is_index(&result.full_symbol)
                         && result.source.contract(&result.full_symbol).is_none()
                 }
                 Self::Forex => {
@@ -260,6 +274,7 @@ impl Scope {
             Self::Watchlists => tr!("Filter your watchlists"),
             Self::All
             | Self::Stocks
+            | Self::Etfs
             | Self::Indices
             | Self::Crypto
             | Self::Forex
@@ -325,7 +340,14 @@ pub fn popular() -> Vec<SearchResult> {
     let stocks = well_known::STOCKS
         .iter()
         .filter(|_| DataSource::Alpaca.is_enabled())
-        .map(|stock| SearchResult::new(DataSource::Alpaca, stock.ticker, stock.ticker));
+        .chain(
+            well_known::ETFS
+                .iter()
+                .filter(|_| DataSource::Alpaca.is_enabled()),
+        )
+        .map(|stock| {
+            SearchResult::new(DataSource::Alpaca, stock.ticker, stock.ticker).fund(stock.etf)
+        });
     crypto.chain(stocks).collect()
 }
 
@@ -369,6 +391,7 @@ pub fn hit_kind(result: &SearchResult) -> &'static str {
     match result.market() {
         Market::Perpetual => tr!("Perpetual"),
         Market::Spot if is_index(result) => tr!("Index"),
+        Market::Spot if result.etf => tr!("ETF"),
         Market::Spot => match derivative::of(result.source, &result.full_symbol) {
             Some(kind) => kind.label(),
             None => match result.source.biquote_class(&result.full_symbol) {
@@ -427,6 +450,9 @@ pub fn trading_kind(result: &SearchResult) -> &'static str {
     }
     if let Some(kind) = contract_kind(result) {
         return kind;
+    }
+    if result.etf {
+        return tr!("ETF");
     }
     match result.source {
         DataSource::Binance
@@ -895,6 +921,7 @@ mod tests {
             [
                 Scope::All,
                 Scope::Stocks,
+                Scope::Etfs,
                 Scope::Indices,
                 Scope::Crypto,
                 Scope::Forex,

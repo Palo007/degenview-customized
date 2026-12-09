@@ -1,6 +1,7 @@
 //! Alpaca's asset list: every tradable US equity, and the search over it.
 
 use super::Alpaca;
+use super::funds::is_fund;
 use super::wire::ACCOUNT_STATUSES;
 use crate::catalog::search::WIDE_HITS;
 use crate::error::ProviderError;
@@ -16,6 +17,7 @@ impl SymbolSearch for Alpaca {
         // Credentials first: with none saved, a cached list must not make search seem available.
         let (key, secret) = self.keys()?;
         let assets = self.catalog.get(|| self.download_assets(&key, &secret))?;
+        let funds = self.funds();
 
         let needle = query.trim().to_uppercase();
         let results: Vec<SearchResult> = assets
@@ -35,6 +37,7 @@ impl SymbolSearch for Alpaca {
                     ),
                     asset.symbol.clone(),
                 )
+                .fund(is_fund(&funds, &asset.symbol))
             })
             .collect();
         Ok(Found::ranked(results, needle, Cut::First(WIDE_HITS)))
@@ -134,7 +137,12 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].full_symbol, "AAPL");
         venue(&rig).search_tickers("aapl").expect("hits");
-        let sent = rig.http.sent();
+        let sent: Vec<_> = rig
+            .http
+            .sent()
+            .into_iter()
+            .filter(|request| request.url.contains("/v2/assets"))
+            .collect();
         assert_eq!(sent.len(), 1);
         assert_eq!(
             sent[0].url,
@@ -159,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn its_hits_are_for_the_app_to_rank_by_the_company_and_cut_to_thirty() {
+    fn its_hits_are_for_the_app_to_rank_by_the_company_and_cut_to_thirty_of_each_kind() {
         let rig = Rig::new();
         rig.http.on(
             "/v2/assets?",

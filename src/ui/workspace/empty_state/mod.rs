@@ -337,6 +337,7 @@ mod tests {
             base: None,
             quote: None,
             names: Default::default(),
+            etf: false,
         }
     }
 
