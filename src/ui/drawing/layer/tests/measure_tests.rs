@@ -194,21 +194,22 @@ fn dragging_the_chart_takes_a_finished_measurement_off() {
 }
 
 #[test]
-fn shift_on_a_drawing_does_what_it_did() {
+fn shift_on_a_drawing_selects_on_a_click_and_measures_on_a_drag() {
     let mut rig = Rig::new();
     let id = rig.rect_with(0.0);
     rig.selected.clear();
     let before = rig.drawings.clone();
     let at = rig.body(id);
-    let _ = before;
-    // A Shift drag on a drawing does not measure: it is the drawing's, as a plain drag is.
+    // A drag over a drawing outside the selection measures and moves nothing, as on TradingView.
     rig.modifiers = Modifiers::SHIFT;
     rig.move_to(at);
     rig.press(at);
     rig.move_to(at + vec2(80.0, 30.0));
-    assert!(ends(&rig).is_none());
+    assert!(rig.layer.claims_drag());
+    assert!(ends(&rig).is_some(), "the drag measures");
     rig.release(at + vec2(80.0, 30.0));
     rig.modifiers = Modifiers::NONE;
+    assert_eq!(rig.drawings, before);
     rig.selected.clear();
     rig.settle();
     let at = rig.body(id);

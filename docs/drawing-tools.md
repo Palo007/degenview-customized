@@ -335,8 +335,8 @@ placed). The held end goes through `keep_channel_width` like any other edit.
 
 Shift and a drag of a drawing's body hold it to the axis the pointer has travelled further
 along, taken afresh every frame (`edit::held_to_axis`). Shift may be down from the press: a
-selected drawing's end or body drags then (`begin_drag`), while a drawing outside the selection
-stays the selection's and the measurement's, so a Shift-drag on it moves nothing.
+selected drawing's end or body drags then (`begin_drag`), while a Shift-drag over a drawing
+outside the selection [measures](#measuring-with-shift) and moves nothing.
 
 Measured on TradingView (web, signed in, 2026-12-09, by pointer events with Shift): the trend
 line, info line, ray, extended line, trend angle and the parallel, flat and disjoint channels
@@ -346,8 +346,44 @@ their points the same with and without Shift; a body drag under Shift moves alon
 pointer's travel from the press, and one that swings past the diagonal changes axis; with
 Shift down at the press a selected drawing drags (an end level, the body along an axis), an
 unselected one neither drags nor is selected, and a Shift-click leaves a selected one selected.
-**Not measured:** Shift on a pitchfork's handles, a regression trend's ends, and arrow and arrow marker.
+Run again in the desktop app with a real mouse and Shift key (2026-12-09): the level second
+point, the level end drag, the body axis and the unsnapped pitchfork matched. **Not measured:** Shift on a pitchfork's handles, a regression trend's ends, and arrow and arrow marker.
 
+## Measuring with Shift
+
+With the cursor in hand (Cross, Dot or Arrow), **Shift and a drag** on empty plot or over a drawing
+that is not selected, or **Shift+click on empty plot, move and click**, shows the Ruler's box and readout without arming the Ruler
+(`ui/drawing/layer/measure.rs`). Its points land where the Ruler's would, magnet included: Shift is
+the gesture here and does not turn the magnet off.
+
+It is the layer's own view state, never a `Drawing`: no command, no undo step, nothing saved,
+synced, listed by the Object tree or MCP. A picture of the chart shows it, as it shows the chart.
+
+| Input | Measurement being placed | Finished measurement |
+|---|---|---|
+| Click, with or without Shift | sets the second point | removes it; the click does nothing else |
+| Shift+click on empty plot | sets the second point | removes it and starts the next |
+| Shift+click on a drawing | sets the second point | removes it and adds the drawing to the selection |
+| Drag the plot | places the second point (no pan) | removes it and pans |
+| Drag an axis | scales as usual; it stays | the same |
+| Escape, right-click | removes it (no menu) | the same |
+| Another tool, cursor, market or timeframe | removes it | the same |
+| A press anywhere on another card of the tab (plot, axis, pane, header; any button) | removes it | the same |
+
+A click means the modifiers recorded on its button event, not the frame's last ones. A picture of the
+chart shows the measurement with **Hide all drawings** on too, as the chart does.
+
+Losing window focus drops one being placed and keeps a finished one. Over a drawing or its handles
+Shift keeps what it did (a click builds the selection, a drag is the chart's), and with a tool armed
+it still constrains. Escape is spent on the measurement, not on the selection behind it.
+
+Measured on TradingView (web, signed in, 2026-12-05): Shift+click starts it, the pointer is followed
+without Shift, the next click (Shift or not) sets the end, then a click removes it, a Shift+click
+starts the next, a drag pans and removes it, and Escape and a right-click remove it with no menu.
+**Different here:** press-drag-release with Shift finishes the measurement in one gesture; the
+TradingView article describes only the clicks. In the TradingView desktop app (2026-12-09, real
+mouse) a Shift-drag over an unselected line starts the measurement. **Not verified on
+TradingView:** the other cursors.
 ## Styles, text, templates
 
 `DrawingStyle` (`model/drawings/style.rs`) holds stroke, fill, text style, extension, middle line,
