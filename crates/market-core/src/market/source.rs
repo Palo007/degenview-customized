@@ -462,13 +462,13 @@ impl DataSource {
         matches!(self, Self::Alpaca | Self::TradingView | Self::Yahoo)
     }
 
-    /// Whether this source's markets keep the US stock session (Alpaca and Yahoo): their stocks,
-    /// ETFs and indices open and shut with New York.
+    /// Whether this source serves US stock listings (Alpaca and Yahoo). A provider may also serve
+    /// markets with another schedule, such as Yahoo's European ETF listings.
     pub fn trades_us_session(self) -> bool {
         matches!(self, Self::Alpaca | Self::Yahoo)
     }
 
-    /// Whether `symbol` is a share of a US company or fund: what has a company behind it, a logo,
+    /// Whether `symbol` is a share or fund listing: what has a company behind it, a logo,
     /// corporate events and a pre and post market, and what a portfolio can hold. An index, a
     /// future or a currency pair of the same source is none.
     pub fn is_stock(self, symbol: &str) -> bool {
@@ -483,13 +483,24 @@ impl DataSource {
     /// not listed (`^TNX`, `ES=F`). Yahoo charts these as it sends them, on the UTC clock with no
     /// session of New York (a US share class is `BRK-B`, one letter after the hyphen).
     pub fn is_other_market(self, symbol: &str) -> bool {
-        if self != Self::Yahoo || self.index(symbol).is_some() || self.contract(symbol).is_some() {
+        if self != Self::Yahoo
+            || self.index(symbol).is_some()
+            || self.contract(symbol).is_some()
+            || crate::market::yahoo_listing::currency(symbol).is_some()
+        {
             return false;
         }
         let hyphen_pair = symbol
             .rsplit_once('-')
             .is_some_and(|(_, quote)| quote.len() >= 3);
         symbol.starts_with('^') || symbol.contains(['=', '.']) || hyphen_pair
+    }
+
+    /// Whether `symbol` is a share or fund listed in the US, on the New York session: what US
+    /// company data (fundamentals, corporate events, options) exists for. A European ETF Yahoo
+    /// charts is a [`Self::is_stock`] and none of these.
+    pub fn is_us_stock(self, symbol: &str) -> bool {
+        self.is_stock(symbol) && self.market_grid(symbol).is_us_session()
     }
 
     /// Whether an order for `symbol` is of whole units: the markets of a stock source, and the
@@ -598,6 +609,11 @@ impl DataSource {
     pub fn price_currency(self, symbol: &str) -> String {
         if let Some(contract) = self.contract(symbol) {
             return contract.currency.to_owned();
+        }
+        if self == Self::Yahoo
+            && let Some(currency) = crate::market::yahoo_listing::currency(symbol)
+        {
+            return currency.to_owned();
         }
         self.quote_asset(symbol).unwrap_or_else(|| "USD".to_owned())
     }
@@ -942,6 +958,14 @@ mod tests {
         }
         // Stocks keep theirs, and the list is Yahoo's.
         assert_eq!(yahoo.market_grid("AAPL"), Grid::UsEquities);
+        assert_eq!(yahoo.market_grid("DCAM.PA"), Grid::WeekdayUtc);
+        // A fund on a European exchange is a stock, but not a US one: no fundamentals or options.
+        assert!(yahoo.is_stock("DCAM.PA") && !yahoo.is_us_stock("DCAM.PA"));
+        assert!(yahoo.is_us_stock("AAPL") && DataSource::Alpaca.is_us_stock("AAPL"));
+        assert!(!yahoo.is_us_stock("^GSPC"));
+        assert!(!yahoo.has_extended_hours("DCAM.PA"));
+        assert_eq!(yahoo.price_currency("DCAM.PA"), "EUR");
+        assert_eq!(yahoo.written_currency("DCAM.PA").as_deref(), Some("EUR"));
         assert_eq!(DataSource::Alpaca.market_grid("GC=F"), Grid::UsEquities);
         assert!(DataSource::Alpaca.contract("GC=F").is_none());
         assert!(DataSource::Oanda.contract("EURUSD=X").is_none());

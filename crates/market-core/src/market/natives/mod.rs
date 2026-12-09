@@ -454,7 +454,6 @@ impl DataSource {
     /// weekends and between sessions, outside an exchange's day.
     fn closing_rank(self, symbol: &str) -> u8 {
         let grid = self.market_grid(symbol);
-        // TODO step 2b: origin also ranks Grid::WeekdayUtc (European listings, yahoo_listing) here.
         if grid.is_us_session() {
             3
         } else if self.contract(symbol).is_some() {
@@ -470,6 +469,9 @@ impl DataSource {
     /// provider, so this is what everything outside this crate asks. Yahoo's currency pairs keep
     /// the forex grid, its futures the grid of their session, and `^VIX` hours of its own.
     pub fn market_grid(self, symbol: &str) -> Grid {
+        if self == Self::Yahoo && crate::market::yahoo_listing::currency(symbol).is_some() {
+            return Grid::WeekdayUtc;
+        }
         let (held, name) = self.hours_market(symbol);
         if held != self {
             return held.market_grid(&name);
@@ -570,6 +572,8 @@ impl DataSource {
             && self.index(symbol).is_none()
             && self.contract(symbol).is_none()
             && !self.is_other_market(symbol)
+            // A European fund keeps its own exchange's hours, which carry no pre or post market.
+            && !(self == Self::Yahoo && crate::market::yahoo_listing::currency(symbol).is_some())
     }
 
     /// The grid the opening times of the bars of `symbol` can be counted on past the data held.

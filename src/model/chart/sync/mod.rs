@@ -414,6 +414,11 @@ impl<'a> TimeAxis<'a> {
                     day += 1;
                 }
             }
+            Some(Grid::WeekdayUtc) => {
+                while !session::is_weekday(day) {
+                    day += 1;
+                }
+            }
             Some(Grid::Utc) | None => {}
         }
         day
@@ -452,7 +457,7 @@ impl<'a> TimeAxis<'a> {
                 opens: match self.calendar.map(|calendar| calendar.grid) {
                     Some(Grid::UsEquities | Grid::CboeFull) => session::open_ms(day),
                     Some(Grid::Forex | Grid::Globex | Grid::Grains) => forex::day_open_ms(day),
-                    Some(Grid::Utc) | None => from,
+                    Some(Grid::Utc | Grid::WeekdayUtc) | None => from,
                 },
             });
         }

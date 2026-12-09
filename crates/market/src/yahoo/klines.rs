@@ -357,7 +357,8 @@ impl Yahoo {
             if from < earliest_start_ms(half_hour, now) {
                 continue;
             }
-            let Ok(halves) = self.ask(symbol, half_hour, from..close, close - 1, &How::default()) else {
+            let Ok(halves) = self.ask(symbol, half_hour, from..close, close - 1, &How::default())
+            else {
                 continue;
             };
             let traded: f64 = halves
@@ -543,16 +544,19 @@ fn close_ms(timeframe: Timeframe, open_ms: i64) -> i64 {
 }
 
 /// Where Yahoo's bar stamped `stamp_ms` opens here: an intraday bar where it is stamped, a day's at
-/// the UTC midnight of its trading date. Yahoo stamps a stock's day at the session's open, 09:30 New
-/// York; a future's at midnight New York of the date, 09:30 on a short day; and a currency pair's at
-/// midnight UTC, which is its trading day's (it opens at 17:00 New York the evening before).
+/// the UTC midnight of its trading date. Yahoo stamps a US stock's day at the session's open, 09:30
+/// New York; a European listing's at its local midnight; a future's at midnight New York of the
+/// date, 09:30 on a short day; and a currency pair's at midnight UTC, which is its trading date.
 ///
 /// While a session trades, Yahoo ends an intraday answer with the price now, stamped at the moment
 /// it was read (not on a bar's boundary) with no volume. It is the forming bar's only figure, so it
 /// is put in the bar it falls in, and the next answer's finished bar takes its place.
-fn open_ms(timeframe: Timeframe, grid: Grid, stamp_ms: i64) -> i64 {
+fn open_ms(timeframe: Timeframe, grid: Grid, symbol: &str, stamp_ms: i64) -> i64 {
     if timeframe.is_intraday() {
         stamp_ms - stamp_ms.rem_euclid(timeframe.nominal_ms())
+    } else if grid == Grid::WeekdayUtc {
+        degenview_market_core::market::yahoo_listing::day_open_ms(symbol, stamp_ms)
+            .unwrap_or(stamp_ms)
     } else if grid.is_forex_day() {
         grid.dated_ms(stamp_ms)
     } else {
@@ -674,10 +678,10 @@ fn parse_chart(
         ) else {
             continue;
         };
-        let opened = if other && !length.is_intraday() {
+        let opened = if other && !length.is_intraday() && grid != Grid::WeekdayUtc {
             (stamp * 1000 + offset_ms).div_euclid(DAY_MS) * DAY_MS
         } else {
-            open_ms(length, grid, stamp * 1000)
+            open_ms(length, grid, symbol, stamp * 1000)
         };
         let price = |value: f64| if other { value } else { price(symbol, value) };
         if opened > until {
@@ -748,6 +752,17 @@ mod tests {
         assert_eq!(bars[2].open_time, 1_794_528_000_000);
         assert_eq!(bars[0].open_time % DAY_MS, 0);
         assert_eq!(bars[0].close_time, bars[0].open_time + DAY_MS - 1);
+    }
+
+    #[test]
+    fn a_paris_etf_daily_bar_uses_its_local_trading_date() {
+        let body = r#"{"chart":{"result":[{"meta":{"symbol":"DCAM.PA","currency":"EUR",
+        "exchangeName":"PAR","instrumentType":"ETF","dataGranularity":"1d"},
+        "timestamp":[1767567600],"indicators":{"quote":[{"open":[10.0],"high":[11.0],
+        "low":[9.0],"close":[10.5],"volume":[1000]}]}}],"error":null}}"#;
+        let bars = parse_bars(body, Timeframe::DAY_1, i64::MAX).expect("bars");
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].open_time, 1_767_571_200_000);
     }
 
     #[test]

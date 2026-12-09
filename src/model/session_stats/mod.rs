@@ -367,6 +367,9 @@ pub enum MarketHours {
     /// A future or a currency pair: the trading day that rolls over at 17:00 New York, over a
     /// week that runs from Sunday evening to Friday evening.
     TradingDay,
+    /// A European fund: the trading date of its exchange, which for a session from 09:00 to 17:30
+    /// Central European time is the UTC date.
+    ExchangeDays,
 }
 
 impl MarketHours {
@@ -387,6 +390,10 @@ impl MarketHours {
         let symbol = &*symbol;
         if source.contract(symbol).is_some() {
             Self::TradingDay
+        } else if source == degenview_market_core::DataSource::Yahoo
+            && degenview_market_core::market::yahoo_listing::currency(symbol).is_some()
+        {
+            Self::ExchangeDays
         } else {
             Self::for_source(source)
         }
@@ -399,6 +406,7 @@ impl MarketHours {
             Self::Continuous => "UTC days",
             Self::UsStock => "US regular hours",
             Self::TradingDay => "trading days",
+            Self::ExchangeDays => "exchange days",
         }
     }
 
@@ -408,6 +416,7 @@ impl MarketHours {
             Self::Continuous => tr!("UTC days"),
             Self::UsStock => tr!("US regular hours"),
             Self::TradingDay => tr!("Trading days"),
+            Self::ExchangeDays => tr!("Exchange days"),
         }
     }
 }

@@ -8,7 +8,9 @@
 
 use super::Yahoo;
 use super::auth::Auth;
-use super::wire::{LIST_STATUSES, SEARCH_URL, exchange_name, is_symbol, is_us_stock, json};
+use super::wire::{
+    LIST_STATUSES, SEARCH_URL, exchange_name, is_international_etf, is_symbol, is_us_stock, json,
+};
 use crate::error::ProviderError;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, StockListing, SymbolSearch};
 use degenview_market_core::DataSource;
@@ -73,8 +75,8 @@ impl Yahoo {
             .then(|| SearchResult::new(DataSource::Yahoo, symbol.clone(), symbol)))
     }
 
-    /// What Yahoo lists `ticker` as, for a chart's header: the company and the exchange as
-    /// TradingView names it. `None` for a ticker that is no US stock or ETF it lists.
+    /// What Yahoo lists `ticker` as, for a chart's header: the company and, for US listings, the
+    /// exchange as TradingView names it. `None` for a ticker outside the US stocks and supported ETFs it lists.
     pub fn stock_listing(&self, ticker: &str) -> Result<Option<StockListing>, ProviderError> {
         let ticker = ticker.trim();
         if !is_symbol(ticker) {
@@ -125,9 +127,11 @@ fn parse_listing(body: &str, ticker: &str) -> Result<Option<StockListing>, Provi
         .ok_or_else(|| ProviderError::malformed(DataSource::Yahoo, "no quotes"))?;
     Ok(quotes.iter().find_map(|quote| {
         let text = |name: &str| quote.get(name).and_then(Value::as_str).map(str::trim);
-        if !text("symbol")?.eq_ignore_ascii_case(ticker)
-            || !is_us_stock(text("exchange"), text("quoteType"), Some("USD"))
-        {
+        if !text("symbol")?.eq_ignore_ascii_case(ticker) {
+            return None;
+        }
+        let us_listing = is_us_stock(text("exchange"), text("quoteType"), Some("USD"));
+        if !us_listing && !is_international_etf(ticker, text("quoteType"), text("currency")) {
             return None;
         }
         let name = text("longname")
@@ -135,7 +139,9 @@ fn parse_listing(body: &str, ticker: &str) -> Result<Option<StockListing>, Provi
             .filter(|name| !name.is_empty())?;
         Some(StockListing {
             company: company_name(name),
-            exchange: text("exchange").map(|code| exchange_name(code).to_owned()),
+            exchange: us_listing
+                .then(|| text("exchange").map(|code| exchange_name(code).to_owned()))
+                .flatten(),
         })
     }))
 }
@@ -188,6 +194,17 @@ mod tests {
             ]
         );
         assert!(hits.iter().all(|hit| hit.source == DataSource::Yahoo));
+    }
+
+    #[test]
+    fn a_recognized_foreign_etf_is_a_search_hit_beside_a_foreign_share() {
+        let body = r#"{"quotes":[
+            {"symbol":"DCAM.PA","shortname":"Ducalion Capital Acquisition","quoteType":"ETF","exchange":"PAR","currency":"EUR"},
+            {"symbol":"VOD.L","shortname":"Vodafone Group","quoteType":"EQUITY","exchange":"LSE","currency":"GBP"}]}"#;
+        let hits = parse_hits(body).expect("hits");
+        // The fork shows every hit.
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].full_symbol, "DCAM.PA");
     }
 
     #[test]
@@ -311,5 +328,13 @@ mod tests {
         // A London listing and an unknown ticker are no listing.
         assert_eq!(parse_listing(SEARCH, "APC.DE").expect("answer"), None);
         assert_eq!(parse_listing(SEARCH, "NOPE").expect("answer"), None);
+
+        let paris = r#"{"quotes":[{"symbol":"DCAM.PA","longname":"Amundi ETF",
+        "quoteType":"ETF","exchange":"PAR","currency":"EUR"}]}"#;
+        let listing = parse_listing(paris, "DCAM.PA")
+            .expect("answer")
+            .expect("listed");
+        assert_eq!(listing.company, "Amundi ETF");
+        assert_eq!(listing.exchange, None);
     }
 }

@@ -145,7 +145,10 @@ impl Scope {
             Self::Indices => {
                 source == DataSource::Yahoo || source.is_forex() || source == DataSource::CryptoCap
             }
-            Self::Forex => matches!(source, DataSource::Oanda | DataSource::Tiingo | DataSource::Yahoo),
+            Self::Forex => matches!(
+                source,
+                DataSource::Oanda | DataSource::Tiingo | DataSource::Yahoo
+            ),
             Self::Futures => source == DataSource::Yahoo,
             // TradingView is listed for its crypto perpetuals and futures (see `keeps`).
             Self::Crypto => {
@@ -180,14 +183,15 @@ impl Scope {
     /// none among its stocks, and a forex source's currency pairs are no index.
     pub fn shows(self, result: &SearchResult) -> bool {
         if let Some(class) = result.source.biquote_class(&result.full_symbol) {
-            return result.source.is_enabled() && match self {
-                Self::All | Self::Watchlists => true,
-                Self::Stocks => class == Class::Stock,
-                Self::Indices => class == Class::Index,
-                Self::Crypto => class == Class::Crypto,
-                Self::Forex => class == Class::Forex,
-                Self::Futures | Self::Predictions | Self::Dashboards => false,
-            };
+            return result.source.is_enabled()
+                && match self {
+                    Self::All | Self::Watchlists => true,
+                    Self::Stocks => class == Class::Stock,
+                    Self::Indices => class == Class::Index,
+                    Self::Crypto => class == Class::Crypto,
+                    Self::Forex => class == Class::Forex,
+                    Self::Futures | Self::Predictions | Self::Dashboards => false,
+                };
         }
         self.includes(result.source)
             && self.keeps(result)
@@ -209,12 +213,7 @@ impl Scope {
     pub fn takes_formulas(self) -> bool {
         matches!(
             self,
-            Self::All
-                | Self::Stocks
-                | Self::Indices
-                | Self::Crypto
-                | Self::Forex
-                | Self::Futures
+            Self::All | Self::Stocks | Self::Indices | Self::Crypto | Self::Forex | Self::Futures
         )
     }
 
@@ -935,7 +934,12 @@ mod tests {
         );
         assert_eq!(
             Scope::Forex.venues(),
-            [DataSource::Tiingo, DataSource::Oanda, DataSource::Yahoo, DataSource::Biquote]
+            [
+                DataSource::Tiingo,
+                DataSource::Oanda,
+                DataSource::Yahoo,
+                DataSource::Biquote
+            ]
         );
         assert!(!Scope::Crypto.venues().contains(&DataSource::Yahoo));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
@@ -1078,13 +1082,21 @@ mod tests {
             )),
         );
         let yahoo = Some(DataSource::Yahoo);
-        let indices = search.listing(&ctx, &Lookup::of("dow", Scope::Indices, yahoo), Scope::Indices);
+        let indices = search.listing(
+            &ctx,
+            &Lookup::of("dow", Scope::Indices, yahoo),
+            Scope::Indices,
+        );
         let names: Vec<&str> = indices.results.iter().map(|r| &*r.full_symbol).collect();
         assert_eq!(names, ["^DJI"]);
         assert_eq!(indices.errors.len(), 1);
 
         // The stocks tab shows no index, so the failure is all there is to say.
-        let stocks = search.listing(&ctx, &Lookup::of("dow", Scope::Stocks, yahoo), Scope::Stocks);
+        let stocks = search.listing(
+            &ctx,
+            &Lookup::of("dow", Scope::Stocks, yahoo),
+            Scope::Stocks,
+        );
         assert!(stocks.results.is_empty());
         assert_eq!(stocks.errors.len(), 1);
     }

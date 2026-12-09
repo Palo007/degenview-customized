@@ -106,9 +106,9 @@ pub fn security(instrument: &InstrumentId) -> Option<Symbol> {
                 .any(|us| us.eq_ignore_ascii_case(exchange))
                 .then_some(ticker.trim())?
         }
-        // An exchange suffix (`VOD.L`), an index (`^GSPC`), a currency or future (`=`) or a
-        // crypto pair (`BTC-USD`) is not a US stock; a share class (`BRK-B`) is.
-        DataSource::Yahoo => DataSource::Yahoo.is_stock(symbol).then_some(symbol)?,
+        // An exchange suffix (`VOD.L`, a European ETF), an index (`^GSPC`), a currency or future
+        // (`=`) or a crypto pair (`BTC-USD`) is not a US stock; a share class (`BRK-B`) is.
+        DataSource::Yahoo => DataSource::Yahoo.is_us_stock(symbol).then_some(symbol)?,
         _ => return None,
     };
     // Named as the exchanges and SEC EDGAR name it, so Yahoo's `BRK-B` and Alpaca's `BRK.B` are
@@ -126,6 +126,9 @@ mod tests {
         assert_eq!(security(&stock).expect("security").as_str(), "BRK.B");
         let crypto = InstrumentId::new(DataSource::Binance, "BTCUSDT");
         assert_eq!(security(&crypto), None);
+        // A fund on a European exchange has no SEC or Alpaca data behind it.
+        let european = InstrumentId::new(DataSource::Yahoo, "DCAM.PA");
+        assert_eq!(security(&european), None);
     }
 
     #[test]
