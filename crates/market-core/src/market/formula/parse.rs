@@ -40,20 +40,15 @@ pub fn detect(text: &str, us_stocks: DataSource) -> Option<Result<Formula, Formu
 /// `BTC/USDT`, `kraken:btc/usd`, `SOL/BNB`, `eth-usd`, `BTC/USDT.P`: one pair or its perpetual
 /// written with a separator, which every venue reads as one market.
 fn is_pair_spelling(text: &str) -> bool {
-    // A pair after a venue is one market only where the venue starts the text: what stands before
-    // it is arithmetic.
+    let word = |part: &str| !part.is_empty() && part.chars().all(char::is_alphanumeric);
+    // A venue before the whole text. In `1/COINBASE:BTC-USD` the colon is a later symbol's.
     let name = match text.split_once(':') {
-        Some((venue, _)) if !venue.chars().all(|c| c.is_alphanumeric() || c == '_') => {
-            return false;
-        }
-        Some((_, name)) => name,
-        None => text,
-    }
-    .trim();
+        Some((prefix, name)) if word(prefix.trim()) => name.trim(),
+        _ => text,
+    };
     let Some((base, quote)) = name.split_once(['/', '-']) else {
         return false;
     };
-    let word = |part: &str| !part.is_empty() && part.chars().all(char::is_alphanumeric);
     let base = base.trim();
     let quote = perpetual::split_market(quote.trim()).0.to_uppercase();
     // `TOTAL2/BTC` divides an index, which is no pair's asset.
