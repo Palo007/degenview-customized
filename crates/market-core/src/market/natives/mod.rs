@@ -545,7 +545,8 @@ impl DataSource {
     /// Whether `symbol` has a pre and post market beside its regular session. An index is only
     /// calculated in the session.
     pub fn has_extended_hours(self, symbol: &str) -> bool {
-        self.grid() == Grid::UsEquities
+        // A formula keeps a leg's hours, and has no price of its own outside them.
+        self != Self::Formula && self.grid() == Grid::UsEquities
             && self.index(symbol).is_none()
             && self.contract(symbol).is_none()
             && !self.is_other_market(symbol)
