@@ -310,7 +310,6 @@ impl ChartWorkspace {
             for id in gone {
                 self.tools.deselect(id);
             }
-            self.layout.drawings_edited();
         }
         true
     }
