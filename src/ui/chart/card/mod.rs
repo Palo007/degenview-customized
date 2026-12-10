@@ -818,6 +818,14 @@ impl ChartCard {
         )
     }
 
+    /// How late the newest price of `symbol` is, to be marked on its chart; `None` for a market
+    /// published as it trades, and while a replay cuts the series.
+    pub fn shown_delay(&self, symbol: &str, source: DataSource) -> Option<std::time::Duration> {
+        source
+            .data_delay(symbol)
+            .filter(|_| self.series_cutoff.is_none())
+    }
+
     /// What of the extended price this chart shows: nothing while a replay cuts the series.
     pub fn shown_extended_quote(&self) -> Option<ExtendedQuote> {
         self.extended.filter(|_| self.series_cutoff.is_none())
@@ -948,8 +956,9 @@ impl ChartCard {
         &mut self,
         candles: &[Kline],
         chart_type: ChartType,
+        market: (&str, DataSource),
     ) -> Option<Arc<ConstructedSeries>> {
-        let built = self.constructed_for(candles, chart_type);
+        let built = self.constructed_for(candles, chart_type, market);
         self.constructed.clone_from(&built);
         built
     }
@@ -957,12 +966,16 @@ impl ChartCard {
     /// The bars the chart draws and its scripts and indicators read when its type builds its own
     /// (Heikin Ashi, Renko, Kagi, Line Break, Point & Figure, Range) out of `candles`; `None`
     /// when it draws the candles themselves. Built by the code the renderer uses.
-    pub fn constructed_bars(&self, candles: &[Kline], source: DataSource) -> Option<Vec<Kline>> {
+    pub fn constructed_bars(
+        &self,
+        candles: &[Kline],
+        (symbol, source): (&str, DataSource),
+    ) -> Option<Vec<Kline>> {
         if source.is_line_chart() {
             return None;
         }
         let chart_type = self.effective_chart_type(source);
-        self.constructed_for(candles, chart_type)
+        self.constructed_for(candles, chart_type, (symbol, source))
             .map(|built| built.klines.clone())
     }
 
@@ -971,9 +984,11 @@ impl ChartCard {
         &self,
         candles: &[Kline],
         chart_type: ChartType,
+        (symbol, source): (&str, DataSource),
     ) -> Option<Arc<ConstructedSeries>> {
         let construction = self.construction_of(chart_type)?;
-        let now_ms = current_time_ms();
+        // The market's own time: a late market's last candle is still filling after its close.
+        let now_ms = source.market_time_ms(symbol, current_time_ms());
         let revision = RunRevision::of(candles, None, now_ms);
         if let Some(built) = &self.constructed
             && built.construction == construction

@@ -2,7 +2,7 @@
 //! watchlist, and a missing value stays `None` so the row shows a dash, not zero.
 
 use crate::format::in_currency;
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_c};
 use crate::model::{PriceFormat, SmallPrices};
 use degenview_market_core::DataSource;
 use degenview_market_core::market::bucket::Grid;
@@ -70,6 +70,14 @@ impl Freshness {
             Self::MarketClosed => tr!("Market closed"),
             Self::Unavailable => tr!("No quote"),
             Self::Unsupported => tr!("No quotes for this market"),
+        }
+    }
+
+    /// [`Self::label`] for a market published `delay` late: its price is never called live.
+    pub fn label_for(self, delay: Option<std::time::Duration>) -> &'static str {
+        match (self, delay) {
+            (Self::Live, Some(_)) => tr_c!("watchlist status", "Delayed"),
+            _ => self.label(),
         }
     }
 
@@ -228,6 +236,17 @@ pub fn refresh_interval_secs(source: DataSource) -> u64 {
         DataSource::TradingView | DataSource::Yahoo => 20,
         DataSource::CoinGecko | DataSource::Polymarket | DataSource::Kalshi => 30,
         DataSource::CoinMarketCap => 0,
+    }
+}
+
+/// How old a price's own time may be when a price alert judges it. A current market's price is
+/// as old as its row may be; a market published late ([`DataSource::data_delay`]) sends prices
+/// that are the delay old when they are new, with a minute for its own pace (VIX quotes reached
+/// 912 seconds on a 900 second delay).
+pub fn maximum_price_age_secs((symbol, source): (&str, DataSource)) -> i64 {
+    match source.data_delay(symbol) {
+        Some(delay) => delay.as_secs() as i64 + 60,
+        None => maximum_age_secs(source),
     }
 }
 

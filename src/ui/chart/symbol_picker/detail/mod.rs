@@ -120,13 +120,7 @@ fn market(
         &describe::headline(result, &detail.names),
     );
 
-    price_line(
-        ui,
-        fit.price.min,
-        fit.price.width(),
-        result,
-        detail.quote,
-    );
+    price_line(ui, fit.price.min, fit.price.width(), result, detail.quote);
 
     listing_line(ui, fit.status, result, detail.quote);
 
@@ -394,7 +388,7 @@ fn tile_panel(ui: &mut Ui, area: Rect, tile: &Tile) {
     }
 }
 
-/// The last price and its change. Returns the height used.
+/// The last price, the "D" of a late market's, and its change. Returns the height used.
 fn price_line(
     ui: &Ui,
     at: Pos2,
@@ -426,9 +420,19 @@ fn price_line(
         theme::text_primary(),
         width,
     );
-    let price_width = price.size().x;
+    let mut price_width = price.size().x;
     let height = price.size().y;
     ui.painter().galley(at, price, theme::text_primary());
+    // By the market's id: `result.symbol` is what the list shows (`^RUT — Russell 2000`).
+    if source.data_delay(&instrument(result).symbol).is_some() {
+        let badge = kit::paint_delay_badge(
+            ui,
+            ui.painter(),
+            at.x + price_width + 6.0,
+            at.y + height / 2.0,
+        );
+        price_width = badge.right() - at.x;
+    }
     if let Some(percent) = shown.change_percent {
         let color = change_color(percent);
         let room = (width - price_width - 12.0).max(40.0);
@@ -710,6 +714,37 @@ mod tests {
         assert_eq!(labels, ["Volume", "Liquidity", "Ends", "Category"]);
         assert_eq!(rows[0].1, "$31.6M");
         assert!(stat_rows(&EventStats::default()).is_empty());
+    }
+
+    #[test]
+    fn a_late_markets_price_is_marked() {
+        use crate::ui::render_tests::Screen;
+        let quote = WatchlistQuote {
+            last: Some(2_781.89),
+            change: Some(3.19),
+            change_percent: Some(0.11),
+            ..WatchlistQuote::default()
+        };
+        let words = |symbol: &str| {
+            let hit = SearchResult {
+                symbol: format!("{symbol} — An index"),
+                full_symbol: symbol.to_owned(),
+                source: DataSource::Yahoo,
+                price: None,
+                event: None,
+                base: None,
+                quote: None,
+                names: Box::default(),
+            };
+            let mut screen = Screen::new(vec2(320.0, 60.0));
+            let output = screen.run(Vec::new(), |ui| {
+                price_line(ui, pos2(4.0, 4.0), 300.0, &hit, Some(&quote));
+            });
+            Screen::words(&output)
+        };
+        let marked = |symbol: &str| words(symbol).iter().any(|word| word == "D");
+        assert!(marked("^RUT"), "{:?}", words("^RUT"));
+        assert!(!marked("^GSPC"));
     }
 
     #[test]
