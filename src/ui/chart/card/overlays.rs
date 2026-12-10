@@ -336,7 +336,8 @@ impl ChartCard {
             .rev()
             .find_map(|candle| {
                 let value = overlay.source.value(candle);
-                (value.is_finite() && value > 0.0).then_some(value)
+                let below_zero = overlay.instrument.source.takes_values_below_zero();
+                (value.is_finite() && (value > 0.0 || below_zero)).then_some(value)
             })
     }
 
@@ -411,10 +412,26 @@ impl ChartCard {
                 match memo.get(&overlay.id) {
                     Some(held) if held.key == key => (held.values.clone(), held.ohlc.clone()),
                     _ => {
-                        let values =
-                            Arc::new(align(bars, start..end, bar_ms, shown, bar_ms, source));
-                        let ohlc = candles
-                            .then(|| Arc::new(align_ohlc(bars, start..end, bar_ms, shown, bar_ms)));
+                        let below_zero = overlay.instrument.source.takes_values_below_zero();
+                        let values = Arc::new(align(
+                            bars,
+                            start..end,
+                            bar_ms,
+                            shown,
+                            bar_ms,
+                            source,
+                            below_zero,
+                        ));
+                        let ohlc = candles.then(|| {
+                            Arc::new(align_ohlc(
+                                bars,
+                                start..end,
+                                bar_ms,
+                                shown,
+                                bar_ms,
+                                below_zero,
+                            ))
+                        });
                         memo.insert(
                             overlay.id,
                             Memo {

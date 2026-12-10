@@ -17,10 +17,10 @@ use crate::i18n::tr;
 use crate::model::chart::canvas::PaneHeights;
 use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
+use crate::model::labels;
 use crate::model::overlay::{AxisSide, OverlayId};
 use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::chart::indicator_action::Kind;
-use crate::model::labels;
 use crate::ui::chart::legend as legend_ui;
 use crate::ui::chart::time_tag;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
@@ -1431,7 +1431,9 @@ impl ChartCard {
         let wanted = |kind: Kind, region: Rect| {
             picks.selected == Some(kind)
                 || pointer.is_some_and(|point| region.contains(point))
-                || picks.removal_click.is_some_and(|point| region.contains(point))
+                || picks
+                    .removal_click
+                    .is_some_and(|point| region.contains(point))
         };
         let mut targets: Vec<Target> = Vec::new();
         let plot = picks.plot;

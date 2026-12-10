@@ -99,7 +99,7 @@ fn visible_price_move(
         return None;
     }
     let amount = last.close - first.close;
-    let percent = amount / first.close * 100.0;
+    let percent = amount / first.close.abs() * 100.0;
     (amount.is_finite() && percent.is_finite()).then_some((amount, percent))
 }
 
@@ -427,7 +427,11 @@ pub struct ChartCard {
     /// The interactive inputs of a script just added, asked for with clicks on the chart.
     input_pick: Option<script_inputs::InputPick>,
     /// The steps of the selected script's interactive inputs, compiled once per (instance, source).
-    input_handles_cache: Option<(u64, std::sync::Arc<str>, Vec<crate::pine::inputs::pick::Step>)>,
+    input_handles_cache: Option<(
+        u64,
+        std::sync::Arc<str>,
+        Vec<crate::pine::inputs::pick::Step>,
+    )>,
     /// The bars a price-based chart type constructed from the candles, kept until the candles or
     /// the construction change. Restyling never rebuilds it.
     constructed: Option<Arc<ConstructedSeries>>,
@@ -1201,9 +1205,9 @@ mod events_tests;
 mod explain_range;
 mod frame;
 mod header;
+pub(in crate::ui) mod header_buttons;
 mod indicator_pick;
 mod indicator_tags;
-pub(in crate::ui) mod header_buttons;
 mod legend;
 mod legend_change;
 mod live_overlays;

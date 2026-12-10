@@ -44,9 +44,30 @@ pub(super) const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 const SLOW_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
 const SLOW_RETRY_INTERVAL: Duration = Duration::from_secs(45);
 
-/// Whether `source` gives few requests, so that a failure is not asked again at once.
-pub(super) fn is_rationed(source: DataSource) -> bool {
-    service::is_paced(source) || source.metered_poll(None).is_some()
+/// Whether a market costs requests its provider gives few of, so that a failure is not asked
+/// again at once.
+pub(super) fn is_rationed(source: DataSource, symbol: &str) -> bool {
+    rationed_poll(source, symbol, None, SLOW_REFRESH_INTERVAL).is_some()
+}
+
+/// How long the rationed requests of one refresh take to earn, `paced` being what a request to a
+/// provider that spaces them is given; `None` where none is rationed. A formula spends one on each
+/// of its markets.
+pub(super) fn rationed_poll(
+    source: DataSource,
+    symbol: &str,
+    since_push: Option<Duration>,
+    paced: Duration,
+) -> Option<Duration> {
+    source
+        .request_sources(symbol)
+        .into_iter()
+        .filter_map(|source| {
+            source
+                .metered_poll(since_push)
+                .or_else(|| service::is_paced(source).then_some(paced))
+        })
+        .reduce(|total, next| total + next)
 }
 
 /// A replay that leaves a chart fewer bars than this has it fetch older ones.
@@ -467,7 +488,7 @@ impl Chart {
 
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
-        service::work_queue::submit_for(source, move || {
+        service::work_queue::submit_for_market(source, &self.symbol, move || {
             if !current
                 .upgrade()
                 .is_some_and(|state| state.load(Ordering::Acquire) == generation)
@@ -504,7 +525,7 @@ impl Chart {
             // A failed fetch is asked again as soon as any other, open market or not; where
             // requests are rationed it is left alone rather than spending them on retries.
             // TradingView and Yahoo answer slowly and refuse bursts: they too wait out an error.
-            let waits = is_rationed(self.source)
+            let waits = is_rationed(self.source, &self.symbol)
                 || matches!(self.source, DataSource::TradingView | DataSource::Yahoo);
             return if waits {
                 cadence.max(SLOW_RETRY_INTERVAL)
@@ -532,15 +553,14 @@ impl Chart {
     /// How often the source is asked for candles while it answers.
     fn refresh_cadence(&self) -> Duration {
         let since_push = self.live.map(|mark| mark.age());
-        match self.source.metered_poll(since_push) {
-            Some(poll) => poll,
-            None if service::is_paced(self.source)
-                || matches!(self.source, DataSource::TradingView | DataSource::Yahoo) =>
-            {
+        let slow = matches!(self.source, DataSource::TradingView | DataSource::Yahoo);
+        rationed_poll(self.source, &self.symbol, since_push, SLOW_REFRESH_INTERVAL).unwrap_or(
+            if slow {
                 SLOW_REFRESH_INTERVAL
-            }
-            None => REFRESH_INTERVAL,
-        }
+            } else {
+                REFRESH_INTERVAL
+            },
+        )
     }
 
     /// Whether the source reported that the chart's market trades round the clock.
@@ -694,7 +714,7 @@ impl Chart {
         let (source, symbol, mode) = (self.source, self.symbol.clone(), self.session);
         let repaint = ctx.clone();
         let asked = symbol.clone();
-        service::work_queue::submit_for(source, move || {
+        service::work_queue::submit_for_market(source, &symbol, move || {
             let page = service::fetch_candles_session(
                 &degenview_market::venue::candles::CandleRequest::between(
                     &degenview_market_core::VenueSymbol::new(source, &asked),

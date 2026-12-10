@@ -85,7 +85,7 @@ fn planned_drawings(bars: &[Kline]) -> Vec<Drawing> {
         serde_json::from_value(result["add_drawings_arguments"]["drawings"].clone()).unwrap();
     let specs: Vec<_> = specs.iter().map(|spec| spec.check().unwrap()).collect();
     let folder = result["add_drawings_arguments"]["folder"].as_str().unwrap();
-    plan_add_in(&[], bars, 1, &specs, Some(folder)).unwrap()
+    plan_add_in(&[], bars, false, 1, &specs, Some(folder)).unwrap()
 }
 
 /// The newest bars on the left, and room on the right for the paths the scenarios draw.

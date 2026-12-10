@@ -1,8 +1,8 @@
 //! Where the quote engine gets prices from: the venues, one batched call per source. Tests
 //! substitute a recorder for the live provider, or run the real venues on fake ports.
 
-use crate::model::watchlist::daily_change::{DailyChange, day_reference, reference_candles};
 use super::web_quotes;
+use crate::model::watchlist::daily_change::{DailyChange, day_reference, reference_candles};
 use crate::service::{wiring, work_queue};
 use degenview_market::error::ProviderError;
 use degenview_market::venue::Venue;

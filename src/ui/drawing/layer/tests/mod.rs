@@ -3041,7 +3041,7 @@ fn a_text_label_added_over_mcp_is_painted_in_its_colour() {
     };
     let mut rig = Rig::new();
     let specs = [spec(110.0, "#ef4444"), spec(90.0, "#22c55e")];
-    rig.drawings = crate::mcp::chart::data::plan_add(&[], &rig.data, 1, &specs).unwrap();
+    rig.drawings = crate::mcp::chart::data::plan_add(&[], &rig.data, false, 1, &specs).unwrap();
     let mut screen = Screen::new(vec2(1000.0, 400.0));
     let mut last = None;
     for _ in 0..4 {

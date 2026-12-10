@@ -525,7 +525,10 @@ impl ChartCard {
                 painter.layout_no_wrap("Overnight".to_owned(), style.price_font(), Color32::WHITE);
             let size = galley.size() + Vec2::new(8.0, 0.0);
             let pill = Rect::from_min_size(
-                Pos2::new(plot.right().min(tag.left() - 3.0) - size.x - 3.0, tag.center().y - half),
+                Pos2::new(
+                    plot.right().min(tag.left() - 3.0) - size.x - 3.0,
+                    tag.center().y - half,
+                ),
                 Vec2::new(size.x, 2.0 * half),
             );
             painter.rect_filled(pill, 3.0, canvas::ExtendedTint::overnight_tag());

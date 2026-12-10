@@ -27,13 +27,13 @@ use crate::mcp::session::{Answer, Choice, SessionQuestion};
 use crate::mcp::state::McpShared;
 use crate::mcp::types::AlertConditionKind;
 use crate::model::Drawing;
+use crate::model::DrawingCommand;
 use crate::model::alert::AlertId;
 use crate::model::alert::pine::{ChartKey, PineAlertSubscription};
 use crate::model::drawings::ghost::Ghost;
 use crate::model::mcp::{McpAuditEntry, McpAuditKind, McpAuditOutcome};
 use crate::model::paper::{PaperOrderChanges, PaperOrderRequest, PaperOrderType};
 use crate::model::watchlist::new_id;
-use crate::model::DrawingCommand;
 use crate::store::watchlist::WatchlistStore;
 use crate::workspace::ChartWorkspace;
 use std::sync::{Arc, Mutex};
@@ -505,9 +505,11 @@ pub fn add_drawings(
         .chart_data(chart_id)
         .ok_or_else(|| super::chart::no_chart(workspace, chart_id))?;
     let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
+    let below_zero = data.instrument.source.takes_values_below_zero();
     let planned = data::plan_add_panes(
         data.drawings,
         data.candles,
+        below_zero,
         first_id,
         specs,
         folder,
@@ -530,7 +532,8 @@ pub fn edit_drawing(
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| super::chart::no_chart(workspace, chart_id))?;
-    let planned = match data::plan_edit(data.drawings, data.candles, edit)? {
+    let below_zero = data.instrument.source.takes_values_below_zero();
+    let planned = match data::plan_edit(data.drawings, data.candles, below_zero, edit)? {
         Some(DrawingCommand::Replace { drawing, .. }) => vec![drawing],
         _ => Vec::new(),
     };

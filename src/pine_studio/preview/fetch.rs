@@ -86,8 +86,10 @@ impl PreviewState {
             && !self.candles.is_empty();
         self.inbox_tail = tail;
         self.fetched_history = Some(self.history());
-        self.inbox = Some(work_queue::start_for(
+        let ticker = market.ticker.clone();
+        self.inbox = Some(work_queue::start_for_market(
             market.source,
+            &ticker,
             Some(ctx.into()),
             move || {
                 if tail || bars <= CANDLE_LIMIT as usize {

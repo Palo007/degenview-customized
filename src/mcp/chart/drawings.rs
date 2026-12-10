@@ -442,8 +442,9 @@ pub struct AnchorArg {
     /// milliseconds. Inside the loaded candles it snaps to the start of the bar it falls in;
     /// before or after them it is kept as given, so a line can run into the future.
     pub time: TimeArg,
-    /// The price level, as a plain number above zero (in a script pane: the indicator's value,
-    /// any number). Give this or `price_from`, not both.
+    /// The price level, as a plain number: above zero, except on a formula chart, whose values
+    /// may be zero or less (in a script pane: the indicator's value, any number). Give this or
+    /// `price_from`, not both.
     pub price: Option<f64>,
     /// Take the price from the bar at `time` instead: its `open`, `high`, `low` or `close`.
     /// Needs a time inside the loaded candles. Not allowed in a script pane.
@@ -690,15 +691,10 @@ pub fn parse_time(arg: &TimeArg) -> Result<i64, McpError> {
 }
 
 impl AnchorArg {
-    /// Checks the time and the price choice; `name` ("a" or "b") only labels errors.
-    #[cfg(test)]
+    /// Checks the time and the price choice; `name` ("a" or "b") only labels errors. Whether a
+    /// price may be zero or less is the chart's to say (a script pane, or a market that goes below
+    /// zero): the placement checks it.
     pub fn check(&self, name: &str) -> Result<AnchorSpec, McpError> {
-        self.check_in(name, false)
-    }
-
-    /// [`Self::check`]; `any_value` lets a price be any finite number (a script pane's value, or
-    /// an edit whose drawing is not known yet: the placement checks it again).
-    pub fn check_in(&self, name: &str, any_value: bool) -> Result<AnchorSpec, McpError> {
         let time_ms = parse_time(&self.time).map_err(|e| match e {
             McpError::InvalidArgument(message) => invalid(format!("Point {name}: {message}")),
             other => other,
@@ -715,11 +711,9 @@ impl AnchorArg {
                 )));
             }
             (Some(price), None) => {
-                if !price.is_finite() || (price <= 0.0 && !any_value) {
-                    return Err(invalid(format!(
-                        "Point {name}: price must be a number{}",
-                        if any_value { "" } else { " above zero" }
-                    )));
+                // Whether it may be zero or less is the chart's market's to say, once known.
+                if !price.is_finite() {
+                    return Err(invalid(format!("Point {name}: price must be a number")));
                 }
                 PriceSpec::Value(price)
             }
@@ -871,7 +865,7 @@ impl NewDrawingArg {
             }
             let mut specs = Vec::with_capacity(points.len());
             for (index, point) in points.iter().enumerate() {
-                specs.push(point.check_in(&format!("points[{index}]"), in_pane)?);
+                specs.push(point.check(&format!("points[{index}]"))?);
             }
             let mut specs = specs.into_iter();
             let a = specs.next().ok_or_else(|| invalid("`points` is empty"))?;
@@ -895,9 +889,9 @@ impl NewDrawingArg {
             .a
             .as_ref()
             .ok_or_else(|| invalid(format!("{:?} needs a first point `a`", self.tool)))?
-            .check_in("a", in_pane)?;
+            .check("a")?;
         let b = match (count, &self.b) {
-            (2, Some(b)) => Some(b.check_in("b", in_pane)?),
+            (2, Some(b)) => Some(b.check("b")?),
             (2, None) => {
                 return Err(invalid(format!("{:?} needs a second point `b`", self.tool)));
             }
@@ -1022,13 +1016,13 @@ mod tests {
             ok(anchor(t(), None, Some(PriceField::Low))).unwrap().price,
             PriceSpec::Field(PriceField::Low)
         );
+        // A spread's values; whether the chart's market has them is checked on the chart.
+        assert!(ok(anchor(t(), Some(-3.0), None)).is_ok());
         // Prices a DEX token really has.
         assert!(ok(anchor(t(), Some(0.000_000_278), None)).is_ok());
         for bad in [
             anchor(t(), Some(1.0), Some(PriceField::High)),
             anchor(t(), None, None),
-            anchor(t(), Some(0.0), None),
-            anchor(t(), Some(-3.0), None),
             anchor(t(), Some(f64::NAN), None),
             anchor(t(), Some(f64::INFINITY), None),
             anchor(text("nope"), Some(1.0), None),

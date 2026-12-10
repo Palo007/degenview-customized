@@ -540,9 +540,14 @@ mod tests {
             patch: Default::default(),
             pane: None,
         };
-        let planned =
-            crate::mcp::chart::data::plan_add(data.drawings, data.candles, first_id, &[line, zone])
-                .unwrap();
+        let planned = crate::mcp::chart::data::plan_add(
+            data.drawings,
+            data.candles,
+            false,
+            first_id,
+            &[line, zone],
+        )
+        .unwrap();
         let commands: Vec<DrawingCommand> =
             planned.iter().cloned().map(DrawingCommand::Add).collect();
         workspace.apply_planned_drawings(chart_id, commands, first_id + 2);
@@ -612,7 +617,7 @@ mod tests {
         let data = workspace.chart_data(chart_id).unwrap();
         let first_id = crate::mcp::chart::data::next_free_id(data.drawings, data.next_drawing_id);
         let planned =
-            crate::mcp::chart::data::plan_add(data.drawings, data.candles, first_id, &specs)
+            crate::mcp::chart::data::plan_add(data.drawings, data.candles, false, first_id, &specs)
                 .unwrap();
         let commands = planned.iter().cloned().map(DrawingCommand::Add).collect();
         workspace.apply_planned_drawings(chart_id, commands, first_id + 4);
