@@ -22765,10 +22765,6 @@ msgstr "请检查公式中“{text}”处。"
 msgid "Formula"
 msgstr "公式"
 
-#: src/model/watchlist/text.rs
-msgid "Not a formula like BINANCE:BTCUSDT/BINANCE:ETHUSDT"
-msgstr "这不是类似 BINANCE:BTCUSDT/BINANCE:ETHUSDT 的公式"
-
 #: src/ui/chart/symbol_picker/results.rs
 msgid "Not a formula yet"
 msgstr "公式尚不完整"
@@ -22788,3 +22784,12 @@ msgstr "不支持 {prefix}。"
 #: src/ui/chart/symbol_picker/lookup.rs
 msgid "{venue} has no candles to calculate with."
 msgstr "{venue} 没有可用于计算的 K 线。"
+
+#: src/model/labels.rs
+msgid "An alert level must be above zero."
+msgstr "提醒价位必须大于零。"
+
+#: src/model/alert/draft/mod.rs
+msgid "A percentage alert needs a price above zero."
+msgstr "百分比提醒需要大于零的价格。"
+

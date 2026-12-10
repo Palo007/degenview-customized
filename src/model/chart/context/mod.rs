@@ -13,6 +13,7 @@ use crate::model::alert::{AlertId, AlertState};
 use crate::model::broker::chart::Unavailable as LiveUnavailable;
 use crate::model::chart::canvas::{ChartCanvas, StatusItem};
 use crate::model::chart::price_scale::PriceScaleMode;
+use crate::model::labels;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::pine::instance::VisualOrder;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorKey};
@@ -883,6 +884,10 @@ fn alert_item(context: &ChartContext, facts: &Facts) -> Option<Item> {
         Item::new(Command::AddAlert, label)
             .hint(Hint::CreateAlert)
             .disabled_unless(price.is_some(), no_price())
+            .disabled_unless(
+                price.is_none_or(|p| p > 0.0),
+                labels::alert_level_above_zero(),
+            )
             .disabled_unless(!facts.replay, in_replay()),
     )
 }

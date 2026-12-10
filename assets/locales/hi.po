@@ -23084,10 +23084,6 @@ msgstr "“{text}” के पास फ़ॉर्मूला जाँच�
 msgid "Formula"
 msgstr "फ़ॉर्मूला"
 
-#: src/model/watchlist/text.rs
-msgid "Not a formula like BINANCE:BTCUSDT/BINANCE:ETHUSDT"
-msgstr "यह BINANCE:BTCUSDT/BINANCE:ETHUSDT जैसा फ़ॉर्मूला नहीं है"
-
 #: src/ui/chart/symbol_picker/results.rs
 msgid "Not a formula yet"
 msgstr "अभी फ़ॉर्मूला पूरा नहीं है"
@@ -23107,3 +23103,12 @@ msgstr "{prefix} समर्थित नहीं है।"
 #: src/ui/chart/symbol_picker/lookup.rs
 msgid "{venue} has no candles to calculate with."
 msgstr "{venue} के पास गणना के लिए कैंडल नहीं हैं।"
+
+#: src/model/labels.rs
+msgid "An alert level must be above zero."
+msgstr "अलर्ट का स्तर शून्य से ऊपर होना चाहिए।"
+
+#: src/model/alert/draft/mod.rs
+msgid "A percentage alert needs a price above zero."
+msgstr "प्रतिशत अलर्ट के लिए कीमत शून्य से ऊपर होनी चाहिए।"
+

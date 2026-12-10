@@ -412,12 +412,6 @@ impl DataSource {
         self == Self::Formula
     }
 
-    /// Whether a value of zero or less is a real value here, and not a bad price: a formula can
-    /// subtract one market from a bigger one.
-    pub fn takes_values_below_zero(self) -> bool {
-        self == Self::Formula
-    }
-
     /// Whether a move from `from` to `to` has a share to write beside it: `from` has to be above
     /// zero, and where values below zero are real, `to` as well. A spread that crossed zero moved
     /// by so much, and by no percentage of where it started.

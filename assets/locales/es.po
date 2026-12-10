@@ -22972,10 +22972,6 @@ msgstr "Revisa la fórmula en «{text}»."
 msgid "Formula"
 msgstr "Fórmula"
 
-#: src/model/watchlist/text.rs
-msgid "Not a formula like BINANCE:BTCUSDT/BINANCE:ETHUSDT"
-msgstr "No es una fórmula como BINANCE:BTCUSDT/BINANCE:ETHUSDT"
-
 #: src/ui/chart/symbol_picker/results.rs
 msgid "Not a formula yet"
 msgstr "Aún no es una fórmula"
@@ -22995,3 +22991,12 @@ msgstr "{prefix} no es compatible."
 #: src/ui/chart/symbol_picker/lookup.rs
 msgid "{venue} has no candles to calculate with."
 msgstr "{venue} no tiene velas con las que calcular."
+
+#: src/model/labels.rs
+msgid "An alert level must be above zero."
+msgstr "El nivel de una alerta debe ser mayor que cero."
+
+#: src/model/alert/draft/mod.rs
+msgid "A percentage alert needs a price above zero."
+msgstr "Una alerta porcentual necesita un precio mayor que cero."
+
