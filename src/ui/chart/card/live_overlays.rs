@@ -252,6 +252,7 @@ impl Overlays for LiveOverlays<'_> {
             let projection = view.projection(
                 plot,
                 data.candles,
+                data.candles,
                 self.card.appearance.price_format(),
                 self.card
                     .bar_calendar(data.chart_type, (data.symbol, data.source)),
@@ -265,6 +266,7 @@ impl Overlays for LiveOverlays<'_> {
             let format = self.card.appearance.price_format();
             let projection = view.projection(
                 plot,
+                data.candles,
                 data.candles,
                 format,
                 self.card

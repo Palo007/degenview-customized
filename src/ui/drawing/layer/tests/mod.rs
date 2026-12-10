@@ -185,13 +185,19 @@ fn completing_a_drag_paints_the_committed_position_in_the_release_frame() {
                 currents: vec![moved.clone()],
                 part: Part::Body,
                 press: pos2(300.0, 220.0),
+                pill_origin: None,
+                surface: None,
             })),
             ..Default::default()
         };
         layer.finish_drag(None, Modifiers::NONE, &mut frame, &proj);
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(RawInput::default(), |ui| {
-            layer.paint(ui.painter(), &proj, &frame);
+            layer.paint(
+                ui.painter(),
+                &Surfaces::main_only(proj.clone(), PLOT),
+                &frame,
+            );
         });
         output.textures_delta.clear();
         assert_eq!(

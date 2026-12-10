@@ -1075,7 +1075,7 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
     use crate::ui::render_tests::Screen;
     let _restore = theme::RestoreDefaultTheme;
     let bar = candle(64_000.0, 64_348.0);
-    let mut card = ChartCard::default();
+    let card = ChartCard::default();
     card.bar_change
         .set(BarChange::new(&bar, Some(64_000.0), theme::UP));
     let candles = [bar];

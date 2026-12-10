@@ -8,6 +8,7 @@ use crate::model::alert::pine::{PineAlertState, PineAlertSubscription, RearmBloc
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::Tone;
 use crate::ui::{kit, theme};
+use crate::service::keychain::api_keys;
 use degenview_market_core::DataSource;
 use degenview_market_core::market::venue;
 use eframe::egui::{self, Id, Pos2, Rect, Sense, Vec2};
@@ -68,7 +69,7 @@ impl ScriptAlertRow {
     ) -> Self {
         let (status, tone) = status_of(subscription, dataset, failure);
         // A key's venue is read as everywhere else; one nothing serves still shows its ticker.
-        let (source, ticker) = match venue::resolve(&subscription.symbol_key) {
+        let (source, ticker) = match venue::resolve(&subscription.symbol_key, api_keys::stock_source()) {
             Some((source, ticker)) => (Some(source), ticker),
             None => (
                 None,

@@ -638,8 +638,7 @@ mod tests {
             .history
             .undo
             .iter()
-            .flat_map(|entry| &entry.parts)
-            .filter_map(|(_, before)| match before {
+            .filter_map(|entry| match &entry.before {
                 Snapshot::Scripts(scripts) => scripts.first().map(|s| s.source.as_ptr()),
                 _ => None,
             })

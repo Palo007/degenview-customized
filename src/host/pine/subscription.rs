@@ -583,7 +583,7 @@ fn source_of(symbol_key: &str) -> Option<DataSource> {
 /// Builds the `SymbolInfo` a subscription's `"<source>:<ticker>"` key implies. Ticker id is the
 /// full key; the base currency is left `None` (the runtime treats it as a non-pair).
 pub fn symbol_info(symbol_key: &str) -> SymbolInfo {
-    let resolved = venue::resolve(symbol_key);
+    let resolved = venue::resolve(symbol_key, api_keys::stock_source());
     let ticker = resolved.as_ref().map_or_else(
         || symbol_key.split_once(':').map_or(symbol_key, |(_, symbol)| symbol),
         |(_, symbol)| symbol.as_str(),

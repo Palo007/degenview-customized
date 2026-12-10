@@ -1974,7 +1974,6 @@ pub enum DrawingCommand {
 /// Applies a batch of commands to a chart's drawings. Returns whether anything other than the
 /// transient ruler changed, which is what makes the batch one undo step: a batch that only
 /// adds a ruler, replaces a drawing with itself or names one that is gone is no edit at all.
-#[cfg(test)]
 pub fn apply_commands(drawings: &mut Vec<Drawing>, commands: Vec<DrawingCommand>) -> bool {
     apply_commands_at(drawings, commands, None)
 }

@@ -395,7 +395,7 @@ mod tests {
         assert!(feed.partial);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         loop {
-            if let Some((symbol, kline)) = feed.inbox.drain().pop() {
+            if let Some((symbol, _, kline)) = feed.inbox.drain().pop() {
                 assert_eq!(symbol, "BTCUSD");
                 assert!(kline.low <= kline.close && kline.close <= kline.high);
                 return;

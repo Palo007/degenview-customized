@@ -273,6 +273,7 @@ fn a_line_drawn_in_a_maximized_pane_belongs_to_it_and_one_on_the_chart_to_none()
                     let main = view.projection(
                         layout.plot,
                         data.bars,
+                        data.bars,
                         harness.card.appearance.price_format(),
                         None,
                         ui.ctx(),

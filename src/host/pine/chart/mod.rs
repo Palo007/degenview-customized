@@ -367,7 +367,7 @@ pub struct ChartRuns {
     /// What hidden instances declared when they last ran, with the source they ran: a hidden
     /// script has no run, but its settings still list its plots (and a colour input its line
     /// width).
-    hidden: HashMap<u64, (String, Declared)>,
+    hidden: HashMap<u64, (Arc<str>, Declared)>,
     /// Counts the runs this chart started, so each gets an epoch of its own: an instance id is
     /// reused once its script is removed, a run is never.
     epochs: u64,

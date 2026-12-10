@@ -163,10 +163,17 @@ impl AlpacaCredentialsStore {
     }
 
     pub fn shared() -> &'static Self {
-        static STORE: OnceLock<AlpacaCredentialsStore> = OnceLock::new();
-        STORE.get_or_init(|| Self::with_backend(default_backend()))
+        ALPACA_STORE.get_or_init(|| Self::with_backend(default_backend()))
+    }
+
+    /// The shared store if something has already made it: never makes it, never waits for one
+    /// being made (making it opens the Keychain, which a frame must not wait on).
+    pub fn shared_if_made() -> Option<&'static Self> {
+        ALPACA_STORE.get()
     }
 }
+
+static ALPACA_STORE: OnceLock<AlpacaCredentialsStore> = OnceLock::new();
 
 // MARK: Oanda
 

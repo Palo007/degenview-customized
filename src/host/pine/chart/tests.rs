@@ -577,7 +577,7 @@ fn a_finished_run_is_exact_and_carries_what_it_was_handed() {
     assert_eq!(*done.strategy, StrategyProperties::NONE);
     // A new source is not finished until its own result is in.
     let other = format!("{PLAIN}// again\n");
-    instances[0].source = other.clone();
+    instances[0].source = other.as_str().into();
     runs.update(&ctx, &frame(&bars, &symbol), &instances);
     assert!(runs.finished(1).is_none());
     settle(&mut runs, &frame(&bars, &symbol), &instances, 1);

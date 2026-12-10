@@ -357,7 +357,7 @@ impl Yahoo {
             if from < earliest_start_ms(half_hour, now) {
                 continue;
             }
-            let Ok(halves) = self.ask(symbol, half_hour, from..close, close - 1) else {
+            let Ok(halves) = self.ask(symbol, half_hour, from..close, close - 1, &How::default()) else {
                 continue;
             };
             let traded: f64 = halves

@@ -963,7 +963,7 @@ fn live_kucoin_streams_the_forming_candle_of_every_native_length() {
         std::thread::sleep(Duration::from_millis(500));
         waiting.retain(|(base, feed)| {
             let updates = feed.inbox.drain();
-            for (symbol, kline) in &updates {
+            for (symbol, _, kline) in &updates {
                 let now = crate::clock::now_ms();
                 assert!(
                     kline.close_time >= now - 5_000,

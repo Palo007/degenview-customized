@@ -427,7 +427,7 @@ pub struct ChartCard {
     /// The interactive inputs of a script just added, asked for with clicks on the chart.
     input_pick: Option<script_inputs::InputPick>,
     /// The steps of the selected script's interactive inputs, compiled once per (instance, source).
-    input_handles_cache: Option<(u64, String, Vec<crate::pine::inputs::pick::Step>)>,
+    input_handles_cache: Option<(u64, std::sync::Arc<str>, Vec<crate::pine::inputs::pick::Step>)>,
     /// The bars a price-based chart type constructed from the candles, kept until the candles or
     /// the construction change. Restyling never rebuilds it.
     constructed: Option<Arc<ConstructedSeries>>,

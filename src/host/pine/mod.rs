@@ -25,8 +25,6 @@ use crate::service::keychain::api_keys;
 use crate::store::scripts::registry::LibraryRegistry;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::retry::while_transient;
-#[cfg(test)]
-use degenview_market_core::DataSource;
 use degenview_market_core::market::bucket::{FoldPlan, Grid};
 use degenview_market_core::market::history::STRATEGY_BARS_MAX;
 use degenview_market_core::market::venue;
@@ -513,7 +511,7 @@ fn construct(symbol: &str, candles: Vec<Kline>, now_ms: i64) -> Vec<Kline> {
 /// (`market::venue::resolve`). TradingView's `BINANCE:BTCUSDT.P` is Binance's perpetual: Binance
 /// Futures `BTCUSDT`.
 fn resolve_symbol(symbol: &str) -> Option<(DataSource, String)> {
-    let (source, rest) = venue::resolve(symbol)?;
+    let (source, rest) = venue::resolve(symbol, api_keys::stock_source_looked_up())?;
     if source == DataSource::Binance
         && symbol.contains(':')
         && let Some(stem) = perpetual_stem(&rest)
@@ -1293,7 +1291,6 @@ mod tests {
             resolve_symbol("BINANCE:BTCUSDT"),
             Some((DataSource::Binance, "BTCUSDT".to_owned()))
         );
-        drop(stores);
         assert_eq!(
             resolve_symbol("BINANCE:.P"),
             Some((DataSource::Binance, ".P".to_owned()))
@@ -1321,10 +1318,14 @@ mod tests {
                 "{symbol}: the venue names the market"
             );
         }
-        // The US exchanges are Alpaca's, as in a watchlist: a script may ask for them too.
+        // The US exchanges are Alpaca's with keys saved, else Yahoo's, as in a watchlist.
         assert_eq!(
-            resolve_symbol("NASDAQ:AAPL"),
+            venue::resolve("NASDAQ:AAPL", DataSource::Alpaca),
             Some((DataSource::Alpaca, "AAPL".to_owned()))
+        );
+        assert_eq!(
+            venue::resolve("NASDAQ:AAPL", DataSource::Yahoo),
+            Some((DataSource::Yahoo, "AAPL".to_owned()))
         );
         assert_eq!(
             resolve_symbol("KUCOIN:BTC-USDT"),

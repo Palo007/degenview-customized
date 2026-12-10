@@ -10,6 +10,7 @@ fn a_script_row_tooltip_can_open_with_the_visibility_button_present() {
         key: IndicatorKey::Script(1),
         title: "Test indicator".to_owned(),
         full_title: "Test indicator".to_owned(),
+        warning: None,
         inputs: String::new(),
         values: Vec::new(),
         visible: true,
