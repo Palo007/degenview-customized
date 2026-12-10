@@ -94,7 +94,18 @@ impl<'de> Deserialize<'de> for MarketDrawings {
                 .sets
                 .entry(market)
                 .or_default()
-                .push(lenient::read(value));
+                .push(lenient::read_stored(value));
+        }
+        // Folders of the fork's flat Object tree become groups, so a chart saved before groups
+        // keeps its names and folders when it is saved again.
+        for set in drawings.sets.values_mut() {
+            if set.iter().any(Drawing::has_flat_filing) {
+                *set = std::mem::take(set)
+                    .into_iter()
+                    .map(Drawing::migrated)
+                    .collect();
+                groups::normalize(set);
+            }
         }
         Ok(drawings)
     }

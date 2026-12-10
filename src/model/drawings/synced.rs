@@ -138,6 +138,23 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_row_with_the_forks_name_and_folder_keeps_both() {
+        let mut value = serde_json::to_value(shared(FIRST_ID + 1)).unwrap();
+        value["drawing"]["Shape"]["label"] =
+            serde_json::json!({"name": "Entry", "folder": {"id": 4, "name": "Plan"}});
+        let row: SyncedDrawing = serde_json::from_value(value).unwrap();
+        let filing = row.drawing.filing().unwrap();
+        assert_eq!(filing.name, "Entry");
+        assert_eq!(filing.groups.len(), 1);
+        assert_eq!(filing.groups[0].id, 4);
+        assert!(!row.drawing.has_flat_filing());
+        let back: SyncedDrawing =
+            serde_json::from_str(&serde_json::to_string(&row).unwrap()).unwrap();
+        assert_eq!(back.drawing.filing().unwrap().name, "Entry");
+        assert_eq!(back.drawing.filing().unwrap().groups[0].name, "Plan");
+    }
+
+    #[test]
     fn a_newer_builds_drawing_is_kept_as_it_was() {
         let mut value = serde_json::to_value(shared(FIRST_ID)).unwrap();
         let body = &mut value["drawing"]["Shape"];

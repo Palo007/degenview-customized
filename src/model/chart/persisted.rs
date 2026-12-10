@@ -143,6 +143,69 @@ mod tests {
         assert_eq!(restored.card, None);
     }
 
+    /// A drawing as the fork's flat Object tree saved it: a name and a folder in its label.
+    fn flat_drawings(market: &str) -> serde_json::Value {
+        use crate::model::drawings::Drawing;
+        use crate::model::drawings::style::DrawingStyle;
+        use crate::model::{Anchor, Tool};
+        let anchors = [(0, 1.0), (10, 2.0)].map(|(time_ms, price)| Anchor { time_ms, price });
+        let mut stored = MarketDrawings::default();
+        let rows = [1, 2, 3].map(|id| {
+            Drawing::build(Tool::Rectangle, id, &anchors, DrawingStyle::default()).unwrap()
+        });
+        stored.put(market, rows.to_vec());
+        let mut rows = serde_json::to_value(&stored).unwrap();
+        for (index, row) in rows.as_array_mut().unwrap().iter_mut().enumerate() {
+            let body = row.as_object_mut().unwrap().values_mut().next().unwrap();
+            let mut label = serde_json::json!({"name": format!("Row {index}")});
+            if index != 1 {
+                label["folder"] = serde_json::json!({"id": 9, "name": "Plan"});
+            }
+            body["label"] = label;
+        }
+        rows
+    }
+
+    fn names_and_groups(chart: &PersistedChart, market: &str) -> Vec<(String, Vec<u64>)> {
+        chart
+            .drawings
+            .get(market)
+            .iter()
+            .map(|d| {
+                let filing = d.filing().unwrap();
+                (
+                    filing.name.clone(),
+                    filing.groups.iter().map(|g| g.id).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_saved_chart_with_the_forks_folders_keeps_names_and_groups_after_a_save() {
+        let market = "BINANCE:BTCUSDT";
+        let mut row = serde_json::to_value(chart()).unwrap();
+        row["drawings"] = flat_drawings(market);
+        let loaded: PersistedChart = serde_json::from_value(row).unwrap();
+        let check = |chart: &PersistedChart| {
+            let filed = names_and_groups(chart, market);
+            assert_eq!(filed.len(), 3);
+            for (name, groups) in &filed {
+                assert!(name.starts_with("Row "), "{name}");
+                let _ = groups;
+            }
+            // The two in the folder are in one group and sit together.
+            let in_group: Vec<usize> = (0..3).filter(|i| !filed[*i].1.is_empty()).collect();
+            assert_eq!(in_group.len(), 2);
+            assert!(filed[in_group[0]].1 == vec![9]);
+            assert!(in_group[1] - in_group[0] == 1, "{in_group:?}");
+            assert!(chart.drawings.all().all(|d| !d.has_flat_filing()));
+        };
+        check(&loaded);
+        let saved = serde_json::to_string(&loaded).unwrap();
+        check(&serde_json::from_str(&saved).unwrap());
+    }
+
     fn row_with(log_scale: Option<bool>, scale_mode: Option<&str>) -> PersistedChart {
         let mut row = serde_json::to_value(chart()).unwrap();
         let object = row.as_object_mut().unwrap();

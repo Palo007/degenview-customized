@@ -2167,7 +2167,7 @@ pub mod lenient {
         deserializer: D,
     ) -> Result<Vec<Drawing>, D::Error> {
         let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
-        let mut drawings: Vec<Drawing> = values.into_iter().map(read).collect();
+        let mut drawings: Vec<Drawing> = values.into_iter().map(read_stored).collect();
         // Folders of the fork's flat Object tree become groups; a group's members must sit
         // together, which a folder's did not.
         if drawings.iter().any(Drawing::has_flat_filing) {
@@ -2180,6 +2180,12 @@ pub mod lenient {
     /// One stored drawing: as it was drawn, or [`Drawing::Unreadable`] when this build cannot
     /// draw it (a newer tool or format, damage).
     pub(super) fn read(value: serde_json::Value) -> Drawing {
+        read_stored(value).migrated()
+    }
+
+    /// [read] without the move of the fork's flat name and folder into the filing, for a
+    /// reader that migrates the whole list (the groups need the whole list to be put together).
+    pub(super) fn read_stored(value: serde_json::Value) -> Drawing {
         if super::written_for_a_newer_format(&value) {
             return Drawing::Unreadable(value);
         }
