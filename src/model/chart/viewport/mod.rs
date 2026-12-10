@@ -277,6 +277,7 @@ impl HorizontalViewport {
     }
 
     /// Moves by whole `bars` (the scroll buttons and keys).
+    #[allow(dead_code)]
     pub fn scroll_by(&mut self, bars: f64, total: usize) {
         self.right_offset += bars;
         self.clamp(BarAxis::new(total, 0, None));

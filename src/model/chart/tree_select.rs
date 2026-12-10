@@ -3,6 +3,7 @@
 //! new selection and the row the next Shift-click counts from.
 
 /// The keys held during a click.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Click {
     /// Ctrl, or Cmd on a Mac: toggles the row.
@@ -21,6 +22,7 @@ pub struct Click {
 ///
 /// `order` is the drawing rows as listed. A selected drawing that is not listed (folded away,
 /// filtered out) stays selected through a toggle or a range-add and goes on a plain click.
+#[allow(dead_code)]
 pub fn click(
     selected: &[u64],
     order: &[u64],

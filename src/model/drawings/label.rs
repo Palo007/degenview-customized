@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Longest name, in characters, for a drawing or a folder.
+#[allow(dead_code)]
 pub const MAX_NAME_CHARS: usize = 60;
 
 /// A folder as its members record it. Ids are unique among one market's folders.
@@ -49,6 +50,7 @@ impl Label {
 
 /// Plain user text as a name: control characters dropped, trimmed, at most [`MAX_NAME_CHARS`]
 /// characters. Empty means "no name".
+#[allow(dead_code)]
 pub fn clean(text: &str) -> String {
     let kept: String = text.chars().filter(|c| !c.is_control()).collect();
     kept.trim()
