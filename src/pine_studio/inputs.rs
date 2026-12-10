@@ -297,7 +297,7 @@ fn scrolled(
 }
 
 fn dialog_open_id() -> Id {
-    Id::new("pine-studio-inputs-dialog-open")
+    Id::unique("pine-studio-inputs-dialog-open")
 }
 
 /// Whether the floating Inputs dialog is open.
@@ -318,7 +318,7 @@ pub fn toggle_dialog(ctx: &egui::Context) {
 }
 
 fn dialog_opened_frame_id() -> Id {
-    Id::new("pine-studio-inputs-dialog-opened-frame")
+    Id::unique("pine-studio-inputs-dialog-opened-frame")
 }
 
 /// True in the frame the dialog was opened or closed. The drawer may already have drawn the form
@@ -342,7 +342,7 @@ pub fn dialog(
     if !dialog_is_open(ctx) || toggled_this_frame(ctx) {
         return Vec::new();
     }
-    let id = Id::new("pine-studio-inputs-dialog");
+    let id = Id::unique("pine-studio-inputs-dialog");
     let mut state = ctx
         .data(|d| d.get_temp::<DialogState<()>>(id))
         .unwrap_or_else(|| DialogState::new(()));
@@ -873,8 +873,7 @@ fn number_well(ui: &mut Ui, edit_id: Id, text: &mut String, invalid: bool) -> eg
             .frame(egui::Frame::NONE)
             .font(FontId::proportional(crate::ui::kit::size::BODY))
             .text_color(theme::text_primary())
-            .horizontal_align(Align::Max)
-            .vertical_align(Align::Center)
+            .align(egui::Align2::RIGHT_CENTER)
             .desired_width(inner.width())
             .min_size(inner.size())
             .margin(Margin::symmetric(0, 3)),
@@ -990,7 +989,7 @@ fn number_field<K: NumberKind>(
 }
 
 fn int_field(ui: &mut Ui, input: &InputDefinition, title: &str, value: i64) -> Option<InputValue> {
-    let id = Id::new(("input-int", &input.id));
+    let id = Id::unique(("input-int", &input.id));
     number_field(ui, &IntBounds::of(input), id, title, value).map(InputValue::Int)
 }
 
@@ -1000,7 +999,7 @@ fn float_field(
     title: &str,
     value: f64,
 ) -> Option<InputValue> {
-    let id = Id::new(("input-float", &input.id));
+    let id = Id::unique(("input-float", &input.id));
     number_field(ui, &FloatBounds::of(input), id, title, value).map(InputValue::Float)
 }
 
@@ -1054,7 +1053,7 @@ pub fn parse_time(text: &str) -> Option<i64> {
 }
 
 fn time_field(ui: &mut Ui, input: &InputDefinition, ms: i64) -> Option<InputValue> {
-    let id = Id::new(("input-time", &input.id));
+    let id = Id::unique(("input-time", &input.id));
     let mut text = ui
         .data_mut(|d| d.get_temp::<String>(id))
         .unwrap_or_else(|| format_time(ms));
@@ -1095,7 +1094,7 @@ mod tests {
                 // As a card lays its control out: from the right, after what is already there.
                 let room = ui.max_rect();
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let response = number_well(ui, Id::new("long"), &mut text, false);
+                    let response = number_well(ui, Id::unique("long"), &mut text, false);
                     past = (room.left() - response.rect.left())
                         .max(response.rect.right() - room.right());
                 });
@@ -1625,7 +1624,7 @@ mod tests {
 
     fn type_then_press(typed: &str, key: egui::Key) -> (Vec<InputValue>, bool) {
         let input = def("len", ValueType::Int, InputValue::Int(14), None);
-        let edit = Id::new(("input-int", "len")).with("edit");
+        let edit = Id::unique(("input-int", "len")).with("edit");
         crate::ui::kit::focus::testing::type_then_press(edit, Some(typed), key, |ui| {
             int_field(ui, &input, "Length", 14)
         })

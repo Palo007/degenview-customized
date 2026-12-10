@@ -52,12 +52,19 @@ pub(super) fn raise_viewport(ctx: &egui::Context, viewport: egui::ViewportId) {
 /// another frame, so sending the same title each frame kept the app repainting at the display's
 /// rate for as long as a window was open.
 pub(super) fn set_window_title(ctx: &egui::Context, title: String) {
-    let remembered = egui::Id::new(("window_title", ctx.viewport_id()));
+    let remembered = egui::Id::unique(("window_title", ctx.viewport_id()));
     let unchanged = ctx.data(|data| data.get_temp::<String>(remembered).as_ref() == Some(&title));
     if !unchanged {
         ctx.data_mut(|data| data.insert_temp(remembered, title.clone()));
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
     }
+}
+
+pub(super) fn fullscreen_shortcut(input: &mut egui::InputState) -> Option<egui::ViewportCommand> {
+    let fullscreen = input.viewport().fullscreen == Some(true);
+    shortcut::TOGGLE_FULLSCREEN
+        .consume(input)
+        .then_some(egui::ViewportCommand::Fullscreen(!fullscreen))
 }
 
 /// What every window callback needs; cloned into each deferred viewport.
@@ -112,6 +119,7 @@ fn show_window(
     };
     crate::ui::window::chrome::paint_rounded_corners(&ctx);
     native_bridge::center_traffic_lights(tab_bar::HEIGHT);
+    native_bridge::round_window_corners();
     let focused = ui.input(|input| input.viewport().focused == Some(true));
     if focused {
         crate::service::live::note_window_focused();
@@ -250,7 +258,7 @@ fn show_window(
         if let Some(forward) = cycle {
             env.tabs.windows().cycle_window(window_id, forward);
         }
-        crate::ui::keyboard::show(&ctx, egui::Id::new(("keyboard-shortcuts", window_id)));
+        crate::ui::keyboard::show(&ctx, egui::Id::unique(("keyboard-shortcuts", window_id)));
     }
     if !events.is_empty() {
         env.tabs.windows().apply(window_id, events);
@@ -271,9 +279,8 @@ fn show_window(
         show_tab(ui, env, window.active, &content, chart_info);
     });
     // After the tab, so a Pine Studio debug session has taken the F11 that is Step Into there.
-    if focused && ui.input_mut(|input| shortcut::TOGGLE_FULLSCREEN.consume(input)) {
-        let fullscreen = ui.input(|input| input.viewport().fullscreen == Some(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fullscreen));
+    if focused && let Some(command) = ui.input_mut(fullscreen_shortcut) {
+        ctx.send_viewport_cmd(command);
     }
     let banner = crate::ui::alert::banner::show(&ctx, &mut lock(&env.alert_banner), now_ms());
     if let Some(alert_id) = banner.opened
@@ -298,7 +305,7 @@ fn show_session_save_error(ctx: &egui::Context, error: &SessionSaveError) {
             "DegenView couldn\u{2019}t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
         ),
     };
-    let dismissed = kit::notice_with(ctx, egui::Id::new("session-save-error"), &spec, |ui| {
+    let dismissed = kit::notice_with(ctx, egui::Id::unique("session-save-error"), &spec, |ui| {
         ui.add_space(10.0);
         ui.add(
             egui::Label::new(kit::text(
@@ -331,7 +338,7 @@ fn show_restart_prompt(ctx: &egui::Context, env: &WindowEnv, update: &UpdateView
     );
     let outcome = kit::alert(
         ctx,
-        egui::Id::new("update-restart-prompt"),
+        egui::Id::unique("update-restart-prompt"),
         &kit::Alert {
             icon: Icon::Cycle,
             tint: kit::ORANGE,
@@ -466,6 +473,7 @@ impl DegenViewApp {
         let sync = self.sync.clone();
         let mcp_questions = self.mcp.questions().clone();
         let trading_hub = Arc::clone(&self.trading_hub);
+        // Platform title bar (UI style: secondary windows keep native controls).
         let builder = crate::ui::window::chrome::branded(
             egui::ViewportBuilder::default()
                 .with_title(tr!("Settings"))
@@ -483,71 +491,55 @@ impl DegenViewApp {
             }
             if let Ok(mut host) = host.lock() {
                 let store = lock(&store);
-                let (notifications, health, alerts) = {
-                    let alert = lock(&alert_host);
-                    (
-                        alert.settings().clone(),
-                        alert.health().clone(),
-                        alert.snapshot().alerts.clone(),
-                    )
-                };
-                let subscriptions = store.pine_subscriptions_cached();
-                // How many price and script alerts post to an endpoint, for the delete
-                // confirmation.
+                let alert = lock(&alert_host);
+                let mcp = lock(&mcp_host);
+                // Reuses host snapshots for ~300 ms so pointer moves do not re-clone alerts/MCP.
+                host.prepare_paint(&store, &alert, &mcp);
+                drop((alert, mcp));
+                let paint = host
+                    .paint_data()
+                    .expect("prepare_paint always fills the cache")
+                    .clone();
                 let reference_count = |id| {
-                    alerts
+                    paint
+                        .alerts
                         .iter()
                         .filter(|alert| alert.webhook_endpoint_ids.contains(&id))
                         .count()
-                        + subscriptions
+                        + paint
+                            .subscriptions
                             .iter()
                             .filter(|subscription| subscription.webhook_endpoint_ids.contains(&id))
                             .count()
                 };
                 let now = now_ms();
-                // The MCP host is only read here (no store access), so holding the store
-                // lock above cannot deadlock; its changes are queued and applied per frame.
-                let mcp = {
-                    let mcp = lock(&mcp_host);
-                    (
-                        mcp.status(),
-                        mcp.settings().clone(),
-                        mcp.clients(),
-                        mcp.global_permissions(),
-                        mcp.fresh_token().cloned(),
-                        mcp.load_error().map(str::to_owned),
-                        mcp.notice().map(str::to_owned),
-                        mcp.can_reset(),
-                        mcp.activity(),
-                        mcp.activity_unreadable(),
-                        mcp.tls_fingerprint().map(str::to_owned),
-                    )
-                };
                 let mcp_input = McpSettingsInput {
-                    status: &mcp.0,
-                    settings: &mcp.1,
-                    clients: &mcp.2,
-                    global: &mcp.3,
-                    fresh_token: mcp
-                        .4
+                    status: &paint.mcp.status,
+                    settings: &paint.mcp.settings,
+                    clients: &paint.mcp.clients,
+                    global: &paint.mcp.global,
+                    fresh_token: paint
+                        .mcp
+                        .fresh_token
                         .as_ref()
-                        .map(|fresh| (fresh.client_name.as_str(), fresh.token.as_str())),
-                    load_error: mcp.5.as_deref(),
-                    can_reset: mcp.7,
-                    notice: mcp.6.as_deref(),
-                    activity: &mcp.8,
-                    activity_unreadable: mcp.9,
-                    tls_fingerprint: mcp.10.as_deref(),
+                        .map(|(name, token)| (name.as_str(), token.as_str())),
+                    load_error: paint.mcp.load_error.as_deref(),
+                    can_reset: paint.mcp.can_reset,
+                    notice: paint.mcp.notice.as_deref(),
+                    activity: &paint.mcp.activity,
+                    activity_unreadable: paint.mcp.activity_unreadable,
+                    tls_fingerprint: paint.mcp.tls_fingerprint.as_deref(),
                     now_ms: now,
                     utc_offset_secs: crate::service::system::timezone::local_utc_offset_secs(now),
                 };
                 let ctx = ui.ctx().clone();
+                let section_before = host.section();
                 let actions = host.show(
                     &ctx,
                     |state, input| window::show(ui, state, input),
                     &store,
-                    &notifications,
-                    &health,
+                    &paint.notifications,
+                    &paint.health,
                     mcp_input,
                     &updates,
                     &sync,
@@ -555,6 +547,11 @@ impl DegenViewApp {
                     now,
                     &reference_count,
                 );
+                if host.section() != section_before {
+                    // Next frame loads the heavy pieces the new page needs.
+                    host.invalidate_paint();
+                    ui.ctx().request_repaint();
+                }
                 // A question from an MCP client is answered where the user is looking.
                 if ui.input(|input| input.viewport().focused == Some(true)) {
                     mcp_questions.show(ui.ctx());
@@ -565,6 +562,7 @@ impl DegenViewApp {
                             if let Ok(mut mcp) = mcp_host.lock() {
                                 mcp.queue(action);
                             }
+                            host.invalidate_paint();
                             ui.ctx().request_repaint();
                         }
                         SettingsHostAction::UpdateNotifications(settings) => {
@@ -572,6 +570,7 @@ impl DegenViewApp {
                                 AlertRuntimeCommandPayload::UpdateSettings(settings),
                                 now,
                             ));
+                            host.invalidate_paint();
                         }
                         SettingsHostAction::QuitForUpdate => {
                             // Through the same question as ⌘Q: edited scripts are asked
@@ -596,9 +595,16 @@ impl DegenViewApp {
                         SettingsHostAction::RetryRegistration => {
                             registration.retry(now);
                         }
+                        SettingsHostAction::ApplyGraphics(prefs) => {
+                            if let Ok(mut pending) = app_actions.lock() {
+                                pending.push(AppAction::ApplyGraphics(prefs));
+                            }
+                            ui.ctx().request_repaint();
+                        }
                         SettingsHostAction::EndpointDeleted(id) => {
                             // Alerts stop pointing at a webhook that no longer exists.
-                            for alert in alerts
+                            for alert in paint
+                                .alerts
                                 .iter()
                                 .filter(|alert| alert.webhook_endpoint_ids.contains(&id))
                             {
@@ -614,11 +620,12 @@ impl DegenViewApp {
                                     now,
                                 ));
                             }
-                            if subscriptions
+                            if paint
+                                .subscriptions
                                 .iter()
                                 .any(|subscription| subscription.webhook_endpoint_ids.contains(&id))
                             {
-                                let mut next = subscriptions.to_vec();
+                                let mut next = paint.subscriptions.to_vec();
                                 for subscription in &mut next {
                                     subscription
                                         .webhook_endpoint_ids
@@ -629,6 +636,7 @@ impl DegenViewApp {
                                     pine.reload(&store);
                                 }
                             }
+                            host.invalidate_paint();
                         }
                     }
                 }

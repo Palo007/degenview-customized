@@ -37,8 +37,8 @@ pub fn show(
     focus: &mut bool,
 ) -> Option<Outcome> {
     let mut outcome = None;
-    let field_id = Id::new("go-to-date-field");
-    sheet::show(ctx, Id::new("go-to-date"), WIDTH, |ui| {
+    let field_id = Id::unique("go-to-date-field");
+    sheet::show(ctx, Id::unique("go-to-date"), WIDTH, |ui| {
         ui.add_space(24.0);
         sheet::inset(ui, |ui| {
             sheet::header(

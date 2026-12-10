@@ -840,14 +840,24 @@ fn co_pilot_live_elliott() {
     {
         let chart = harness.stub.chart.lock().unwrap();
         assert!(!chart.drawings.is_empty(), "{names:?}");
-        let folders = crate::model::drawings::folders::folders(&chart.drawings);
+        let mut folders: Vec<(u64, String)> = Vec::new();
+        for tag in chart
+            .drawings
+            .iter()
+            .filter_map(|d| d.filing())
+            .flat_map(|filing| filing.groups.iter())
+        {
+            if !folders.iter().any(|(id, _)| *id == tag.id) {
+                folders.push((tag.id, tag.name.clone()));
+            }
+        }
         assert_eq!(folders.len(), 1, "{folders:?}");
-        assert!(folders[0].name.starts_with("Elliott"), "{folders:?}");
+        assert!(folders[0].1.starts_with("Elliott"), "{folders:?}");
         assert!(
             chart
                 .drawings
                 .iter()
-                .all(|d| d.ai() && d.label().folder.is_some())
+                .all(|d| d.ai() && d.filing().is_some_and(|f| !f.groups.is_empty()))
         );
     }
     assert_eq!(events.last(), Some(&AgentEvent::RunFinished));

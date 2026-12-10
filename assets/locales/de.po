@@ -4069,6 +4069,10 @@ msgstr "{symbol} konnte nicht geladen werden. Dieser Tab behält {previous}."
 msgid "Couldn’t rename the layout: {error}"
 msgstr "Das Layout konnte nicht umbenannt werden: {error}"
 
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing: {error}"
+msgstr "Die Zeichnung konnte nicht gespeichert werden: {error}"
+
 #: src/workspace/layout/mod.rs
 msgid "Couldn’t save the layout: {error}"
 msgstr "Das Layout konnte nicht gespeichert werden: {error}"
@@ -4948,6 +4952,10 @@ msgstr "Dollar"
 msgid "Don't Sync"
 msgstr "Nicht synchronisieren"
 
+#: src/workspace/drawing/mod.rs
+msgid "Don't show again"
+msgstr "Nicht mehr anzeigen"
+
 #: src/pine_studio/debug/panel/bar_break.rs
 msgid "Don't stop at this bar"
 msgstr "Nicht an diesem Balken anhalten"
@@ -5120,6 +5128,10 @@ msgstr "Bild wird gezeichnet …"
 #: src/model/chart/object_tree.rs src/ui/snapshot_studio/window/toolbar.rs
 msgid "Drawings"
 msgstr "Zeichnungen"
+
+#: src/ui/tradingview/preview/cards.rs
+msgid "Drawings synced globally"
+msgstr "Global synchronisierte Zeichnungen"
 
 #: src/ui/chart/settings/canvas.rs
 msgid "Drawn on the price axis' labels."
@@ -7435,6 +7447,10 @@ msgid "Its answers are fixed examples. The balances, orders and fills do not cha
 msgstr "Die Antworten sind feste Beispiele. Guthaben, Orders und Ausführungen ändern sich nicht, wenn du eine Order aufgibst, bearbeitest oder stornierst, und es gibt keine Live-Preise."
 
 #: src/host/mcp/confirmation.rs
+msgid "Its drawings go with it, except synced ones."
+msgstr "Die zugehörigen Zeichnungen werden mit entfernt, außer den synchronisierten."
+
+#: src/host/mcp/confirmation.rs
 msgid "Its drawings go with it."
 msgstr "Die zugehörigen Zeichnungen werden mit entfernt."
 
@@ -9133,6 +9149,18 @@ msgstr "Neue Spalte"
 msgid "New drawings start with the built-in style again"
 msgstr "Neue Zeichnungen beginnen wieder mit dem integrierten Stil"
 
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: no sync"
+msgstr "Neue Zeichnungen: nicht synchronisiert"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync globally"
+msgstr "Neue Zeichnungen: überall synchronisiert"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync in layout"
+msgstr "Neue Zeichnungen: im Layout synchronisiert"
+
 #: src/ui/trade/panel_header.rs
 msgid "New order"
 msgstr "Neue Order"
@@ -9601,9 +9629,29 @@ msgstr "Keine Skripte in diesem Chart"
 msgid "No scripts yet"
 msgstr "Noch keine Skripte"
 
+#: src/ui/drawing/sync.rs
+msgid "No sync"
+msgstr "Nicht synchronisieren"
+
 #: src/ui/window/update_sheet/mod.rs
 msgid "No summary of changes is available for this version."
 msgstr "Für diese Version gibt es keine Zusammenfassung der Änderungen."
+
+#: src/workspace/drawing/mod.rs
+msgid "{count} of them is synced and goes from other charts too."
+msgid_plural "{count} of them are synced and go from other charts too."
+msgstr[0] "{count} davon ist synchronisiert und verschwindet auch aus anderen Charts."
+msgstr[1] "{count} davon sind synchronisiert und verschwinden auch aus anderen Charts."
+
+#: src/host/mcp/confirmation.rs
+msgid ""
+"{count} of them is synced and goes from other charts too. The user can undo it"
+" in the app."
+msgid_plural ""
+"{count} of them are synced and go from other charts too. The user can undo it "
+"in the app."
+msgstr[0] "{count} davon ist synchronisiert und verschwindet auch aus anderen Charts. Das lässt sich in der App rückgängig machen."
+msgstr[1] "{count} davon sind synchronisiert und verschwinden auch aus anderen Charts. Das lässt sich in der App rückgängig machen."
 
 #: src/ui/portfolio/empty.rs
 msgid "No transactions yet."
@@ -9640,6 +9688,10 @@ msgstr "Kein Wochentag ist aktiv, daher passt kein Tag."
 #: src/ui/paper/tables.rs
 msgid "No working orders"
 msgstr "Keine offenen Orders"
+
+#: src/workspace/drawing/mod.rs
+msgid "No, keep them"
+msgstr "Nein, behalten"
 
 #: src/model/chart/snapshot/studio.rs src/ui/paper/account_sheet.rs
 #: src/ui/settings/mcp/permissions_sheet.rs
@@ -10668,6 +10720,14 @@ msgstr "Pause (Shift–Pfeil unten)"
 #: src/model/mcp/operation.rs
 msgid "Pause a price alert"
 msgstr "Preisalarm pausieren"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Pause animation"
+msgstr "Animation anhalten"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Play animation"
+msgstr "Animation abspielen"
 
 #: src/model/chart/context/mod.rs
 msgid "Pause alert"
@@ -14360,9 +14420,17 @@ msgstr "DegenView-Daten mit iCloud synchronisieren"
 msgid "Sync Now"
 msgstr "Jetzt synchronisieren"
 
+#: src/ui/drawing/sync.rs
+msgid "Sync globally"
+msgstr "Überall synchronisieren"
+
 #: src/ui/workspace/link_charts.rs
 msgid "Sync horizontal position"
 msgstr "Horizontale Position synchronisieren"
+
+#: src/ui/drawing/sync.rs
+msgid "Sync in layout"
+msgstr "Im Layout synchronisieren"
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync timeframe"
@@ -14371,6 +14439,10 @@ msgstr "Zeiteinheit synchronisieren"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "Die Synchronisation ist aus. Auf diesem Mac ist noch alles vorhanden, und deine anderen Macs fragen, was mit ihren Kopien geschehen soll."
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Sync new drawings"
+msgstr "Neue Zeichnungen synchronisieren"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."
@@ -17507,6 +17579,10 @@ msgstr "Gelb"
 msgid "Yen"
 msgstr "Yen"
 
+#: src/workspace/drawing/mod.rs
+msgid "Yes, remove them"
+msgstr "Ja, entfernen"
+
 #: src/model/alert/feed.rs src/ui/chart/cmc_gauge.rs
 msgid "Yesterday"
 msgstr "Gestern"
@@ -17526,6 +17602,12 @@ msgstr "Du hast Uploads zu {hosts} zugestimmt. Für jeden anderen Host fragt Deg
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
 msgstr "Du kannst höchstens {max} eigene Themes behalten."
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"You have locked drawings on this symbol. Do you want to remove the locked "
+"drawings too?"
+msgstr "Du hast gesperrte Zeichnungen bei diesem Symbol. Möchtest du die gesperrten Zeichnungen auch entfernen?"
 
 #: src/pine_studio/library/disk_banner.rs
 msgid "You have unsaved changes too. Saving is on hold until you choose."
@@ -20811,6 +20893,12 @@ msgstr[0] "{count} Zeichnung, die nicht gelesen werden konnte"
 msgstr[1] "{count} Zeichnungen, die nicht gelesen werden konnten"
 
 #: src/ui/tradingview/words.rs
+msgid "{count} drawing was imported before and isn’t added again"
+msgid_plural "{count} drawings were imported before and aren’t added again"
+msgstr[0] "{count} Zeichnung wurde schon importiert und wird nicht erneut hinzugefügt"
+msgstr[1] "{count} Zeichnungen wurden schon importiert und werden nicht erneut hinzugefügt"
+
+#: src/ui/tradingview/words.rs
 msgid "{count} picture: TradingView keeps it online"
 msgid_plural "{count} pictures: TradingView keeps them online"
 msgstr[0] "{count} Bild: TradingView speichert es online"
@@ -20879,6 +20967,16 @@ msgid_plural "{count} drawings are on {symbol} ({exchange}): switch the chart to
 msgstr[0] "{count} Zeichnung liegt auf {symbol} ({exchange}): Wechsle den Chart zu diesem Markt, um sie zu sehen"
 msgstr[1] "{count} Zeichnungen liegen auf {symbol} ({exchange}): Wechsle den Chart zu diesem Markt, um sie zu sehen"
 
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing is synced in the layout, as in TradingView: every chart of its"
+" market shows it"
+msgid_plural ""
+"{count} drawings are synced in the layout, as in TradingView: every chart of "
+"their market shows them"
+msgstr[0] "{count} Zeichnung ist wie in TradingView im Layout synchronisiert: Alle Charts ihres Markts zeigen sie"
+msgstr[1] "{count} Zeichnungen sind wie in TradingView im Layout synchronisiert: Alle Charts ihres Markts zeigen sie"
+
 msgid "None of its symbols has a market, so it isn’t imported"
 msgstr "Keinem der Symbole ist ein Markt zugeordnet, daher wird die Liste nicht importiert"
 
@@ -20905,6 +21003,10 @@ msgstr "Wähle den Datenordner von TradingView: meist snap/tradingview/current/.
 #: src/ui/pine/setup/dialog.rs
 msgid "Confirm Inputs"
 msgstr "Eingaben bestätigen"
+
+#: src/workspace/drawing/mod.rs
+msgid "Confirm to remove locked drawings"
+msgstr "Entfernen gesperrter Zeichnungen bestätigen"
 
 #: src/model/chart/context/mod.rs
 #: src/ui/chart/indicator_strip.rs

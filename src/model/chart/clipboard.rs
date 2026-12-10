@@ -7,7 +7,9 @@
 //!
 //! Pure: no egui, no clipboard access. The caller owns where the text comes from and goes.
 
+use crate::model::drawings::filing::new_group_id;
 use crate::model::drawings::pane::PaneRef;
+use crate::model::drawings::synced::{Reach, SyncedDrawing};
 use crate::model::drawings::{self, Anchor, Drawing, MAX_POINTS};
 use serde::{Deserialize, Serialize};
 
@@ -18,8 +20,9 @@ const VERSION_MAIN: u32 = 1;
 /// indicator's values as prices.
 const VERSION_PANES: u32 = 2;
 const KIND: &str = "drawings";
-/// The longest payload decoded: far above any hand-drawn selection, far below a memory problem.
-pub const MAX_BYTES: usize = 256 * 1024;
+/// The longest payload written or read: a full selection of the largest everyday drawings, grouped,
+/// far below a memory problem.
+pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// The most drawings one payload may carry.
 pub const MAX_DRAWINGS: usize = 500;
 
@@ -29,7 +32,7 @@ pub enum ClipError {
     /// Nothing DegenView wrote.
     #[error("The clipboard holds no DegenView drawings.")]
     NotDrawings,
-    /// Larger than [`MAX_BYTES`].
+    /// Larger than [`MAX_BYTES`], or more drawings or points than one payload may carry.
     #[error("The copied drawings are too large to paste.")]
     TooLarge,
     /// A DegenView payload this version cannot read.
@@ -50,6 +53,17 @@ struct Wire {
     /// The chart they were copied from, for the notice only; never used to route anything.
     #[serde(default)]
     symbol: String,
+    /// Where they were copied from. Older builds write none and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    from: Option<Origin>,
+    /// Where every anchor of every drawing lay on that chart's plot, as fractions of its width
+    /// and height.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    screen: Vec<[f32; 2]>,
+    /// How far each drawing is shared, in their order; empty when none is. Older builds write
+    /// none and ignore it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reach: Vec<Option<Reach>>,
     #[serde(default, with = "drawings::lenient")]
     drawings: Vec<Drawing>,
 }
@@ -62,27 +76,66 @@ pub struct Placed {
     pub skipped: usize,
 }
 
+/// The chart a copy was taken from.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Origin {
+    /// The market shown (`InstrumentId::key`).
+    pub market: String,
+    /// The tab and its chart.
+    pub tab: u64,
+    pub chart: u64,
+}
+
 /// Drawings taken off a chart, ready to be written or pasted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawingClip {
     pub symbol: String,
+    from: Option<Origin>,
+    screen: Vec<[f32; 2]>,
     drawings: Vec<Drawing>,
 }
 
 impl DrawingClip {
     /// The pasteable part of `drawings` (rulers are transient and unreadable rows are not ours to
-    /// copy); `None` when nothing is left.
+    /// copy); `None` when nothing is left. [`Self::encode`] says whether it is too much.
     pub fn copy<'a>(symbol: &str, drawings: impl IntoIterator<Item = &'a Drawing>) -> Option<Self> {
         let drawings: Vec<Drawing> = drawings
             .into_iter()
             .filter(|drawing| drawing.tool().is_some() && !drawing.is_ruler())
-            .take(MAX_DRAWINGS)
             .cloned()
             .collect();
         (!drawings.is_empty()).then(|| Self {
             symbol: symbol.to_owned(),
+            from: None,
+            screen: Vec::new(),
             drawings,
         })
+    }
+
+    /// Says which chart the copy was taken from, and where each anchor of [`Self::anchors`] lay
+    /// on its plot (empty when the chart has no plot to say).
+    pub fn taken_from(mut self, from: Origin, screen: Vec<[f32; 2]>) -> Self {
+        self.from = Some(from);
+        self.screen = screen;
+        self
+    }
+
+    pub fn origin(&self) -> Option<&Origin> {
+        self.from.as_ref()
+    }
+
+    /// Every anchor of every drawing, in the order [`Self::placed`] numbers them.
+    pub fn anchors(&self) -> impl Iterator<Item = Anchor> + '_ {
+        self.drawings
+            .iter()
+            .flat_map(|drawing| drawing.anchors().to_vec())
+    }
+
+    /// Where anchor `index` lay on the plot it was copied from, if the copy says.
+    pub fn screen(&self, index: usize) -> Option<[f32; 2]> {
+        let sound = self.screen.len() == self.anchors().count()
+            && self.screen.iter().flatten().all(|value| value.is_finite());
+        sound.then(|| self.screen.get(index).copied()).flatten()
     }
 
     /// How many drawings it holds.
@@ -90,8 +143,17 @@ impl DrawingClip {
         self.drawings.len()
     }
 
-    /// The text for the clipboard.
-    pub fn encode(&self) -> String {
+    /// Whether a payload of `drawings` is more than one may carry, but for its bytes.
+    fn too_many(drawings: &[Drawing]) -> bool {
+        drawings.len() > MAX_DRAWINGS
+            || drawings.iter().map(|d| d.anchors().len()).sum::<usize>() > MAX_POINTS * 2
+    }
+
+    /// The text for the clipboard; refused when [`Self::decode`] would refuse it for its size.
+    pub fn encode(&self) -> Result<String, ClipError> {
+        if Self::too_many(&self.drawings) {
+            return Err(ClipError::TooLarge);
+        }
         let wire = Wire {
             version: if self.drawings.iter().any(|drawing| drawing.pane().is_some()) {
                 VERSION_PANES
@@ -100,11 +162,18 @@ impl DrawingClip {
             },
             kind: KIND.to_owned(),
             symbol: self.symbol.clone(),
+            from: self.from.clone(),
+            screen: self.screen.clone(),
+            reach: self.reaches(),
             drawings: self.drawings.clone(),
         };
         // A drawing is plain data; serializing it cannot fail.
         let json = serde_json::to_string(&wire).unwrap_or_default();
-        format!("{HEADER}{json}")
+        let text = format!("{HEADER}{json}");
+        if text.len() > MAX_BYTES {
+            return Err(ClipError::TooLarge);
+        }
+        Ok(text)
     }
 
     /// Reads and validates clipboard text.
@@ -118,95 +187,111 @@ impl DrawingClip {
             return Err(ClipError::Unsupported);
         }
         let sound = !wire.drawings.is_empty()
-            && wire.drawings.len() <= MAX_DRAWINGS
             && wire
                 .drawings
                 .iter()
-                .all(|drawing| drawing.tool().is_some() && !drawing.is_ruler())
-            && wire
-                .drawings
-                .iter()
-                .map(|d| d.anchors().len())
-                .sum::<usize>()
-                <= MAX_POINTS * 2;
+                .all(|drawing| drawing.tool().is_some() && !drawing.is_ruler());
+        if Self::too_many(&wire.drawings) {
+            return Err(ClipError::TooLarge);
+        }
         if !sound {
             return Err(ClipError::Invalid);
         }
+        let mut drawings = wire.drawings;
+        for (drawing, reach) in drawings.iter_mut().zip(wire.reach) {
+            if let Some(filing) = drawing.filing_mut() {
+                filing.reach = reach;
+            }
+        }
         Ok(Self {
             symbol: wire.symbol,
-            drawings: wire.drawings,
+            from: wire.from,
+            screen: wire.screen,
+            drawings,
         })
     }
 
-    /// The point the copy is positioned by: the first anchor of the first drawing.
-    pub fn origin(&self) -> Option<Anchor> {
-        self.drawings
+    /// How far each drawing is shared; empty when none is.
+    fn reaches(&self) -> Vec<Option<Reach>> {
+        let reaches: Vec<Option<Reach>> = self
+            .drawings
             .iter()
-            .find_map(|drawing| drawing.anchors().first().copied())
+            .map(|drawing| drawing.filing().and_then(|filing| filing.reach))
+            .collect();
+        if reaches.iter().all(Option::is_none) {
+            return Vec::new();
+        }
+        reaches
     }
 
-    /// New drawings with this copy's shapes, every anchor moved together so the first sits at
-    /// `at`: the same time shift for all, and the same price shift (or, on a log scale, the same
-    /// price ratio) for all, so the shapes keep their relationships. Ids count up from
-    /// `first_id`; a pasted drawing is unlocked and shown.
+    /// New drawings with this copy's shapes, each anchor where `position` puts it (it is given
+    /// the anchor's number in [`Self::anchors`] and the anchor copied). A drawing that is not
+    /// shared takes an id counting up from `first_id`, a shared one an id of its own. Locked and
+    /// hidden drawings stay so, and shared ones shared, as in TradingView. `log` refuses a price
+    /// a logarithmic scale cannot take.
     ///
     /// A drawing in an indicator pane goes to the pane `map` names (None: the target chart has no
-    /// such indicator, the drawing is skipped). The value shift reaches only drawings that land on
-    /// the surface under the pointer (`at_pane`; None is the price chart), measured from the first
-    /// such drawing's first anchor; the log rule applies on the price chart only. Other drawings
-    /// keep their values and move in time only.
+    /// such indicator, the drawing is skipped and counted). It moves in time like the others but
+    /// keeps its values: `position` knows the main plot's scale only. A pane drawing is never
+    /// shared.
     pub fn placed(
         &self,
-        at: Anchor,
-        at_pane: Option<&PaneRef>,
         log: bool,
         first_id: u64,
         map: impl Fn(&PaneRef) -> Option<PaneRef>,
+        mut position: impl FnMut(usize, Anchor) -> Anchor,
     ) -> Result<Placed, ClipError> {
-        let origin = self.origin().ok_or(ClipError::Invalid)?;
-        let log = log && at_pane.is_none();
-        let targets: Vec<(&Drawing, Option<PaneRef>)> = self
-            .drawings
-            .iter()
-            .filter_map(|drawing| match drawing.pane() {
-                None => Some((drawing, None)),
-                Some(pane) => map(pane).map(|mapped| (drawing, Some(mapped))),
-            })
-            .collect();
-        let skipped = self.drawings.len() - targets.len();
-        let shift_time = at.time_ms.saturating_sub(origin.time_ms);
-        let reference = targets
-            .iter()
-            .find(|(_, pane)| pane.as_ref() == at_pane)
-            .and_then(|(drawing, _)| drawing.anchors().first().copied());
-        if let Some(reference) = reference
-            && (!at.price.is_finite() || (log && (at.price <= 0.0 || reference.price <= 0.0)))
-        {
-            return Err(ClipError::OutOfRange);
-        }
-        let (shift_price, ratio) = reference
-            .map(|reference| (at.price - reference.price, at.price / reference.price))
-            .unwrap_or((0.0, 1.0));
-        let mut drawings = Vec::with_capacity(targets.len());
-        for (drawing, pane) in targets {
-            let shifted = pane.as_ref() == at_pane;
-            let mut copy = drawing.clone().with_id(first_id + drawings.len() as u64);
+        let mut drawings = Vec::with_capacity(self.drawings.len());
+        // The pasted drawings make groups of their own, not more members of the copied ones.
+        let mut groups = std::collections::HashMap::new();
+        let mut skipped = 0;
+        let mut next = 0;
+        let mut own_id = first_id;
+        for drawing in &self.drawings {
+            let pane = match drawing.pane() {
+                None => None,
+                Some(pane) => match map(pane) {
+                    Some(mapped) => Some(mapped),
+                    None => {
+                        skipped += 1;
+                        next += drawing.anchors().len();
+                        continue;
+                    }
+                },
+            };
+            let in_pane = pane.is_some();
+            let shared = !in_pane
+                && drawing
+                    .filing()
+                    .is_some_and(|filing| filing.reach.is_some());
+            let id = if shared {
+                SyncedDrawing::new_id()
+            } else {
+                own_id += 1;
+                own_id - 1
+            };
+            let mut copy = drawing.clone().with_id(id);
             copy.set_pane(pane);
+            if in_pane && let Some(filing) = copy.filing_mut() {
+                filing.reach = None;
+            }
             for anchor in copy.anchors_mut() {
-                anchor.time_ms = anchor.time_ms.saturating_add(shift_time);
-                if shifted {
-                    anchor.price = if log {
-                        anchor.price * ratio
-                    } else {
-                        anchor.price + shift_price
-                    };
+                let copied = *anchor;
+                *anchor = position(next, copied);
+                next += 1;
+                if in_pane {
+                    anchor.price = copied.price;
                 }
                 if !anchor.price.is_finite() || (log && anchor.price <= 0.0) {
                     return Err(ClipError::OutOfRange);
                 }
             }
-            copy.set_locked(false);
-            copy.set_hidden(false);
+            if let Some(filing) = copy.filing_mut() {
+                for tag in &mut filing.groups {
+                    tag.id = *groups.entry(tag.id).or_insert_with(new_group_id);
+                    tag.rev = 0;
+                }
+            }
             drawings.push(copy);
         }
         Ok(Placed { drawings, skipped })
@@ -217,6 +302,7 @@ impl DrawingClip {
 mod tests {
     use super::*;
     use crate::model::drawings::style::Visibility;
+    use crate::model::drawings::synced::FIRST_ID;
 
     fn anchor(time_ms: i64, price: f64) -> Anchor {
         Anchor { time_ms, price }
@@ -248,11 +334,57 @@ mod tests {
     }
 
     #[test]
+    fn a_pasted_group_is_a_group_of_its_own() {
+        use crate::model::drawings::filing::GroupTag;
+        let mut grouped = vec![
+            line(7, anchor(1_000, 100.0), anchor(2_000, 110.0)),
+            line(9, anchor(1_500, 90.0), anchor(2_500, 95.0)),
+        ];
+        for drawing in &mut grouped {
+            drawing.filing_mut().unwrap().groups = vec![GroupTag {
+                id: 5,
+                name: "Levels".into(),
+                rev: 0,
+            }];
+        }
+        let clip = DrawingClip::copy("BTCUSDT", &grouped).unwrap();
+        let back = DrawingClip::decode(&clip.encode().unwrap()).unwrap();
+        let pasted = back.placed(anchor(9_000, 100.0), false, 20).unwrap();
+        let tags: Vec<&GroupTag> = pasted
+            .iter()
+            .map(|d| &d.filing().unwrap().groups[0])
+            .collect();
+        assert_eq!(tags[0], tags[1], "still together");
+        assert_ne!(tags[0].id, 5, "not the group they were copied from");
+        assert_eq!(tags[0].name, "Levels");
+    }
+
+    #[test]
     fn a_copy_round_trips_through_text() {
         let original = clip();
-        let text = original.encode();
+        let text = original.encode().unwrap();
         assert!(text.starts_with("degenview-clipboard/v1\n"));
         assert_eq!(DrawingClip::decode(&text), Ok(original));
+    }
+
+    #[test]
+    fn a_pasted_drawing_stays_as_far_shared_as_the_copied_one() {
+        let mut drawings = vec![
+            line(7, anchor(1_000, 100.0), anchor(2_000, 110.0)),
+            line(FIRST_ID, anchor(1_500, 90.0), anchor(2_500, 95.0)),
+        ];
+        drawings[1].filing_mut().unwrap().reach = Some(Reach::Global);
+        let text = DrawingClip::copy("X", &drawings).unwrap().encode().unwrap();
+
+        let pasted = DrawingClip::decode(&text)
+            .unwrap()
+            .placed(false, 20, |_, a| a)
+            .unwrap();
+
+        assert_eq!(pasted[0].id(), 20);
+        assert_eq!(pasted[0].filing().unwrap().reach, None);
+        assert!(pasted[1].id() >= FIRST_ID && pasted[1].id() != FIRST_ID);
+        assert_eq!(pasted[1].filing().unwrap().reach, Some(Reach::Global));
     }
 
     #[test]
@@ -346,10 +478,47 @@ mod tests {
             version: VERSION_MAIN,
             kind: KIND.to_owned(),
             symbol: String::new(),
+            from: None,
+            screen: Vec::new(),
+            reach: Vec::new(),
             drawings: many,
         };
         let text = format!("{HEADER}{}", serde_json::to_string(&wire).unwrap());
-        assert_eq!(DrawingClip::decode(&text), Err(ClipError::Invalid));
+        assert_eq!(DrawingClip::decode(&text), Err(ClipError::TooLarge));
+    }
+
+    /// Copy refuses what Paste would, instead of reporting a copy nothing can take.
+    #[test]
+    fn what_cannot_be_pasted_is_not_copied() {
+        use crate::model::drawings::filing::{GroupTag, MAX_GROUP_DEPTH, MAX_NAME_CHARS};
+        let drawing = |id| line(id, anchor(0, 1.0), anchor(1, 2.0));
+        let filed = |count: u64, depth: u64, name: &str| -> Vec<Drawing> {
+            (1..=count)
+                .map(|id| {
+                    let mut drawing = drawing(id);
+                    drawing.filing_mut().unwrap().groups = (1..=depth)
+                        .map(|group| GroupTag {
+                            id: group,
+                            name: name.to_owned(),
+                            rev: 0,
+                        })
+                        .collect();
+                    drawing
+                })
+                .collect()
+        };
+        let copy = |drawings: &[Drawing]| DrawingClip::copy("X", drawings).unwrap().encode();
+
+        // A full selection, a few groups deep, goes and comes back.
+        let text = copy(&filed(MAX_DRAWINGS as u64, 5, "Weekly levels")).unwrap();
+        assert_eq!(DrawingClip::decode(&text).unwrap().count(), MAX_DRAWINGS);
+
+        let one_more = filed(MAX_DRAWINGS as u64 + 1, 0, "");
+        assert_eq!(copy(&one_more), Err(ClipError::TooLarge));
+        // Names are counted in characters, the payload in bytes.
+        let longest = "€".repeat(MAX_NAME_CHARS);
+        let deepest = filed(MAX_DRAWINGS as u64, MAX_GROUP_DEPTH as u64, &longest);
+        assert_eq!(copy(&deepest), Err(ClipError::TooLarge));
     }
 
     fn rsi() -> PaneRef {
@@ -376,7 +545,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pane_drawing_lands_in_its_pane_at_the_pointer_value() {
+    fn a_pane_drawing_lands_in_its_pane_moving_in_time_and_keeping_its_values() {
         let clip = DrawingClip::copy(
             "X",
             [&line(2, anchor(1_000, 60.0), anchor(2_000, 70.0)).in_pane(Some(rsi()))],
@@ -384,91 +553,79 @@ mod tests {
         .unwrap();
         let target = PaneRef::new(9, "rsi");
         let placed = clip
-            .placed(anchor(5_000, 30.0), Some(&target), false, 1, |_| {
-                Some(target.clone())
-            })
+            .placed(
+                false,
+                1,
+                |_| Some(target.clone()),
+                |_, a| anchor(a.time_ms + 4_000, a.price + 1_000.0),
+            )
             .unwrap();
         assert_eq!(placed.skipped, 0);
         assert_eq!(placed.drawings[0].pane(), Some(&target));
-        assert_eq!(placed.drawings[0].anchors()[0], anchor(5_000, 30.0));
-        assert_eq!(placed.drawings[0].anchors()[1], anchor(6_000, 40.0));
+        assert_eq!(placed.drawings[0].anchors()[0], anchor(5_000, 60.0));
+        assert_eq!(placed.drawings[0].anchors()[1], anchor(6_000, 70.0));
     }
 
     #[test]
     fn a_pane_drawing_without_its_indicator_is_skipped() {
-        let placed = pane_clip()
-            .placed(anchor(1_000, 100.0), None, false, 7, |_| None)
-            .unwrap();
+        let placed = pane_clip().placed(false, 7, |_| None, |_, a| a).unwrap();
         assert_eq!(placed.skipped, 1);
         assert_eq!(placed.drawings.len(), 1);
         assert_eq!(placed.drawings[0].id(), 7);
     }
 
     #[test]
-    fn over_the_price_chart_only_price_chart_drawings_take_the_value_shift() {
-        let target = PaneRef::new(9, "rsi");
-        let placed = pane_clip()
-            .placed(anchor(11_000, 200.0), None, false, 1, |_| {
-                Some(target.clone())
-            })
-            .unwrap();
-        // Shifted in time (10 000) for both; in value for the price drawing only.
-        assert_eq!(placed.drawings[0].anchors()[0], anchor(11_000, 200.0));
-        assert_eq!(placed.drawings[1].anchors()[0], anchor(11_000, 60.0));
-        assert_eq!(placed.drawings[1].pane(), Some(&target));
-    }
-
-    #[test]
-    fn paste_moves_every_anchor_together_and_assigns_new_ids() {
+    fn paste_numbers_anchors_in_order_assigns_new_ids_and_keeps_lock_and_hidden() {
+        let mut seen = Vec::new();
         let placed = clip()
-            .placed(anchor(10_000, 200.0), None, false, 40, |_| None)
+            .placed(
+                false,
+                40,
+                |_| None,
+                |index, a| {
+                    seen.push(index);
+                    anchor(a.time_ms + 1, a.price * 2.0)
+                },
+            )
             .unwrap()
             .drawings;
-        assert_eq!(placed.len(), 2);
-        assert_eq!(placed[0].id(), 40);
-        assert_eq!(placed[1].id(), 41);
-        // The first anchor lands on the target; the second keeps its offset from it.
-        assert_eq!(placed[0].anchors()[0], anchor(10_000, 200.0));
-        assert_eq!(placed[0].anchors()[1], anchor(11_000, 210.0));
-        assert_eq!(placed[1].anchors()[0], anchor(10_500, 190.0));
-        assert_eq!(placed[1].anchors()[1], anchor(11_500, 195.0));
-        assert!(placed.iter().all(|d| !d.locked() && !d.hidden()));
-    }
-
-    #[test]
-    fn paste_keeps_ratios_on_a_log_scale() {
-        let placed = clip()
-            .placed(anchor(1_000, 200.0), None, true, 1, |_| None)
-            .unwrap()
-            .drawings;
-        let [first, second] = [placed[0].anchors(), placed[1].anchors()];
-        assert!((first[1].price - 220.0).abs() < 1e-9);
-        assert!((second[0].price - 180.0).abs() < 1e-9);
+        assert_eq!(seen, [0, 1, 2, 3]);
+        assert_eq!((placed[0].id(), placed[1].id()), (40, 41));
+        assert_eq!(placed[0].anchors()[0], anchor(1_001, 200.0));
+        assert_eq!(placed[1].anchors()[1], anchor(2_501, 190.0));
+        assert!(placed.iter().all(|d| d.locked() && d.hidden()));
     }
 
     #[test]
     fn paste_refuses_a_price_the_scale_cannot_hold() {
-        assert_eq!(
-            clip().placed(anchor(0, f64::NAN), None, false, 1, |_| None),
-            Err(ClipError::OutOfRange)
-        );
-        assert_eq!(
-            clip().placed(anchor(0, 0.0), None, true, 1, |_| None),
-            Err(ClipError::OutOfRange)
-        );
-        // A linear shift that would push an anchor negative is fine on a linear scale.
-        assert!(
-            clip()
-                .placed(anchor(0, 50.0), None, false, 1, |_| None)
-                .is_ok()
-        );
+        let at = |price: f64, log| clip().placed(log, 1, |_| None, |_, a| anchor(a.time_ms, price));
+        assert_eq!(at(f64::NAN, false), Err(ClipError::OutOfRange));
+        assert_eq!(at(0.0, true), Err(ClipError::OutOfRange));
+        assert!(at(-5.0, false).is_ok());
+    }
+
+    #[test]
+    fn where_a_copy_lay_travels_with_it_and_is_trusted_only_when_whole() {
+        let origin = Origin {
+            market: "binance:BTCUSDT".into(),
+            tab: 3,
+            chart: 2,
+        };
+        let screen = vec![[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8]];
+        let taken = clip().taken_from(origin.clone(), screen);
+        let back = DrawingClip::decode(&taken.encode()).unwrap();
+        assert_eq!(back.origin(), Some(&origin));
+        assert_eq!(back.screen(1), Some([0.3, 0.4]));
+
+        let short = clip().taken_from(origin, vec![[0.1, 0.2]]);
+        assert_eq!(short.screen(0), None);
     }
 
     #[test]
     fn the_source_drawings_are_untouched() {
         let original = clip();
         let before = original.clone();
-        let _ = original.placed(anchor(5, 5.0), None, false, 1, |_| None);
+        let _ = original.placed(false, 1, |_| None, |_, _| anchor(5, 5.0));
         assert_eq!(original, before);
     }
 }

@@ -108,7 +108,7 @@ pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<O
     else {
         return None;
     };
-    let id = Id::new("update-review");
+    let id = Id::unique("update-review");
     let primary_id = id.with("primary");
     let ring = kit::focus::start_on(ctx, id, Some(primary_id));
     let mut outcome = None;
@@ -211,7 +211,7 @@ fn notes_list(ui: &mut Ui, notes: &ReleaseNotes, coverage: &Coverage, height: f3
         })
         .inner;
     let beyond = kit::scroll::Beyond::of(
-        output.state.offset.y,
+        output.state.clamped_offset().y,
         output.content_size.y,
         output.inner_rect.height(),
     );

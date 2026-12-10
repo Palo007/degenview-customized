@@ -95,7 +95,7 @@ impl DrawingProperties {
         // A price label's text is its price: there is nothing to type.
         if self.tool.caps().has(Caps::TEXT) {
             let mut text = self.draft.text().to_owned();
-            let focused_id = Id::new("drawing-text");
+            let focused_id = Id::unique("drawing-text");
             let focused = ui.memory(|memory| memory.has_focus(focused_id));
             kit::field_frame(focused).show(ui, |ui| {
                 let response = ui.add(
@@ -162,7 +162,7 @@ impl DrawingProperties {
                 if let Some(width) = kit::prop_row(ui, tr!("Width"), None, |ui| {
                     number_field(
                         ui,
-                        Id::new("drawing-box-width"),
+                        Id::unique("drawing-box-width"),
                         f64::from(style.wrapped_width()),
                         10.0,
                         f64::from(MIN_BOX_WIDTH)..=f64::from(MAX_BOX_WIDTH),

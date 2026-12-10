@@ -38,6 +38,9 @@ macro_rules! wire_words {
 }
 
 wire_words! {
+    /// How far a drawing is shared: this chart's own, every chart of the market in the
+    /// layout, or every chart of the market.
+    DrawingSync { NoSync, Layout, Global }
     /// Whether a chart's candles have arrived.
     ChartStatus { Loading, Ready, Error }
     /// Whether a chart was added or the workspace already charted the market.
@@ -867,6 +870,10 @@ pub struct DrawingInfo {
     pub hidden: bool,
     /// Drawn by an AI client (this co-pilot or an MCP client), as opposed to by the user.
     pub ai: bool,
+    /// `no_sync` (this chart only), `layout` (every chart of the market in this layout) or
+    /// `global` (every chart of the market, in every layout). A change or removal of a synced
+    /// drawing reaches all of them.
+    pub sync: DrawingSync,
     /// Whether this server can change it: a tool `degenview_add_drawings` draws, not locked.
     pub editable: bool,
     /// The script pane the drawing is in; null for a drawing on the price chart.

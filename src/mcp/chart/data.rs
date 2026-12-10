@@ -11,10 +11,11 @@ use crate::mcp::chart::drawings::{
 };
 use crate::mcp::types::{
     CandleRange, CandleRow, CandleSummary, CandlesResult, DrawingAnchorInfo, DrawingInfo,
-    DrawingStyleInfo, DrawingsResult, PaneInfo,
+    DrawingStyleInfo, DrawingSync, DrawingsResult, PaneInfo,
 };
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::drawings::style::DrawingStyle;
+use crate::model::drawings::synced::{END_ID, FIRST_ID, Reach};
 use crate::model::{Anchor, ChartType, Drawing, DrawingCommand, Tool};
 use degenview_market_core::Timeframe;
 use degenview_market_core::calendar::civil_from_days;
@@ -266,6 +267,11 @@ pub fn drawing_info_in(drawing: &Drawing, panes: &[PaneTarget]) -> Option<Drawin
         locked: drawing.locked(),
         hidden: drawing.hidden(),
         ai: drawing.ai(),
+        sync: match drawing.filing().and_then(|filing| filing.reach) {
+            None => DrawingSync::NoSync,
+            Some(Reach::Layout) => DrawingSync::Layout,
+            Some(Reach::Global) => DrawingSync::Global,
+        },
         editable: mcp_tool(Some(tool)).is_some() && !drawing.locked(),
         pane: drawing.pane().map(|pane| PaneInfo {
             instance_id: pane.instance.to_string(),
@@ -504,10 +510,18 @@ fn check_extent(tool: McpDrawingTool, points: &[Anchor]) -> Result<(), McpError>
 /// The id a new drawing takes: the chart's counter, or past the highest id already stored
 /// (rows this version cannot read included), whichever is larger. The counter normally leads, but
 /// an id must never repeat, so the drawings are the final word.
+///
+/// Shared drawings are numbered apart and at random: a counter in their range is a fresh one, and
+/// their ids say nothing about the chart's own.
 pub fn next_free_id(drawings: &[Drawing], counter: u64) -> u64 {
+    if (FIRST_ID..END_ID).contains(&counter) {
+        return counter;
+    }
     drawings
         .iter()
-        .map(|drawing| drawing.stored_id().saturating_add(1))
+        .map(Drawing::stored_id)
+        .filter(|id| !(FIRST_ID..END_ID).contains(id))
+        .map(|id| id.saturating_add(1))
         .fold(counter.max(1), u64::max)
 }
 
@@ -544,15 +558,20 @@ pub fn plan_add_panes(
     folder: Option<&str>,
     panes: &[PaneTarget],
 ) -> Result<Vec<Drawing>, McpError> {
+    // A folder name now names a group: the chart's group of that name when it has one, else a
+    // new group (one id for the whole set).
     let folder = folder
-        .map(crate::model::drawings::label::clean)
+        .map(crate::model::drawings::filing::clean_name)
         .filter(|name| !name.is_empty())
         .map(|name| {
-            crate::model::drawings::folders::folders(existing)
-                .into_iter()
+            existing
+                .iter()
+                .filter_map(|drawing| drawing.filing())
+                .flat_map(|filing| filing.groups.iter())
                 .find(|known| known.name == name)
-                .unwrap_or_else(|| crate::model::drawings::label::Folder {
-                    id: crate::model::drawings::folders::next_folder_id(existing),
+                .cloned()
+                .unwrap_or_else(|| crate::model::drawings::filing::GroupTag {
+                    id: crate::model::drawings::filing::new_group_id(),
                     name,
                 })
         });
@@ -617,9 +636,9 @@ pub fn plan_add_panes(
             drawing.set_ai(true);
             drawing.set_pane(target.map(|target| target.pane.clone()));
             if let Some(folder) = &folder {
-                let mut label = drawing.label().clone();
-                label.folder = Some(folder.clone());
-                drawing.set_label(label);
+                if let Some(filing) = drawing.filing_mut() {
+                    filing.groups = vec![folder.clone()];
+                }
             }
             Ok(drawing)
         })
@@ -1372,6 +1391,11 @@ mod tests {
         // The counter has fallen behind the stored ids: the drawings win.
         assert_eq!(next_free_id(&drawings, 2), 13);
         assert_eq!(next_free_id(&drawings, 40), 40);
+        // A shared drawing on the chart says nothing about the chart's own ids, and a counter
+        // among the shared ids is a fresh one.
+        let drawings = vec![line(7, false), line(FIRST_ID + 5, false)];
+        assert_eq!(next_free_id(&drawings, 2), 8);
+        assert_eq!(next_free_id(&drawings, FIRST_ID + 90), FIRST_ID + 90);
     }
 
     #[test]

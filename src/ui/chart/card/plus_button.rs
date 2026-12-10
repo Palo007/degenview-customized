@@ -67,7 +67,7 @@ impl ChartCard {
         let response = ui
             .interact(
                 button.rect,
-                ui.id().with(("plus-button", chart_id)),
+                ui.scope_id().with(("plus-button", chart_id)),
                 Sense::click(),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand)

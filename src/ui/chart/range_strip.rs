@@ -47,7 +47,7 @@ pub fn show(ui: &mut Ui, rect: Rect, salt: u64) -> Option<TimeRange> {
         let response = ui
             .interact(
                 button,
-                Id::new(("range_button", salt, range.label())),
+                Id::unique(("range_button", salt, range.label())),
                 Sense::click(),
             )
             .on_hover_text(range.description())

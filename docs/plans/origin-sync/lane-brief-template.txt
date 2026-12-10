@@ -1,0 +1,16 @@
+GOAL: Port upstream commits into the fork for step 5 in git worktree WORKTREE. Done = one branch per step (stacked in the order given), each with the cherry-picks committed, conflicts resolved, fork behaviour kept. EDIT-ONLY: never run cargo (another agent builds later); rustfmt on files you changed is allowed.
+KNOWN:
+- Worktree WORKTREE is already created on branch port/origin-step5 from main (e737233eb). Remote "upstream" = origin repo. Repo main tree: C:\Backup\CoDiNG\Trading\degenview (do NOT edit it; read docs there).
+- Steps, commits in upstream date order (cherry-pick in this order with: git cherry-pick -x <hash>):
+  step 5 (Small data fixes) branch port/origin-step5: HASHES
+  After finishing a step, create the next step's branch from the current HEAD: git switch -c port/origin-step<next>.
+- Rules (owner): fork features keep their look and behaviour unless the owner chose upstream. Owner choices and keep/drop lists: C:\Backup\CoDiNG\Trading\degenview\docs\plans\origin-sync\owner-questions.md and fork-only\*.md (grep, do not read whole). Evaluation rows: docs/plans/origin-sync/evaluation.md (grep the hash).
+- Conflicts: read both sides; keep fork code and add upstream's change on top. Hunks for files the fork lacks (e.g. upstream-only Yahoo/Bitget/Hyperliquid files that come in a later step): drop them and write "Dropped: <file> (reason)" in the commit message (git commit --amend after the cherry-pick, or edit during conflict resolution). Locale files assets/locales/*.po and messages.pot: take the fork side ("git checkout --ours") and note "locales: regenerate"; the integrator regenerates. If upstream adds a changes/*.json note, keep it.
+- An empty cherry-pick (already in fork): git cherry-pick --skip and note it in your report.
+- If a commit depends on code from a step not in your list, port only what is needed or skip the commit; note it.
+EXTRA
+SCOPE: may change only worktree WORKTREE and its branches. Must not touch the main tree, main branch, or other worktrees. No push.
+REPORT: under 15 lines: per step: branch tip hash, commits picked/skipped, dropped hunks, risky conflict spots the integrator must check (file:area), anything left undone.
+PROGRESS: C:/Backup/CoDiNG/Trading/degenview/.claude/progress/2026-12-07-70b54216.md. Log start and end of each step:
+  python ~/.claude/hooks/progress_log.py "C:/Backup/CoDiNG/Trading/degenview/.claude/progress/2026-12-07-70b54216.md" "<what happened>" --who "LANE" --model sonnet
+BUDGET: read by line range, filter git output; no re-reading. At ~120k context: finish the current commit (or git cherry-pick --abort), write a handoff note (done, exact next steps, traps; <=25 lines) to C:/Users/user/AppData/Local/Temp/claude/s/851513721613/scratchpad/handoff-LANE.md and stop.

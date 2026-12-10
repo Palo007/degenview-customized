@@ -485,7 +485,7 @@ fn the_optimizer_view_fits_the_drawer() {
         for size in [(380.0, 640.0), (1000.0, 640.0)] {
             fits("report-optimizer", name, size, |ui| {
                 ui.data_mut(|d| {
-                    d.insert_temp(Id::new("script-report-view"), ReportView::Optimizer);
+                    d.insert_temp(Id::unique("script-report-view"), ReportView::Optimizer);
                 });
                 drawer::report(
                     ui,
@@ -516,7 +516,7 @@ fn clicking_run_asks_for_a_run() {
         let mut actions = Vec::new();
         screen.run(events, |ui| {
             ui.data_mut(|d| {
-                d.insert_temp(Id::new("script-report-view"), ReportView::Optimizer);
+                d.insert_temp(Id::unique("script-report-view"), ReportView::Optimizer);
             });
             let view = sample.view();
             actions = drawer::report(
@@ -619,7 +619,7 @@ fn the_history_view_fits_the_drawer() {
         for size in [(380.0, 900.0), (1000.0, 900.0)] {
             fits("report-history", name, size, |ui| {
                 ui.data_mut(|d| {
-                    d.insert_temp(Id::new("script-report-view"), ReportView::History);
+                    d.insert_temp(Id::unique("script-report-view"), ReportView::History);
                 });
                 let view = View {
                     entries: &list,
@@ -665,7 +665,7 @@ fn clicking_a_history_row_selects_it() {
         let mut actions = Vec::new();
         screen.run(events, |ui| {
             ui.data_mut(|d| {
-                d.insert_temp(Id::new("script-report-view"), ReportView::History);
+                d.insert_temp(Id::unique("script-report-view"), ReportView::History);
             });
             let view = View {
                 entries: &entries,
@@ -736,7 +736,7 @@ fn the_history_compare_view_fits_the_drawer() {
         for size in [(380.0, 1100.0), (1000.0, 1100.0)] {
             fits("report-history-compare", name, size, |ui| {
                 ui.data_mut(|d| {
-                    d.insert_temp(Id::new("script-report-view"), ReportView::History);
+                    d.insert_temp(Id::unique("script-report-view"), ReportView::History);
                 });
                 let view = View {
                     entries: &list,
@@ -833,7 +833,7 @@ fn an_optimizer_history_entry_fits_the_drawer() {
         for size in [(380.0, 1600.0), (1000.0, 1600.0)] {
             fits("report-history-optimizer", name, size, |ui| {
                 ui.data_mut(|d| {
-                    d.insert_temp(Id::new("script-report-view"), ReportView::History);
+                    d.insert_temp(Id::unique("script-report-view"), ReportView::History);
                 });
                 let view = View {
                     entries: &list,
@@ -976,7 +976,7 @@ fn the_report_views_fit_the_drawer() {
     ] {
         for size in SIZES {
             fits(&format!("report-{name}"), "dated", size, |ui| {
-                ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
+                ui.data_mut(|d| d.insert_temp(Id::unique("script-report-view"), view));
                 drawer::report(ui, Some(&visual), &values, None, None, true);
             });
         }
@@ -1025,7 +1025,7 @@ fn gallery_of_the_strategy_optimizer() {
                             .rect_filled(ui.max_rect(), 0.0, theme::background());
                         ui.data_mut(|d| {
                             d.insert_temp(
-                                Id::new("script-report-view"),
+                                Id::unique("script-report-view"),
                                 super::ReportView::Optimizer,
                             );
                         });
@@ -1096,7 +1096,7 @@ fn gallery_of_the_strategy_history() {
                             .rect_filled(ui.max_rect(), 0.0, theme::background());
                         ui.data_mut(|d| {
                             d.insert_temp(
-                                Id::new("script-report-view"),
+                                Id::unique("script-report-view"),
                                 super::ReportView::History,
                             );
                         });
@@ -1173,7 +1173,7 @@ fn strategy_view_gallery(
                 last = Some(screen.run(Vec::new(), |ui| {
                     ui.painter()
                         .rect_filled(ui.max_rect(), 0.0, theme::background());
-                    ui.data_mut(|d| d.insert_temp(Id::new("script-report-view"), view));
+                    ui.data_mut(|d| d.insert_temp(Id::unique("script-report-view"), view));
                     drawer::report(ui, Some(&visual), &values, None, None, true);
                 }));
             }

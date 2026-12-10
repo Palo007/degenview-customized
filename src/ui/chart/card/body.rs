@@ -146,7 +146,7 @@ impl ChartCard {
             if let Some(reading) = crate::service::cmc_latest_reading(args.symbol) {
                 let description = self.paint_gauge(ui, painter, rect, args.symbol, &reading);
                 response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Panel, true, &description)
+                    egui::WidgetInfo::labeled(egui::Role::Pane, true, &description)
                 });
             }
             return true;
@@ -163,7 +163,7 @@ impl ChartCard {
         viewport: &ChartViewport,
         outputs: &[frame::Placed],
         line: bool,
-        bars: usize,
+        (bars, chart_type): (&[Kline], ChartType),
         reserved: Option<usize>,
     ) -> OverlayExtent {
         if line {
@@ -178,15 +178,16 @@ impl ChartCard {
         let horizontal = &viewport.horizontal;
         let margin = usize::from(self.appearance.canvas.margins.sanitized().right);
         let future_bars = overlay_future_bars(overlays());
-        let window = chart::canvas::visible_window(
-            bars,
+        let window = chart::canvas::visible_window_of(
+            bars.len(),
             horizontal.visible,
             horizontal.right_offset,
             reserved.unwrap_or(margin.max(future_bars)),
+            self.weigh(bars, chart_type).as_deref(),
         );
         overlay_extent(
             overlays(),
-            VisibleBars::from_window(window, bars),
+            VisibleBars::from_window(window, bars.len()),
             future_bars,
         )
     }
@@ -195,7 +196,7 @@ impl ChartCard {
         &mut self,
         outputs: &[frame::Placed],
         line: bool,
-        bars: usize,
+        bars: (&[Kline], ChartType),
     ) {
         self.script_extent = self.extent_of(&self.viewport, outputs, line, bars, None);
     }
@@ -284,6 +285,12 @@ impl ChartCard {
             );
         }
         let moving = self.marker_claims_drag();
+        drawing.escape_consumed |= self.layer.cancel_measure_on_escape(ui, response);
+        // A mode that takes the pointer's presses (not a hover over a legend row or a marker)
+        // leaves a half-placed measurement no way to be finished.
+        if replay.selecting || picking || zooming || self.snapshot_select {
+            self.layer.end_unfinished_measure();
+        }
         let pane_data = view
             .as_ref()
             .map(|view| self.pane_surface_data(layout, bars, view))
@@ -350,9 +357,11 @@ impl ChartCard {
         // Not while a drawing tool is armed: its press places anchors and drags out shapes, which
         // the drawing layer (run above, before this) has already begun by the time a hold shows.
         if layout.main_visible && !held && !picking && drawing.tool == crate::model::Tool::Cursor {
+            // A press while a measurement is being made sets its second point.
             let blocked = replay.selecting
                 || moving
                 || self.layer.claims_drag()
+                || self.layer.is_measuring()
                 || self.demonstration_claims_drag();
             self.handle_hold(ui, response, plot, blocked);
         } else {
@@ -365,6 +374,7 @@ impl ChartCard {
                 .map(|view| PriceRange::new(view.scale.minimum, view.scale.maximum)),
             total: bars.len(),
             slot_width: self.slot_width(self.framing(), plot),
+            widths: self.weigh(bars, data.chart_type),
             reserved: self.framing().reserved,
             scale_height: view
                 .as_ref()
@@ -422,7 +432,7 @@ impl ChartCard {
     pub(super) fn apply_overlay_results(
         &mut self,
         results: OverlayResults,
-        bars: usize,
+        bars: BarAxis,
     ) -> Option<u64> {
         let OverlayResults {
             pane_actions,
@@ -586,6 +596,9 @@ impl ChartCard {
         replay.selecting |= self.input_pick.is_some();
         let pointer = self.body_inner(ui, &args, drawing, replay);
         replay.selecting = caller_selecting;
+        // A Duplicate asked for from outside is for this draw. One that could not make it (no
+        // candles yet, a placeholder, a held pointer) must not make it later out of nowhere.
+        self.layer.forget_clone_request();
         self.end_sync_frame(source, candles);
         if let (Some(error), false, Some(rect)) = (error, candles.is_empty(), pointer.rect) {
             refresh_warning(ui, rect, error, source);
@@ -634,7 +647,7 @@ impl ChartCard {
         let (response, painter) = ui.allocate_painter(size, Sense::click_and_drag());
         let response = crate::ui::accessibility::label_as(
             response,
-            egui::WidgetType::Panel,
+            egui::Role::Pane,
             tr!(
                 "{title} {source} chart",
                 title = self.display_title(symbol, source),
@@ -678,7 +691,7 @@ impl ChartCard {
         let placed = self.pine_outputs(ui.ctx(), series, bars, candles);
         let outputs = frame::split_forced_overlays(placed, line);
         self.feed_table(bars, chart_type, line, source, indicators, &outputs);
-        self.refresh_script_extent(&outputs, line, bars.len());
+        self.refresh_script_extent(&outputs, line, (bars, chart_type));
         let data = frame::FrameData {
             symbol,
             source,
@@ -721,6 +734,7 @@ impl ChartCard {
             return pointer;
         };
         self.near_oldest = view.start <= self.viewport.horizontal.visible * NEAR_OLDEST_SCREENS;
+        self.drawn = Some(view.geometry(plot, bars.len()));
         #[cfg(test)]
         {
             self.probe = Some(Probe {
@@ -871,6 +885,8 @@ impl ChartCard {
             let now = ui.input(|input| input.time);
             self.paint_demonstration(&painter, plot, &projection, now);
         }
+        let widths = self.weigh(bars, data.chart_type);
+        let axis = self.bar_axis(bars.len(), widths.as_deref());
         let removed = self.apply_overlay_results(
             OverlayResults {
                 pane_actions,
@@ -887,7 +903,7 @@ impl ChartCard {
                 flip_value_labels,
                 events,
             },
-            bars.len(),
+            axis,
         );
         // A pane's close button asks the workspace to remove its script, with its drawings.
         pointer.overlay_action = pointer
@@ -977,20 +993,12 @@ impl ChartCard {
         let Some(position) = response.hover_pos().filter(|point| plot.contains(*point)) else {
             return;
         };
-        let Some(index) = overlay::candle_at(
-            position.x,
-            plot.left(),
-            view.slot_width,
-            view.lead,
-            view.start,
-            view.end,
-        ) else {
+        let slots = view.slots(plot);
+        let Some(index) = overlay::candle_at(position.x, &slots, view.start, view.end) else {
             return;
         };
         let open_time = time_of(index);
-        let x = plot.left()
-            + view.slot_width * ((index - view.start) as f32 + 0.5)
-            + view.slot_width * view.lead;
+        let x = slots.centre(index as f64);
         overlay::paint_selection(
             painter,
             self.below_header(plot),

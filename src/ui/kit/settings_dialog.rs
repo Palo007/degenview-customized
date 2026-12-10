@@ -180,7 +180,7 @@ impl<T: Copy + PartialEq> SettingsDialog<'_, T> {
             });
         let viewport = area.inner_rect;
         let beyond =
-            scroll::Beyond::of(area.state.offset.y, area.content_size.y, viewport.height());
+            scroll::Beyond::of(area.state.clamped_offset().y, area.content_size.y, viewport.height());
         scroll::fade_edges(ui.painter(), viewport, theme::chrome(), beyond);
         state.page_height = state.page_height.max(used.min(PAGE_HEIGHT));
         let live = self.live;
@@ -320,7 +320,7 @@ mod tests {
             let tall = self.tall;
             let mut output = self.ctx.run_ui(input, |ui| {
                 action = SettingsDialog {
-                    id: Id::new("test-dialog"),
+                    id: Id::unique("test-dialog"),
                     title: "Title",
                     rename: Some(&mut self.rename),
                     tabs: &TABS,
@@ -379,7 +379,7 @@ mod tests {
 
         fn centre_of(&self, id: &str) -> egui::Pos2 {
             self.ctx
-                .read_response(Id::new("test-dialog").with(id))
+                .read_response(Id::unique("test-dialog").with(id))
                 .unwrap_or_else(|| panic!("no widget {id}"))
                 .rect
                 .center()
@@ -409,7 +409,7 @@ mod tests {
                 last = Some(screen.run(Vec::new(), |ui| {
                     theme::sync(ui.ctx());
                     SettingsDialog {
-                        id: Id::new("gallery-dialog"),
+                        id: Id::unique("gallery-dialog"),
                         title: "Rectangle",
                         rename: Some(&mut rename),
                         tabs: &TABS,

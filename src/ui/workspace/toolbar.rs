@@ -46,9 +46,10 @@ pub struct ToolbarInput<'a> {
     pub watchlist_visible: bool,
     /// The co-pilot pane is open.
     pub copilot_open: bool,
-    /// The Object tree is open on the focused chart.
-    pub tree_open: bool,
     pub market_flow_visible: bool,
+    pub object_tree_visible: bool,
+    /// There is a chart to list the objects of (or a tree to close).
+    pub can_list_objects: bool,
     /// The market the focused chart shows, as its exchange names it; `None` with no chart.
     pub symbol: Option<&'a str>,
     /// The focused market chart the chart type, Indicators and settings buttons act on; `None`
@@ -124,12 +125,11 @@ pub enum ToolbarAction {
     ToggleWatchlist,
     ToggleCopilot,
     ToggleMarketFlow,
+    ToggleObjectTree,
     OpenPortfolio,
     OpenPineStudio,
     /// Open the indicator picker for the focused chart.
     OpenIndicators,
-    /// Show or hide the Object tree of the focused chart.
-    ToggleObjectTree,
     /// Open the focused chart's settings sheet.
     OpenChartSettings,
     ToggleReplay,
@@ -450,6 +450,12 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     } else {
         tr!("Show Watchlists")
     });
+    let tree_hint = shortcut::OBJECT_TREE.label();
+    let object_tree_tip = if input.object_tree_visible {
+        tr!("Hide object tree ({shortcut})", shortcut = tree_hint)
+    } else {
+        tr!("Show object tree ({shortcut})", shortcut = tree_hint)
+    };
     let market_flow_tip = if input.market_flow_visible {
         tr!("Hide Market Flow")
     } else {
@@ -483,25 +489,17 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
         ),
         Item::Separator,
         Item::Button(
-            Button::new(
-                "object-tree",
-                shortcut::TOGGLE_OBJECT_TREE.hint(if input.tree_open {
-                    tr!("Hide Object tree")
-                } else {
-                    tr!("Show Object tree")
-                }),
-            )
-            .icon(Icon::Layers)
-            .enabled(input.chart.is_some())
-            .active(input.tree_open)
-            .on_click(ToolbarAction::ToggleObjectTree),
-        ),
-        Item::Separator,
-        Item::Button(
             Button::new("market-flow", market_flow_tip)
                 .icon(Icon::Flame)
                 .active(input.market_flow_visible)
                 .on_click(ToolbarAction::ToggleMarketFlow),
+        ),
+        Item::Button(
+            Button::new("object-tree", object_tree_tip)
+                .icon(Icon::Layers)
+                .active(input.object_tree_visible)
+                .enabled(input.can_list_objects)
+                .on_click(ToolbarAction::ToggleObjectTree),
         ),
         Item::Button(
             Button::new("watchlist", watchlist_tip)
@@ -706,11 +704,11 @@ fn layout_row(ui: &mut Ui, id: u64, name: &str, current: bool) -> Option<LayoutR
         pos2(rect.right() - 26.0, rect.top() + 2.0),
         Vec2::splat(20.0),
     );
-    let row = ui.interact(rect, Id::new(("toolbar-layout-row", id)), Sense::click());
+    let row = ui.interact(rect, Id::unique(("toolbar-layout-row", id)), Sense::click());
     let delete = ui
         .interact(
             trash,
-            Id::new(("toolbar-layout-delete", id)),
+            Id::unique(("toolbar-layout-delete", id)),
             Sense::click(),
         )
         .on_hover_text(tr!("Delete this layout"));
@@ -784,8 +782,9 @@ mod tests {
             active_layout: None,
             watchlist_visible: true,
             copilot_open: false,
-            tree_open: false,
             market_flow_visible: false,
+            object_tree_visible: false,
+            can_list_objects: focused,
             symbol: focused.then_some("BTCUSDT"),
             chart: focused.then_some(ToolbarChart {
                 has_volume: true,

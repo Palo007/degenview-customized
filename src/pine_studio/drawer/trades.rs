@@ -45,7 +45,7 @@ pub(super) fn trades_card(ui: &mut Ui, report: &StrategyReport) -> Option<(i64, 
         return None;
     }
     chrome::caption(ui, &tr!("Trades ({count})", count = report.trades.len()));
-    let selected_id = Id::new("script-report-trade");
+    let selected_id = Id::unique("script-report-trade");
     let mut selected = ui.data(|d| d.get_temp::<usize>(selected_id));
     let shown: Vec<&Trade> = report.trades.iter().rev().take(TRADE_LIMIT).collect();
     let columns = Columns::measure(ui, &shown);

@@ -150,7 +150,7 @@ pub(in crate::ui::chart::card) fn show(
             if step.want != part {
                 continue;
             }
-            let id = Id::new(("input-handle", chart_id, set.instance_id, index));
+            let id = Id::unique(("input-handle", chart_id, set.instance_id, index));
             let drag_key = id.with("drag");
             let cancel_key = id.with("cancelled");
             let rest_x = time.map(|time| projection.x(time));

@@ -649,8 +649,12 @@ fn undoing_an_indicator_removal_after_a_link_switch_files_its_drawings_where_the
     {
         let card = workspace.charts.iter_mut().find(|c| c.id == chart).unwrap();
         card.chart.add_pine_instance(None, "RSI", "//@version=6");
-        card.drawings.push(rectangle(2, 200).in_pane(pane));
-        card.parked_drawings.put(&eth, vec![rectangle(10, 1000)]);
+        card.drawings
+            .shown_mut()
+            .push(rectangle(2, 200).in_pane(pane));
+        card.drawings
+            .parked_mut()
+            .put(&eth, vec![rectangle(10, 1000)]);
     }
     assert!(workspace.remove_pine_instance_from(chart, 1));
     assert_eq!(drawing_ids(&workspace, chart), [1]);
@@ -666,7 +670,8 @@ fn undoing_an_indicator_removal_after_a_link_switch_files_its_drawings_where_the
     );
     let card = workspace.charts.iter().find(|c| c.id == chart).unwrap();
     let parked: Vec<u64> = card
-        .parked_drawings
+        .drawings
+        .parked()
         .get(&btc)
         .iter()
         .map(crate::model::Drawing::id)

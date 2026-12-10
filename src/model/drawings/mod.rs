@@ -6,16 +6,19 @@
 //! text and per-timeframe visibility live beside the geometry, so moving, restyling and hiding a
 //! drawing never touch each other.
 
-pub mod arrange;
 pub mod favorites;
-pub mod folders;
+pub mod filing;
 pub mod ghost;
+pub mod groups;
 pub mod label;
+pub mod layers;
 pub mod layout;
 pub mod market;
 pub mod pane;
+pub mod patch;
 pub mod regression;
 pub mod style;
+pub mod synced;
 pub mod template;
 pub mod tool;
 
@@ -25,6 +28,7 @@ use crate::model::annotation::image_content::{Content, ImageData};
 use crate::model::annotation::link_card::LinkCard;
 use crate::model::annotation::news_note::NewsNote;
 use crate::model::annotation::table::TableData;
+use crate::model::drawings::filing::Filing;
 use crate::model::drawings::label::Label;
 use crate::model::drawings::pane::PaneRef;
 use crate::model::drawings::style::{DrawingStyle, Visibility};
@@ -39,6 +43,7 @@ use crate::model::pattern::cycle::CycleKind;
 use crate::model::pattern::elliott::WaveKind;
 use degenview_market_core::Timeframe;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// The most vertices one drawing may hold: a safety limit on memory and rendering, far above
 /// anything drawn by hand.
@@ -1278,6 +1283,8 @@ pub enum Drawing {
         hidden: bool,
         #[serde(default)]
         visibility: Visibility,
+        #[serde(default, skip_serializing_if = "Filing::is_empty")]
+        filing: Filing,
         #[serde(default, skip_serializing_if = "Label::is_empty")]
         label: Label,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1308,6 +1315,8 @@ pub enum Drawing {
         hidden: bool,
         #[serde(default)]
         visibility: Visibility,
+        #[serde(default, skip_serializing_if = "Filing::is_empty")]
+        filing: Filing,
         #[serde(default, skip_serializing_if = "Label::is_empty")]
         label: Label,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1416,6 +1425,7 @@ impl Drawing {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            filing: Filing::default(),
             label: Label::default(),
             pane: None,
         })
@@ -1445,6 +1455,7 @@ impl Drawing {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            filing: Filing::default(),
             label: Label::default(),
             pane: None,
         })
@@ -1478,6 +1489,7 @@ impl Drawing {
                     style,
                     hidden: false,
                     visibility: Visibility::ALL,
+                    filing: Filing::default(),
                     label: Label::default(),
                     pane: None,
                     smooth: false,
@@ -1491,6 +1503,7 @@ impl Drawing {
                 locked: false,
                 hidden: false,
                 visibility: Visibility::ALL,
+                filing: Filing::default(),
                 label: Label::default(),
                 pane: None,
             },
@@ -1667,16 +1680,16 @@ impl Drawing {
     }
 
     /// The format a build needs to read this drawing: [`PANE_FORMAT`] when it belongs to an
-    /// indicator pane, [`LABEL_FORMAT`] when it has a name or a folder, the older one every
+    /// indicator pane, [`FILED_FORMAT`] when it has a name or a group, the older one every
     /// drawing carried before otherwise, so a layout without any keeps loading in the builds that
     /// predate them.
     pub fn format(&self) -> u32 {
         if self.pane().is_some() {
             PANE_FORMAT
-        } else if self.label().is_plain() {
-            MARKET_FORMAT
+        } else if self.filing().is_some_and(|filing| filing.is_filed()) {
+            FILED_FORMAT
         } else {
-            LABEL_FORMAT
+            MARKET_FORMAT
         }
     }
 
@@ -1685,6 +1698,59 @@ impl Drawing {
             Self::Brush { visibility, .. } | Self::Shape { visibility, .. } => *visibility = value,
             Self::Ruler { .. } | Self::Unreadable(_) => {}
         }
+    }
+
+    /// The name and groups, for the drawings that can be filed (the brush and every shape).
+    pub fn filing(&self) -> Option<&Filing> {
+        match self {
+            Self::Brush { filing, .. } | Self::Shape { filing, .. } => Some(filing),
+            Self::Ruler { .. } | Self::Unreadable(_) => None,
+        }
+    }
+
+    pub fn filing_mut(&mut self) -> Option<&mut Filing> {
+        match self {
+            Self::Brush { filing, .. } | Self::Shape { filing, .. } => Some(filing),
+            Self::Ruler { .. } | Self::Unreadable(_) => None,
+        }
+    }
+
+    /// Whether the row still carries a name or folder the way the fork's flat folders saved them
+    /// (format 3 `label` key); [`Self::migrated`] files them as a name and a group.
+    pub(crate) fn has_flat_filing(&self) -> bool {
+        match self {
+            Self::Brush { label, .. } | Self::Shape { label, .. } => !label.is_plain(),
+            Self::Ruler { .. } | Self::Unreadable(_) => false,
+        }
+    }
+
+    /// The drawing with the name and folder of the fork's flat folders moved into its filing: the
+    /// name stays the name and the folder becomes a one-level group of the same id and name, so a
+    /// chart saved before groups loses no name and no folder. A name or group already filed wins.
+    pub fn migrated(mut self) -> Self {
+        let (Self::Brush { label, filing, .. } | Self::Shape { label, filing, .. }) = &mut self
+        else {
+            return self;
+        };
+        if label.is_plain() {
+            return self;
+        }
+        if filing.name.is_empty() {
+            filing.name = crate::model::drawings::filing::clean_name(&label.name);
+        }
+        if filing.groups.is_empty()
+            && let Some(folder) = label.folder.take()
+        {
+            filing
+                .groups
+                .push(crate::model::drawings::filing::GroupTag {
+                    id: folder.id,
+                    name: crate::model::drawings::filing::clean_name(&folder.name),
+                });
+        }
+        label.name.clear();
+        label.folder = None;
+        self
     }
 
     /// The style, for the drawings that carry one (the brush and every shape).
@@ -1825,10 +1891,38 @@ pub enum DrawingCommand {
     },
     Remove(u64),
     /// Moves a drawing in the stacking order: positive steps bring it forward (later, drawn
-    /// over more), negative send it back.
+    /// over more), negative send it back. A group beside it is one step.
     Reorder {
-        id: u64,
+        ids: Vec<u64>,
         step: i32,
+    },
+    /// Puts `items` into a new group `id` ([`groups::create`]).
+    Group {
+        items: Vec<groups::Item>,
+        id: u64,
+        name: String,
+    },
+    /// Moves drawings and groups in the Object Tree ([`groups::move_to`]).
+    Move {
+        items: Vec<groups::Item>,
+        place: groups::Place,
+    },
+    RenameGroup {
+        id: u64,
+        name: String,
+    },
+    /// Shares the drawing `id` as far as `reach`, or makes it the chart's own again. It takes
+    /// `new_id` when that moves it between the chart's own and the shared ones, which are
+    /// numbered apart; else `new_id` is `id`.
+    Share {
+        id: u64,
+        new_id: u64,
+        reach: Option<synced::Reach>,
+    },
+    /// The user's own name for a drawing, by the id it is stored with; empty takes it away.
+    RenameDrawing {
+        id: u64,
+        name: String,
     },
 }
 
@@ -1855,20 +1949,41 @@ pub fn apply_commands_at(
     now: Option<i64>,
 ) -> bool {
     let mut changed = false;
+    // What the groups were, so what this edit makes of them counts as newer.
+    let was = groups::claims(drawings);
     for command in commands {
         match command {
             DrawingCommand::Add(mut drawing) => {
                 changed |= !drawing.is_ruler();
+                // A copy of a grouped drawing joins its group at the top, not the stack's.
                 if let Some(now) = now {
                     drawing.stamp(now);
                 }
-                drawings.push(drawing);
+                let group = drawing
+                    .filing()
+                    .and_then(|filing| filing.groups.last())
+                    .map(|group| group.id);
+                let top_of_group = group.and_then(|group| {
+                    drawings
+                        .iter()
+                        .rposition(|d| d.filing().is_some_and(|filing| filing.is_in(group)))
+                });
+                match top_of_group {
+                    Some(index) => drawings.insert(index + 1, drawing),
+                    None => drawings.push(drawing),
+                }
             }
             DrawingCommand::Replace { id, mut drawing }
             | DrawingCommand::Style { id, mut drawing } => {
-                if let Some(slot) = drawings.iter_mut().find(|d| d.id() == id)
-                    && *slot != drawing
-                {
+                let Some(slot) = drawings.iter_mut().find(|d| d.id() == id) else {
+                    continue;
+                };
+                // Filing is the tree's to change: an edit made from an older copy (an open
+                // dialog, an agent's plan) must not move the drawing back.
+                if let (Some(kept), Some(filing)) = (slot.filing(), drawing.filing_mut()) {
+                    filing.clone_from(kept);
+                }
+                if *slot != drawing {
                     changed |= !slot.is_ruler();
                     if let Some(now) = now {
                         drawing.stamp(now);
@@ -1883,20 +1998,106 @@ pub fn apply_commands_at(
                 drawings.retain(|d| d.stored_id() != id);
                 changed |= drawings.len() != before && !ruler;
             }
-            DrawingCommand::Reorder { id, step } => {
-                if let Some(index) = drawings.iter().position(|d| d.id() == id) {
-                    let last = drawings.len() as i64 - 1;
-                    let target = (index as i64 + i64::from(step)).clamp(0, last) as usize;
-                    if target != index && !drawings[index].is_ruler() {
-                        let drawing = drawings.remove(index);
-                        drawings.insert(target, drawing);
-                        changed = true;
-                    }
+            DrawingCommand::Share { id, new_id, reach } => {
+                let Some(slot) = drawings
+                    .iter_mut()
+                    .find(|d| d.id() == id && d.filing().is_some())
+                else {
+                    continue;
+                };
+                let mut shared = slot.clone().with_id(new_id);
+                if let Some(filing) = shared.filing_mut() {
+                    filing.reach = reach;
+                }
+                changed |= *slot != shared;
+                *slot = shared;
+            }
+            DrawingCommand::Reorder { ids, step } => {
+                let ids: Vec<u64> = ids
+                    .into_iter()
+                    .filter(|id| drawings.iter().any(|d| d.id() == *id && !d.is_ruler()))
+                    .collect();
+                changed |= groups::restack(drawings, &ids, step);
+            }
+            DrawingCommand::Group { items, id, name } => {
+                let grouped = groups::create(drawings, &items, id, &name);
+                changed |= replace_list(drawings, grouped);
+            }
+            DrawingCommand::Move { items, place } => {
+                let moved = groups::move_to(drawings, &items, place);
+                changed |= replace_list(drawings, moved);
+            }
+            DrawingCommand::RenameGroup { id, name } => {
+                let renamed = groups::rename(drawings, id, &name);
+                changed |= replace_list(drawings, Some(renamed));
+            }
+            DrawingCommand::RenameDrawing { id, name } => {
+                let filing = drawings
+                    .iter_mut()
+                    .find(|d| d.stored_id() == id)
+                    .and_then(Drawing::filing_mut);
+                let name = filing::clean_name(&name);
+                if let Some(filing) = filing.filter(|filing| filing.name != name) {
+                    filing.name = name;
+                    changed = true;
                 }
             }
         }
     }
+    if changed {
+        groups::normalize(drawings);
+        groups::supersede(&was, drawings);
+    }
     changed
+}
+
+/// The drawings `commands` move among `drawings`, as opposed to those they only pass.
+pub fn moved_by(commands: &[DrawingCommand], drawings: &[Drawing]) -> HashSet<u64> {
+    let mut moved = HashSet::new();
+    let mut take = |items: &[groups::Item]| {
+        for item in items {
+            match item {
+                groups::Item::Drawing(id) => {
+                    moved.insert(*id);
+                }
+                groups::Item::Group(group) => moved.extend(
+                    drawings
+                        .iter()
+                        .filter(|d| {
+                            d.filing()
+                                .is_some_and(|f| f.groups.iter().any(|claim| claim.id == *group))
+                        })
+                        .map(Drawing::stored_id),
+                ),
+            }
+        }
+    };
+    for command in commands {
+        match command {
+            DrawingCommand::Reorder { ids, .. } => {
+                take(
+                    &ids.iter()
+                        .copied()
+                        .map(groups::Item::Drawing)
+                        .collect::<Vec<_>>(),
+                );
+            }
+            DrawingCommand::Group { items, .. } | DrawingCommand::Move { items, .. } => take(items),
+            _ => {}
+        }
+    }
+    moved
+}
+
+/// Takes the list a group operation made; `None` is a refusal. Returns whether it differs.
+fn replace_list(drawings: &mut Vec<Drawing>, next: Option<Vec<Drawing>>) -> bool {
+    match next {
+        Some(next) if next != *drawings => {
+            *drawings = next;
+            true
+        }
+        _ => false,
+    }
 }
 
 /// The newest drawing format this build reads.
@@ -1910,18 +2111,21 @@ pub fn apply_commands_at(
 /// older build then treats the drawing as unreadable. See `docs/agent-guides/charts.md`.
 ///
 /// 2: every drawing carries the market it was drawn on ([`market::MarketDrawings`]).
-/// 3: a drawing may carry a name and a folder ([`label::Label`]); only such a drawing says 3
-/// ([`Drawing::format`]), the rest still say 2 and stay readable by the builds that wrote 2.
+/// 3: a drawing may carry a name and the groups it is in ([`filing::Filing`]); only one that
+/// does says so ([`Drawing::format`]), so the others stay readable to older builds. The fork's
+/// own 3 (a name and one folder, key `label`) is read as filing and written back as filing.
 /// 4: a drawing may belong to a script pane ([`pane::PaneRef`]); only such a drawing says 4.
+/// If upstream ever takes 4 for something else, the fork's next number is 5 (see
+/// `docs/agent-guides/charts.md`).
 pub const DRAWING_FORMAT: u32 = PANE_FORMAT;
 
-/// The format a drawing with a name or a folder needs.
-pub const LABEL_FORMAT: u32 = 3;
+/// What a drawing with a name or a group is written as.
+pub const FILED_FORMAT: u32 = 3;
 
 /// The format a drawing that belongs to a script pane needs.
 pub const PANE_FORMAT: u32 = 4;
 
-/// The format every drawing carried once it named its market.
+/// What every other drawing is written as.
 pub const MARKET_FORMAT: u32 = 2;
 
 /// Whether a stored drawing says it was written for a newer format than this build reads: a
@@ -1962,7 +2166,14 @@ pub mod lenient {
         deserializer: D,
     ) -> Result<Vec<Drawing>, D::Error> {
         let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
-        Ok(values.into_iter().map(read).collect())
+        let mut drawings: Vec<Drawing> = values.into_iter().map(read).collect();
+        // Folders of the fork's flat Object tree become groups; a group's members must sit
+        // together, which a folder's did not.
+        if drawings.iter().any(Drawing::has_flat_filing) {
+            drawings = drawings.into_iter().map(Drawing::migrated).collect();
+            super::groups::normalize(&mut drawings);
+        }
+        Ok(drawings)
     }
 
     /// One stored drawing: as it was drawn, or [`Drawing::Unreadable`] when this build cannot
@@ -1974,6 +2185,13 @@ pub mod lenient {
         serde_json::from_value::<Drawing>(value.clone())
             .ok()
             .filter(drawing_is_sane)
+            .map(|mut drawing| {
+                // A damaged or crafted row does not bring in a name the app would not type.
+                if let Some(filing) = drawing.filing_mut() {
+                    filing.sanitize();
+                }
+                drawing
+            })
             .unwrap_or(Drawing::Unreadable(value))
     }
 
@@ -2869,7 +3087,10 @@ mod tests {
                     drawing: rect(99)
                 },
                 DrawingCommand::Remove(99),
-                DrawingCommand::Reorder { id: 99, step: 1 },
+                DrawingCommand::Reorder {
+                    ids: vec![99],
+                    step: 1,
+                },
             ]
         ));
         assert_eq!(drawings.len(), 3);
@@ -2942,7 +3163,10 @@ mod tests {
         let mut drawings = vec![rect(1), rect(2), rect(3)];
         assert!(apply_commands(
             &mut drawings,
-            vec![DrawingCommand::Reorder { id: 1, step: 1 }]
+            vec![DrawingCommand::Reorder {
+                ids: vec![1],
+                step: 1
+            }]
         ));
         assert_eq!(
             drawings.iter().map(Drawing::id).collect::<Vec<_>>(),
@@ -2950,7 +3174,10 @@ mod tests {
         );
         assert!(apply_commands(
             &mut drawings,
-            vec![DrawingCommand::Reorder { id: 1, step: 99 }]
+            vec![DrawingCommand::Reorder {
+                ids: vec![1],
+                step: 99
+            }]
         ));
         assert_eq!(
             drawings.iter().map(Drawing::id).collect::<Vec<_>>(),
@@ -2958,11 +3185,17 @@ mod tests {
         );
         assert!(!apply_commands(
             &mut drawings,
-            vec![DrawingCommand::Reorder { id: 1, step: 1 }]
+            vec![DrawingCommand::Reorder {
+                ids: vec![1],
+                step: 1
+            }]
         ));
         assert!(apply_commands(
             &mut drawings,
-            vec![DrawingCommand::Reorder { id: 1, step: -9 }]
+            vec![DrawingCommand::Reorder {
+                ids: vec![1],
+                step: -9
+            }]
         ));
         assert_eq!(
             drawings.iter().map(Drawing::id).collect::<Vec<_>>(),
@@ -3007,6 +3240,81 @@ mod tests {
         assert_eq!(future.stored_id(), 41);
         assert_eq!(lenient_one(r#""garbage""#).stored_id(), 0);
         assert_eq!(rect(7).stored_id(), 7);
+    }
+
+    /// A saved row of the fork's flat folders: the `label` key holds a name and a folder.
+    fn flat_row(id: u64, name: &str, folder: Option<(u64, &str)>, pane: bool) -> String {
+        let mut value = serde_json::to_value(rect(id)).unwrap();
+        let shape = value.get_mut("Shape").unwrap();
+        let mut label = serde_json::json!({"name": name, "ai": true});
+        if let Some((folder_id, folder_name)) = folder {
+            label["folder"] = serde_json::json!({"id": folder_id, "name": folder_name});
+        }
+        shape["label"] = label;
+        if pane {
+            shape["pane"] = serde_json::json!({"instance": 4, "script": "rsi"});
+        }
+        value.to_string()
+    }
+
+    #[test]
+    fn a_flat_folder_row_is_read_as_a_name_and_a_group() {
+        let rows = [
+            flat_row(1, "Entry", Some((2, "Plan")), false),
+            flat_row(2, "", None, false),
+            flat_row(3, "Target", Some((2, "Plan")), false),
+        ];
+        let holder: Holder =
+            serde_json::from_str(&format!(r#"{{"drawings":[{}]}}"#, rows.join(","))).unwrap();
+        let drawings = holder.drawings;
+        let filing = |index: usize| drawings[index].filing().unwrap().clone();
+        assert_eq!(filing(0).name, "Entry");
+        assert_eq!(filing(0).groups.len(), 1);
+        assert_eq!(filing(0).groups[0].id, 2);
+        assert_eq!(filing(0).groups[0].name, "Plan");
+        assert_eq!(filing(2).groups, filing(0).groups);
+        // The members of a group sit together after reading.
+        assert!(drawings[0..2].iter().any(|d| d.stored_id() == 3));
+        assert_eq!(
+            drawings
+                .iter()
+                .find(|d| d.stored_id() == 2)
+                .unwrap()
+                .filing()
+                .unwrap()
+                .name,
+            ""
+        );
+        // The fork's other marks stay, and the name and folder are not kept twice.
+        assert!(drawings.iter().all(|d| d.ai()));
+        assert!(drawings.iter().all(|d| !d.has_flat_filing()));
+        assert_eq!(drawings[0].format(), FILED_FORMAT);
+        let written = serde_json::to_value(&drawings[0]).unwrap();
+        assert!(written["Shape"]["label"].get("name").is_none());
+        assert!(written["Shape"]["label"].get("folder").is_none());
+    }
+
+    #[test]
+    fn a_pane_row_with_a_folder_keeps_its_pane_and_files_the_folder() {
+        let row = flat_row(5, "RSI level", Some((7, "Levels")), true);
+        let drawing = lenient_one(&row);
+        assert_eq!(drawing.pane().map(|pane| pane.instance), Some(4));
+        assert_eq!(drawing.format(), PANE_FORMAT);
+        let filing = drawing.filing().unwrap();
+        assert_eq!(filing.name, "RSI level");
+        assert_eq!(filing.groups[0].name, "Levels");
+    }
+
+    #[test]
+    fn a_filing_already_saved_wins_over_a_leftover_folder() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&flat_row(1, "Old", Some((2, "Plan")), false)).unwrap();
+        value["Shape"]["filing"] =
+            serde_json::json!({"name": "New", "groups": [{"id": 9, "name": "Mine"}]});
+        let drawing = lenient_one(&value.to_string());
+        let filing = drawing.filing().unwrap();
+        assert_eq!(filing.name, "New");
+        assert_eq!(filing.groups[0].id, 9);
     }
 
     fn lenient_one(json: &str) -> Drawing {

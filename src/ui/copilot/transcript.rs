@@ -29,7 +29,7 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<Action>) {
             ui.add_space(8.0);
             for message in view.transcript.messages() {
                 if let Some(summary) = message.compaction() {
-                    kit::summary_divider(ui, Id::new(("copilot-compaction", message.id)), summary);
+                    kit::summary_divider(ui, Id::unique(("copilot-compaction", message.id)), summary);
                     continue;
                 }
                 match message.role {
@@ -167,7 +167,7 @@ fn images_row(ui: &mut Ui, message: &Message) {
     }
     ui.horizontal_wrapped(|ui| {
         for image in images {
-            let key = Id::new(("copilot-image", &image.id));
+            let key = Id::unique(("copilot-image", &image.id));
             let cached: Option<Option<Attachment>> = ui.ctx().data(|d| d.get_temp(key));
             let loaded = cached.unwrap_or_else(|| {
                 let found = crate::service::attachment::dir()
@@ -199,7 +199,7 @@ fn missing_image(ui: &mut Ui) {
 }
 
 fn assistant(ui: &mut Ui, message: &Message, now_ms: i64, actions: &mut Vec<Action>) {
-    let id = Id::new(("copilot-message", message.id));
+    let id = Id::unique(("copilot-message", message.id));
     let running = message.is_running();
     if !message.trace().is_empty() || (running && message.parts.is_empty()) {
         working_block(ui, id, message, now_ms);
@@ -209,7 +209,7 @@ fn assistant(ui: &mut Ui, message: &Message, now_ms: i64, actions: &mut Vec<Acti
             Part::Text { id, text } if !text.trim().is_empty() => {
                 markdown_view::show(
                     ui,
-                    Id::new(("copilot-part", *id)),
+                    Id::unique(("copilot-part", *id)),
                     &markdown_view::parse(text),
                 );
             }
@@ -293,7 +293,7 @@ fn working_block(ui: &mut Ui, id: Id, message: &Message, now_ms: i64) {
                         input,
                         state,
                         ..
-                    } => tool_card(ui, Id::new(("copilot-tool", *part_id)), name, input, state),
+                    } => tool_card(ui, Id::unique(("copilot-tool", *part_id)), name, input, state),
                     Part::Helper { .. } => helper_card(ui, part, trace, now_ms),
                     Part::Compaction { .. }
                     | Part::Image { .. }
@@ -398,7 +398,7 @@ fn helper_card(ui: &mut Ui, part: &Part, trace: &[Part], now_ms: i64) {
     else {
         return;
     };
-    let open_id = Id::new(("copilot-helper", *id)).with("open");
+    let open_id = Id::unique(("copilot-helper", *id)).with("open");
     let open: bool = ui.data(|data| data.get_temp(open_id)).unwrap_or(false);
     let elapsed = ended_ms.unwrap_or(now_ms) - started_ms;
     let calls: Vec<&Part> = trace
@@ -533,7 +533,7 @@ fn helper_card(ui: &mut Ui, part: &Part, trace: &[Part], now_ms: i64) {
                     ..
                 } = child
                 {
-                    tool_card(ui, Id::new(("copilot-tool", *child_id)), name, input, state);
+                    tool_card(ui, Id::unique(("copilot-tool", *child_id)), name, input, state);
                 }
             }
             match state {

@@ -7,9 +7,11 @@ use super::{DrawingFrame, DrawingLayer, Projection, Surfaces};
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::kind::LineDash;
 use crate::model::drawings::style::DrawingStyle;
+use crate::model::drawings::synced::Reach;
 use crate::model::fib;
 use crate::model::{Caps, Drawing, DrawingCommand, Geometry, MagnetMode, Tool};
 use crate::ui::drawing::geometry as geo;
+use crate::ui::drawing::sync;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{chart::series, kit, shortcut, theme};
 use eframe::egui::{
@@ -85,6 +87,8 @@ pub(super) enum Action {
     PasteStyle,
     ToggleLock,
     Hide,
+    /// How far to share it.
+    Share(Option<Reach>),
     Forward,
     Backward,
     ToFront,
@@ -128,6 +132,16 @@ impl DrawingLayer {
     }
 
     /// Duplicates the selection (the keyboard shortcut's way in).
+    /// Duplicates `ids` the next time the chart is drawn.
+    pub(in crate::ui) fn request_clone(&mut self, ids: Vec<u64>) {
+        self.pending_clone = Some(ids);
+    }
+
+    /// Drops a request the chart cannot answer now, rather than copying out of the blue later.
+    pub(in crate::ui) fn forget_clone_request(&mut self) {
+        self.pending_clone = None;
+    }
+
     pub(super) fn duplicate_selection(&mut self, frame: &mut DrawingFrame, proj: &Projection) {
         let ids = frame.selected.clone();
         self.run(Action::Duplicate, &ids, None, frame, proj);
@@ -146,6 +160,23 @@ impl DrawingLayer {
         surfaces: &Surfaces,
         frame: &mut DrawingFrame,
     ) {
+        // Asked for from outside the chart (the Object tree's Duplicate): the copies are set
+        // beside their originals by this chart's scale, whatever the pointer holds.
+        if let Some(ids) = self.pending_clone.take() {
+            let target = surfaces
+                .main()
+                .or_else(|| surfaces.iter().next())
+                .map(|fallback| {
+                    ids.first()
+                        .and_then(|id| frame.drawings.iter().find(|drawing| drawing.id() == *id))
+                        .and_then(|drawing| surfaces.of(drawing))
+                        .unwrap_or(fallback)
+                });
+            if let Some(target) = target {
+                self.surface = target.pane.clone();
+                self.run(Action::Duplicate, &ids, None, frame, &target.proj);
+            }
+        }
         let Some(fallback) = surfaces.main().or_else(|| surfaces.iter().next()) else {
             return;
         };
@@ -233,7 +264,7 @@ impl DrawingLayer {
         let mut action: Option<Action> = None;
         let mut restyled: Option<Drawing> = None;
 
-        egui::Area::new(Id::new("drawing-toolbar"))
+        egui::Area::new(Id::unique("drawing-toolbar"))
             .order(Order::Foreground)
             .pivot(pivot)
             .fixed_pos(anchor)
@@ -545,10 +576,10 @@ impl DrawingLayer {
         let mut chosen: Option<Action> = None;
         // The rows' widest, as the last frame drew them: a language with long words widens the
         // menu, which never starts narrower than `MENU_WIDTH`.
-        let widest_id = Id::new("drawing-menu-widest-row");
+        let widest_id = Id::unique("drawing-menu-widest-row");
         let remembered = ctx.data(|data| data.get_temp::<f32>(widest_id));
         let mut widest = 0.0;
-        let area = egui::Area::new(Id::new("drawing-menu"))
+        let area = egui::Area::new(Id::unique("drawing-menu"))
             .order(Order::Foreground)
             .fixed_pos(state.at + vec2(4.0, 4.0))
             .constrain(true)
@@ -875,6 +906,30 @@ impl DrawingLayer {
                 false,
                 Action::Hide,
             );
+            if drawings
+                .iter()
+                .all(|drawing| drawing.filing().is_some() && drawing.pane().is_none())
+            {
+                kit::menu_separator(ui);
+                for reach in sync::REACHES {
+                    let current = drawings
+                        .iter()
+                        .all(|drawing| drawing.filing().and_then(|filing| filing.reach) == reach);
+                    item(
+                        ui,
+                        if current {
+                            Icon::Check
+                        } else {
+                            sync::icon(reach)
+                        },
+                        sync::label(reach),
+                        None,
+                        true,
+                        false,
+                        Action::Share(reach),
+                    );
+                }
+            }
             kit::menu_separator(ui);
             item(
                 ui,
@@ -946,7 +1001,8 @@ impl DrawingLayer {
                 Icon::Trash,
                 tr!("Delete"),
                 Some("⌫".into()),
-                editable,
+                // Several can be removed even when all are locked: that is asked about.
+                editable || !single,
                 true,
                 Action::Delete,
             );
@@ -1035,8 +1091,7 @@ impl DrawingLayer {
             Action::Duplicate => {
                 let mut created = Vec::new();
                 for drawing in targets.iter().filter(|d| !d.is_ruler()) {
-                    let id = frame.next_id;
-                    frame.next_id += 1;
+                    let id = frame.copy_id(drawing.id());
                     frame
                         .commands
                         .push(DrawingCommand::Add(edit::duplicate(drawing, id, proj)));
@@ -1084,6 +1139,9 @@ impl DrawingLayer {
                 }
                 frame.select = Some(Vec::new());
             }
+            Action::Share(reach) => {
+                frame.share_requested = Some((targets.iter().map(Drawing::id).collect(), reach));
+            }
             Action::Forward | Action::Backward | Action::ToFront | Action::ToBack => {
                 let step = match action {
                     Action::Forward => 1,
@@ -1091,21 +1149,11 @@ impl DrawingLayer {
                     Action::ToFront => TO_EXTREME,
                     _ => -TO_EXTREME,
                 };
-                // The order a group moves in keeps its members' stacking among themselves: the
-                // top one first when going forward by a step or to the back, the bottom one first
-                // otherwise.
-                let mut ordered: Vec<u64> = frame
-                    .drawings
-                    .iter()
-                    .map(Drawing::id)
-                    .filter(|id| ids.contains(id))
-                    .collect();
-                if matches!(action, Action::Forward | Action::ToBack) {
-                    ordered.reverse();
-                }
-                for id in ordered {
-                    frame.commands.push(DrawingCommand::Reorder { id, step });
-                }
+                // One command, so that what moves together keeps its order.
+                frame.commands.push(DrawingCommand::Reorder {
+                    ids: targets.iter().map(Drawing::id).collect(),
+                    step,
+                });
             }
             Action::AddVertex => {
                 if let ([drawing], Some((_, point))) = (&targets[..], at)
@@ -1136,14 +1184,8 @@ impl DrawingLayer {
                 }
             }
             Action::Delete => {
-                let mut any = false;
-                for drawing in targets.iter().filter(|d| !d.locked()) {
-                    frame.commands.push(DrawingCommand::Remove(drawing.id()));
-                    any = true;
-                }
-                if any {
-                    frame.select = Some(Vec::new());
-                }
+                let ids: Vec<u64> = targets.iter().map(Drawing::id).collect();
+                frame.remove(&ids);
             }
         }
     }

@@ -5,10 +5,12 @@ use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::model::alert::PriceAlert;
 use crate::model::chart::sync::SyncHub;
 use crate::model::drawings::ghost::Ghost;
+use crate::model::drawings::market::MarketDrawings;
+use crate::model::drawings::synced::SyncedDrawing;
 use crate::model::tab::link::LinkColor;
 use crate::model::tab::title::{MAX_CUSTOM_TITLE_CHARS, TabChart};
 use crate::model::watchlist::WatchlistInstrument;
-use crate::model::{ChartColumn, ChartSyncSettings, Drawing, DrawingCommand};
+use crate::model::{ChartColumn, ChartSyncSettings, Drawing, DrawingCommand, LayoutSnapshot};
 use crate::service::live::LiveFeed;
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::SharedStore;
@@ -35,7 +37,7 @@ use layout::session::LayoutSession;
 pub use pine::setup::AddOutcome;
 use replay::ReplayState;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -189,6 +191,56 @@ pub struct PersistedWorkspace {
     /// Whether position and order lines are hidden on this tab's charts. Rows from before it show them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub positions_hidden: bool,
+    /// What the tab last saved or opened, written only while it holds edits that are not saved,
+    /// so a restart does not count them as saved. Device-local like the title.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "UnsavedBase::lenient"
+    )]
+    pub unsaved: Option<UnsavedBase>,
+    /// What an unnamed tab shares "within the layout": there is no layout to hold it until the
+    /// first save. Device-local like the title.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "lenient_shared"
+    )]
+    pub shared: Vec<SyncedDrawing>,
+}
+
+/// A row this build cannot read costs that drawing, not the tab.
+fn lenient_shared<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<SyncedDrawing>, D::Error> {
+    let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(values
+        .into_iter()
+        .filter_map(|value| serde_json::from_value::<SyncedDrawing>(value).ok())
+        .filter(SyncedDrawing::is_sound)
+        .collect())
+}
+
+/// The saved state a tab's unsaved edits started from. Each part is absent when the tab has no
+/// unsaved edit of that kind.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct UnsavedBase {
+    /// The layout fingerprint as last saved or opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<LayoutSnapshot>,
+    /// Each chart's drawings as last saved or opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawings: Option<BTreeMap<u64, MarketDrawings>>,
+}
+
+impl UnsavedBase {
+    /// A base this build cannot read costs the unsaved mark, not the tab.
+    fn lenient<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Self>, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(serde_json::from_value(value).ok())
+    }
 }
 
 impl crate::store::Document for PersistedWorkspace {
@@ -296,6 +348,8 @@ pub struct ChartWorkspace {
     go_to: go_to_date::GoToState,
     /// A range button's scroll, waiting for the new candles and the older pages it needs.
     range_jump: range::RangeJump,
+    /// The drawings this tab shares between charts.
+    shared: drawing::shared::SharedDrawings,
     /// The chart drag in progress over the grid: where it would land, and the new-column preview.
     grid_drag: ui::workspace::grid_drop::GridDrag,
     /// Choosing what a content tool places: the picture that waits, the sheet, the worker.
@@ -433,6 +487,7 @@ impl ChartWorkspace {
             layout: LayoutSession::default(),
             go_to: Default::default(),
             range_jump: Default::default(),
+            shared: Default::default(),
             grid_drag: ui::workspace::grid_drop::GridDrag::default(),
             content: drawing::content::ContentFlow::default(),
             tradingview: None,
@@ -491,6 +546,8 @@ impl ChartWorkspace {
             copilot,
             alerts_pane,
             positions_hidden,
+            unsaved,
+            shared,
         } = saved;
 
         // The layout may have been deleted (here or on another Mac) since the tab was saved.
@@ -541,7 +598,9 @@ impl ChartWorkspace {
         {
             workspace.focused = workspace.charts.first().map(|chart| chart.id);
         }
-        workspace.set_baseline();
+        workspace.restore_baseline(unsaved);
+        workspace.shared = drawing::shared::SharedDrawings::with_unsaved(shared);
+        workspace.follow_shared_drawings();
         workspace
     }
 
@@ -752,7 +811,7 @@ impl ChartWorkspace {
         self.show_broker_dialogs(&ctx);
         self.sync_context_panels();
         if !chart_only && self.context.tree_chart.is_some() {
-            egui::Panel::right(egui::Id::new(("object_tree", self.id)))
+            egui::Panel::right(egui::Id::unique(("object_tree", self.id)))
                 .resizable(true)
                 .default_size(280.0)
                 .min_size(220.0)
@@ -765,7 +824,7 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_tree_panel(ui));
         }
         if !chart_only && self.context.stats_chart.is_some() {
-            egui::Panel::right(egui::Id::new(("session_stats", self.id)))
+            egui::Panel::right(egui::Id::unique(("session_stats", self.id)))
                 .resizable(true)
                 .default_size(340.0)
                 .min_size(280.0)
@@ -778,7 +837,7 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_stats_panel(ui));
         }
         if !chart_only && self.context.logs.chart.is_some() {
-            egui::Panel::right(egui::Id::new(("pine_logs", self.id)))
+            egui::Panel::right(egui::Id::unique(("pine_logs", self.id)))
                 .resizable(true)
                 .default_size(320.0)
                 .min_size(240.0)
@@ -794,7 +853,7 @@ impl ChartWorkspace {
             actions.extend(self.show_copilot_panel(ui, &ctx));
         }
         if self.context.table_chart.is_some() {
-            egui::Panel::bottom(egui::Id::new(("chart_table", self.id)))
+            egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
                 .resizable(true)
                 .default_size(260.0)
                 .min_size(150.0)
@@ -849,6 +908,7 @@ impl ChartWorkspace {
         self.show_overlay_popover(&ctx);
         self.show_drawing_properties(&ctx);
         self.confirm_drawings_removal(&ctx);
+        self.confirm_locked_removal(&ctx);
         if self.settings_chart.is_some() {
             actions.extend(self.show_settings_window(&ctx));
         }
@@ -890,6 +950,9 @@ impl Drop for ChartWorkspace {
             .release(chart::market_state::market_state_owner(self.id));
     }
 }
+
+#[cfg(test)]
+mod tree_scenarios;
 
 #[cfg(test)]
 mod tests {
@@ -1072,6 +1135,47 @@ mod tests {
     }
 
     #[test]
+    fn escape_closes_the_question_about_locked_drawings_and_keeps_the_selection() {
+        use egui::{Event, Key, Modifiers};
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(1);
+        workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx);
+        let store: SharedStore = Arc::new(Mutex::new(
+            crate::store::Store::open_in_memory().expect("in-memory store"),
+        ));
+        let paper = Arc::new(Mutex::new(PaperHost::load(store)));
+        let chart = workspace.charts[0].id;
+        let mut locked = crate::workspace::test_support::rectangle(7, 0);
+        locked.set_locked(true);
+        let other = crate::workspace::test_support::rectangle(8, 100);
+        workspace.apply_drawing_commands(
+            chart,
+            vec![
+                crate::model::DrawingCommand::Add(locked),
+                crate::model::DrawingCommand::Add(other),
+            ],
+        );
+        workspace.select_drawings(chart, vec![7, 8]);
+        workspace.remove_drawings(chart, vec![7, 8]);
+        assert!(workspace.tools.has_dialog(), "it asks");
+        let mut time = 0.0;
+        for _ in 0..4 {
+            workspace_frame(&ctx, &mut workspace, &paper, &mut time, Vec::new());
+        }
+        let escape = Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        workspace_frame(&ctx, &mut workspace, &paper, &mut time, vec![escape]);
+        assert!(!workspace.tools.has_dialog(), "Esc shuts the question");
+        assert_eq!(workspace.tools.selected_on(chart), [7, 8]);
+        assert_eq!(workspace.charts[0].drawings.len(), 2, "nothing went");
+    }
+
+    #[test]
     fn watchlist_tab_is_titled_by_the_row_not_the_opaque_symbol() {
         let ctx = egui::Context::default();
         let store: SharedStore = Arc::new(Mutex::new(
@@ -1223,6 +1327,8 @@ mod tests {
             copilot: Default::default(),
             alerts_pane: true,
             positions_hidden: true,
+            unsaved: None,
+            shared: Vec::new(),
         };
         let encoded = serde_json::to_string(&saved).expect("serialize workspace");
         let decoded: PersistedWorkspace =

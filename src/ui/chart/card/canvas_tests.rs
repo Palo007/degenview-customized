@@ -259,7 +259,7 @@ impl Harness {
                 let mut text = String::new();
                 let field = ui.put(
                     Rect::from_min_size(Pos2::ZERO, vec2(8.0, 8.0)),
-                    egui::TextEdit::singleline(&mut text).id(egui::Id::new("probe-field")),
+                    egui::TextEdit::singleline(&mut text).id(egui::Id::unique("probe-field")),
                 );
                 field.request_focus();
             }
@@ -3218,4 +3218,21 @@ pub(super) fn is_time_label(text: &str) -> bool {
             "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
         ]
         .contains(&text)
+}
+
+#[test]
+fn a_scroll_button_moves_a_fifth_of_the_plot_over_uneven_slots() {
+    use crate::model::chart::viewport::{BarAxis, BarWidths};
+    // The older bars are several units wide: a fifth of the plot is far fewer of them.
+    let widths =
+        BarWidths::by_volume((0..500).map(|index| if index < 200 { 1000.0 } else { 10.0 }))
+            .expect("volume");
+    let axis = BarAxis::new(500, 0, Some(&widths));
+    let mut card = ChartCard::default();
+    card.viewport.horizontal.right_offset = 350.0;
+    let visible = card.viewport.horizontal.visible;
+    let edge = axis.right_edge(350.0);
+    card.apply_navigation(NavAction::ScrollLeft, axis);
+    let moved = edge - axis.right_edge(card.viewport.horizontal.right_offset);
+    assert!((moved - (visible / 5) as f64).abs() < 1e-6, "{moved}");
 }

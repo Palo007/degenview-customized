@@ -131,7 +131,7 @@ pub fn show(
             let width = ui.available_width();
             kit::segmented_filling(
                 ui,
-                Id::new("alert-pane-tab"),
+                Id::unique("alert-pane-tab"),
                 &[(PaneTab::Alerts, "Alerts"), (PaneTab::Log, "Log")],
                 &mut state.tab,
                 width,
@@ -143,7 +143,7 @@ pub fn show(
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(MARGIN as i8, 4))
             .show(ui, |ui| {
-                let id = Id::new("alert-pane-search");
+                let id = Id::unique("alert-pane-search");
                 let width = ui.available_width();
                 kit::search_field(ui, id, &mut state.search, "Search", width);
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -186,7 +186,7 @@ fn toolbar(
     if kit::hover_button(
         ui,
         create,
-        Id::new("alert-pane-create"),
+        Id::unique("alert-pane-create"),
         Icon::Plus,
         &tip,
         true,
@@ -202,7 +202,7 @@ fn toolbar(
     if kit::hover_button(
         ui,
         search,
-        Id::new("alert-pane-search-toggle"),
+        Id::unique("alert-pane-search-toggle"),
         Icon::Magnifier,
         "Search",
         true,
@@ -218,7 +218,7 @@ fn toolbar(
     let response = kit::hover_button(
         ui,
         sort,
-        Id::new("alert-pane-sort"),
+        Id::unique("alert-pane-sort"),
         Icon::ChevronUpDown,
         "Sort",
         true,
@@ -241,7 +241,7 @@ fn toolbar(
     let response = kit::hover_button(
         ui,
         more,
-        Id::new("alert-pane-more"),
+        Id::unique("alert-pane-more"),
         Icon::Ellipsis,
         "More",
         true,
@@ -416,7 +416,7 @@ fn delete_dialog(
     );
     match kit::confirm(
         ctx,
-        Id::new("alert-pane-delete-inactive"),
+        Id::unique("alert-pane-delete-inactive"),
         &kit::Confirm {
             icon: Icon::Trash,
             title: &title,
@@ -466,7 +466,7 @@ fn alerts_list(
                 Pos2::new(rect.center().x, rect.center().y + 48.0),
                 Vec2::new(120.0, 20.0),
             );
-            let response = ui.interact(link, Id::new("alert-pane-clear"), Sense::click());
+            let response = ui.interact(link, Id::unique("alert-pane-clear"), Sense::click());
             ui.painter().text(
                 link.center(),
                 egui::Align2::CENTER_CENTER,
@@ -540,7 +540,7 @@ fn price_row(
     actions: &mut Vec<AlertPaneAction>,
 ) {
     let selected = state.selected == Some(PaneRow::Price(alert.id));
-    let (rect, response, hovered) = row_frame(ui, Id::new(("alert-pane-row", alert.id)), selected);
+    let (rect, response, hovered) = row_frame(ui, Id::unique(("alert-pane-row", alert.id)), selected);
     let columns = input.prefs.columns;
     let mut left = rect.left() + MARGIN + 4.0;
     if columns.logo {
@@ -585,7 +585,7 @@ fn price_row(
                 Pos2::new(right - 24.0 - 26.0 * n as f32, rect.center().y - 12.0),
                 Vec2::splat(24.0),
             );
-            let id = Id::new(("alert-pane-act", alert.id, n));
+            let id = Id::unique(("alert-pane-act", alert.id, n));
             if kit::hover_button(ui, at, id, icon, tip, true, true).clicked() {
                 actions.push(match n {
                     0 => AlertPaneAction::Delete(alert.id),
@@ -702,7 +702,7 @@ fn script_row(
 ) {
     let selected = state.selected == Some(PaneRow::Script(script.id));
     let (rect, response, hovered) =
-        row_frame(ui, Id::new(("alert-pane-script", script.id)), selected);
+        row_frame(ui, Id::unique(("alert-pane-script", script.id)), selected);
     let left = rect.left() + MARGIN + 4.0;
     let mut right = rect.right() - MARGIN;
     if hovered {
@@ -714,7 +714,7 @@ fn script_row(
         if kit::hover_button(
             ui,
             at,
-            Id::new(("alert-pane-script-del", script.id)),
+            Id::unique(("alert-pane-script-del", script.id)),
             Icon::Trash,
             "Delete",
             true,
@@ -733,7 +733,7 @@ fn script_row(
         if kit::hover_button(
             ui,
             at,
-            Id::new(("alert-pane-script-tog", script.id)),
+            Id::unique(("alert-pane-script-tog", script.id)),
             icon,
             tip,
             true,
@@ -800,7 +800,7 @@ fn log_list(ui: &mut egui::Ui, state: &mut AlertPaneState, input: &AlertPaneInpu
                 let Some(event) = events.get(&id) else {
                     continue;
                 };
-                let (rect, response, _) = row_frame(ui, Id::new(("alert-pane-log-row", id)), false);
+                let (rect, response, _) = row_frame(ui, Id::unique(("alert-pane-log-row", id)), false);
                 let left = rect.left() + MARGIN + 4.0;
                 text_line(
                     ui,
@@ -820,7 +820,7 @@ fn log_list(ui: &mut egui::Ui, state: &mut AlertPaneState, input: &AlertPaneInpu
                 );
                 if response.clicked() {
                     ui.ctx()
-                        .data_mut(|d| d.insert_temp(Id::new("alert-pane-opened-event"), id));
+                        .data_mut(|d| d.insert_temp(Id::unique("alert-pane-opened-event"), id));
                 }
             }
         });
@@ -829,7 +829,7 @@ fn log_list(ui: &mut egui::Ui, state: &mut AlertPaneState, input: &AlertPaneInpu
 /// The log row clicked this frame, if any.
 pub fn take_opened_event(ctx: &egui::Context) -> Option<u64> {
     ctx.data_mut(|d| {
-        let id = Id::new("alert-pane-opened-event");
+        let id = Id::unique("alert-pane-opened-event");
         let value = d.get_temp::<u64>(id);
         d.remove::<u64>(id);
         value

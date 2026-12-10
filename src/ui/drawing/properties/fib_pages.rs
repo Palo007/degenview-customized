@@ -260,7 +260,7 @@ impl DrawingProperties {
                 |ui| {
                     number_field(
                         ui,
-                        Id::new("fib-scale"),
+                        Id::unique("fib-scale"),
                         f64::from(fib.scale),
                         0.1,
                         0.0..=max,
@@ -341,7 +341,7 @@ impl DrawingProperties {
             if let Some(size) = kit::prop_row(ui, tr!("Font size"), None, |ui| {
                 number_field(
                     ui,
-                    Id::new("fib-font-size"),
+                    Id::unique("fib-font-size"),
                     f64::from(style.text.size),
                     1.0,
                     FONT_SIZES,
@@ -384,7 +384,7 @@ fn level_grid<const N: usize>(
             ui.spacing_mut().item_spacing.x = COLUMN_GAP;
             for (column, level) in chunk.iter_mut().enumerate() {
                 let index = row * 2 + column;
-                let id = Id::new(("fib-level", list, index));
+                let id = Id::unique(("fib-level", list, index));
                 ui.allocate_ui_with_layout(
                     vec2(cell, 30.0),
                     Layout::left_to_right(Align::Center),

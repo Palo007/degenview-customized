@@ -1175,7 +1175,7 @@ impl ChartWorkspace {
         if self.copilot.pump_due {
             self.copilot.pump(ctx, &self.store, &context);
         }
-        let panel_id = egui::Id::new(("copilot", self.id));
+        let panel_id = egui::Id::unique(("copilot", self.id));
         let default_model = self.copilot.default_model(&self.store);
         let loaded = models::loaded();
         let offered: Vec<ModelOption> = loaded

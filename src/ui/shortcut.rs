@@ -155,11 +155,21 @@ fn key_name(key: Key) -> &'static str {
 pub struct Shortcut {
     mac: &'static [Chord],
     other: &'static [Chord],
+    initial_press_only: bool,
 }
 
 impl Shortcut {
     const fn new(mac: &'static [Chord], other: &'static [Chord]) -> Self {
-        Self { mac, other }
+        Self {
+            mac,
+            other,
+            initial_press_only: false,
+        }
+    }
+
+    const fn once_per_press(mut self) -> Self {
+        self.initial_press_only = true;
+        self
     }
 
     fn chords(&self, is_mac: bool) -> &'static [Chord] {
@@ -187,31 +197,38 @@ impl Shortcut {
 
     /// Whether this shortcut's key event is among `input`'s this frame. Leaves the event in place.
     pub fn peek(&self, input: &InputState) -> bool {
-        self.matches_event(input.events.iter())
+        input.events.iter().any(|event| self.matches_event(event))
     }
 
     /// Like [`Self::peek`], and takes the event so no other widget sees it.
     pub fn consume(&self, input: &mut InputState) -> bool {
         let mut pressed = false;
         input.events.retain(|event| {
-            let hit = self.matches_event(std::iter::once(event));
+            let hit = self.matches_event(event);
             pressed |= hit;
             !hit
         });
         pressed
     }
 
-    fn matches_event<'a>(&self, mut events: impl Iterator<Item = &'a Event>) -> bool {
-        events.any(|event| {
-            matches!(
-                event,
-                Event::Key { key, physical_key, pressed: true, modifiers, .. }
-                    if self.matches_for(is_mac(), *key, *modifiers)
-                        || physical_key.is_some_and(|physical| {
-                            self.matches_option_physical(is_mac(), physical, *modifiers)
-                        })
-            )
-        })
+    fn matches_event(&self, event: &Event) -> bool {
+        let Event::Key {
+            key,
+            physical_key,
+            pressed: true,
+            repeat,
+            modifiers,
+        } = event
+        else {
+            return false;
+        };
+        if self.initial_press_only && *repeat {
+            return false;
+        }
+        self.matches_for(is_mac(), *key, *modifiers)
+            || physical_key.is_some_and(|physical| {
+                self.matches_option_physical(is_mac(), physical, *modifiers)
+            })
     }
 
     pub fn label_for(&self, is_mac: bool) -> String {
@@ -431,14 +448,6 @@ pub const DUPLICATE_DRAWING: Shortcut = Shortcut::new(
     &[Chord::new(Key::D).primary()],
 );
 
-/// Files the selected drawings in a new folder, from the Object tree (TradingView's "Create a
-/// group of objects"). The Pine editor's Find Next has the same chord; the editor has the keyboard
-/// whenever it is on screen.
-pub const GROUP_DRAWINGS: Shortcut = Shortcut::new(
-    &[Chord::new(Key::G).primary()],
-    &[Chord::new(Key::G).primary()],
-);
-
 /// Copies the selected drawings. The platform reports this as an `Event::Copy`, not a key, so
 /// the chart answers that event; the chord is here so the menus print the real binding.
 pub const COPY: Shortcut = Shortcut::new(
@@ -558,15 +567,8 @@ pub const SYMBOL_SEARCH: Shortcut = Shortcut::new(
 pub const OPEN_INDICATORS: Shortcut =
     Shortcut::new(&[Chord::new(Key::Slash)], &[Chord::new(Key::Slash)]);
 
-/// Shows or hides the Object tree of the focused chart. TradingView has no default for it;
-/// Alt+Shift+O sits beside Alt+Shift+W (the watchlist).
-pub const TOGGLE_OBJECT_TREE: Shortcut = Shortcut::new(
-    &[Chord::new(Key::O).alt().shift()],
-    &[Chord::new(Key::O).alt().shift()],
-);
-
 /// Shows or hides the chart co-pilot pane. TradingView has none; Alt+Shift+C sits beside
-/// Alt+Shift+O (the Object tree) and Alt+Shift+W (the watchlist).
+/// Alt+Shift+W (the watchlist).
 pub const TOGGLE_COPILOT: Shortcut = Shortcut::new(
     &[Chord::new(Key::C).alt().shift()],
     &[Chord::new(Key::C).alt().shift()],
@@ -577,7 +579,8 @@ pub const TOGGLE_COPILOT: Shortcut = Shortcut::new(
 pub const TOGGLE_FULLSCREEN: Shortcut = Shortcut::new(
     &[Chord::new(Key::F).control().primary()],
     &[Chord::new(Key::F11)],
-);
+)
+.once_per_press();
 
 /// Shows only the charts of the tab, or brings the toolbars and panels back. TradingView has no
 /// key for it; Ctrl+Shift+F (Cmd+Shift+F on the Mac) is ours.
@@ -705,6 +708,9 @@ pub const REPLAY_PLAY_PAUSE: Shortcut = Shortcut::new(
     &[Chord::new(Key::ArrowDown).shift()],
     &[Chord::new(Key::ArrowDown).shift()],
 );
+/// Opens or closes the Object tree.
+pub const OBJECT_TREE: Shortcut =
+    Shortcut::new(&[Chord::new(Key::O).alt()], &[Chord::new(Key::O).alt()]);
 
 pub const UNDO: Shortcut = Shortcut::new(
     &[Chord::new(Key::Z).primary()],
@@ -773,14 +779,13 @@ pub(crate) mod tests {
         ("add cursor above", ADD_CURSOR_ABOVE),
         ("add cursor below", ADD_CURSOR_BELOW),
         ("duplicate drawing", DUPLICATE_DRAWING),
-        ("group drawings", GROUP_DRAWINGS),
         ("cut", CUT),
         ("copy", COPY),
         ("paste", PASTE),
         ("select all", SELECT_ALL),
         ("symbol search", SYMBOL_SEARCH),
         ("open indicators", OPEN_INDICATORS),
-        ("object tree", TOGGLE_OBJECT_TREE),
+        ("object tree", OBJECT_TREE),
         ("co-pilot", TOGGLE_COPILOT),
         ("hide drawings", HIDE_DRAWINGS),
         ("hide positions", HIDE_POSITIONS),
@@ -944,15 +949,12 @@ pub(crate) mod tests {
                     if let Some((_, other)) = seen.iter().find(|(c, _)| c == chord) {
                         // ⌘D is Duplicate on the chart and Select Next in the editor; the editor
                         // has the keyboard whenever it is on screen.
-                        // ⌘G is Group on the chart's Object tree and Find Next in the editor, by
-                        // the same rule.
                         let pair = |a: &str, b: &str| {
                             [*name, *other].contains(&a) && [*name, *other].contains(&b)
                         };
                         // F11 is Step Into while a Pine Studio debug session exists, and Full
                         // screen otherwise.
                         let scoped = pair("select next occurrence", "duplicate drawing")
-                            || pair("find next", "group drawings")
                             || pair("debug step into", "fullscreen");
                         if scoped {
                             continue;

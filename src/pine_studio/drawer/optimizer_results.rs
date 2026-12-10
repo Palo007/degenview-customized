@@ -306,7 +306,7 @@ fn header(ui: &mut Ui, view: &View, columns: &[Column], wide: bool) {
             Kind::OutOfSample => format!("Out-of-sample {}", view.metric.title().to_lowercase()),
             kind => header_text(kind, view.axes, view.metric, true),
         };
-        ui.interact(cell, ui.id().with(("optimizer-header", i)), Sense::hover())
+        ui.interact(cell, ui.scope_id().with(("optimizer-header", i)), Sense::hover())
             .on_hover_text(tip);
         let text = header_text(column.kind, view.axes, view.metric, wide);
         let galley = kit::digits(
@@ -371,7 +371,7 @@ fn data_row(
             let cell = Rect::from_min_size(pos2(*left, rect.top()), vec2(max_width, ROW_HEIGHT));
             ui.interact(
                 cell,
-                ui.id().with(("optimizer-cell", rank, i)),
+                ui.scope_id().with(("optimizer-cell", rank, i)),
                 Sense::hover(),
             )
             .on_hover_text(text.as_str());

@@ -248,7 +248,7 @@ impl ChartCard {
         let mut open = true;
         let anchor = Rect::from_center_size(at, egui::Vec2::splat(1.0));
         let shown = egui::Popup::new(
-            egui::Id::new(("overlay_menu", id)),
+            egui::Id::unique(("overlay_menu", id)),
             ui.ctx().clone(),
             at,
             ui.layer_id(),

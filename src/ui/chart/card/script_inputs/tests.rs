@@ -151,7 +151,7 @@ fn picking_never_reports_a_replay_bar() {
 fn note_rect(harness: &Harness) -> Rect {
     harness
         .ctx
-        .memory(|memory| memory.area_rect(egui::Id::new(("input-pick-bar", 1u64))))
+        .memory(|memory| memory.area_rect(egui::Id::unique(("input-pick-bar", 1u64))))
         .expect("the note bar was shown")
 }
 

@@ -281,14 +281,14 @@ impl DrawingProperties {
         self.width = {
             let measure = egui::Ui::new(
                 ctx.clone(),
-                Id::new("drawing-properties-measure"),
+                Id::unique("drawing-properties-measure"),
                 egui::UiBuilder::new()
                     .layer_id(egui::LayerId::background())
                     .max_rect(ctx.content_rect()),
             );
             kit::SettingsDialog::width_for(&measure, &tabs, WIDTH)
         };
-        let title = match self.draft.label().name.trim() {
+        let title = match self.draft.filing().map_or("", |filing| filing.name.trim()) {
             "" => self.tool.label().to_string(),
             name => name.to_string(),
         };
@@ -296,7 +296,7 @@ impl DrawingProperties {
         state.page_height = self.page_height;
         state.fresh = self.fresh;
         let mut rename = std::mem::take(&mut self.rename);
-        let id = Id::new(("drawing-properties", self.draft.id()));
+        let id = Id::unique(("drawing-properties", self.draft.id()));
         let width = self.width;
         let has_style = self.draft.style().is_some();
         let action = {
@@ -330,9 +330,9 @@ impl DrawingProperties {
             kit::DialogAction::Ok => Outcome::Apply(Box::new(self.draft.clone())),
             kit::DialogAction::Cancel => Outcome::Cancel,
             kit::DialogAction::Renamed(name) => {
-                let mut label = self.draft.label().clone();
-                label.name = name;
-                self.draft.set_label(label);
+                if let Some(filing) = self.draft.filing_mut() {
+                    filing.name = crate::model::drawings::filing::clean_name(&name);
+                }
                 Outcome::Open
             }
         };
@@ -343,7 +343,7 @@ impl DrawingProperties {
     }
 
     fn time_id(&self, index: usize) -> Id {
-        Id::new(("drawing-time", self.draft.id(), index))
+        Id::unique(("drawing-time", self.draft.id(), index))
     }
 
     fn calendar_open(&self, ctx: &Context) -> bool {

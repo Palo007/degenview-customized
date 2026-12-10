@@ -4,7 +4,7 @@ use crate::i18n::tr;
 use crate::pine::inputs::pick::Step;
 use crate::ui::{accessibility, kit, theme};
 use eframe::egui::{
-    self, Align, Align2, Frame, Id, Layout, Margin, Order, Rect, Stroke, WidgetType,
+    self, Align, Align2, Frame, Id, Layout, Margin, Order, Rect, Stroke, Role,
 };
 
 /// The widest the tooltip line gets before it wraps.
@@ -14,7 +14,7 @@ const LIFT: f32 = 12.0;
 
 /// The id of a chart's note bar.
 pub(super) fn id(chart_id: u64) -> Id {
-    Id::new(("input-pick-bar", chart_id))
+    Id::unique(("input-pick-bar", chart_id))
 }
 
 /// Shows the step's title and tooltip over the bottom of `plot`; true when Cancel was clicked.
@@ -90,6 +90,6 @@ pub(super) fn show(
         Some(tooltip) => format!("{}. {tooltip}", step.title),
         None => step.title.clone(),
     };
-    accessibility::label_as(area.inner, WidgetType::Label, words);
+    accessibility::label_as(area.inner, Role::Label, words);
     cancelled
 }

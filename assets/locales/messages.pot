@@ -4627,6 +4627,10 @@ msgstr ""
 msgid "Couldn’t rename the layout: {error}"
 msgstr ""
 
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing: {error}"
+msgstr ""
+
 #: src/workspace/layout/mod.rs
 msgid "Couldn’t save the layout: {error}"
 msgstr ""
@@ -7634,6 +7638,10 @@ msgstr ""
 msgid "Group transactions and track them together."
 msgstr ""
 
+#: src/workspace/chart/context/mod.rs
+msgid "Groups nest up to {number} deep."
+msgstr ""
+
 #: src/ui/fundamentals/financials/dividends.rs
 msgid "Growth, last full year"
 msgstr ""
@@ -8671,6 +8679,10 @@ msgstr ""
 msgid ""
 "Its answers are fixed examples. The balances, orders and fills do not change "
 "when you place, edit or cancel an order, and it has no live prices."
+msgstr ""
+
+#: src/host/mcp/confirmation.rs
+msgid "Its drawings go with it, except synced ones."
 msgstr ""
 
 #: src/host/mcp/confirmation.rs
@@ -12548,6 +12560,10 @@ msgstr ""
 msgid "Pause alert"
 msgstr ""
 
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Pause animation"
+msgstr ""
+
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Pause at the next statement"
 msgstr ""
@@ -12861,6 +12877,10 @@ msgstr ""
 
 #: src/ui/settings/window.rs
 msgid "Play an alert sound when a notification is delivered."
+msgstr ""
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Play animation"
 msgstr ""
 
 #: src/ui/replay/bar.rs
@@ -21583,11 +21603,27 @@ msgstr[1] ""
 
 #: src/ui/tradingview/words.rs
 msgid ""
+"{count} drawing is hidden, as in TradingView: show it from the Object tree"
+msgid_plural ""
+"{count} drawings are hidden, as in TradingView: show them from the Object tree"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/tradingview/words.rs
+msgid ""
 "{count} drawing is on {symbol} ({exchange}): switch the chart to that market "
 "to see it"
 msgid_plural ""
 "{count} drawings are on {symbol} ({exchange}): switch the chart to that market"
 " to see them"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing isn’t shown on its chart’s interval, as in TradingView"
+msgid_plural ""
+"{count} drawings aren’t shown on their chart’s interval, as in TradingView"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -21878,6 +21914,16 @@ msgstr[1] ""
 #: src/mcp/chart/mod.rs
 msgid "{count} news note"
 msgid_plural "{count} news notes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/host/mcp/confirmation.rs
+msgid ""
+"{count} of them is synced and goes from other charts too. The user can undo it"
+" in the app."
+msgid_plural ""
+"{count} of them are synced and go from other charts too. The user can undo it "
+"in the app."
 msgstr[0] ""
 msgstr[1] ""
 

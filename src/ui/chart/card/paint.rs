@@ -149,7 +149,7 @@ impl ChartCard {
         painter: &egui::Painter,
         plot: Rect,
         x_for: &dyn Fn(usize) -> f32,
-        slot_width: f32,
+        width_for: &dyn Fn(usize) -> f32,
         candles: &[Kline],
         series: &IndicatorSeries,
         settings: &VolumeSettings,
@@ -176,7 +176,7 @@ impl ChartCard {
                 continue;
             }
             let height = (pane_height * (candle.volume / peak) as f32).max(1.0);
-            let (left, right) = snap_column(x_for(index), slot_width, ppp);
+            let (left, right) = snap_column(x_for(index), width_for(index), ppp);
             let growing = series
                 .volume_growing
                 .get(index)
@@ -609,12 +609,6 @@ impl ChartCard {
     /// Whether the candles are shorter than a minute, so times carry their seconds.
     pub(super) fn shows_seconds(&self) -> bool {
         self.timeframe.is_some_and(Timeframe::is_subminute)
-    }
-
-    /// How wide the crosshair's time tag is: 16 characters of the axis font, 19 with seconds.
-    pub(super) fn time_tag_width(&self, style: &CanvasStyle) -> f32 {
-        let characters = if self.shows_seconds() { 19.0 } else { 16.0 };
-        116.0 * style.time_size / 9.0 * characters / 16.0
     }
 
     /// The time labels, on the bars the vertical grid stands on: the heaviest on screen bold.

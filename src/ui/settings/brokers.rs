@@ -287,11 +287,12 @@ fn broker_card(
             status_message(inner, &status.text(), status.is_error);
         }
     }
-    prepared.frame = kit::card_frame(head.hovered());
+    // Stable frame: hover restyle after content forces a second layout pass per mouse move.
+    prepared.frame = kit::card_frame(false);
     prepared.end(ui);
 
     if form.confirming_disconnect {
-        let dialog_id = egui::Id::new(("broker-disconnect", id.as_str()));
+        let dialog_id = egui::Id::unique(("broker-disconnect", id.as_str()));
         match kit::confirm(
             ui.ctx(),
             dialog_id,
@@ -962,7 +963,7 @@ pub(in crate::ui) fn secret_block_id(
     broker: impl std::hash::Hash + std::fmt::Debug,
     key: &str,
 ) -> egui::Id {
-    egui::Id::new("broker-secret").with(broker).with(key)
+    egui::Id::unique("broker-secret").with(broker).with(key)
 }
 
 fn secret_block(ui: &mut egui::Ui, edit_id: egui::Id, title: &str, hint: &str, text: &mut String) {

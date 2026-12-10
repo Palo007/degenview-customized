@@ -591,10 +591,12 @@ pub(crate) fn analysis_drawing(drawing: &Drawing) -> Option<DrawingInput> {
 }
 
 pub fn chart_drawings(
-    workspace: &ChartWorkspace,
+    workspace: &mut ChartWorkspace,
     chart_id: u64,
     only_ai: bool,
 ) -> Result<DrawingsResult, McpError> {
+    // Another tab may have changed a shared drawing since this one was last shown.
+    workspace.follow_shared_drawings();
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
@@ -640,6 +642,8 @@ pub fn add_drawings(
     specs: &[NewDrawing],
     folder: Option<&str>,
 ) -> Result<DrawingsChangeResult, McpError> {
+    // The chart has to know how far a new drawing is shared before it hands out ids.
+    workspace.follow_shared_drawings();
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
@@ -684,6 +688,7 @@ pub fn edit_drawing(
     chart_id: u64,
     edit: &DrawingEdit,
 ) -> Result<DrawingsChangeResult, McpError> {
+    workspace.follow_shared_drawings();
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
@@ -704,6 +709,7 @@ pub fn remove_drawings(
     chart_id: u64,
     ids: &[u64],
 ) -> Result<DrawingsChangeResult, McpError> {
+    workspace.follow_shared_drawings();
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;

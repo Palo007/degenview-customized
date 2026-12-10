@@ -4392,6 +4392,10 @@ msgstr "Не удалось загрузить {symbol}. На этой вкла�
 msgid "Couldn’t rename the layout: {error}"
 msgstr "Не удалось переименовать макет: {error}"
 
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing: {error}"
+msgstr "Не удалось сохранить рисунок: {error}"
+
 #: src/workspace/layout/mod.rs
 msgid "Couldn’t save the layout: {error}"
 msgstr "Не удалось сохранить макет: {error}"
@@ -5323,6 +5327,10 @@ msgstr "Доллар"
 msgid "Don't Sync"
 msgstr "Не синхронизировать"
 
+#: src/workspace/drawing/mod.rs
+msgid "Don't show again"
+msgstr "Больше не показывать"
+
 #: src/pine_studio/debug/panel/bar_break.rs
 msgid "Don't stop at this bar"
 msgstr "Не останавливаться на этом баре"
@@ -5502,6 +5510,10 @@ msgstr "Отрисовка изображения…"
 #: src/model/chart/object_tree.rs src/ui/snapshot_studio/window/toolbar.rs
 msgid "Drawings"
 msgstr "Рисунки"
+
+#: src/ui/tradingview/preview/cards.rs
+msgid "Drawings synced globally"
+msgstr "Рисунки с глобальной синхронизацией"
 
 #: src/ui/chart/settings/canvas.rs
 msgid "Drawn on the price axis' labels."
@@ -8012,6 +8024,10 @@ msgstr ""
 "отсутствуют."
 
 #: src/host/mcp/confirmation.rs
+msgid "Its drawings go with it, except synced ones."
+msgstr "Его рисунки удаляются вместе с ним, кроме синхронизированных."
+
+#: src/host/mcp/confirmation.rs
 msgid "Its drawings go with it."
 msgstr "Его рисунки переносятся вместе с ним."
 
@@ -9819,6 +9835,18 @@ msgstr "Новый столбец"
 msgid "New drawings start with the built-in style again"
 msgstr "Новые рисунки снова используют встроенный стиль"
 
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: no sync"
+msgstr "Новые рисунки: без синхронизации"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync globally"
+msgstr "Новые рисунки: синхронизация везде"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync in layout"
+msgstr "Новые рисунки: синхронизация в макете"
+
 #: src/ui/trade/panel_header.rs
 msgid "New order"
 msgstr "Новый ордер"
@@ -10306,9 +10334,31 @@ msgstr "На этом графике нет скриптов"
 msgid "No scripts yet"
 msgstr "Скриптов пока нет"
 
+#: src/ui/drawing/sync.rs
+msgid "No sync"
+msgstr "Без синхронизации"
+
 #: src/ui/window/update_sheet/mod.rs
 msgid "No summary of changes is available for this version."
 msgstr "Для этой версии нет описания изменений."
+
+#: src/workspace/drawing/mod.rs
+msgid "{count} of them is synced and goes from other charts too."
+msgid_plural "{count} of them are synced and go from other charts too."
+msgstr[0] "{count} из них синхронизирован и исчезнет и с других графиков."
+msgstr[1] "{count} из них синхронизированы и исчезнут и с других графиков."
+msgstr[2] "{count} из них синхронизированы и исчезнут и с других графиков."
+
+#: src/host/mcp/confirmation.rs
+msgid ""
+"{count} of them is synced and goes from other charts too. The user can undo it"
+" in the app."
+msgid_plural ""
+"{count} of them are synced and go from other charts too. The user can undo it "
+"in the app."
+msgstr[0] "{count} из них синхронизирован и исчезнет и с других графиков. Пользователь может отменить это в приложении."
+msgstr[1] "{count} из них синхронизированы и исчезнут и с других графиков. Пользователь может отменить это в приложении."
+msgstr[2] "{count} из них синхронизированы и исчезнут и с других графиков. Пользователь может отменить это в приложении."
 
 #: src/ui/portfolio/empty.rs
 msgid "No transactions yet."
@@ -10347,6 +10397,10 @@ msgstr "Не выбран ни один день недели, поэтому н
 #: src/ui/paper/tables.rs
 msgid "No working orders"
 msgstr "Нет активных ордеров"
+
+#: src/workspace/drawing/mod.rs
+msgid "No, keep them"
+msgstr "Нет, оставить"
 
 #: src/model/chart/snapshot/studio.rs src/ui/paper/account_sheet.rs
 #: src/ui/settings/mcp/permissions_sheet.rs
@@ -11466,6 +11520,14 @@ msgstr "Пауза (Shift–Стрелка вниз)"
 #: src/model/mcp/operation.rs
 msgid "Pause a price alert"
 msgstr "Приостановить ценовое оповещение"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Pause animation"
+msgstr "Приостановить анимацию"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Play animation"
+msgstr "Воспроизвести анимацию"
 
 #: src/model/chart/context/mod.rs
 msgid "Pause alert"
@@ -15319,9 +15381,17 @@ msgstr "Синхронизировать данные DegenView с iCloud"
 msgid "Sync Now"
 msgstr "Синхронизировать сейчас"
 
+#: src/ui/drawing/sync.rs
+msgid "Sync globally"
+msgstr "Синхронизировать везде"
+
 #: src/ui/workspace/link_charts.rs
 msgid "Sync horizontal position"
 msgstr "Синхронизировать позицию по времени"
+
+#: src/ui/drawing/sync.rs
+msgid "Sync in layout"
+msgstr "Синхронизировать в макете"
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync timeframe"
@@ -15334,6 +15404,10 @@ msgid ""
 msgstr ""
 "Синхронизация отключена. Все данные на этом Mac сохранены, а другие ваши Mac "
 "спросят, что делать с их копиями."
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Sync new drawings"
+msgstr "Синхронизация новых рисунков"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."
@@ -18844,6 +18918,10 @@ msgstr "Жёлтый"
 msgid "Yen"
 msgstr "Иена"
 
+#: src/workspace/drawing/mod.rs
+msgid "Yes, remove them"
+msgstr "Да, удалить их"
+
 #: src/model/alert/feed.rs src/ui/chart/cmc_gauge.rs
 msgid "Yesterday"
 msgstr "Вчера"
@@ -18866,6 +18944,12 @@ msgstr ""
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
 msgstr "Можно хранить не более {max} пользовательских тем."
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"You have locked drawings on this symbol. Do you want to remove the locked "
+"drawings too?"
+msgstr "У этого символа есть заблокированные рисунки. Удалить и их тоже?"
 
 #: src/pine_studio/library/disk_banner.rs
 msgid "You have unsaved changes too. Saving is on hold until you choose."
@@ -22431,6 +22515,17 @@ msgstr[1] "{count} рисунка находятся на {symbol} ({exchange}):
 msgstr[2] "{count} рисунков находятся на {symbol} ({exchange}): переключите график на этот рынок, чтобы увидеть их"
 
 #: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing is synced in the layout, as in TradingView: every chart of its"
+" market shows it"
+msgid_plural ""
+"{count} drawings are synced in the layout, as in TradingView: every chart of "
+"their market shows them"
+msgstr[0] "{count} рисунок синхронизирован в макете, как в TradingView: он виден на всех графиках своего рынка"
+msgstr[1] "{count} рисунка синхронизированы в макете, как в TradingView: они видны на всех графиках своего рынка"
+msgstr[2] "{count} рисунков синхронизированы в макете, как в TradingView: они видны на всех графиках своего рынка"
+
+#: src/ui/tradingview/words.rs
 msgid "{count} drawing on {symbol}, which has no market"
 msgid_plural "{count} drawings on {symbol}, which has no market"
 msgstr[0] "{count} рисунок на {symbol}, которому не сопоставлен рынок"
@@ -22450,6 +22545,13 @@ msgid_plural "{count} drawings that couldn’t be read"
 msgstr[0] "{count} рисунок не удалось прочитать"
 msgstr[1] "{count} рисунка не удалось прочитать"
 msgstr[2] "{count} рисунков не удалось прочитать"
+
+#: src/ui/tradingview/words.rs
+msgid "{count} drawing was imported before and isn’t added again"
+msgid_plural "{count} drawings were imported before and aren’t added again"
+msgstr[0] "{count} рисунок уже был импортирован и не добавляется снова"
+msgstr[1] "{count} рисунка уже были импортированы и не добавляются снова"
+msgstr[2] "{count} рисунков уже были импортированы и не добавляются снова"
 
 #: src/ui/tradingview/words.rs
 msgid "{count} picture: TradingView keeps it online"
@@ -22531,6 +22633,10 @@ msgstr "Файл скрипта оказался бы вне библиотек�
 #: src/ui/pine/setup/dialog.rs
 msgid "Confirm Inputs"
 msgstr "Подтверждение входных параметров"
+
+#: src/workspace/drawing/mod.rs
+msgid "Confirm to remove locked drawings"
+msgstr "Подтвердите удаление заблокированных рисунков"
 
 #: src/model/chart/context/mod.rs
 #: src/ui/chart/indicator_strip.rs

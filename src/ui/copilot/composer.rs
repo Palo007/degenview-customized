@@ -20,7 +20,7 @@ pub(super) fn show(
     actions: &mut Vec<Action>,
 ) {
     let running = view.running;
-    let id = Id::new(INPUT_ID);
+    let id = Id::unique(INPUT_ID);
     // Dropped files and a pasted image join the tray; the whole panel takes drops.
     let in_box = ui.memory(|m| m.has_focus(id));
     tray.intake(ui.ctx(), panel, in_box);
@@ -253,7 +253,7 @@ fn chip(ui: &mut Ui, key: &str, text: &str, enabled: bool, hint: &str) -> egui::
     let size = vec2(galley.size().x + 24.0, 22.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     // Where the button is, for the gallery and the tests to click it.
-    ui.data_mut(|data| data.insert_temp(Id::new(("copilot-chip", key)), rect));
+    ui.data_mut(|data| data.insert_temp(Id::unique(("copilot-chip", key)), rect));
     let response = response.on_hover_text(hint);
     let response = if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)

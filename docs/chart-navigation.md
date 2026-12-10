@@ -46,11 +46,14 @@ the newest bar is the last one shown.
 ## Gestures
 
 Which gesture a press starts is decided by where it lands (`navigation::Regions`) and, over the
-plot, by whether a drawing gesture claimed it (`DrawingLayer::claims_drag`, checked first).
+plot, by whether a drawing gesture claimed it (`DrawingLayer::claims_drag`, checked first). Only a
+press held on the plot is claimed: a [half placed drawing or
+measurement](drawing-tools.md) leaves the axes and panes to be dragged.
 
 | Input | Result |
 | --- | --- |
 | Drag the plot | Pan. Follows the pointer exactly (`PanGesture`: measured from the press, no rounding, no dead zone, no jump on release). |
+| Shift + drag empty plot, cursor in hand | [Measures](drawing-tools.md#measuring-with-shift) instead of panning; over a drawing it still pans. |
 | … vertical part | Once the drag strays 4 pt vertically the price range goes with it and autoscale turns off; the distance already travelled counts, so the chart never lags. A drag that stays horizontal leaves autoscale on. |
 | Drag a script or market pane | Pans through time; a pane zoomed vertically also moves up and down with the drag. |
 | Wheel or drag a script or market pane's axis | Zooms that pane's vertical range (`PaneZoom`); double-click the axis to fit it again. The zoom is saved with the chart (`pane_zoom` in the script's pane layout, or in the compared market's `pane` on the overlay, sent when the gesture ends). Reset view refits every pane. |

@@ -754,6 +754,7 @@ pub(super) fn draw_script_pane(
     visible: VisibleBars,
     slot_width: f32,
     x_for_index: &dyn Fn(i64) -> f32,
+    width_for: &dyn Fn(i64) -> f32,
     style: &CanvasStyle,
     tick_xs: &[f32],
     pointer: Option<Pos2>,
@@ -804,6 +805,7 @@ pub(super) fn draw_script_pane(
         },
         slot_width,
         x_for_index,
+        width_for,
         y_for: &y_for,
         // What hangs off a bar stands at that bar's price, read on the pane's own scale.
         price_y: &y_for,

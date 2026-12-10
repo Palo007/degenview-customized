@@ -57,10 +57,13 @@ impl ChartCard {
         // The hub maps against these bars, so a bar that has just arrived is accounted for first:
         // the body would otherwise add it to an offset that already counts it.
         self.keep_view_on_its_bars(candles);
+        let widths = self.bar_widths(candles);
         hub.deliver(
             id,
             settings,
-            &self.sync_axis(source, candles),
+            &self
+                .sync_axis(source, candles)
+                .weighted(widths.as_deref(), self.reserved_slots()),
             &mut self.viewport.horizontal,
         )
     }
@@ -79,10 +82,13 @@ impl ChartCard {
             return;
         };
         if self.takes_part_in_sync(source) {
+            let widths = self.bar_widths(candles);
             self.sync_change = HorizontalChange::between(
                 &before,
                 &self.viewport.horizontal,
-                &self.sync_axis(source, candles),
+                &self
+                    .sync_axis(source, candles)
+                    .weighted(widths.as_deref(), self.reserved_slots()),
             );
         }
     }

@@ -79,6 +79,7 @@ pub enum Icon {
     Percent,
     Gauge,
     GaugeHigh,
+    GraphicsCard,
     Sparkles,
     ClockArrow,
     Flame,
@@ -91,6 +92,10 @@ pub enum Icon {
     Briefcase,
     PieChart,
     Layers,
+    /// A folder: a group of drawings in the Object tree.
+    Folder,
+    /// A folder with a plus: group the selected drawings.
+    FolderPlus,
     Exchange,
     Banknote,
     /// Tiingo's mark: two leaning bars crossing into a heart-like check.
@@ -440,6 +445,22 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                     stroke,
                     StrokeKind::Middle,
                 );
+            }
+        }
+        Icon::Folder | Icon::FolderPlus => {
+            // The back with its tab, as one outline.
+            line(&[
+                p(2.0, 13.0),
+                p(2.0, 3.0),
+                p(6.2, 3.0),
+                p(7.8, 4.8),
+                p(14.0, 4.8),
+                p(14.0, 13.0),
+                p(2.0, 13.0),
+            ]);
+            if icon == Icon::FolderPlus {
+                line(&[p(8.0, 6.8), p(8.0, 11.0)]);
+                line(&[p(5.9, 8.9), p(10.1, 8.9)]);
             }
         }
         Icon::Exchange => {
@@ -990,6 +1011,17 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             let a = angle.to_radians();
             line(&[p(8.0, 9.0), p(8.0 + 4.3 * a.cos(), 9.0 + 4.3 * a.sin())]);
             circle(p(8.0, 9.0), 1.3, true);
+        }
+        // A processor die with its pins, and a core inside it.
+        Icon::GraphicsCard => {
+            closed(&[p(3.6, 3.6), p(12.4, 3.6), p(12.4, 12.4), p(3.6, 12.4)]);
+            circle(p(8.0, 8.0), 1.9, false);
+            for at in [6.2, 9.8] {
+                line(&[p(at, 1.2), p(at, 3.6)]);
+                line(&[p(at, 12.4), p(at, 14.8)]);
+                line(&[p(1.2, at), p(3.6, at)]);
+                line(&[p(12.4, at), p(14.8, at)]);
+            }
         }
         Icon::Sparkles => {
             sparkle(6.5, 9.5, 5.6);
@@ -2543,6 +2575,8 @@ mod tests {
     fn every_icon_paints_shapes() {
         use Icon::*;
         let all = [
+            Folder,
+            FolderPlus,
             ChartLine,
             ChartLineFlat,
             ChartUptrend,
@@ -2609,6 +2643,7 @@ mod tests {
             Percent,
             Gauge,
             GaugeHigh,
+            GraphicsCard,
             Sparkles,
             ClockArrow,
             Flame,
@@ -2839,6 +2874,7 @@ mod tests {
         }
         let icons = [
             Icon::AngleBrackets,
+            Icon::GraphicsCard,
             Icon::AlpacaMark,
             Icon::OandaMark,
             Icon::ArrowLeftRight,

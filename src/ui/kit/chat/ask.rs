@@ -19,7 +19,7 @@ pub const ASK_SEND: &str = "Send";
 
 /// Where a button of the card was drawn, for the tests to click it.
 pub fn ask_rect_id(prefix: &str, part_id: u64, label: &str) -> Id {
-    Id::new((format!("{prefix}-ask-rect"), part_id, label.to_owned()))
+    Id::unique((format!("{prefix}-ask-rect"), part_id, label.to_owned()))
 }
 
 fn remember(ui: &Ui, prefix: &str, part_id: u64, label: &str, response: &egui::Response) {
@@ -29,7 +29,7 @@ fn remember(ui: &Ui, prefix: &str, part_id: u64, label: &str, response: &egui::R
 /// The open questions of `part_id`: what the model asks, with the user's picks so far. The reply
 /// once the user answers or skips. `prefix` names the surface ("copilot" or "ai") in the ids.
 pub fn ask_card(ui: &mut Ui, prefix: &str, part_id: u64, questions: &[Question]) -> Option<Reply> {
-    let draft_id = Id::new((format!("{prefix}-ask"), part_id));
+    let draft_id = Id::unique((format!("{prefix}-ask"), part_id));
     let mut draft: Draft = ui
         .data(|data| data.get_temp(draft_id))
         .filter(|draft: &Draft| draft.fits(questions))
@@ -115,7 +115,7 @@ fn block(
         draft.toggle_other(at, question);
     }
     if let Some(text) = draft.other_mut(at) {
-        let id = Id::new((format!("{prefix}-ask-other"), part_id, at));
+        let id = Id::unique((format!("{prefix}-ask-other"), part_id, at));
         let focused = ui.memory(|memory| memory.has_focus(id));
         let width = ui.available_width() - 24.0;
         let field = kit::field_frame(focused)

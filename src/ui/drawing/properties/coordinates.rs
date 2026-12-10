@@ -179,7 +179,7 @@ impl DrawingProperties {
                 |ui| {
                     number_field(
                         ui,
-                        Id::new((id, self.draft.id())),
+                        Id::unique((id, self.draft.id())),
                         f64::from(*value) * 100.0,
                         1.0,
                         0.0..=100.0,
@@ -213,7 +213,7 @@ impl DrawingProperties {
             let pane = self.draft.pane().is_some();
             let decimals = field_decimals(pane, anchor.price);
             let step = 10f64.powi(-(decimals as i32));
-            let price_id = Id::new(("drawing-price", self.draft.id(), index));
+            let price_id = Id::unique(("drawing-price", self.draft.id(), index));
 
             let time_id = self.time_id(index);
             let state = &mut self.coordinates[index];

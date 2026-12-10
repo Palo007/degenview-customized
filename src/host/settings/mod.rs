@@ -4,6 +4,14 @@
 //! reach outside the settings it owns (notifications, login items, alert reference bookkeeping) are
 //! handed back to the caller.
 
+pub mod graphics;
+mod paint;
+
+pub use paint::SettingsPaintData;
+
+use crate::graphics::prefs::{BackendChoice, GraphicsPrefs};
+use crate::host::alert::AlertHost;
+use crate::host::mcp::McpHost;
 use crate::i18n::tr;
 use crate::model::alert::{AlertNotificationSettings, AlertRuntimeHealth};
 use crate::model::webhook::{EndpointId, WebhookDeliveryResult, WebhookEndpoint};
@@ -20,6 +28,7 @@ use crate::service::work_queue::{self, Pending};
 use crate::store::Store;
 use crate::store::frame_cache::ChangeCached;
 use crate::ui::settings::card::StatusMessage;
+use crate::ui::settings::graphics::GraphicsAction;
 use crate::ui::settings::network::NetworkAction;
 use crate::ui::settings::snapshots::SnapshotsAction;
 use crate::ui::settings::storage::StorageAction;
@@ -28,9 +37,10 @@ use crate::ui::settings::window::{SettingsAction, SettingsInput, SettingsState};
 use crate::ui::webhook::settings::{WebhookSettingsAction, WebhookSettingsInput};
 use degenview_market_core::DataSource;
 use eframe::egui;
+use paint::McpPaintData;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Something the Settings window asked for that only the caller can do.
 pub enum SettingsHostAction {
@@ -46,6 +56,8 @@ pub enum SettingsHostAction {
     QuitForUpdate,
     /// Quit and open the app again, for a choice that only applies at startup (the language).
     Restart,
+    /// Graphics prefs were saved; the app should apply the surface config on the next frame.
+    ApplyGraphics(GraphicsPrefs),
 }
 
 /// What the Storage page's background work reports back, on the UI thread's next frame.
@@ -101,6 +113,13 @@ pub struct SettingsHost {
     network_config: ChangeCached<ProxyConfig>,
     /// The saved SEC contact address, read again only after a write.
     sec_contact: ChangeCached<String>,
+    /// The `graphics.prefs` setting the Graphics page shows.
+    graphics_prefs: ChangeCached<GraphicsPrefs>,
+    /// Adapter / backend lines for the Graphics page (filled by the app at start).
+    graphics_adapter: String,
+    graphics_active_backend: String,
+    /// The API choice this launch started with (set by the app).
+    graphics_started_with: BackendChoice,
     /// When the snapshot choices were last read again, for what iCloud Sync applied meanwhile.
     snapshots_read_at: Option<std::time::Instant>,
     state: SettingsState,
@@ -112,6 +131,8 @@ pub struct SettingsHost {
     /// Tests still in flight, by endpoint; each sends its one result when it finishes.
     tests: Vec<(EndpointId, Pending<WebhookDeliveryResult>)>,
     open: bool,
+    /// Host snapshots reused across pointer-move frames (see `paint`).
+    paint: Option<SettingsPaintData>,
 }
 
 impl SettingsHost {
@@ -197,6 +218,104 @@ impl SettingsHost {
         self.open = true;
     }
 
+    /// Fills the Graphics page's "This computer" lines from the adapter chosen at start.
+    pub fn set_graphics_info(
+        &mut self,
+        adapter: impl Into<String>,
+        active_backend: impl Into<String>,
+        started_with: BackendChoice,
+    ) {
+        self.graphics_adapter = adapter.into();
+        self.graphics_active_backend = active_backend.into();
+        self.graphics_started_with = started_with;
+    }
+
+    /// The page currently showing (for section-gated host snapshots).
+    pub fn section(&self) -> SettingsSection {
+        self.state.section
+    }
+
+    /// Refreshes the paint snapshot when the section changed or the cache went stale. Heavy MCP
+    /// and webhook clones only run for those pages.
+    pub fn prepare_paint(&mut self, store: &Store, alerts: &AlertHost, mcp: &McpHost) {
+        let section = self.state.section;
+        if self
+            .paint
+            .as_ref()
+            .is_some_and(|paint| paint.serves(section))
+        {
+            return;
+        }
+
+        let need_notes = SettingsPaintData::needs_notifications(section);
+        let need_hooks = SettingsPaintData::needs_webhook_refs(section);
+        let need_mcp = SettingsPaintData::needs_mcp(section);
+
+        let (notifications, health, alert_list) = if need_notes || need_hooks {
+            (
+                alerts.settings().clone(),
+                alerts.health().clone(),
+                if need_hooks {
+                    alerts.snapshot().alerts.clone()
+                } else {
+                    Vec::new()
+                },
+            )
+        } else {
+            (
+                AlertNotificationSettings::default(),
+                AlertRuntimeHealth::default(),
+                Vec::new(),
+            )
+        };
+
+        let subscriptions = if need_hooks {
+            Arc::from(store.pine_subscriptions_cached().as_slice())
+        } else {
+            Arc::from([])
+        };
+
+        let mcp = if need_mcp {
+            McpPaintData {
+                status: mcp.status(),
+                settings: mcp.settings().clone(),
+                clients: Arc::from(mcp.clients()),
+                global: mcp.global_permissions(),
+                fresh_token: mcp
+                    .fresh_token()
+                    .map(|fresh| (fresh.client_name.clone(), fresh.token.clone())),
+                load_error: mcp.load_error().map(str::to_owned),
+                notice: mcp.notice().map(str::to_owned),
+                can_reset: mcp.can_reset(),
+                activity: Arc::from(mcp.activity().as_slice()),
+                activity_unreadable: mcp.activity_unreadable(),
+                tls_fingerprint: mcp.tls_fingerprint().map(str::to_owned),
+            }
+        } else {
+            McpPaintData::default()
+        };
+
+        self.paint = Some(SettingsPaintData {
+            at: Instant::now(),
+            section,
+            notifications,
+            health,
+            alerts: Arc::from(alert_list),
+            subscriptions,
+            mcp,
+        });
+    }
+
+    /// Latest paint snapshot; call [`prepare_paint`] first.
+    pub fn paint_data(&self) -> Option<&SettingsPaintData> {
+        self.paint.as_ref()
+    }
+
+    /// Drop the paint cache so the next frame reloads (after a write that other pages must see).
+    pub fn invalidate_paint(&mut self) {
+        self.paint = None;
+    }
+
     /// Runs one frame of the Settings window: builds its input, hands it with the window state to
     /// `view` (which draws the page and returns what the user did), and applies those actions in
     /// place. `reference_count` answers "how many alerts use this endpoint" for the delete
@@ -225,21 +344,31 @@ impl SettingsHost {
         let mut out = Vec::new();
         // The page fills the native Settings window itself: no egui window inside it, which
         // drew a second title bar and let the page be dragged around within its own window.
-        let endpoints = store.webhook_endpoints_cached();
+        let endpoints = if matches!(section, SettingsSection::Webhooks) {
+            store.webhook_endpoints_cached()
+        } else {
+            Arc::new(Vec::new())
+        };
         // Read again every second, like the assistant's: a change another Mac made reaches the page.
-        if self
-            .snapshots_read_at
-            .is_none_or(|at| at.elapsed() > Duration::from_secs(1))
-        {
-            self.snapshots.refresh(Some(store));
-            self.snapshots_read_at = Some(std::time::Instant::now());
-        }
-        let snapshot_prefs = self.snapshots.prefs();
-        // Read again every second: the assistant panel changes these too, in another window.
-        if self.ai_prefs.is_none()
-            || self
-                .ai_prefs_read_at
+        let snapshot_prefs = if matches!(section, SettingsSection::Snapshots) {
+            if self
+                .snapshots_read_at
                 .is_none_or(|at| at.elapsed() > Duration::from_secs(1))
+            {
+                self.snapshots.refresh(Some(store));
+                self.snapshots_read_at = Some(std::time::Instant::now());
+            }
+            self.snapshots.prefs()
+        } else {
+            crate::model::chart::snapshot::SnapshotPrefs::default()
+        };
+        // Read again every second: the assistant panel changes these too, in another window.
+        let ai_fallback = AiPrefs::default();
+        if matches!(section, SettingsSection::Ai)
+            && (self.ai_prefs.is_none()
+                || self
+                    .ai_prefs_read_at
+                    .is_none_or(|at| at.elapsed() > Duration::from_secs(1)))
         {
             self.ai_prefs = Some(AiPrefs::load(store));
             self.ai_rules = crate::host::copilot::rules::load(store);
@@ -259,6 +388,9 @@ impl SettingsHost {
                 .setting::<String>(fundamentals::CONTACT_KEY)
                 .unwrap_or_default()
         });
+        let graphics_prefs = *self
+            .graphics_prefs
+            .get(store.change_stamp(), || graphics::load(store));
         let proxy_status = proxy::status();
         self.collect_network();
         let input = SettingsInput {
@@ -282,10 +414,16 @@ impl SettingsHost {
                 claude_code: self.claude_code.view(now_ms),
             },
             network: crate::ui::settings::network::NetworkInput {
-                config: &network_config,
+                config: network_config.as_ref(),
                 status: &proxy_status,
             },
             sec_contact: &sec_contact,
+            graphics: crate::ui::settings::graphics::GraphicsInput {
+                prefs: graphics_prefs,
+                adapter: &self.graphics_adapter,
+                active_backend: &self.graphics_active_backend,
+                started_with: self.graphics_started_with,
+            },
             updates,
             sync,
             trading_hub,
@@ -316,6 +454,7 @@ impl SettingsHost {
                             ))),
                         };
                 }
+                SettingsAction::Graphics(action) => self.apply_graphics(action, store, &mut out),
                 SettingsAction::Ai(crate::ui::settings::ai::AiAction::SavePrefs(prefs)) => {
                     if let Err(error) = prefs.save(store) {
                         self.state.ai.status = Some(StatusMessage::error(tr!(
@@ -410,6 +549,26 @@ impl SettingsHost {
             }
         }
         out
+    }
+
+    /// Saves graphics prefs and asks the app to apply the surface on the next frame.
+    fn apply_graphics(
+        &mut self,
+        action: GraphicsAction,
+        store: &Store,
+        out: &mut Vec<SettingsHostAction>,
+    ) {
+        let GraphicsAction::Save(prefs) = action;
+        if let Err(error) = graphics::save(store, prefs) {
+            self.state.graphics.status = Some(StatusMessage::error(tr!(
+                "Could not save the settings: {error}",
+                error = error
+            )));
+            return;
+        }
+        self.state.graphics.status = None;
+        self.graphics_prefs = ChangeCached::default();
+        out.push(SettingsHostAction::ApplyGraphics(prefs));
     }
 
     /// Saves the proxy setting and hands it to the proxy worker, which applies it whether or not

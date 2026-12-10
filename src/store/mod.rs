@@ -16,6 +16,7 @@ pub mod asset_store;
 pub mod candle_archive;
 pub mod chart;
 pub mod data_sources;
+mod deferred;
 pub mod drawing_favorites;
 pub mod drawing_template;
 pub mod editor_theme;
@@ -25,12 +26,14 @@ pub mod language;
 pub mod mcp;
 #[cfg(test)]
 pub(crate) mod other_writer;
+pub mod new_tab;
 pub mod paper;
 pub mod pine;
 pub mod pine_defaults;
 pub mod portfolio;
 pub mod scripts;
 pub mod sync;
+pub mod synced_drawing;
 pub mod timeframe_picker;
 pub mod timezone;
 pub mod volume_default;
@@ -54,7 +57,7 @@ pub trait Document {
     fn document_id(&self) -> String;
 }
 
-pub(crate) const DOCUMENT_TABLES: [&str; 14] = [
+pub(crate) const DOCUMENT_TABLES: [&str; 15] = [
     "saved_view",
     "chart_template",
     "drawing_template",
@@ -69,6 +72,7 @@ pub(crate) const DOCUMENT_TABLES: [&str; 14] = [
     "pine_alert_subscription",
     "mcp_client",
     "drawing_asset",
+    "synced_drawing",
 ];
 
 /// A table's kept records, by document id.
@@ -148,6 +152,8 @@ pub struct Store {
     /// What the UI reads every frame (the saved-layout index, script alerts, webhook endpoints),
     /// rebuilt only when the database changed (see `frame_cache`).
     frame_caches: frame_cache::FrameCaches,
+    /// Settings chosen and still being written (see `deferred`).
+    deferred: deferred::Deferred,
 }
 
 impl Store {
@@ -158,6 +164,7 @@ impl Store {
         let store = Self {
             connection,
             frame_caches: Default::default(),
+            deferred: Default::default(),
         };
         store.create_schema()?;
         Ok(store)
@@ -176,6 +183,7 @@ impl Store {
         let store = Self {
             connection,
             frame_caches: Default::default(),
+            deferred: Default::default(),
         };
         store.create_schema()?;
         Ok(store)
@@ -201,6 +209,7 @@ impl Store {
                 tab_ids TEXT NOT NULL
             );",
         )?;
+        self.create_synced_revision()?;
 
         // Portfolio ledger. Transaction order is significant to validation, so `position`
         // preserves it; snapshots are append-only history kept in rowid order.

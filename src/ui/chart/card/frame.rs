@@ -21,6 +21,7 @@ use crate::model::indicators::LatestReadings;
 use crate::model::overlay::{AxisSide, OverlayId};
 use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::legend as legend_ui;
+use crate::ui::chart::time_tag;
 use crate::ui::pine::chart_render::{PlotShapes, hover_targets_in_order, target_at};
 
 /// A script's output, how it is ordered against the chart, and the instance it belongs to.
@@ -658,11 +659,14 @@ impl ChartCard {
         let previous_close = view.start.checked_sub(1).map(|index| bars[index].close);
         let shown = &bars[view.start..view.end];
         let shown_synthetic = synthetic_bars.map(|all| &all[view.start..view.end]);
-        let (scale, slot_width, lead) = (&view.scale, view.slot_width, view.lead);
-        let x_for =
-            |index: usize| plot.left() + slot_width * (index as f32 + 0.5) + slot_width * lead;
-        let x_for_index =
-            |index: i64| plot.left() + slot_width * (index as f32 + 0.5) + slot_width * lead;
+        let (scale, slot_width) = (&view.scale, view.slot_width);
+        let slots = view.slots(plot);
+        // Both count from the first bar shown.
+        let at = |index: i64| view.start as f64 + index as f64;
+        let x_for = |index: usize| slots.centre(at(index as i64));
+        let x_for_index = |index: i64| slots.centre(at(index));
+        let width_for = |index: usize| slots.width_of(at(index as i64));
+        let width_for_index = |index: i64| slots.width_of(at(index));
         // Bars lying after the last one shown: the scripts' series are indexed from the end.
         let tail = bars.len() - view.end;
         // An overlay on `scale.none` maps its values on a hidden scale of its own; every other
@@ -711,6 +715,7 @@ impl ChartCard {
                         margins: margin_lines,
                         slot_width,
                         x_for_index: &x_for_index,
+                        width_for: &width_for_index,
                         y_for,
                         price_y: &price_y,
                     },
@@ -803,6 +808,7 @@ impl ChartCard {
                 box_size: data.constructed.and_then(|built| built.series.size),
                 previous_close,
                 slot_width,
+                width_for: &width_for,
                 x_for: &x_for,
                 scale,
                 palette: Palette::new(self.appearance.bullish, self.appearance.bearish),
@@ -826,7 +832,7 @@ impl ChartCard {
                 &clipped,
                 plot,
                 &x_for,
-                slot_width,
+                &width_for,
                 shown,
                 &series,
                 &drawn_indicators.volume,
@@ -1004,11 +1010,8 @@ impl ChartCard {
                     slots,
                     bars,
                 )?;
-                let raw = ((x - plot.left()) / slot_width - lead).floor() as isize;
-                usize::try_from(raw)
-                    .ok()
-                    .filter(|index| *index < shown.len())
-                    .map(|index| view.start + index)
+                let index = usize::try_from(view.slots(plot).at(x).floor() as isize).ok()?;
+                (index >= view.start && index < view.end).then_some(index)
             })
             .or_else(|| bars.len().checked_sub(1));
         // The header covers the plot's top, so the status line and the legend start under it.
@@ -1068,6 +1071,7 @@ impl ChartCard {
                     view.visible,
                     slot_width,
                     &x_for_index,
+                    &width_for_index,
                     style,
                     &tick_xs,
                     pointer,
@@ -1132,7 +1136,8 @@ impl ChartCard {
         }
 
         layer.end_paint();
-        layer.paint_tags(&main_painter, &surfaces, style);
+        let time_text = |time_ms| time_tag::text(time_ms, self.timeframe);
+        layer.paint_tags(&main_painter, &surfaces, style, &time_text);
 
         let hit = self.paint_indicator_picks(
             &main_painter,
@@ -1314,7 +1319,8 @@ impl ChartCard {
                 scale,
                 shown,
                 slot_width,
-                lead,
+                &slots,
+                view.start,
                 style,
                 main_visible,
                 &info,

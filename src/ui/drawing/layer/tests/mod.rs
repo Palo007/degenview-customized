@@ -14,11 +14,11 @@ mod ghost_tests;
 mod image_tests;
 mod inert_tests;
 mod marquee_tests;
+mod measure_tests;
 mod news_tests;
 mod note_tests;
 mod pane_paint_tests;
 mod pane_tests;
-mod quick_tests;
 mod table_tests;
 
 const PLOT: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 400.0));
@@ -55,6 +55,7 @@ fn projection<'a>(data: &'a [Kline], scale: &'a PriceScale) -> Projection<'a> {
         times: TimeIndex::new(data, None),
         start: 0,
         slot_width: 100.0,
+        widths: None,
         lead: 0.0,
         measure: super::TextMeasure::for_tests(),
     }
@@ -326,6 +327,8 @@ fn the_magnet_works_on_a_log_scale() {
 // MARK: A rig that plays the workspace
 
 struct Rig {
+    /// The last removal left for the workspace to ask about.
+    remove_requested: Option<Vec<u64>>,
     ctx: egui::Context,
     time: f64,
     layer: DrawingLayer,
@@ -403,6 +406,7 @@ fn sample_picture() -> crate::model::annotation::image_content::Content {
 impl Rig {
     fn new() -> Self {
         let mut rig = Self {
+            remove_requested: None,
             ctx: egui::Context::default(),
             time: 0.0,
             layer: DrawingLayer::default(),
@@ -439,6 +443,11 @@ impl Rig {
         // egui hit-tests against the previous frame's widgets.
         rig.settle();
         rig
+    }
+
+    /// A drawing is being placed.
+    fn drafting(&self) -> bool {
+        matches!(self.layer.gesture, Some(Gesture::Draft(_)))
     }
 
     fn with_tool(tool: Tool) -> Self {
@@ -482,7 +491,7 @@ impl Rig {
         let release = std::mem::take(&mut self.release_next);
         let mut output = self.ctx.run_ui(input, |ui| {
             if let Some(cover) = cover {
-                egui::Area::new(egui::Id::new("cover"))
+                egui::Area::new(egui::Id::unique("cover"))
                     .order(egui::Order::Foreground)
                     .fixed_pos(cover.min)
                     .show(ui.ctx(), |ui| ui.allocate_rect(cover, Sense::click()));
@@ -511,6 +520,8 @@ impl Rig {
                     ])
                 }
             };
+            // As the card does: the measurement's Escape comes first.
+            frame.escape_consumed |= layer.cancel_measure_on_escape(ui, &response);
             layer.update(ui, &response, &surfaces, &mut frame);
             if release {
                 layer.release(&mut frame, &projection(data, scale));
@@ -577,7 +588,7 @@ impl Rig {
         let screen = self.screen_of(id);
         let toolbar = self
             .ctx
-            .memory(|memory| memory.area_rect(egui::Id::new("drawing-toolbar")))
+            .memory(|memory| memory.area_rect(egui::Id::unique("drawing-toolbar")))
             .map(|rect| rect.expand(10.0));
         body_point(&screen, toolbar)
     }
@@ -834,9 +845,10 @@ fn the_legacy_tools_still_place_as_before() {
     for tool in [Tool::TrendLine, Tool::FibRetracement, Tool::Ruler] {
         let mut rig = Rig::with_tool(tool);
         rig.click(POINTS[0]);
+        assert!(rig.drafting(), "{tool:?} waits for its second click");
         assert!(
-            rig.layer.claims_drag(),
-            "{tool:?} waits for its second click"
+            !rig.layer.claims_drag(),
+            "{tool:?}: and holds nothing meanwhile"
         );
         rig.click(POINTS[1]);
         assert_eq!(rig.drawings.len(), 1, "{tool:?}");
@@ -886,7 +898,7 @@ fn a_two_point_shape_can_also_be_dragged_out() {
             0,
             "{tool:?} is not done after two anchors"
         );
-        assert!(rig.layer.claims_drag());
+        assert!(rig.drafting());
         rig.click(POINTS[1]);
         assert_eq!(rig.drawings.len(), 1, "{tool:?}");
         assert_eq!(rig.undo_steps, 1);
@@ -908,7 +920,7 @@ fn escape_cancels_an_unfinished_drawing_without_an_undo_entry() {
         }
         let mut rig = Rig::with_tool(tool);
         rig.click(POINTS[0]);
-        assert!(rig.layer.claims_drag(), "{tool:?} is waiting");
+        assert!(rig.drafting(), "{tool:?} is waiting");
         rig.move_to(POINTS[1]);
         rig.key(Key::Escape);
         assert!(rig.layer.gesture.is_none(), "{tool:?}");
@@ -923,7 +935,7 @@ fn escape_cancels_an_unfinished_drawing_without_an_undo_entry() {
 fn switching_tools_abandons_the_draft() {
     let mut rig = Rig::with_tool(Tool::Rectangle);
     rig.click(POINTS[0]);
-    assert!(rig.layer.claims_drag());
+    assert!(rig.drafting());
     rig.tool = Tool::Triangle;
     rig.move_to(POINTS[1]);
     assert!(rig.layer.gesture.is_none());
@@ -936,7 +948,7 @@ fn switching_tools_abandons_the_draft() {
 fn losing_focus_or_the_card_being_unseen_abandons_the_gesture() {
     let mut rig = Rig::with_tool(Tool::Arc);
     rig.click(POINTS[0]);
-    assert!(rig.layer.claims_drag());
+    assert!(rig.drafting());
     rig.focused = false;
     rig.frame(Vec::new());
     assert!(rig.layer.gesture.is_none(), "focus loss");
@@ -944,7 +956,7 @@ fn losing_focus_or_the_card_being_unseen_abandons_the_gesture() {
     rig.settle();
 
     rig.click(POINTS[0]);
-    assert!(rig.layer.claims_drag());
+    assert!(rig.drafting());
     // Frames pass without this card running (another tab is showing).
     for _ in 0..3 {
         let _ = rig.ctx.run_ui(RawInput::default(), |_| {});
@@ -1007,7 +1019,7 @@ fn keep_drawing_on_starts_another_ruler_at_the_next_press() {
     rig.click(POINTS[1]);
     rig.click(POINTS[2]);
     assert_eq!(rig.tool, Tool::Ruler);
-    assert!(rig.layer.claims_drag(), "the click began a measurement");
+    assert!(rig.drafting(), "the click began a measurement");
 }
 
 #[test]
@@ -1459,6 +1471,30 @@ fn a_drawing_moves_by_the_bars_the_pointer_crosses_and_stays_on_them() {
     on_bar(rig.last().anchors()[1], 5);
 }
 
+/// Presses just left of the edge between two bars' slots, strays far enough to be a drag and
+/// lets go 3 px from the press, across the edge.
+fn wobble_across_a_bar_edge(rig: &mut Rig) {
+    let press = pos2(298.0, 200.0);
+    let release = pos2(301.0, 200.0);
+    rig.move_to(press);
+    rig.press(press);
+    rig.move_to(pos2(330.0, 200.0));
+    rig.move_to(release);
+    rig.release(release);
+}
+
+#[test]
+fn a_wobble_onto_the_next_bar_leaves_the_line_waiting_for_its_second_point() {
+    let mut rig = Rig::with_tool(Tool::TrendLine);
+    wobble_across_a_bar_edge(&mut rig);
+    assert!(rig.drafting());
+    assert!(rig.drawings.is_empty(), "{:?}", rig.drawings);
+    rig.click(POINTS[1]);
+    let anchors = rig.last().anchors();
+    on_bar(anchors[0], 2);
+    on_bar(anchors[1], 4);
+}
+
 // MARK: Shift, magnet and freehand
 
 /// A short drag or second click and a corner dragged onto the other one's bar all keep a bar of
@@ -1664,7 +1700,7 @@ fn a_barely_moved_two_point_press_is_a_click_not_a_collapsed_shape() {
     let mut rig = Rig::with_tool(Tool::Rectangle);
     rig.drag(POINTS[0], POINTS[0] + vec2(1.0, 0.0));
     assert!(rig.drawings.is_empty());
-    assert!(rig.layer.claims_drag(), "it waits for the second click");
+    assert!(rig.drafting(), "it waits for the second click");
     // A second click on the same spot makes no rectangle and abandons the draft.
     rig.click(POINTS[0]);
     assert!(rig.drawings.is_empty());
@@ -1722,6 +1758,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
             locked: false,
             hidden: false,
             visibility: Visibility::ALL,
+            filing: Default::default(),
             label: Default::default(),
             pane: None,
         };
@@ -1742,6 +1779,7 @@ fn shapes_survive_extreme_and_broken_anchors() {
         locked: false,
         hidden: false,
         visibility: Visibility::ALL,
+        filing: Default::default(),
         label: Default::default(),
         pane: None,
     };
@@ -1877,6 +1915,7 @@ impl Rig {
         let proj = projection(&self.data, &self.scale);
         self.layer.run(action, ids, None, &mut frame, &proj);
         self.next_id = frame.next_id;
+        self.remove_requested = frame.remove_requested.take();
         if let Some(select) = frame.select.take() {
             self.selected = select;
         }
@@ -1978,14 +2017,36 @@ fn lock_hide_and_unhide_are_edits_and_leave_the_drawing_in_place() {
 }
 
 #[test]
-fn deleting_skips_locked_drawings() {
+fn a_locked_drawing_stays_and_deleting_several_with_one_asks_first() {
     let mut rig = Rig::new();
     let a = rig.rect_with(0.0);
     let b = rig.rect_with(300.0);
     rig.run(Action::ToggleLock, &[b]);
+    rig.run(Action::Delete, &[b]);
+    assert_eq!(rig.ids(), vec![a, b]);
+    assert_eq!(rig.remove_requested, None, "one locked drawing just stays");
     rig.run(Action::Delete, &[a, b]);
-    assert_eq!(rig.ids(), vec![b]);
-    assert_eq!(rig.drawings.len(), 1);
+    assert_eq!(rig.ids(), vec![a, b], "nothing goes before the answer");
+    assert_eq!(rig.remove_requested, Some(vec![a, b]));
+}
+
+/// The Object tree's Duplicate does not wait for the pointer to be one that edits drawings.
+#[test]
+fn a_duplicate_asked_for_from_outside_happens_whatever_the_pointer_holds() {
+    for cursor in [
+        CursorMode::Cross,
+        CursorMode::Demonstration,
+        CursorMode::Eraser,
+    ] {
+        let mut rig = Rig::new();
+        let a = rig.rect_with(0.0);
+        rig.cursor = cursor;
+        rig.layer.request_clone(vec![a]);
+        rig.frame(Vec::new());
+        assert_eq!(rig.drawings.len(), 2, "{cursor:?}");
+        rig.frame(Vec::new());
+        assert_eq!(rig.drawings.len(), 2, "once");
+    }
 }
 
 #[test]
@@ -2157,7 +2218,7 @@ fn the_toolbar_floats_over_a_selection_only_while_nothing_is_in_progress() {
     let id = rig.rect_with(0.0);
     rig.selected = vec![id];
     rig.settle();
-    let toolbar = egui::Id::new("drawing-toolbar");
+    let toolbar = egui::Id::unique("drawing-toolbar");
     let shown = |rig: &Rig| rig.ctx.memory(|memory| memory.area_rect(toolbar)).is_some();
     assert!(shown(&rig), "a selected drawing has its toolbar");
     let bounds = rig.screen_of(id).bounds;
@@ -2685,4 +2746,29 @@ fn a_text_label_added_over_mcp_is_painted_in_its_colour() {
     assert!(count([239, 68, 68]) > 30, "no red text was painted");
     assert!(count([34, 197, 94]) > 30, "no green text was painted");
     assert_eq!(count([41, 98, 255]), 0, "the Text tool's blue was painted");
+}
+
+#[test]
+fn a_shape_held_square_on_a_wide_slot_keeps_a_bar_of_width() {
+    // The fourth bar trades far more than the rest: its slot is several steps of an ordinary
+    // one, which used to swallow the step to the next bar and drop the point back on the first.
+    let mut data = candles();
+    data[3].volume = 1000.0;
+    let widths =
+        crate::model::chart::viewport::BarWidths::by_volume(data.iter().map(|bar| bar.volume))
+            .expect("volume");
+    let scale = scale(false);
+    let proj = Projection {
+        widths: Some(std::sync::Arc::new(widths)),
+        ..projection(&data, &scale)
+    };
+    let from = pos2(proj.x_at_index(3.0), 200.0);
+    assert!(proj.width_at(3.0) > 2.0 * proj.slot_width, "a wide slot");
+    for (toward, index) in [(1.0, 4.0), (-1.0, 2.0)] {
+        let held = proj.on_column(from, pos2(from.x + 30.0 * toward, 230.0));
+        assert!(
+            (held.x - proj.x_at_index(index)).abs() < 0.01,
+            "{toward}: {held:?}"
+        );
+    }
 }

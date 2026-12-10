@@ -143,7 +143,7 @@ fn row(ui: &mut Ui, prefix: &str, usage: &UsageTotals) {
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     // The gallery clicks the row to show the popover.
     ui.data_mut(|data| {
-        data.insert_temp(egui::Id::new(format!("{prefix}-usage-row")), response.rect)
+        data.insert_temp(egui::Id::unique(format!("{prefix}-usage-row")), response.rect)
     });
     let rows = usage_table(usage);
     let mut labels: Vec<String> = rows.iter().map(|cells| cells.join("   ")).collect();

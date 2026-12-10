@@ -137,7 +137,7 @@ pub fn bar(
         let tab_rect = Rect::from_min_size(pos2(x, rect.center().y - 11.0), vec2(width, 22.0));
         let response = ui.interact(
             tab_rect,
-            Id::new(("drawer-tab", candidate as u8)),
+            Id::unique(("drawer-tab", candidate as u8)),
             Sense::click(),
         );
         // Without its name the tab says it on pointing, and to a screen reader.
@@ -223,7 +223,7 @@ pub fn bar(
     );
     let inputs_open = super::inputs::dialog_is_open(ui.ctx());
     let response = ui
-        .interact(inputs, Id::new("drawer-inputs-window"), Sense::click())
+        .interact(inputs, Id::unique("drawer-inputs-window"), Sense::click())
         .on_hover_text(if inputs_open {
             "Close the Inputs window"
         } else {
@@ -250,7 +250,7 @@ pub fn bar(
         super::inputs::toggle_dialog(ui.ctx());
     }
     let response = ui
-        .interact(chevron, Id::new("drawer-chevron"), Sense::click())
+        .interact(chevron, Id::unique("drawer-chevron"), Sense::click())
         .on_hover_text(if open {
             tr!("Hide panel")
         } else {
@@ -736,7 +736,7 @@ pub fn report(
     };
     chrome::scroll(ui, "script-report-scroll", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let view_id = Id::new("script-report-view");
+        let view_id = Id::unique("script-report-view");
         let mut view = ui
             .data(|d| d.get_temp::<ReportView>(view_id))
             .unwrap_or_default();
@@ -823,7 +823,7 @@ fn indicator_report(
     properties: &InputValues,
     out: &mut ReportOutput,
 ) {
-    let view_id = Id::new("script-report-view");
+    let view_id = Id::unique("script-report-view");
     let mut view = ui
         .data(|d| d.get_temp::<ReportView>(view_id))
         .unwrap_or_default();

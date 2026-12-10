@@ -320,7 +320,7 @@ pub(super) fn project(
 // MARK: Paint
 
 fn icons_id() -> Id {
-    Id::new("news-favicons")
+    Id::unique("news-favicons")
 }
 
 /// The texture of `host`'s icon, when it is on disk or fetched; asks for it the first time.

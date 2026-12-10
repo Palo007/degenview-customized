@@ -6,7 +6,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR};
 use crate::ui::theme;
 use eframe::egui::{
-    self, Color32, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType,
+    self, Color32, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, Role,
     vec2,
 };
 
@@ -65,7 +65,7 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool) -> Response {
     }
     let checked = *value;
     response
-        .widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), checked, ""));
+        .widget_info(|| WidgetInfo::selected(Role::Checkbox, ui.is_enabled(), checked, ""));
     if ui.is_rect_visible(rect) {
         let tick = if checked { Tick::All } else { Tick::None };
         if ui.is_enabled() {
@@ -150,7 +150,7 @@ pub fn prop_row_in<R>(
                     Vec2::splat(16.0),
                 );
                 icons::paint(ui.painter(), at, Icon::InfoCircle, theme::text_secondary());
-                ui.interact(at, ui.id().with(("tip", label)), Sense::hover())
+                ui.interact(at, ui.scope_id().with(("tip", label)), Sense::hover())
                     .on_hover_text(tip);
             }
             control(ui)

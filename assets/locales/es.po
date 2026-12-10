@@ -4069,6 +4069,10 @@ msgstr "No se ha podido cargar {symbol}. Esta pestaña mantiene {previous}."
 msgid "Couldn’t rename the layout: {error}"
 msgstr "No se ha podido renombrar el diseño: {error}"
 
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing: {error}"
+msgstr "No se ha podido guardar el dibujo: {error}"
+
 #: src/workspace/layout/mod.rs
 msgid "Couldn’t save the layout: {error}"
 msgstr "No se ha podido guardar el diseño: {error}"
@@ -4948,6 +4952,10 @@ msgstr "Dólar"
 msgid "Don't Sync"
 msgstr "No sincronizar"
 
+#: src/workspace/drawing/mod.rs
+msgid "Don't show again"
+msgstr "No volver a mostrar"
+
 #: src/pine_studio/debug/panel/bar_break.rs
 msgid "Don't stop at this bar"
 msgstr "No detenerse en esta barra"
@@ -5120,6 +5128,10 @@ msgstr "Dibujando la imagen…"
 #: src/model/chart/object_tree.rs src/ui/snapshot_studio/window/toolbar.rs
 msgid "Drawings"
 msgstr "Dibujos"
+
+#: src/ui/tradingview/preview/cards.rs
+msgid "Drawings synced globally"
+msgstr "Dibujos sincronizados globalmente"
 
 #: src/ui/chart/settings/canvas.rs
 msgid "Drawn on the price axis' labels."
@@ -7435,6 +7447,10 @@ msgid "Its answers are fixed examples. The balances, orders and fills do not cha
 msgstr "Sus respuestas son ejemplos fijos. Los saldos, las órdenes y las ejecuciones no cambian al enviar, modificar o cancelar una orden, y no tiene precios en directo."
 
 #: src/host/mcp/confirmation.rs
+msgid "Its drawings go with it, except synced ones."
+msgstr "Sus dibujos se eliminan con él, salvo los sincronizados."
+
+#: src/host/mcp/confirmation.rs
 msgid "Its drawings go with it."
 msgstr "Sus dibujos se eliminan con él."
 
@@ -9133,6 +9149,18 @@ msgstr "Nueva columna"
 msgid "New drawings start with the built-in style again"
 msgstr "Los dibujos nuevos vuelven a empezar con el estilo integrado"
 
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: no sync"
+msgstr "Dibujos nuevos: sin sincronizar"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync globally"
+msgstr "Dibujos nuevos: sincronizados en todas partes"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync in layout"
+msgstr "Dibujos nuevos: sincronizados en el diseño"
+
 #: src/ui/trade/panel_header.rs
 msgid "New order"
 msgstr "Nueva orden"
@@ -9601,9 +9629,29 @@ msgstr "Sin scripts en este gráfico"
 msgid "No scripts yet"
 msgstr "Aún no hay scripts"
 
+#: src/ui/drawing/sync.rs
+msgid "No sync"
+msgstr "Sin sincronizar"
+
 #: src/ui/window/update_sheet/mod.rs
 msgid "No summary of changes is available for this version."
 msgstr "No hay un resumen de cambios disponible para esta versión."
+
+#: src/workspace/drawing/mod.rs
+msgid "{count} of them is synced and goes from other charts too."
+msgid_plural "{count} of them are synced and go from other charts too."
+msgstr[0] "{count} de ellos está sincronizado y desaparece también de otros gráficos."
+msgstr[1] "{count} de ellos están sincronizados y desaparecen también de otros gráficos."
+
+#: src/host/mcp/confirmation.rs
+msgid ""
+"{count} of them is synced and goes from other charts too. The user can undo it"
+" in the app."
+msgid_plural ""
+"{count} of them are synced and go from other charts too. The user can undo it "
+"in the app."
+msgstr[0] "{count} de ellos está sincronizado y desaparece también de otros gráficos. El usuario puede deshacerlo en la app."
+msgstr[1] "{count} de ellos están sincronizados y desaparecen también de otros gráficos. El usuario puede deshacerlo en la app."
 
 #: src/ui/portfolio/empty.rs
 msgid "No transactions yet."
@@ -9640,6 +9688,10 @@ msgstr "Ningún día de la semana está activado, así que ningún día cumple."
 #: src/ui/paper/tables.rs
 msgid "No working orders"
 msgstr "Sin órdenes pendientes"
+
+#: src/workspace/drawing/mod.rs
+msgid "No, keep them"
+msgstr "No, conservarlos"
 
 #: src/model/chart/snapshot/studio.rs src/ui/paper/account_sheet.rs
 #: src/ui/settings/mcp/permissions_sheet.rs
@@ -10668,6 +10720,14 @@ msgstr "Pausar (Shift–Flecha abajo)"
 #: src/model/mcp/operation.rs
 msgid "Pause a price alert"
 msgstr "Pausar una alerta de precio"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Pause animation"
+msgstr "Pausar animación"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Play animation"
+msgstr "Reproducir animación"
 
 #: src/model/chart/context/mod.rs
 msgid "Pause alert"
@@ -14360,9 +14420,17 @@ msgstr "Sincronizar datos de DegenView con iCloud"
 msgid "Sync Now"
 msgstr "Sincronizar ahora"
 
+#: src/ui/drawing/sync.rs
+msgid "Sync globally"
+msgstr "Sincronizar en todas partes"
+
 #: src/ui/workspace/link_charts.rs
 msgid "Sync horizontal position"
 msgstr "Sincronizar posición horizontal"
+
+#: src/ui/drawing/sync.rs
+msgid "Sync in layout"
+msgstr "Sincronizar en el diseño"
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync timeframe"
@@ -14371,6 +14439,10 @@ msgstr "Sincronizar marco temporal"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "La sincronización está desactivada. Todo lo de este Mac sigue aquí y tus otros Mac preguntarán qué hacer con sus copias."
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Sync new drawings"
+msgstr "Sincronizar los dibujos nuevos"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."
@@ -17511,6 +17583,10 @@ msgstr "Amarillo"
 msgid "Yen"
 msgstr "Yen"
 
+#: src/workspace/drawing/mod.rs
+msgid "Yes, remove them"
+msgstr "Sí, quitarlos"
+
 #: src/model/alert/feed.rs src/ui/chart/cmc_gauge.rs
 msgid "Yesterday"
 msgstr "Ayer"
@@ -17530,6 +17606,12 @@ msgstr "Aceptaste subir a {hosts}. DegenView vuelve a preguntar para cualquier o
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
 msgstr "Puedes tener como máximo {max} temas personalizados."
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"You have locked drawings on this symbol. Do you want to remove the locked "
+"drawings too?"
+msgstr "Tienes dibujos bloqueados en este símbolo. ¿Quieres quitar también los dibujos bloqueados?"
 
 #: src/pine_studio/library/disk_banner.rs
 msgid "You have unsaved changes too. Saving is on hold until you choose."
@@ -20744,6 +20826,12 @@ msgid_plural "{count} drawings that couldn’t be read"
 msgstr[0] "{count} dibujo que no se pudo leer"
 msgstr[1] "{count} dibujos que no se pudieron leer"
 
+#: src/ui/tradingview/words.rs
+msgid "{count} drawing was imported before and isn’t added again"
+msgid_plural "{count} drawings were imported before and aren’t added again"
+msgstr[0] "{count} dibujo ya se importó y no se vuelve a añadir"
+msgstr[1] "{count} dibujos ya se importaron y no se vuelven a añadir"
+
 msgid "{count} picture: TradingView keeps it online"
 msgid_plural "{count} pictures: TradingView keeps them online"
 msgstr[0] "{count} imagen: TradingView la guarda en línea"
@@ -20818,6 +20906,16 @@ msgid_plural "{count} drawings are on {symbol} ({exchange}): switch the chart to
 msgstr[0] "{count} dibujo está en {symbol} ({exchange}): cambia el gráfico a ese mercado para verlo"
 msgstr[1] "{count} dibujos están en {symbol} ({exchange}): cambia el gráfico a ese mercado para verlos"
 
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing is synced in the layout, as in TradingView: every chart of its"
+" market shows it"
+msgid_plural ""
+"{count} drawings are synced in the layout, as in TradingView: every chart of "
+"their market shows them"
+msgstr[0] "{count} dibujo está sincronizado en el diseño, como en TradingView: lo muestran todos los gráficos de su mercado"
+msgstr[1] "{count} dibujos están sincronizados en el diseño, como en TradingView: los muestran todos los gráficos de su mercado"
+
 msgid "None of its symbols has a market, so it isn’t imported"
 msgstr "Ninguno de sus símbolos tiene mercado, así que no se importa"
 
@@ -20844,6 +20942,10 @@ msgstr "Elige la carpeta de datos de TradingView: normalmente snap/tradingview/c
 #: src/ui/pine/setup/dialog.rs
 msgid "Confirm Inputs"
 msgstr "Confirmar entradas"
+
+#: src/workspace/drawing/mod.rs
+msgid "Confirm to remove locked drawings"
+msgstr "Confirma la eliminación de dibujos bloqueados"
 
 #: src/model/chart/context/mod.rs
 #: src/ui/chart/indicator_strip.rs

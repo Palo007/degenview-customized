@@ -117,7 +117,7 @@ impl DrawingProperties {
                 if let Some(width) = kit::prop_row(ui, tr!("Thickness"), None, |ui| {
                     number_field(
                         ui,
-                        Id::new("drawing-width"),
+                        Id::unique("drawing-width"),
                         f64::from(style.stroke.width),
                         1.0,
                         1.0..=max,

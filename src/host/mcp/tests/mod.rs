@@ -31,6 +31,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 mod alert;
+mod drawing_sync;
 mod drawings;
 mod frame;
 mod pine;

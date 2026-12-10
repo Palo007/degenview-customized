@@ -4038,6 +4038,10 @@ msgstr "无法加载 {symbol}。此标签页保留为 {previous}。"
 msgid "Couldn’t rename the layout: {error}"
 msgstr "无法重命名布局：{error}"
 
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing: {error}"
+msgstr "无法保存绘图：{error}"
+
 #: src/workspace/layout/mod.rs
 msgid "Couldn’t save the layout: {error}"
 msgstr "无法保存布局：{error}"
@@ -4915,6 +4919,10 @@ msgstr "美元符号"
 msgid "Don't Sync"
 msgstr "不同步"
 
+#: src/workspace/drawing/mod.rs
+msgid "Don't show again"
+msgstr "不再显示"
+
 #: src/pine_studio/debug/panel/bar_break.rs
 msgid "Don't stop at this bar"
 msgstr "不在这根K线处停止"
@@ -5087,6 +5095,10 @@ msgstr "正在绘制图片…"
 #: src/model/chart/object_tree.rs src/ui/snapshot_studio/window/toolbar.rs
 msgid "Drawings"
 msgstr "绘图"
+
+#: src/ui/tradingview/preview/cards.rs
+msgid "Drawings synced globally"
+msgstr "全局同步的绘图"
 
 #: src/ui/chart/settings/canvas.rs
 msgid "Drawn on the price axis' labels."
@@ -7399,6 +7411,10 @@ msgid "Its answers are fixed examples. The balances, orders and fills do not cha
 msgstr "它的返回是固定的示例。下单、修改或撤单时，余额、订单和成交都不会变化，也没有实时价格。"
 
 #: src/host/mcp/confirmation.rs
+msgid "Its drawings go with it, except synced ones."
+msgstr "它的绘图也会一并删除，已同步的除外。"
+
+#: src/host/mcp/confirmation.rs
 msgid "Its drawings go with it."
 msgstr "它的绘图也会一并删除。"
 
@@ -9097,6 +9113,18 @@ msgstr "新建列"
 msgid "New drawings start with the built-in style again"
 msgstr "新绘图将重新使用内置样式"
 
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: no sync"
+msgstr "新绘图：不同步"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync globally"
+msgstr "新绘图：全局同步"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync in layout"
+msgstr "新绘图：在布局内同步"
+
 #: src/ui/trade/panel_header.rs
 msgid "New order"
 msgstr "新建订单"
@@ -9565,9 +9593,27 @@ msgstr "此图表上没有脚本"
 msgid "No scripts yet"
 msgstr "还没有脚本"
 
+#: src/ui/drawing/sync.rs
+msgid "No sync"
+msgstr "不同步"
+
 #: src/ui/window/update_sheet/mod.rs
 msgid "No summary of changes is available for this version."
 msgstr "此版本没有可用的更改摘要。"
+
+#: src/workspace/drawing/mod.rs
+msgid "{count} of them is synced and goes from other charts too."
+msgid_plural "{count} of them are synced and go from other charts too."
+msgstr[0] "其中 {count} 个已同步，也会从其他图表中移除。"
+
+#: src/host/mcp/confirmation.rs
+msgid ""
+"{count} of them is synced and goes from other charts too. The user can undo it"
+" in the app."
+msgid_plural ""
+"{count} of them are synced and go from other charts too. The user can undo it "
+"in the app."
+msgstr[0] "其中 {count} 个已同步，也会从其他图表中移除。用户可以在应用中撤销。"
 
 #: src/ui/portfolio/empty.rs
 msgid "No transactions yet."
@@ -9604,6 +9650,10 @@ msgstr "没有选中任何星期，因此没有符合条件的日子。"
 #: src/ui/paper/tables.rs
 msgid "No working orders"
 msgstr "无挂单"
+
+#: src/workspace/drawing/mod.rs
+msgid "No, keep them"
+msgstr "否，保留"
 
 #: src/model/chart/snapshot/studio.rs src/ui/paper/account_sheet.rs
 #: src/ui/settings/mcp/permissions_sheet.rs
@@ -10632,6 +10682,14 @@ msgstr "暂停（Shift–下箭头）"
 #: src/model/mcp/operation.rs
 msgid "Pause a price alert"
 msgstr "暂停价格提醒"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Pause animation"
+msgstr "暂停动画"
+
+#: src/ui/workspace/empty_state/mod.rs
+msgid "Play animation"
+msgstr "播放动画"
 
 #: src/model/chart/context/mod.rs
 msgid "Pause alert"
@@ -14310,9 +14368,17 @@ msgstr "通过 iCloud 同步 DegenView 数据"
 msgid "Sync Now"
 msgstr "立即同步"
 
+#: src/ui/drawing/sync.rs
+msgid "Sync globally"
+msgstr "全局同步"
+
 #: src/ui/workspace/link_charts.rs
 msgid "Sync horizontal position"
 msgstr "同步水平位置"
+
+#: src/ui/drawing/sync.rs
+msgid "Sync in layout"
+msgstr "在布局内同步"
 
 #: src/ui/workspace/link_charts.rs
 msgid "Sync timeframe"
@@ -14321,6 +14387,10 @@ msgstr "同步周期"
 #: src/ui/settings/sync.rs
 msgid "Sync is off. Everything on this Mac is still here, and your other Macs will ask what to do with their copies."
 msgstr "同步已关闭。本机上的所有内容仍然保留，你的其他 Mac 会询问如何处理它们的副本。"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Sync new drawings"
+msgstr "同步新绘图"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."
@@ -17457,6 +17527,10 @@ msgstr "黄色"
 msgid "Yen"
 msgstr "日元符号"
 
+#: src/workspace/drawing/mod.rs
+msgid "Yes, remove them"
+msgstr "是，移除"
+
 #: src/model/alert/feed.rs src/ui/chart/cmc_gauge.rs
 msgid "Yesterday"
 msgstr "昨天"
@@ -17476,6 +17550,12 @@ msgstr "你已同意上传到 {hosts}。对于其他任何主机，DegenView 会
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
 msgstr "最多可保留 {max} 个自定义主题。"
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"You have locked drawings on this symbol. Do you want to remove the locked "
+"drawings too?"
+msgstr "此商品上有已锁定的绘图。是否也移除已锁定的绘图？"
 
 #: src/pine_studio/library/disk_banner.rs
 msgid "You have unsaved changes too. Saving is on hold until you choose."
@@ -20566,6 +20646,11 @@ msgid "{count} drawing that couldn’t be read"
 msgid_plural "{count} drawings that couldn’t be read"
 msgstr[0] "{count} 个无法读取的绘图"
 
+#: src/ui/tradingview/words.rs
+msgid "{count} drawing was imported before and isn’t added again"
+msgid_plural "{count} drawings were imported before and aren’t added again"
+msgstr[0] "{count} 个绘图之前已导入，不会再次添加"
+
 msgid "{count} picture: TradingView keeps it online"
 msgid_plural "{count} pictures: TradingView keeps them online"
 msgstr[0] "{count} 张图片：TradingView 将其保存在线上"
@@ -20628,6 +20713,15 @@ msgid "{count} drawing is on {symbol} ({exchange}): switch the chart to that mar
 msgid_plural "{count} drawings are on {symbol} ({exchange}): switch the chart to that market to see them"
 msgstr[0] "{count} 个绘图位于 {symbol}（{exchange}）：将图表切换到该市场即可看到"
 
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing is synced in the layout, as in TradingView: every chart of its"
+" market shows it"
+msgid_plural ""
+"{count} drawings are synced in the layout, as in TradingView: every chart of "
+"their market shows them"
+msgstr[0] "{count} 个绘图像在 TradingView 中一样在布局内同步：该市场的所有图表都会显示"
+
 msgid "None of its symbols has a market, so it isn’t imported"
 msgstr "其中没有任何代码匹配到市场，因此不导入"
 
@@ -20653,6 +20747,10 @@ msgstr "请选择 TradingView 的数据文件夹：通常是主文件夹中的 s
 #: src/ui/pine/setup/dialog.rs
 msgid "Confirm Inputs"
 msgstr "确认输入"
+
+#: src/workspace/drawing/mod.rs
+msgid "Confirm to remove locked drawings"
+msgstr "确认移除已锁定的绘图"
 
 #: src/model/chart/context/mod.rs
 #: src/ui/chart/indicator_strip.rs

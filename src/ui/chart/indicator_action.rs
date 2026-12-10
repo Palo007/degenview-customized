@@ -73,7 +73,7 @@ impl From<IndicatorKey> for Kind {
 /// Which script's settings popover is up, as (chart id, instance id), so its legend row keeps its
 /// controls showing meanwhile. Instance ids are per chart, so the chart has to be part of it.
 fn open_script_popover_id() -> egui::Id {
-    egui::Id::new("open-script-popover")
+    egui::Id::unique("open-script-popover")
 }
 
 pub fn set_open_script_popover(ctx: &egui::Context, script: Option<(u64, u64)>) {

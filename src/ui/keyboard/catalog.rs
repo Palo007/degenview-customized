@@ -72,7 +72,7 @@ pub const GROUPS: &[Group] = &[
             typed("Change symbol", "Type a letter"),
             chord("Search symbol", shortcut::SYMBOL_SEARCH),
             chord("Add an indicator", shortcut::OPEN_INDICATORS),
-            chord("Show or hide the Object tree", shortcut::TOGGLE_OBJECT_TREE),
+            chord("Show or hide the Object tree", shortcut::OBJECT_TREE),
             chord("Show or hide the Co-pilot", shortcut::TOGGLE_COPILOT),
             typed("Change timeframe", "Type a number or a comma"),
             chord("Reset chart view", shortcut::RESET_CHART_VIEW),
@@ -111,15 +111,6 @@ pub const GROUPS: &[Group] = &[
             chord("Paste", shortcut::PASTE),
             key("Remove the selected drawing", "Delete"),
             key("Remove the selected indicator", "Delete"),
-            chord(
-                "Group the selected drawings in the Object tree",
-                shortcut::GROUP_DRAWINGS,
-            ),
-            chord(
-                "Select every drawing in the Object tree",
-                shortcut::SELECT_ALL,
-            ),
-            key("Clear the Object tree selection or a drag", "Esc"),
         ],
     },
     Group {

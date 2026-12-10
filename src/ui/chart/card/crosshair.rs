@@ -3,6 +3,7 @@
 use super::*;
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::viewport::zoom::Slots;
+use crate::ui::chart::time_tag;
 use degenview_market_core::market::bucket::Calendar;
 
 /// A label and its value, as the values line and the readout print them.
@@ -40,7 +41,7 @@ impl ChartCard {
             return None;
         }
         let slot = self.sync_axis(source, bars).slot_of(crosshair.time?)?;
-        let x = slots.x(slot + 0.5);
+        let x = slots.centre(slot);
         plot.x_range().contains(x).then_some(x)
     }
 
@@ -136,7 +137,8 @@ impl ChartCard {
         scale: &PriceScale,
         candles: &[Kline],
         slot_width: f32,
-        lead: f32,
+        slots: &Slots,
+        start: usize,
         style: &CanvasStyle,
         main_visible: bool,
         info: &CrosshairBars,
@@ -228,7 +230,8 @@ impl ChartCard {
             }
         }
 
-        let raw_index = ((x - plot.left()) / slot_width - lead).floor() as isize;
+        // An index among the bars shown, as `candles` are.
+        let raw_index = slots.at(x).floor() as isize - start as isize;
         let bar = usize::try_from(raw_index)
             .ok()
             .and_then(|index| candles.get(index).map(|candle| (index, candle)));
@@ -267,10 +270,7 @@ impl ChartCard {
             } else {
                 self.appearance.style.value_source().value(candle)
             };
-            let centre = Pos2::new(
-                plot.left() + slot_width * (index as f32 + 0.5) + slot_width * lead,
-                scale.y(value),
-            );
+            let centre = Pos2::new(slots.centre((start + index) as f64), scale.y(value));
             if plot.contains(centre) {
                 painter.circle(
                     centre,
@@ -293,21 +293,14 @@ impl ChartCard {
         time_ms: i64,
         style: &CanvasStyle,
     ) {
-        let time_tag = Rect::from_center_size(
-            Pos2::new(x, rect.bottom() - style.time_axis_height() / 2.0),
-            Vec2::new(self.time_tag_width(style), style.time_axis_height() - 6.0),
-        )
-        .intersect(Rect::from_min_max(
-            Pos2::new(plot.left(), plot.bottom()),
-            Pos2::new(plot.right(), rect.bottom()),
-        ));
-        painter.rect_filled(time_tag, 3.0, Color32::from_gray(79));
-        painter.text(
-            time_tag.center(),
-            Align2::CENTER_CENTER,
-            self.time_text(time_ms),
-            style.time_font(),
-            Color32::WHITE,
+        time_tag::paint(
+            painter,
+            plot,
+            rect,
+            x,
+            time_tag::text(time_ms, self.timeframe),
+            Color32::from_gray(79),
+            style,
         );
     }
 

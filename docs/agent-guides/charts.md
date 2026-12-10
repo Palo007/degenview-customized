@@ -26,6 +26,10 @@ Details: [chart types](../chart-types.md), [chart canvas](../chart-canvas.md),
   `degenview_chart_core`, [Chart canvas](../chart-canvas.md#grid-lines)); bold labels are the
   the same face drawn twice `price_text::faux_bold_offset` (one device pixel) apart (Inter ships regular only); `ui::chart::price_text`
   paints the subscript count.
+- The time-axis tag (crosshair, locked time line, point pick, drawings' time lines) is
+  `ui::chart::time_tag` and reads as TradingView's: `Fri 04 Dec '26   21:56`, with seconds below a
+  minute, the date alone from a day up. The date is `i18n::datetime::axis_date`. Other screens keep
+  `format::timestamp`.
 - `axis_decimals` (0–12) and `axis_small_prices` stay chart-local across template application.
 
 ## The header over the plot
@@ -138,6 +142,10 @@ Read [chart overlays](../chart-overlays.md) first.
   included) is `Drawing::Shape { geometry: Geometry, style, text, locked, hidden, visibility }`. New
   fields need `#[serde(default)]`. Never store a pixel or derived corner. No older stored form has
   shipped: no compatibility readers.
+- The measurement made with Shift from the cursor is not a drawing but `DrawingLayer` view state
+  (`layer/measure.rs`, [Measuring with Shift](../drawing-tools.md#measuring-with-shift)). It goes
+  where the Ruler's goes (`Chart::drop_rulers`); code that wants it asks the card
+  (`measure_drawing`), as the snapshot does.
 - Style fields only some tools use are omitted at default (`skip_serializing_if`): `DrawingStyle` is
   written whole, else every drawing and synced record carries a pitchfork's levels.
 - A tool = one row of `Tool::spec()` (`Placement`, `Caps`) and `Tool::default_style()`, a `Geometry`
@@ -185,6 +193,11 @@ Read [chart overlays](../chart-overlays.md) first.
   `"since": N` in the drawing body and raise `DRAWING_FORMAT` to N (`model/drawings/mod.rs`), or the
   older build strips it and syncs the stripped copy over yours. Table:
   [iCloud Sync](../icloud-sync.md#newer-versions).
+- **Drawing format numbers (fork trap).** `since` 2 = market, 3 = filed (name and groups, key
+  `filing`, as upstream), 4 = pane (fork only; user data already carries it, so never renumber).
+  Legacy fork format-3 rows (key `label`: name and one folder) are read as a name and a group
+  (`Drawing::migrated`) and never written again; `label` keeps only `ai` and `changed_at`. If
+  upstream ever takes 4 for something else, give that one 5 and say so here.
 - Main pane and script panes: a drawing's `pane` picks its surface (`ui/drawing/layer/surface.rs`); use the surface's drawn bars (constructed, replay-cut; in a pane, the indicator's series), never index candles directly.
 - Text/note/content tools ([Annotation tools](../annotation-tools.md)) add: size boxes with
   `Projection.measure` (painting context), never guess. Nothing painted at the click spot → needs

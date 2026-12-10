@@ -184,7 +184,7 @@ fn arrangement_row(ui: &mut Ui, count: usize, current: Option<Arrangement>) -> O
         );
         let response = ui.interact(
             cell,
-            Id::new(("arrangement", preset.columns)),
+            Id::unique(("arrangement", preset.columns)),
             Sense::click(),
         );
         let is_current = current == Some(*preset);
@@ -245,7 +245,7 @@ fn sync_row(ui: &mut Ui, title: &str, detail: &str, on: &mut bool, enabled: bool
         Vec2::splat(14.0),
     );
     icons::paint(ui.painter(), info, Icon::InfoCircle, theme::text_tertiary());
-    ui.interact(info, Id::new(("arrangement-info", title)), Sense::hover())
+    ui.interact(info, Id::unique(("arrangement-info", title)), Sense::hover())
         .on_hover_text(detail);
     let switch = Rect::from_min_size(
         pos2(
@@ -256,7 +256,7 @@ fn sync_row(ui: &mut Ui, title: &str, detail: &str, on: &mut bool, enabled: bool
     );
     let progress = ui
         .ctx()
-        .animate_bool(Id::new(("arrangement-sync", title)), *on);
+        .animate_bool(Id::unique(("arrangement-sync", title)), *on);
     kit::paint_switch(ui.painter(), switch, progress, !enabled);
     let state = if *on { "on" } else { "off" };
     let response = crate::ui::accessibility::label(response, format!("{title}, {state}"));

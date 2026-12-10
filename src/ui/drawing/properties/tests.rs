@@ -232,16 +232,14 @@ fn rename_from_the_title_changes_the_label_only_on_ok() {
     let mut store = templates();
     let mut dialog = DrawingProperties::new(3, &drawing(Tool::Rectangle)).expect("dialog");
     frame(&ctx, &mut dialog, &mut store, Vec::new());
-    assert!(dialog.draft.label().name.is_empty());
+    assert!(dialog.draft.filing().is_some_and(|f| f.name.is_empty()));
     // The shell reports a rename as an action; the dialog writes it to the draft only.
-    let mut label = dialog.draft.label().clone();
-    label.name = "Support".to_string();
-    dialog.draft.set_label(label);
+    dialog.draft.filing_mut().expect("filing").name = "Support".to_string();
     let outcome = frame(&ctx, &mut dialog, &mut store, vec![key(Key::Enter)]);
     let Outcome::Apply(applied) = outcome else {
         panic!("{outcome:?}");
     };
-    assert_eq!(applied.label().name, "Support");
+    assert_eq!(applied.filing().map(|f| f.name.as_str()), Some("Support"));
     assert_eq!(applied.tool(), Some(Tool::Rectangle));
 }
 
@@ -541,7 +539,7 @@ fn every_tool_s_sheet_is_as_wide_as_its_tab_bar_and_its_window() {
             }
             let window = screen
                 .ctx
-                .memory(|memory| memory.area_rect(Id::new(("drawing-properties", 1_u64))))
+                .memory(|memory| memory.area_rect(Id::unique(("drawing-properties", 1_u64))))
                 .expect("the dialog is shown");
             assert!(
                 // The frame's hairline is one point either side.
@@ -764,7 +762,7 @@ fn escape_in_the_text_box_leaves_the_box_before_the_dialog() {
     let mut dialog = DrawingProperties::new(3, &drawing(Tool::Rectangle)).expect("dialog");
     dialog.tab = Tab::Text;
 
-    type_into(&ctx, Id::new("drawing-text"), Some("note"), |events| {
+    type_into(&ctx, Id::unique("drawing-text"), Some("note"), |events| {
         frame(&ctx, &mut dialog, &mut store, events);
     });
     let escape = vec![key(Key::Escape)];
@@ -780,7 +778,7 @@ fn escape_in_a_number_field_leaves_the_field_before_the_dialog() {
     let mut dialog = DrawingProperties::new(3, &drawing(Tool::Rectangle)).expect("dialog");
     dialog.tab = Tab::Coordinates;
     let before = dialog.draft.anchors()[0].price;
-    let edit = Id::new(("drawing-price", dialog.draft.id(), 0_usize)).with("edit");
+    let edit = Id::unique(("drawing-price", dialog.draft.id(), 0_usize)).with("edit");
 
     type_into(&ctx, edit, Some("5"), |events| {
         frame(&ctx, &mut dialog, &mut store, events);
