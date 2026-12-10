@@ -353,11 +353,7 @@ impl<'a> Reader<'a> {
         }
         let symbol = self.rest()[..length].to_owned();
         self.at += length;
-        let symbol = if venue::US_EXCHANGES.contains(&prefix.as_str()) {
-            venue::us_ticker(source, &symbol)
-        } else {
-            symbol
-        };
+        let symbol = venue::listed_ticker(&prefix, source, &symbol);
         self.leg(source, &venue::pair_from_tradingview(source, symbol))
     }
 

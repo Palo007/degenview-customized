@@ -675,7 +675,6 @@ fn no_symbol_starts_with_a_dot() {
 }
 
 #[test]
-#[ignore = "step 2b: needs venue::listed_ticker and yahoo_listing (rc49 N7, e69fcb883)"]
 fn an_exchange_prefix_spells_its_leg_as_the_symbol_alone_is_spelled() {
     for (text, canonical) in [
         ("TSX:RY/NASDAQ:AAPL", "YAHOO:RY.TO/ALPACA:AAPL"),

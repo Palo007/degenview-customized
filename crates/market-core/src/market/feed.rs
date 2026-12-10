@@ -334,3 +334,23 @@ mod tests {
         assert!(settled("^VIX", "2026-12-02T21:35:00Z"));
     }
 }
+
+#[cfg(test)]
+mod formula_tests {
+    use super::*;
+
+    #[test]
+    fn a_formula_settles_with_the_leg_whose_hours_it_keeps() {
+        // Thursday 2026-12-10, 11:00 UTC: Paris is trading.
+        let open = 20_797 * 86_400_000 + 11 * 3_600_000;
+        for symbol in [
+            "YAHOO:DCAM.PA/BINANCE:BTCUSDT",
+            "BINANCE:BTCUSDT/YAHOO:DCAM.PA",
+        ] {
+            assert!(
+                !DataSource::Formula.bars_are_settled(symbol, open),
+                "{symbol}"
+            );
+        }
+    }
+}
