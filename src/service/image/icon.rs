@@ -27,6 +27,7 @@ use degenview_market_core::market::crypto_cap::Art;
 use degenview_market_core::market::derivative;
 use degenview_market_core::market::emblem::Mark;
 use degenview_market_core::market::grammar::biquote::Class;
+use degenview_market_core::market::yahoo_listing;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -464,10 +465,23 @@ fn company_ticker(source: DataSource, ticker: &str) -> String {
 /// Company artwork for Alpaca equities, keyed by uppercase exchange ticker.
 fn stock_icon(ticker: &str) -> Option<String> {
     let ticker = ticker.trim().to_uppercase();
-    if !is_plausible_symbol(&ticker) {
+    if !is_stock_ticker(&ticker) {
         return None;
     }
     verified(format!("{STOCK_CDN}/{ticker}.png"))
+}
+
+/// A stock ticker, as listed: letters and digits, with a share class after a `.` or `-` (`BRK.B`,
+/// `BRK-B`). A listing outside the US (`yahoo_listing`) also has its exchange's suffix, after the
+/// class or unit if it has one (`AP-UN.TO`). Stricter than `is_plausible_symbol`, which would
+/// refuse the class.
+fn is_stock_ticker(ticker: &str) -> bool {
+    let parts = || ticker.split(['.', '-']);
+    let words =
+        parts().all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()));
+    words
+        && (parts().count() <= 2 || yahoo_listing::find(ticker).is_some())
+        && ticker.len() <= MAX_SYMBOL_LENGTH
 }
 
 fn verified(url: String) -> Option<String> {
@@ -739,5 +753,44 @@ mod tests {
         assert!(!is_plausible_symbol(""));
         assert!(!is_plausible_symbol("5zpyutju9ee6jfymdgok"));
         assert!(!is_plausible_symbol("so-l"));
+    }
+
+    #[test]
+    fn a_share_class_is_a_stock_ticker_and_odd_text_is_not() {
+        for ticker in ["AAPL", "BRK.B", "BRK-B", "CRWV", "BF.A"] {
+            assert!(is_stock_ticker(ticker), "{ticker}");
+        }
+        for ticker in [
+            "",
+            ".B",
+            "BRK.",
+            "BRK.B.C",
+            "BRK B",
+            "BRK/B",
+            "../x",
+            "AAAAAAAAAAAAA",
+        ] {
+            assert!(!is_stock_ticker(ticker), "{ticker}");
+        }
+    }
+
+    #[test]
+    fn a_listing_abroad_keeps_its_class_or_unit_and_its_suffix() {
+        for ticker in [
+            "RY.TO",
+            "BBD-B.TO",
+            "AP-UN.TO",
+            "ENB-PF-A.TO",
+            "DLR-U.TO",
+            "DEF.V",
+            "DCAM.PA",
+            "3USL.MI",
+        ] {
+            assert!(is_stock_ticker(ticker), "{ticker}");
+        }
+        // Only a supported suffix makes room for a second separator.
+        for ticker in ["AP-UN.XX", "AP-UN-A", ".TO", "-UN.TO", "AP-.TO", "A/B-C.TO"] {
+            assert!(!is_stock_ticker(ticker), "{ticker}");
+        }
     }
 }
