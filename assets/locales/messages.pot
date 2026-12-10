@@ -550,6 +550,10 @@ msgstr ""
 msgid "ALSO TRADES AS"
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid "API"
+msgstr ""
+
 #: src/ui/settings/ai.rs
 #: src/ui/settings/api_keys.rs
 msgid "API Key"
@@ -1982,6 +1986,10 @@ msgid ""
 "undo step. Click to review each change yourself."
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid "Automatic"
+msgstr ""
+
 #: src/service/update/install/app_bundle.rs
 msgid "Automatic updates are not available on this platform."
 msgstr ""
@@ -2093,6 +2101,10 @@ msgstr ""
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Back to the default style"
+msgstr ""
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Back to the object tree"
 msgstr ""
 
 #: src/pine_studio/inputs.rs
@@ -2544,6 +2556,10 @@ msgstr ""
 msgid "Brushes"
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid "Buffering"
+msgstr ""
+
 #: src/ui/settings/about.rs
 msgid "Build Info"
 msgstr ""
@@ -2730,6 +2746,10 @@ msgstr ""
 
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "Can change DegenView"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Can look smoother when the GPU is busy, but the mouse may feel heavier."
 msgstr ""
 
 #: src/ui/settings/brokers.rs
@@ -3790,6 +3810,10 @@ msgstr ""
 msgid "Collapse Section"
 msgstr ""
 
+#: src/ui/chart/object_tree/mod.rs
+msgid "Collapse group"
+msgstr ""
+
 #: src/ui/chart/buttons.rs
 msgid "Collapse pane"
 msgstr ""
@@ -3935,7 +3959,7 @@ msgstr ""
 msgid "Compared symbol"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
+#: src/model/chart/object_tree/mod.rs
 msgid "Compared symbols"
 msgstr ""
 
@@ -4002,6 +4026,10 @@ msgstr ""
 
 #: src/ui/pine/setup/dialog.rs
 msgid "Confirm Inputs"
+msgstr ""
+
+#: src/workspace/drawing/mod.rs
+msgid "Confirm to remove locked drawings"
 msgstr ""
 
 #: src/pine_studio/debug/panel/mod.rs
@@ -4190,6 +4218,7 @@ msgstr ""
 #: src/native_bridge.rs
 #: src/pine_studio/editor/navigation.rs
 #: src/pine_studio/menu_bar/edit.rs
+#: src/ui/chart/object_tree/mod.rs
 #: src/ui/drawing/layer/menu.rs
 #: src/ui/settings/about.rs
 #: src/ui/settings/mcp/server.rs
@@ -4709,6 +4738,10 @@ msgstr ""
 msgid "Create a free Alpaca account."
 msgstr ""
 
+#: src/ui/chart/object_tree/mod.rs
+msgid "Create a group of drawings"
+msgstr ""
+
 #: src/pine_studio/library/picker.rs
 msgid "Create a new script"
 msgstr ""
@@ -5021,6 +5054,10 @@ msgstr ""
 msgid "Dashed"
 msgstr ""
 
+#: src/ui/chart/card/header.rs
+msgid "Data is delayed"
+msgstr ""
+
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transactions.rs
@@ -5316,10 +5353,6 @@ msgstr ""
 
 #: src/ui/drawing/layer/menu.rs
 msgid "Delete column"
-msgstr ""
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Delete folder"
 msgstr ""
 
 #: src/ui/settings/sync.rs
@@ -5682,6 +5715,10 @@ msgstr ""
 msgid "Don't Sync"
 msgstr ""
 
+#: src/workspace/drawing/mod.rs
+msgid "Don't show again"
+msgstr ""
+
 #: src/pine_studio/debug/panel/bar_break.rs
 msgid "Don't stop at this bar"
 msgstr ""
@@ -5858,7 +5895,6 @@ msgstr ""
 msgid "Drawer Tab"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
 #: src/ui/chart/object_tree/mod.rs
 msgid "Drawing"
 msgstr ""
@@ -5867,10 +5903,15 @@ msgstr ""
 msgid "Drawing the image…"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
+#: src/host/tradingview/apply.rs
+#: src/model/chart/object_tree/mod.rs
 #: src/ui/snapshot_studio/window/toolbar.rs
 #: src/ui/tradingview/preview/mod.rs
 msgid "Drawings"
+msgstr ""
+
+#: src/ui/tradingview/preview/cards.rs
+msgid "Drawings synced globally"
 msgstr ""
 
 #: src/ui/chart/settings/canvas.rs
@@ -5936,6 +5977,7 @@ msgstr ""
 
 #: src/pine_studio/library/script_actions.rs
 #: src/ui/alert/center.rs
+#: src/ui/chart/object_tree/mod.rs
 #: src/ui/drawing/layer/menu.rs
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/portfolio/transactions.rs
@@ -6661,6 +6703,10 @@ msgstr ""
 msgid "Expand Section"
 msgstr ""
 
+#: src/ui/chart/object_tree/mod.rs
+msgid "Expand group"
+msgstr ""
+
 #: src/ui/chart/buttons.rs
 msgid "Expand pane"
 msgstr ""
@@ -6862,6 +6908,10 @@ msgstr ""
 
 #: src/ui/portfolio/cmc_import.rs
 msgid "Fee exchange rates"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Feel"
 msgstr ""
 
 #: src/trading/broker/backend.rs
@@ -7156,6 +7206,10 @@ msgstr ""
 msgid "Find…"
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid "Fine-tune how frames are queued. Most people can leave these alone."
+msgstr ""
+
 #: src/pine_studio/debug/panel/mod.rs
 msgid "Finished — the script ran to the end of the bars"
 msgstr ""
@@ -7274,10 +7328,6 @@ msgstr ""
 msgid "Focus a market chart: an order is for the chart's market."
 msgstr ""
 
-#: src/ui/chart/object_tree/mod.rs
-msgid "Folder"
-msgstr ""
-
 #: src/ui/settings/network/mod.rs
 msgid ""
 "Follows the HTTP_PROXY and HTTPS_PROXY variables, then the proxy in System "
@@ -7387,7 +7437,7 @@ msgstr ""
 msgid "From a CSV File…"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
+#: src/model/chart/object_tree/mod.rs
 msgid "From a newer version {number}"
 msgstr ""
 
@@ -7434,6 +7484,10 @@ msgstr ""
 #: src/ui/chart/symbol_picker/mod.rs
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Futures"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "GPU"
 msgstr ""
 
 #: src/model/drawings/tool.rs
@@ -7586,6 +7640,14 @@ msgstr ""
 msgid "Grand Supercycle"
 msgstr ""
 
+#: src/ui/settings/window.rs
+msgid "Graphics"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Graphics API"
+msgstr ""
+
 #: src/ui/chart/cmc_gauge.rs
 msgid "Greed"
 msgstr ""
@@ -7630,12 +7692,12 @@ msgstr ""
 msgid "Group"
 msgstr ""
 
-#: src/ui/chart/object_tree/mod.rs
-msgid "Group into folder"
-msgstr ""
-
 #: src/ui/portfolio/sheets.rs
 msgid "Group transactions and track them together."
+msgstr ""
+
+#: src/workspace/chart/context/mod.rs
+msgid "Group {number}"
 msgstr ""
 
 #: src/workspace/chart/context/mod.rs
@@ -7773,10 +7835,6 @@ msgstr ""
 msgid "Hide Market Flow"
 msgstr ""
 
-#: src/ui/workspace/toolbar.rs
-msgid "Hide Object tree"
-msgstr ""
-
 #: src/native_bridge.rs
 msgid "Hide Others"
 msgstr ""
@@ -7827,6 +7885,10 @@ msgstr ""
 
 #: src/ui/chart/legend/mod.rs
 msgid "Hide indicators legend"
+msgstr ""
+
+#: src/ui/workspace/toolbar.rs
+msgid "Hide object tree ({shortcut})"
 msgstr ""
 
 #: src/ui/chart/settings/compare.rs
@@ -8241,6 +8303,10 @@ msgid ""
 "while DegenView is open."
 msgstr ""
 
+#: src/ui/settings/window.rs
+msgid "If the mouse feels sticky inside DegenView, try turning VSync off."
+msgstr ""
+
 #: src/model/drawings/tool.rs
 #: src/ui/drawing/properties/mod.rs
 msgid "Image"
@@ -8426,6 +8492,10 @@ msgstr ""
 msgid "In the watchlist sidebar"
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid "In use"
+msgstr ""
+
 #: src/ui/settings/window.rs
 msgid "In-App Banners"
 msgstr ""
@@ -8515,7 +8585,7 @@ msgstr ""
 msgid "Indicator values"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
+#: src/model/chart/object_tree/mod.rs
 #: src/pine_studio/library/picker.rs
 #: src/ui/chart/indicator_picker/mod.rs
 #: src/ui/chart/settings/indicators.rs
@@ -8813,6 +8883,10 @@ msgstr ""
 
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keeps images for {duration}"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Keeps the mouse feeling immediate."
 msgstr ""
 
 #: src/model/chart/template/mod.rs
@@ -9405,6 +9479,7 @@ msgid "Line {line}: unknown portfolio."
 msgstr ""
 
 #: src/ui/alert/script_list.rs
+#: src/ui/chart/card/legend.rs
 msgid "Line {line}: {message}"
 msgstr ""
 
@@ -10339,6 +10414,10 @@ msgstr ""
 msgid "More {symbol} dividends"
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid "Mouse and display"
+msgstr ""
+
 #: src/service/update/install/app_bundle.rs
 msgid "Move DegenView to the Applications folder first."
 msgstr ""
@@ -10398,7 +10477,7 @@ msgid "Move to Section"
 msgstr ""
 
 #: src/ui/chart/object_tree/mod.rs
-msgid "Move to folder"
+msgid "Move to group"
 msgstr ""
 
 #: src/ui/chart/settings/canvas.rs
@@ -10697,8 +10776,20 @@ msgstr ""
 msgid "New drawings start with the built-in style again"
 msgstr ""
 
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: no sync"
+msgstr ""
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync globally"
+msgstr ""
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "New drawings: sync in layout"
+msgstr ""
+
 #: src/ui/chart/object_tree/mod.rs
-msgid "New folder…"
+msgid "New group"
 msgstr ""
 
 #: src/ui/trade/panel_header.rs
@@ -11242,6 +11333,10 @@ msgstr ""
 msgid "No summary of changes is available for this version."
 msgstr ""
 
+#: src/ui/drawing/sync.rs
+msgid "No sync"
+msgstr ""
+
 #: src/ui/portfolio/empty.rs
 msgid "No transactions yet."
 msgstr ""
@@ -11280,6 +11375,10 @@ msgstr ""
 
 #: src/ui/chart/card/body.rs
 msgid "No {timeframe} candles this far back"
+msgstr ""
+
+#: src/workspace/drawing/mod.rs
+msgid "No, keep them"
 msgstr ""
 
 #: src/ui/fundamentals/labels.rs
@@ -11816,6 +11915,12 @@ msgstr ""
 msgid "On hold"
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid ""
+"On locks drawing to the screen refresh. Off can feel snappier on some "
+"computers, but it may tear and use more power while something animates."
+msgstr ""
+
 #: src/pine_studio/debug/mod.rs
 msgid "On the hit number"
 msgstr ""
@@ -11892,6 +11997,10 @@ msgstr ""
 
 #: src/service/annotation/ingest.rs
 msgid "Only PNG and JPEG pictures can be added."
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Only change this if the app fails to start or still feels wrong."
 msgstr ""
 
 #: src/ui/chart/session_stats_view/mod.rs
@@ -12777,6 +12886,18 @@ msgstr ""
 #: src/native_bridge.rs
 #: src/ui/settings/window.rs
 msgid "Pine Studio"
+msgstr ""
+
+#: src/ui/chart/card/legend.rs
+msgid ""
+"Pine Studio runs on at most {max} bars. Set its From date to {date} to run on "
+"the same bars as this chart."
+msgstr ""
+
+#: src/ui/chart/card/legend.rs
+msgid ""
+"Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars "
+"property to {total} to run on the same bars as this chart."
 msgstr ""
 
 #: src/model/chart/context/mod.rs
@@ -14009,7 +14130,7 @@ msgid "Remove from favorites"
 msgstr ""
 
 #: src/ui/chart/object_tree/mod.rs
-msgid "Remove from folder"
+msgid "Remove from group"
 msgstr ""
 
 #: src/ui/chart/card/header.rs
@@ -14115,6 +14236,7 @@ msgid "Removing the key…"
 msgstr ""
 
 #: src/pine_studio/sheets.rs
+#: src/ui/chart/object_tree/mod.rs
 #: src/ui/drawing/properties/templates.rs
 #: src/ui/settings/pine_studio/mod.rs
 #: src/ui/watchlist/sidebar/mod.rs
@@ -14206,7 +14328,6 @@ msgid "Renamed to “{name}”"
 msgstr ""
 
 #: src/pine_studio/library/script_actions.rs
-#: src/ui/chart/object_tree/mod.rs
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Rename…"
 msgstr ""
@@ -14470,6 +14591,10 @@ msgstr ""
 
 #: src/ui/settings/about.rs
 msgid "Restart DegenView to finish updating."
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Restart DegenView to use the new graphics API."
 msgstr ""
 
 #: src/app/window.rs
@@ -15152,7 +15277,7 @@ msgstr ""
 msgid "Schiff pitchfork"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
+#: src/model/chart/object_tree/mod.rs
 #: src/ui/chart/card/table.rs
 #: src/ui/chart/object_tree/mod.rs
 #: src/ui/pine/settings_popover.rs
@@ -15188,27 +15313,8 @@ msgstr ""
 msgid "Script not loaded"
 msgstr ""
 
-#: src/ui/chart/card/legend.rs
-msgid "Stopped on bar {bar} of {total} ({time})."
-msgstr ""
-
-#: src/ui/chart/card/legend.rs
-msgid "Stopped on bar {bar} of {total}."
-msgstr ""
-
-#: src/ui/chart/card/legend.rs
-msgid ""
-"Pine Studio runs on at most {max} bars. Set its From date to {date} to run on "
-"the same bars as this chart."
-msgstr ""
-
-#: src/ui/chart/card/legend.rs
-msgid ""
-"Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars "
-"property to {total} to run on the same bars as this chart."
-msgstr ""
-
 #: src/ui/alert/script_list.rs
+#: src/ui/chart/card/legend.rs
 msgid "Script stopped with an error"
 msgstr ""
 
@@ -15909,10 +16015,6 @@ msgstr ""
 msgid "Show Next Tab"
 msgstr ""
 
-#: src/ui/workspace/toolbar.rs
-msgid "Show Object tree"
-msgstr ""
-
 #: src/ui/workspace/tool_sidebar.rs
 msgid "Show Paper Trading panel"
 msgstr ""
@@ -16004,6 +16106,10 @@ msgstr ""
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Show more themes"
+msgstr ""
+
+#: src/ui/workspace/toolbar.rs
+msgid "Show object tree ({shortcut})"
 msgstr ""
 
 #: src/ui/chart/settings/compare.rs
@@ -16247,6 +16353,14 @@ msgstr ""
 
 #: src/ui/chart/session_stats_view/result.rs
 msgid "Small sample"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Smoother"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "Snappy"
 msgstr ""
 
 #: src/ui/replay/date_sheet.rs
@@ -16698,6 +16812,14 @@ msgstr ""
 msgid "Stopped before it finished."
 msgstr ""
 
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total} ({time})."
+msgstr ""
+
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total}."
+msgstr ""
+
 #: src/pine_studio/ai/mod.rs
 msgid "Stopped."
 msgstr ""
@@ -16885,7 +17007,7 @@ msgid "Swords"
 msgstr ""
 
 #: src/model/chart/canvas/mod.rs
-#: src/model/chart/object_tree.rs
+#: src/model/chart/object_tree/mod.rs
 #: src/model/watchlist/mod.rs
 #: src/ui/chart/object_tree/mod.rs
 #: src/ui/chart/symbol_picker/results.rs
@@ -16915,14 +17037,26 @@ msgstr ""
 msgid "Sync Now"
 msgstr ""
 
+#: src/ui/drawing/sync.rs
+msgid "Sync globally"
+msgstr ""
+
 #: src/ui/workspace/link_charts.rs
 msgid "Sync horizontal position"
+msgstr ""
+
+#: src/ui/drawing/sync.rs
+msgid "Sync in layout"
 msgstr ""
 
 #: src/ui/settings/sync.rs
 msgid ""
 "Sync is off. Everything on this Mac is still here, and your other Macs will "
 "ask what to do with their copies."
+msgstr ""
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Sync new drawings"
 msgstr ""
 
 #: src/ui/window/tab_link_menu/mod.rs
@@ -18583,6 +18717,10 @@ msgid ""
 "chart."
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid "This computer"
+msgstr ""
+
 #: src/service/system/entitlements.rs
 msgid ""
 "This copy of DegenView is not signed for iCloud. Install a release downloaded "
@@ -19439,10 +19577,6 @@ msgstr ""
 msgid "Undo ({shortcut})"
 msgstr ""
 
-#: src/ui/chart/object_tree/mod.rs
-msgid "Ungroup"
-msgstr ""
-
 #: src/model/broker/ticket.rs
 #: src/ui/settings/window.rs
 msgid "Unknown"
@@ -19550,7 +19684,7 @@ msgstr ""
 msgid "Update"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
+#: src/model/chart/object_tree/mod.rs
 msgid "Update DegenView to see it"
 msgstr ""
 
@@ -19815,6 +19949,10 @@ msgstr ""
 
 #: src/ui/settings/network/mod.rs
 msgid "Using {server} from this page"
+msgstr ""
+
+#: src/ui/settings/graphics.rs
+msgid "VSync"
 msgstr ""
 
 #: src/model/pine/bundled/mod.rs
@@ -20428,6 +20566,12 @@ msgstr ""
 msgid "Where the time goes"
 msgstr ""
 
+#: src/ui/settings/graphics.rs
+msgid ""
+"Which API starts the app first. A change needs a restart; if it cannot start, "
+"the app falls back to another."
+msgstr ""
+
 #: src/model/drawings/style.rs
 msgid "White flag"
 msgstr ""
@@ -20629,6 +20773,10 @@ msgstr ""
 msgid "Yen"
 msgstr ""
 
+#: src/workspace/drawing/mod.rs
+msgid "Yes, remove them"
+msgstr ""
+
 #: src/model/alert/feed.rs
 #: src/ui/chart/cmc_gauge.rs
 msgid "Yesterday"
@@ -20649,6 +20797,12 @@ msgstr ""
 
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
+msgstr ""
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"You have locked drawings on this symbol. Do you want to remove the locked "
+"drawings too?"
 msgstr ""
 
 #: src/pine_studio/library/disk_banner.rs
@@ -20889,10 +21043,6 @@ msgstr ""
 
 #: src/service/update/archive.rs
 msgid "could not measure it ({error})"
-msgstr ""
-
-#: src/model/tab/title.rs
-msgid "delayed"
 msgstr ""
 
 #: src/ui/portfolio/sheets.rs
@@ -21182,6 +21332,10 @@ msgstr ""
 #: src/service/net/http.rs
 #: src/service/provider_message.rs
 msgid "response exceeds {limit} bytes"
+msgstr ""
+
+#: src/model/tab/title.rs
+msgid "stale"
 msgstr ""
 
 #: src/host/mcp/confirmation.rs
@@ -21621,6 +21775,16 @@ msgstr[1] ""
 
 #: src/ui/tradingview/words.rs
 msgid ""
+"{count} drawing is synced in the layout, as in TradingView: every chart of its"
+" market shows it"
+msgid_plural ""
+"{count} drawings are synced in the layout, as in TradingView: every chart of "
+"their market shows them"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/tradingview/words.rs
+msgid ""
 "{count} drawing isn’t shown on its chart’s interval, as in TradingView"
 msgid_plural ""
 "{count} drawings aren’t shown on their chart’s interval, as in TradingView"
@@ -21642,6 +21806,12 @@ msgstr[1] ""
 #: src/ui/tradingview/words.rs
 msgid "{count} drawing that couldn’t be read"
 msgid_plural "{count} drawings that couldn’t be read"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/tradingview/words.rs
+msgid "{count} drawing was imported before and isn’t added again"
+msgid_plural "{count} drawings were imported before and aren’t added again"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -21853,6 +22023,12 @@ msgid_plural "{count} matched"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/model/labels.rs
+msgid "{count} min delayed"
+msgid_plural "{count} min delayed"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/kit/time_text.rs
 msgid "{count} min. ago"
 msgid_plural "{count} min. ago"
@@ -21914,6 +22090,12 @@ msgstr[1] ""
 #: src/mcp/chart/mod.rs
 msgid "{count} news note"
 msgid_plural "{count} news notes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/workspace/drawing/mod.rs
+msgid "{count} of them is synced and goes from other charts too."
+msgid_plural "{count} of them are synced and go from other charts too."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -23483,9 +23665,10 @@ msgctxt "Oanda environment"
 msgid "Practice"
 msgstr ""
 
-#: src/model/chart/object_tree.rs
-msgctxt "a numbered drawing, such as Trend Line 3"
-msgid "{name} {number}"
+#: src/model/tradingview/plan/drawings.rs
+#: src/ui/chart/object_tree/mod.rs
+msgctxt "a group of drawings in the Object tree"
+msgid "Group"
 msgstr ""
 
 #: src/model/annotation/link_card.rs
@@ -23556,6 +23739,11 @@ msgstr ""
 #: src/model/paper/format.rs
 msgctxt "badge"
 msgid "TP"
+msgstr ""
+
+#: src/model/labels.rs
+msgctxt "badge beside a delayed price"
+msgid "D"
 msgstr ""
 
 #: src/pine_studio/debug/panel/bar_break.rs
@@ -24098,6 +24286,11 @@ msgstr ""
 #: src/ui/watchlist/sidebar/menus.rs
 msgctxt "watchlist columns"
 msgid "Columns"
+msgstr ""
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Delayed"
 msgstr ""
 
 #: src/ui/window/tab_link_menu/mod.rs

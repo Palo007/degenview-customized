@@ -17769,10 +17769,6 @@ msgstr "color.red、math.pi 及其他固定值。"
 msgid "could not measure it ({error})"
 msgstr "无法测量其大小（{error}）"
 
-#: src/model/tab/title.rs
-msgid "delayed"
-msgstr "延迟"
-
 #: src/ui/portfolio/sheets.rs
 msgid "e.g. Long-term holds"
 msgstr "例如：长期持有"
@@ -19877,11 +19873,6 @@ msgctxt "Oanda environment"
 msgid "Practice"
 msgstr "模拟"
 
-#: src/model/chart/object_tree.rs
-msgctxt "a numbered drawing, such as Trend Line 3"
-msgid "{name} {number}"
-msgstr "{name} {number}"
-
 #: src/model/annotation/link_card.rs
 msgctxt "a post on X"
 msgid "Post"
@@ -21853,10 +21844,6 @@ msgstr "Heatmap"
 msgid "Heikin Ashi charts: orders fill at the real market prices."
 msgstr "Heikin Ashi charts: orders fill at the real market prices."
 
-#: src/ui/workspace/toolbar.rs
-msgid "Hide Object tree"
-msgstr "Hide Object tree"
-
 #: src/pine_studio/drawer/properties.rs
 msgid ""
 "How many bars of history to load and run on, at most {max}. A From date below "
@@ -22052,10 +22039,6 @@ msgstr "Sharpe"
 msgid "Sharpe ratio"
 msgstr "Sharpe ratio"
 
-#: src/ui/workspace/toolbar.rs
-msgid "Show Object tree"
-msgstr "Show Object tree"
-
 #: src/pine_studio/drawer/properties.rs
 msgid "Slippage"
 msgstr "Slippage"
@@ -22245,40 +22228,12 @@ msgid "Save as default"
 msgstr "Save as default"
 
 #: src/ui/chart/object_tree/mod.rs
-msgid "Delete folder"
-msgstr "Delete folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Folder"
-msgstr "Folder"
-
-#: src/ui/chart/object_tree/mod.rs
 msgid "Manage layout drawings"
 msgstr "Manage layout drawings"
 
 #: src/ui/chart/object_tree/mod.rs
 msgid "Manage old drawings"
 msgstr "Manage old drawings"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Group into folder"
-msgstr "Group into folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Move to folder"
-msgstr "Move to folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "New folder…"
-msgstr "New folder…"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Remove from folder"
-msgstr "Remove from folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Ungroup"
-msgstr "Ungroup"
 
 #: src/ui/pine/settings_popover.rs
 msgid "Remove my default"
@@ -22416,3 +22371,179 @@ msgstr "开启“指标标题”以显示输入参数。"
 msgctxt "readout label"
 msgid "Chance"
 msgstr "概率"
+
+
+#: src/ui/settings/graphics.rs
+msgid "API"
+msgstr "API"
+
+#: src/ui/settings/graphics.rs
+msgid "Automatic"
+msgstr "自动"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Back to the object tree"
+msgstr "返回对象树"
+
+#: src/ui/settings/graphics.rs
+msgid "Buffering"
+msgstr "缓冲"
+
+#: src/ui/settings/graphics.rs
+msgid "Can look smoother when the GPU is busy, but the mouse may feel heavier."
+msgstr "GPU 繁忙时画面可能更流畅，但鼠标可能会感觉更迟滞。"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Collapse group"
+msgstr "折叠分组"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Create a group of drawings"
+msgstr "创建绘图分组"
+
+#: src/ui/chart/card/header.rs
+msgid "Data is delayed"
+msgstr "数据有延迟"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Expand group"
+msgstr "展开分组"
+
+#: src/ui/settings/graphics.rs
+msgid "Feel"
+msgstr "手感"
+
+#: src/ui/settings/graphics.rs
+msgid "Fine-tune how frames are queued. Most people can leave these alone."
+msgstr "微调帧的排队方式。大多数人无需更改。"
+
+#: src/ui/settings/graphics.rs
+msgid "GPU"
+msgstr "GPU"
+
+#: src/ui/settings/window.rs
+msgid "Graphics"
+msgstr "图形"
+
+#: src/ui/settings/graphics.rs
+msgid "Graphics API"
+msgstr "图形 API"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Group {number}"
+msgstr "分组 {number}"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Groups nest up to {number} deep."
+msgstr "分组最多可嵌套 {number} 层。"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Hide object tree ({shortcut})"
+msgstr "隐藏对象树（{shortcut}）"
+
+#: src/ui/settings/window.rs
+msgid "If the mouse feels sticky inside DegenView, try turning VSync off."
+msgstr "如果在 DegenView 中鼠标有粘滞感，请尝试关闭 VSync。"
+
+#: src/ui/settings/graphics.rs
+msgid "In use"
+msgstr "使用中"
+
+#: src/ui/settings/graphics.rs
+msgid "Keeps the mouse feeling immediate."
+msgstr "保持鼠标响应即时。"
+
+#: src/ui/settings/graphics.rs
+msgid "Mouse and display"
+msgstr "鼠标与显示"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Move to group"
+msgstr "移到分组"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "New group"
+msgstr "新建分组"
+
+#: src/ui/settings/graphics.rs
+msgid ""
+"On locks drawing to the screen refresh. Off can feel snappier on some "
+"computers, but it may tear and use more power while something animates."
+msgstr "开启时绘制与屏幕刷新同步。关闭后在某些电脑上可能更灵敏，但可能出现画面撕裂，并在动画播放时耗电更多。"
+
+#: src/ui/settings/graphics.rs
+msgid "Only change this if the app fails to start or still feels wrong."
+msgstr "仅在应用无法启动或仍然表现异常时才更改此项。"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Remove from group"
+msgstr "从分组移除"
+
+#: src/ui/settings/graphics.rs
+msgid "Restart DegenView to use the new graphics API."
+msgstr "重启 DegenView 以使用新的图形 API。"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Show object tree ({shortcut})"
+msgstr "显示对象树（{shortcut}）"
+
+#: src/ui/settings/graphics.rs
+msgid "Smoother"
+msgstr "更流畅"
+
+#: src/ui/settings/graphics.rs
+msgid "Snappy"
+msgstr "灵敏"
+
+#: src/ui/settings/graphics.rs
+msgid "This computer"
+msgstr "这台电脑"
+
+#: src/ui/settings/graphics.rs
+msgid "VSync"
+msgstr "VSync"
+
+#: src/ui/settings/graphics.rs
+msgid ""
+"Which API starts the app first. A change needs a restart; if it cannot start, "
+"the app falls back to another."
+msgstr "应用优先使用哪个 API 启动。更改需要重启；若无法启动，应用会回退到另一个。"
+
+#: src/model/tab/title.rs
+msgid "stale"
+msgstr "过时"
+
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing is hidden, as in TradingView: show it from the Object tree"
+msgid_plural ""
+"{count} drawings are hidden, as in TradingView: show them from the Object tree"
+msgstr[0] "{count} 个绘图已隐藏（与 TradingView 一致）：可在对象树中显示"
+
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing isn’t shown on its chart’s interval, as in TradingView"
+msgid_plural ""
+"{count} drawings aren’t shown on their chart’s interval, as in TradingView"
+msgstr[0] "{count} 个绘图不在其图表的周期上显示（与 TradingView 一致）"
+
+#: src/model/labels.rs
+msgid "{count} min delayed"
+msgid_plural "{count} min delayed"
+msgstr[0] "延迟 {count} 分钟"
+
+#: src/model/tradingview/plan/drawings.rs
+#: src/ui/chart/object_tree/mod.rs
+msgctxt "a group of drawings in the Object tree"
+msgid "Group"
+msgstr "分组"
+
+#: src/model/labels.rs
+msgctxt "badge beside a delayed price"
+msgid "D"
+msgstr "延"
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Delayed"
+msgstr "延迟"

@@ -17825,10 +17825,6 @@ msgstr "color.red, math.pi und die anderen festen Werte."
 msgid "could not measure it ({error})"
 msgstr "die Größe ließ sich nicht messen ({error})"
 
-#: src/model/tab/title.rs
-msgid "delayed"
-msgstr "verzögert"
-
 #: src/ui/portfolio/sheets.rs
 msgid "e.g. Long-term holds"
 msgstr "z. B. Langfristige Anlagen"
@@ -20047,11 +20043,6 @@ msgctxt "Oanda environment"
 msgid "Practice"
 msgstr "Demo"
 
-#: src/model/chart/object_tree.rs
-msgctxt "a numbered drawing, such as Trend Line 3"
-msgid "{name} {number}"
-msgstr "{name} {number}"
-
 #: src/model/annotation/link_card.rs
 msgctxt "a post on X"
 msgid "Post"
@@ -22115,10 +22106,6 @@ msgstr "Heatmap"
 msgid "Heikin Ashi charts: orders fill at the real market prices."
 msgstr "Heikin Ashi charts: orders fill at the real market prices."
 
-#: src/ui/workspace/toolbar.rs
-msgid "Hide Object tree"
-msgstr "Hide Object tree"
-
 #: src/pine_studio/drawer/properties.rs
 msgid ""
 "How many bars of history to load and run on, at most {max}. A From date below "
@@ -22314,10 +22301,6 @@ msgstr "Sharpe"
 msgid "Sharpe ratio"
 msgstr "Sharpe ratio"
 
-#: src/ui/workspace/toolbar.rs
-msgid "Show Object tree"
-msgstr "Show Object tree"
-
 #: src/pine_studio/drawer/properties.rs
 msgid "Slippage"
 msgstr "Slippage"
@@ -22508,40 +22491,12 @@ msgid "Save as default"
 msgstr "Save as default"
 
 #: src/ui/chart/object_tree/mod.rs
-msgid "Delete folder"
-msgstr "Delete folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Folder"
-msgstr "Folder"
-
-#: src/ui/chart/object_tree/mod.rs
 msgid "Manage layout drawings"
 msgstr "Manage layout drawings"
 
 #: src/ui/chart/object_tree/mod.rs
 msgid "Manage old drawings"
 msgstr "Manage old drawings"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Group into folder"
-msgstr "Group into folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Move to folder"
-msgstr "Move to folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "New folder…"
-msgstr "New folder…"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Remove from folder"
-msgstr "Remove from folder"
-
-#: src/ui/chart/object_tree/mod.rs
-msgid "Ungroup"
-msgstr "Ungroup"
 
 #: src/ui/pine/settings_popover.rs
 msgid "Remove my default"
@@ -22679,3 +22634,182 @@ msgstr "Aktiviere Indikatortitel, um Eingaben anzuzeigen."
 msgctxt "readout label"
 msgid "Chance"
 msgstr "Chance"
+
+
+#: src/ui/settings/graphics.rs
+msgid "API"
+msgstr "API"
+
+#: src/ui/settings/graphics.rs
+msgid "Automatic"
+msgstr "Automatisch"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Back to the object tree"
+msgstr "Zurück zum Objektbaum"
+
+#: src/ui/settings/graphics.rs
+msgid "Buffering"
+msgstr "Pufferung"
+
+#: src/ui/settings/graphics.rs
+msgid "Can look smoother when the GPU is busy, but the mouse may feel heavier."
+msgstr "Kann flüssiger aussehen, wenn die GPU ausgelastet ist, aber die Maus fühlt sich möglicherweise träger an."
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Collapse group"
+msgstr "Gruppe einklappen"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Create a group of drawings"
+msgstr "Eine Gruppe aus Zeichnungen erstellen"
+
+#: src/ui/chart/card/header.rs
+msgid "Data is delayed"
+msgstr "Daten sind verzögert"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Expand group"
+msgstr "Gruppe ausklappen"
+
+#: src/ui/settings/graphics.rs
+msgid "Feel"
+msgstr "Ansprechverhalten"
+
+#: src/ui/settings/graphics.rs
+msgid "Fine-tune how frames are queued. Most people can leave these alone."
+msgstr "Legt fest, wie Bilder in die Warteschlange gestellt werden. Die meisten können das unverändert lassen."
+
+#: src/ui/settings/graphics.rs
+msgid "GPU"
+msgstr "GPU"
+
+#: src/ui/settings/window.rs
+msgid "Graphics"
+msgstr "Grafik"
+
+#: src/ui/settings/graphics.rs
+msgid "Graphics API"
+msgstr "Grafik-API"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Group {number}"
+msgstr "Gruppe {number}"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Groups nest up to {number} deep."
+msgstr "Gruppen lassen sich bis zu {number} Ebenen tief verschachteln."
+
+#: src/ui/workspace/toolbar.rs
+msgid "Hide object tree ({shortcut})"
+msgstr "Objektbaum ausblenden ({shortcut})"
+
+#: src/ui/settings/window.rs
+msgid "If the mouse feels sticky inside DegenView, try turning VSync off."
+msgstr "Wenn sich die Maus in DegenView zäh anfühlt, schalte VSync aus."
+
+#: src/ui/settings/graphics.rs
+msgid "In use"
+msgstr "In Benutzung"
+
+#: src/ui/settings/graphics.rs
+msgid "Keeps the mouse feeling immediate."
+msgstr "Hält die Maus reaktionsschnell."
+
+#: src/ui/settings/graphics.rs
+msgid "Mouse and display"
+msgstr "Maus und Anzeige"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Move to group"
+msgstr "In Gruppe verschieben"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "New group"
+msgstr "Neue Gruppe"
+
+#: src/ui/settings/graphics.rs
+msgid ""
+"On locks drawing to the screen refresh. Off can feel snappier on some "
+"computers, but it may tear and use more power while something animates."
+msgstr "Ein koppelt das Zeichnen an die Bildwiederholrate. Aus kann auf manchen Computern flotter wirken, kann aber Tearing verursachen und mehr Strom verbrauchen, solange etwas animiert wird."
+
+#: src/ui/settings/graphics.rs
+msgid "Only change this if the app fails to start or still feels wrong."
+msgstr "Ändere das nur, wenn die App nicht startet oder sich weiterhin falsch anfühlt."
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Remove from group"
+msgstr "Aus Gruppe entfernen"
+
+#: src/ui/settings/graphics.rs
+msgid "Restart DegenView to use the new graphics API."
+msgstr "Starte DegenView neu, um die neue Grafik-API zu verwenden."
+
+#: src/ui/workspace/toolbar.rs
+msgid "Show object tree ({shortcut})"
+msgstr "Objektbaum einblenden ({shortcut})"
+
+#: src/ui/settings/graphics.rs
+msgid "Smoother"
+msgstr "Flüssiger"
+
+#: src/ui/settings/graphics.rs
+msgid "Snappy"
+msgstr "Reaktionsschnell"
+
+#: src/ui/settings/graphics.rs
+msgid "This computer"
+msgstr "Dieser Computer"
+
+#: src/ui/settings/graphics.rs
+msgid "VSync"
+msgstr "VSync"
+
+#: src/ui/settings/graphics.rs
+msgid ""
+"Which API starts the app first. A change needs a restart; if it cannot start, "
+"the app falls back to another."
+msgstr "Welche API die App zuerst startet. Eine Änderung erfordert einen Neustart; kann sie nicht starten, weicht die App auf eine andere aus."
+
+#: src/model/tab/title.rs
+msgid "stale"
+msgstr "veraltet"
+
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing is hidden, as in TradingView: show it from the Object tree"
+msgid_plural ""
+"{count} drawings are hidden, as in TradingView: show them from the Object tree"
+msgstr[0] "{count} Zeichnung ist ausgeblendet, wie in TradingView: im Objektbaum einblenden"
+msgstr[1] "{count} Zeichnungen sind ausgeblendet, wie in TradingView: im Objektbaum einblenden"
+
+#: src/ui/tradingview/words.rs
+msgid ""
+"{count} drawing isn’t shown on its chart’s interval, as in TradingView"
+msgid_plural ""
+"{count} drawings aren’t shown on their chart’s interval, as in TradingView"
+msgstr[0] "{count} Zeichnung wird auf dem Intervall ihres Charts nicht angezeigt, wie in TradingView"
+msgstr[1] "{count} Zeichnungen werden auf dem Intervall ihres Charts nicht angezeigt, wie in TradingView"
+
+#: src/model/labels.rs
+msgid "{count} min delayed"
+msgid_plural "{count} min delayed"
+msgstr[0] "{count} Min. verzögert"
+msgstr[1] "{count} Min. verzögert"
+
+#: src/model/tradingview/plan/drawings.rs
+#: src/ui/chart/object_tree/mod.rs
+msgctxt "a group of drawings in the Object tree"
+msgid "Group"
+msgstr "Gruppe"
+
+#: src/model/labels.rs
+msgctxt "badge beside a delayed price"
+msgid "D"
+msgstr "V"
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Delayed"
+msgstr "Verzögert"
