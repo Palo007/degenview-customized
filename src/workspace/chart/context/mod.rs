@@ -150,6 +150,7 @@ impl ChartWorkspace {
         let context = ChartContext {
             chart_id,
             symbol: chart.symbol.clone(),
+            title: chart.display_title(),
             source: chart.source,
             time_ms: request.time_ms,
             price: request.price,
@@ -1689,7 +1690,7 @@ impl ChartWorkspace {
         };
         let chart = &self.charts[index];
         let timeframe = chart.timeframe_in(self.shared_timeframe);
-        let title = format!("{} {}", chart.symbol, timeframe.label());
+        let title = format!("{} {}", chart.display_title(), timeframe.label());
         let price = chart.chart.price_format();
         let feed = chart.chart.table_feed();
         let action = table_view::show(ui, &mut self.context.table, &title, feed.as_deref(), price);
@@ -1708,7 +1709,11 @@ impl ChartWorkspace {
             return;
         };
         let timeframe = self.charts[index].timeframe_in(self.shared_timeframe);
-        let title = format!("{} {}", self.charts[index].symbol, timeframe.label());
+        let title = format!(
+            "{} {}",
+            self.charts[index].display_title(),
+            timeframe.label()
+        );
         let hours = session_stats::MarketHours::for_market(
             self.charts[index].source,
             &self.charts[index].symbol,
@@ -1745,10 +1750,12 @@ impl ChartWorkspace {
             self.context.tree.now = crate::model::drawings::unix_now();
         }
         let chart = &self.charts[index];
-        let title = format!("{} · {}", chart.symbol, chart.source.display_name());
+        let venue = chart.source.display_name();
+        let name = chart.display_title();
+        let title = format!("{name} · {venue}");
         let inputs = chart::object_tree::Inputs {
-            title: &chart.symbol,
-            source: chart.source.display_name(),
+            title: &name,
+            source: venue,
             indicators: &chart.indicators,
             scripts: chart.chart.pine_instances(),
             overlays: &chart.overlays,
