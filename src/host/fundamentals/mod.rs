@@ -4,7 +4,7 @@
 
 use degenview_fundamentals::{Fundamentals, Part, Priority, Snapshot, Symbol};
 use degenview_market_core::lock::lock;
-use degenview_market_core::market::venue::US_EXCHANGES;
+use degenview_market_core::market::venue::{US_EXCHANGES, exchange_ticker};
 use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui;
 use std::collections::HashSet;
@@ -107,11 +107,13 @@ pub fn security(instrument: &InstrumentId) -> Option<Symbol> {
                 .then_some(ticker.trim())?
         }
         // An exchange suffix (`VOD.L`), an index (`^GSPC`), a currency or future (`=`) or a
-        // crypto pair (`-`) is not a US stock.
-        DataSource::Yahoo => (!symbol.contains(['.', '^', '=', '-'])).then_some(symbol)?,
+        // crypto pair (`BTC-USD`) is not a US stock; a share class (`BRK-B`) is.
+        DataSource::Yahoo => DataSource::Yahoo.is_stock(symbol).then_some(symbol)?,
         _ => return None,
     };
-    Symbol::new(ticker)
+    // Named as the exchanges and SEC EDGAR name it, so Yahoo's `BRK-B` and Alpaca's `BRK.B` are
+    // one security with one cache entry.
+    Symbol::new(&exchange_ticker(instrument.source, ticker))
 }
 
 #[cfg(test)]
@@ -140,6 +142,17 @@ mod tests {
                 "{symbol}"
             );
         }
+        let class = |source, symbol| security(&InstrumentId::new(source, symbol));
+        assert_eq!(
+            class(DataSource::Yahoo, "BRK-B"),
+            class(DataSource::Alpaca, "BRK.B")
+        );
+        assert_eq!(
+            class(DataSource::Yahoo, "BRK-B")
+                .expect("security")
+                .as_str(),
+            "BRK.B"
+        );
         for (source, symbol) in [
             (DataSource::TradingView, "BINANCE:BTCUSDT"),
             (DataSource::TradingView, "NVDA"),
