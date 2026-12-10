@@ -157,7 +157,7 @@ impl PriceScale {
         let minimum = self.project(self.minimum);
         let maximum = self.project(self.maximum);
         let fraction =
-            ((self.project(price) - minimum) / (maximum - minimum).max(f64::EPSILON)) as f32;
+            ((self.project(price) - minimum) / (maximum - minimum).max(f64::MIN_POSITIVE)) as f32;
         let along = if self.inverted {
             fraction
         } else {
