@@ -1259,3 +1259,130 @@ fn manage_old_drawings_asks_before_removing_what_is_shown() {
     );
     assert!(rig.state.removing.is_some());
 }
+
+// MARK: Hold and slow click rename
+
+impl Rig {
+    fn press(&mut self, point: Pos2) {
+        self.move_to(point);
+        self.frame(vec![Event::PointerButton {
+            pos: point,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+
+    /// Lets frames pass, with the pointer at rest, for `seconds` of the context's clock.
+    fn wait(&mut self, seconds: f64) {
+        let until = self.ctx.input(|input| input.time) + seconds;
+        while self.ctx.input(|input| input.time) < until {
+            self.frame(Vec::new());
+        }
+    }
+}
+
+/// The row being renamed and the text in its field.
+fn renaming(rig: &Rig) -> Option<(Key, String)> {
+    rig.state
+        .renaming
+        .as_ref()
+        .map(|rename| (rename.key, rename.text.clone()))
+}
+
+/// Three loose drawings, 7 on top.
+fn three() -> Vec<Row> {
+    let drawing = |id: u64, label: &str| Row {
+        tool: Some(Tool::TrendLine),
+        name: label.to_owned(),
+        ..row(Key::Drawing(id), label, Some(true), Some(false))
+    };
+    vec![
+        heading_row(Section::Drawings, 3),
+        drawing(7, "Seven"),
+        drawing(8, "Eight"),
+        drawing(9, "Nine"),
+    ]
+}
+
+#[test]
+fn a_press_becomes_a_rename_after_the_hold_time_if_the_pointer_stays_put() {
+    let Hold::Waiting(left) = hold(10.0, 10.2, 0.0) else {
+        panic!("too early");
+    };
+    assert!((left - (HOLD_SECONDS - 0.2)).abs() < 1e-9);
+    assert_eq!(hold(10.0, 10.0 + HOLD_SECONDS, 1.0), Hold::Ready);
+    assert_eq!(hold(10.0, 12.0, 3.9), Hold::Ready);
+}
+
+#[test]
+fn a_press_that_drifts_is_a_drag_not_a_hold() {
+    assert_eq!(hold(10.0, 10.1, 4.5), Hold::Broken);
+    assert_eq!(hold(10.0, 11.0, 30.0), Hold::Broken);
+}
+
+#[test]
+fn pressing_a_name_without_moving_turns_it_into_a_text_field_after_the_hold_time() {
+    let mut rig = Rig::with(three());
+    rig.press(rig.on(Key::Drawing(9), 0.5));
+    rig.wait(0.4);
+    assert!(rig.state.renaming.is_none(), "too early");
+    rig.wait(0.8);
+    assert_eq!(renaming(&rig), Some((Key::Drawing(9), "Nine".to_string())));
+    assert!(rig.state.dragging.is_none(), "a hold is not a drag");
+}
+
+#[test]
+fn a_group_name_turns_into_a_text_field_the_same_way() {
+    let mut rig = grouped_rig();
+    rig.press(rig.on(Key::Group(10), 0.5));
+    rig.wait(1.2);
+    assert_eq!(renaming(&rig).map(|(key, _)| key), Some(Key::Group(10)));
+}
+
+#[test]
+fn a_press_that_moves_is_a_drag_and_never_a_rename() {
+    let mut rig = Rig::with(three());
+    let from = rig.on(Key::Drawing(9), 0.5);
+    rig.press(from);
+    rig.frame(vec![Event::PointerMoved(from + vec2(0.0, -40.0))]);
+    rig.wait(1.2);
+    assert!(rig.state.renaming.is_none());
+    assert_eq!(rig.state.dragging, Some(Key::Drawing(9)));
+}
+
+#[test]
+fn a_press_beside_the_name_is_not_a_hold() {
+    let mut rig = Rig::with(three());
+    let row = rig.row(Key::Drawing(9));
+    rig.press(pos2(row.right() - 80.0, row.center().y));
+    rig.wait(1.2);
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn a_second_slow_click_on_a_selected_name_renames_but_a_quick_one_does_not() {
+    let mut rig = Rig::with(three());
+    let name = rig.on(Key::Drawing(9), 0.5);
+    rig.click(name);
+    rig.selected = vec![9];
+    rig.wait(0.7);
+    rig.click(name);
+    assert_eq!(renaming(&rig), Some((Key::Drawing(9), "Nine".to_string())));
+
+    let mut rig = Rig::with(three());
+    rig.click(name);
+    rig.selected = vec![9];
+    rig.click(name);
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn a_slow_click_on_a_row_that_is_not_selected_only_selects_it() {
+    let mut rig = Rig::with(three());
+    let name = rig.on(Key::Drawing(9), 0.5);
+    rig.click(name);
+    rig.wait(0.7);
+    rig.click(name);
+    assert!(rig.state.renaming.is_none());
+}

@@ -41,6 +41,63 @@ const MAX_INDENTS: u8 = 6;
 /// How long after the click that selected a drawing a second click on its name still counts as
 /// the slow click that renames it (sooner is a double-click, which opens its settings).
 const SLOW_CLICK: std::ops::RangeInclusive<f64> = 0.5..=2.0;
+/// How long a name is pressed, without the pointer moving, before it turns into a text field.
+const HOLD_SECONDS: f64 = 0.8;
+/// How far the pointer may drift during that time, in points.
+const HOLD_SLOP: f32 = 4.0;
+
+/// A name being pressed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hold {
+    /// Not long enough yet: this many seconds to go.
+    Waiting(f64),
+    /// Long enough: start the rename.
+    Ready,
+    /// The pointer moved too far; it is a drag, not a hold.
+    Broken,
+}
+
+/// Where a press that began at `pressed_at` stands at `now` after the pointer moved `moved`
+/// points.
+fn hold(pressed_at: f64, now: f64, moved: f32) -> Hold {
+    if moved > HOLD_SLOP {
+        return Hold::Broken;
+    }
+    let left = pressed_at + HOLD_SECONDS - now;
+    if left <= 0.0 {
+        Hold::Ready
+    } else {
+        Hold::Waiting(left)
+    }
+}
+
+/// Whether the name in `label` has been pressed, in place, long enough to become a text field.
+/// Asks for a repaint when the time is up.
+fn held(ui: &Ui, label: Rect) -> bool {
+    let (down, origin, start, now, at) = ui.input(|input| {
+        (
+            input.pointer.primary_down(),
+            input.pointer.press_origin(),
+            input.pointer.press_start_time(),
+            input.time,
+            input.pointer.latest_pos(),
+        )
+    });
+    let (true, Some(origin), Some(start), Some(at)) = (down, origin, start, at) else {
+        return false;
+    };
+    if !label.contains(origin) {
+        return false;
+    }
+    match hold(start, now, at.distance(origin)) {
+        Hold::Ready => true,
+        Hold::Waiting(left) => {
+            ui.ctx().request_repaint_after_secs(left as f32);
+            false
+        }
+        Hold::Broken => false,
+    }
+}
 
 #[derive(Default)]
 pub struct TreeState {
@@ -696,7 +753,16 @@ fn grab(ui: &Ui, response: &egui::Response, key: Key, state: &mut TreeState) {
         return;
     }
     if !ui.input(|input| input.any_touches()) {
-        if response.drag_started_by(egui::PointerButton::Primary) {
+        // egui calls a press held past its click time a drag even when the pointer never moved:
+        // that is the hold that renames, so a drag starts only once the pointer has moved.
+        let moved = ui.input(|input| {
+            input
+                .pointer
+                .press_origin()
+                .zip(input.pointer.latest_pos())
+                .is_some_and(|(origin, at)| origin.distance(at) > HOLD_SLOP)
+        });
+        if moved && response.dragged_by(egui::PointerButton::Primary) {
             state.dragging = Some(key);
         }
         return;
@@ -1226,6 +1292,17 @@ fn row_ui(
     let response = accessibility::label(response, accessible_name(row));
 
     if renaming || folding {
+        return;
+    }
+    // A name pressed in place for a while turns into a text field, as a slow click does.
+    if movable
+        && state.dragging.is_none()
+        && matches!(row.key, Key::Drawing(_) | Key::Group(_))
+        && readable(row)
+        && label_rect.is_some_and(|label| held(ui, label))
+    {
+        start_renaming(state, row);
+        state.last_click = None;
         return;
     }
     if response.double_clicked() {
