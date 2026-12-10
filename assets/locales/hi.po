@@ -58,6 +58,10 @@ msgstr "$1M और अधिक"
 msgid "% of account"
 msgstr "खाते का %"
 
+#: src/pine_studio/drawer/properties.rs
+msgid "% of order value"
+msgstr "ऑर्डर मूल्य का %"
+
 #: src/ui/paper/account_sheet.rs
 msgid "% of value"
 msgstr "वैल्यू का %"
@@ -164,6 +168,10 @@ msgstr "+{count} और"
 #: src/ui/portfolio/cards/top_performers.rs
 msgid "+{hidden} more"
 msgstr "+{hidden} और"
+
+#: src/pine_studio/drawer/history.rs
+msgid ", {failed} failed"
+msgstr ", {failed} विफल"
 
 #: src/ui/settings/broker_words.rs
 msgid "-----BEGIN EC PRIVATE KEY----- … (or a base64 Ed25519 key)"
@@ -285,13 +293,13 @@ msgstr "हाई से लो तक का फैलाव इतना ह�
 msgid "A cancel is in progress for this order."
 msgstr "इस ऑर्डर को रद्द किया जा रहा है।"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "A candle's range, in percent of the first price. Zero takes the average range of the chart's last 20 bars."
-msgstr "कैंडल की रेंज, पहली कीमत के प्रतिशत में। शून्य रखने पर चार्ट के पिछले 20 बार की औसत रेंज ली जाती है।"
-
 #: src/ui/tradingview/words.rs
 msgid "A chart type DegenView doesn’t draw: your usual one is used"
 msgstr "ऐसा चार्ट प्रकार जिसे DegenView नहीं बनाता: आपका सामान्य प्रकार इस्तेमाल होगा"
+
+#: src/pine_studio/optimizer.rs
+msgid "A combination with fewer trades is never called the best."
+msgstr "कम ट्रेड वाले संयोजन को कभी सर्वश्रेष्ठ नहीं कहा जाता।"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "A copy kept in the drawing: later changes to the chart do not move it."
@@ -332,10 +340,6 @@ msgstr "सिर्फ़ एक ड्रॉइंग: यह कभी ऑर
 #: src/ui/chart/settings/canvas.rs
 msgid "A faint market name behind the candles. Off."
 msgstr "कैंडल के पीछे मार्केट का हल्का नाम। बंद।"
-
-#: src/ui/setup/words.rs
-msgid "A few free keys unlock more markets and features. Every step is optional."
-msgstr "कुछ मुफ़्त कुंजियों से और मार्केट व सुविधाएँ मिलती हैं। हर चरण वैकल्पिक है।"
 
 #: src/ui/tradingview/words.rs
 msgid "A formula, not a single market"
@@ -550,10 +554,6 @@ msgstr "API कुंजी का नाम"
 msgid "API key saved"
 msgstr "API कुंजी सहेजी गई है"
 
-#: src/ui/setup/words.rs
-msgid "API keys are never synced"
-msgstr "API कुंजियाँ कभी सिंक नहीं होतीं"
-
 #: src/ui/webhook/editor.rs
 msgid "API token or key"
 msgstr "API टोकन या कुंजी"
@@ -573,10 +573,6 @@ msgstr "परिचय"
 #: src/ui/settings/brokers.rs
 msgid "About this key"
 msgstr "इस कुंजी के बारे में"
-
-#: src/ui/setup/welcome_page.rs
-msgid "About two minutes"
-msgstr "लगभग दो मिनट"
 
 #: src/pine_studio/profiler/marks.rs
 msgid "About {statement} per statement and {call} per function call, mostly inside the line measured; estimated, not subtracted"
@@ -759,14 +755,6 @@ msgstr "कहाँ भेजना है यह चुनने के लि
 msgid "Add alert at this price"
 msgstr "इस कीमत पर अलर्ट जोड़ें"
 
-#: src/model/chart/context/mod.rs
-msgid "Add alert on {symbol} at {price}…"
-msgstr "{symbol} पर {price} का अलर्ट जोड़ें…"
-
-#: src/model/chart/context/mod.rs
-msgid "Add alert on {symbol}…"
-msgstr "{symbol} पर अलर्ट जोड़ें…"
-
 #: src/ui/settings/brokers.rs
 msgid "Add an API key to trade"
 msgstr "ट्रेड करने के लिए API कुंजी जोड़ें"
@@ -861,10 +849,6 @@ msgstr "सिंबल जोड़ें…"
 #: src/ui/drawing/layer/text_edit.rs
 msgid "Add text"
 msgstr "टेक्स्ट जोड़ें"
-
-#: src/ui/drawing/properties/text.rs
-msgid "Add text to this drawing"
-msgstr "इस ड्रॉइंग में टेक्स्ट जोड़ें"
 
 #: src/service/snapshot/providers/self_hosted.rs
 msgid "Add the address of your snapshot host in Settings ▸ Snapshots to share."
@@ -969,6 +953,10 @@ msgid "Add your email under Settings ▸ SEC EDGAR to load earnings and filings.
 msgstr "आय रिपोर्ट और फ़ाइलिंग लोड करने के लिए सेटिंग ▸ SEC EDGAR में अपना ईमेल जोड़ें।"
 
 #: src/ui/chart/symbol_picker/notice.rs
+msgid "Add your free Alpaca API keys to search and chart US stocks."
+msgstr "अमेरिकी स्टॉक खोजने और चार्ट करने के लिए अपनी मुफ़्त Alpaca API कुंजियाँ जोड़ें।"
+
+#: src/ui/chart/symbol_picker/notice.rs
 msgid "Add your free Tiingo API key to search and chart forex, metals and index CFDs."
 msgstr "फ़ॉरेक्स, मेटल और इंडेक्स CFD खोजने और उनके चार्ट देखने के लिए अपनी मुफ़्त Tiingo API कुंजी जोड़ें।"
 
@@ -1043,6 +1031,14 @@ msgstr "ऊपर क्लोज़ होने पर कैंडल का 
 #: src/ui/portfolio/transactions.rs
 msgid "Adjustment"
 msgstr "समायोजन"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Adverse ticks on market and stop fills."
+msgstr "मार्केट और स्टॉप फ़िल पर प्रतिकूल टिक।"
+
+#: src/pine_studio/drawer/history_compare.rs
+msgid "After"
+msgstr "बाद"
 
 #: src/pine_studio/editor/gutter/changes.rs
 msgid "After line {line}: {count} line deleted since last save"
@@ -1145,10 +1141,6 @@ msgstr "इस Webhook का इस्तेमाल करने वाले
 msgid "Alerts unavailable: {error}"
 msgstr "अलर्ट उपलब्ध नहीं: {error}"
 
-#: src/ui/drawing/properties/text.rs
-msgid "Alignment"
-msgstr "अलाइनमेंट"
-
 #: src/ui/alert/center.rs src/ui/broker/panel.rs
 #: src/ui/chart/symbol_picker/search.rs src/ui/tradingview/choose/symbols.rs
 msgid "All"
@@ -1182,10 +1174,6 @@ msgstr "सभी इंडिकेटर"
 #: src/ui/mcp/activity.rs
 msgid "All outcomes"
 msgstr "सभी परिणाम"
-
-#: src/ui/drawing/properties/visibility.rs
-msgid "All timeframes"
-msgstr "सभी टाइमफ़्रेम"
 
 #: src/ui/chart/symbol_picker/tabs.rs
 msgid "All venues"
@@ -1340,10 +1328,6 @@ msgstr "Alpaca सेट अप नहीं है"
 #: src/ui/fundamentals/summary/mod.rs
 msgid "Alpaca lists no dividend for this security."
 msgstr "Alpaca में इस सिक्योरिटी का कोई डिविडेंड दर्ज नहीं है।"
-
-#: src/ui/settings/api_keys.rs
-msgid "Alpaca only shows the secret once."
-msgstr "Alpaca सीक्रेट सिर्फ़ एक बार दिखाता है।"
 
 #: src/service/provider_message.rs
 msgid "Alpaca refused your API key. Check it in Settings"
@@ -1613,6 +1597,14 @@ msgstr "हर मार्केट पर लागू। 1× का मतल
 msgid "Apply"
 msgstr "लागू करें"
 
+#: src/pine_studio/drawer/history_compare.rs
+msgid "Apply After inputs"
+msgstr "After इनपुट लागू करें"
+
+#: src/pine_studio/drawer/history_compare.rs
+msgid "Apply Before inputs"
+msgstr "Before इनपुट लागू करें"
+
 #: src/model/mcp/operation.rs
 msgid "Apply a script to a chart"
 msgstr "चार्ट पर स्क्रिप्ट लागू करें"
@@ -1656,6 +1648,11 @@ msgstr "मौजूदा सेटिंग सभी चार्ट पर �
 #: src/ui/drawing/properties/templates.rs
 msgid "Apply template {name}"
 msgstr "टेम्पलेट {name} लागू करें"
+
+#: src/pine_studio/drawer/history.rs
+#: src/pine_studio/drawer/optimizer_results.rs
+msgid "Apply these inputs"
+msgstr "ये इनपुट लागू करें"
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Apply to All Charts"
@@ -1802,6 +1799,11 @@ msgstr "आस्क {price}"
 msgid "Ask {size} ({worth})"
 msgstr "आस्क {size} ({worth})"
 
+#: src/ui/tradingview/welcome/mod.rs
+msgid ""
+"Asked only once. Later, choose Import from TradingView in the layout menu."
+msgstr "यह केवल एक बार पूछा जाता है। बाद में लेआउट मेनू में TradingView से आयात चुनें।"
+
 #: src/ui/broker/panel.rs
 msgid "Asking the broker to cancel…"
 msgstr "ब्रोकर से रद्द करने को कहा जा रहा है…"
@@ -1861,6 +1863,10 @@ msgstr[1] "शुरुआत में: पिछली बार सहेज�
 #: src/model/drawings/style.rs
 msgid "Atom"
 msgstr "परमाणु"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Attach image"
+msgstr "छवि जोड़ें"
 
 #: src/ui/settings/mcp/security.rs
 msgid "Authentication"
@@ -1940,9 +1946,21 @@ msgstr "मार्केट के बार का औसत, सबसे �
 msgid "Avg Cost"
 msgstr "औसत लागत"
 
+#: src/pine_studio/drawer/performance.rs
+msgid "Avg bars in trade"
+msgstr "ट्रेड में औसत बार"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Avg losing trade"
+msgstr "औसत घाटे का ट्रेड"
+
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Avg trade"
 msgstr "औसत ट्रेड"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Avg winning trade"
+msgstr "औसत मुनाफ़े का ट्रेड"
 
 #: src/ui/watchlist/sidebar/detail.rs
 msgid "Avg. volume (30D)"
@@ -1985,6 +2003,14 @@ msgstr "शुरुआत पर लौटें"
 #: src/ui/drawing/properties/templates.rs
 msgid "Back to the default style"
 msgstr "डिफ़ॉल्ट स्टाइल पर वापस"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Back to the object tree"
+msgstr "ऑब्जेक्ट ट्री पर वापस"
+
+#: src/pine_studio/inputs.rs
+msgid "Back to the panel"
+msgstr "पैनल पर वापस"
 
 #: src/ui/settings/pine_studio/theme_editor/mod.rs
 msgid "Back to the themes"
@@ -2047,10 +2073,6 @@ msgstr "बैलेंस"
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Band color"
 msgstr "बैंड का रंग"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Band {number}"
-msgstr "बैंड {number}"
 
 #: src/model/chart/context/mod.rs src/ui/chart/settings/status_line.rs
 msgid "Bar change values"
@@ -2142,6 +2164,10 @@ msgstr "मंदी"
 #: src/ui/chart/card/values_tooltip.rs
 msgid "Bearish flip"
 msgstr "बेयरिश फ़्लिप"
+
+#: src/pine_studio/drawer/history_compare.rs
+msgid "Before"
+msgstr "पहले"
 
 #: src/ui/fundamentals/event_popover.rs
 msgid "Before market open"
@@ -2263,14 +2289,6 @@ msgstr "बॉर्डर"
 msgid "Border color"
 msgstr "बॉर्डर का रंग"
 
-#: src/ui/drawing/properties/style.rs
-msgid "Border style"
-msgstr "बॉर्डर स्टाइल"
-
-#: src/ui/drawing/properties/style.rs
-msgid "Border thickness"
-msgstr "बॉर्डर की मोटाई"
-
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Borders"
 msgstr "बॉर्डर"
@@ -2359,10 +2377,6 @@ msgstr "पिछले दिन का लो टूटता है"
 #: src/ui/chart/settings/compare.rs src/ui/drawing/layer/menu.rs
 msgid "Bring forward"
 msgstr "आगे लाएँ"
-
-#: src/ui/setup/words.rs
-msgid "Bring layouts, drawings, watchlists and scripts over"
-msgstr "लेआउट, ड्रॉइंग, वॉचलिस्ट और स्क्रिप्ट ले आएँ"
 
 #: src/ui/chart/settings/scripts/rows.rs
 msgid "Bring to Front"
@@ -2486,6 +2500,10 @@ msgstr "BTC खरीद"
 #: src/ui/portfolio/empty.rs
 msgid "Buy an asset, or import a ledger."
 msgstr "कोई एसेट खरीदें, या लेजर इंपोर्ट करें।"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Buy and hold"
+msgstr "ख़रीदें और रखें"
 
 #: src/ui/settings/about.rs
 msgid "Buy me a coffee. It keeps development going"
@@ -2770,13 +2788,13 @@ msgstr "कैंडल"
 msgid "Canvas"
 msgstr "कैनवस"
 
+#: src/pine_studio/drawer/properties.rs
+msgid "Capital"
+msgstr "पूँजी"
+
 #: src/ui/fundamentals/labels.rs
 msgid "Capital expenditures"
 msgstr "पूँजीगत व्यय"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Caps the size at the account times this over the entry price."
-msgstr "साइज़ की सीमा: खाता × यह मान ÷ एंट्री कीमत।"
 
 #: src/model/editor_theme/roles.rs
 msgid "Caret"
@@ -2810,6 +2828,14 @@ msgstr "निवेश गतिविधियों से नकद"
 msgid "Cash from operating activities"
 msgstr "परिचालन गतिविधियों से नकद"
 
+#: src/pine_studio/drawer/properties.rs
+msgid "Cash per contract"
+msgstr "प्रति कॉन्ट्रैक्ट नकद"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Cash per order"
+msgstr "प्रति ऑर्डर नकद"
+
 #: src/ui/chart/symbol_picker/detail/mod.rs
 msgid "Category"
 msgstr "श्रेणी"
@@ -2833,6 +2859,10 @@ msgstr "चाइकिन मनी फ़्लो"
 #: src/pine_studio/drawer/simulation.rs
 msgid "Chance of a loss"
 msgstr "घाटे की संभावना"
+
+#: src/pine_studio/drawer/history_compare.rs
+msgid "Change"
+msgstr "बदलाव"
 
 #: src/model/watchlist/mod.rs
 msgid "Change %"
@@ -2861,10 +2891,6 @@ msgstr "वॉचलिस्ट बदलें"
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Change any color it paints, with the editor beside you."
 msgstr "एडिटर को सामने रखकर उसका कोई भी रंग बदलें।"
-
-#: src/ui/setup/welcome_page.rs
-msgid "Change anything later in Settings"
-msgstr "बाद में सेटिंग में कुछ भी बदलें"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Change in ticks"
@@ -2958,10 +2984,6 @@ msgstr "बदलाव तुरंत लागू होते हैं।"
 msgid "Changes are turned off so nothing is overwritten. Restart DegenView to try again."
 msgstr "कुछ भी ओवरराइट न हो, इसलिए बदलाव बंद कर दिए गए हैं। दोबारा कोशिश करने के लिए DegenView रीस्टार्ट करें।"
 
-#: src/ui/drawing/properties/mod.rs
-msgid "Changes show on the chart; OK keeps them"
-msgstr "बदलाव चार्ट पर दिखते हैं; “ठीक” से वे बने रहते हैं"
-
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Changes you make (e.g. symbol) will be synced to other linked tabs with the same link color."
 msgstr "आपके किए बदलाव (जैसे सिंबल) उसी लिंक रंग वाले दूसरे लिंक किए टैब में सिंक होंगे।"
@@ -2979,10 +3001,6 @@ msgstr[1] "{areas} में बदलाव करता है · {count} औ�
 #: src/ui/kit/matching.rs
 msgid "Change…"
 msgstr "बदलें…"
-
-#: src/ui/workspace/link_charts.rs
-msgid "Changing the market of one chart changes the others."
-msgstr "एक चार्ट का मार्केट बदलने पर बाकी भी बदल जाते हैं।"
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Channel width"
@@ -3003,10 +3021,6 @@ msgstr "चार्ट की बुनियादी स्टाइल"
 #: src/ui/chart/symbol_picker/predictions/rows.rs
 msgid "Chart every choice together"
 msgstr "सभी विकल्पों का एक साथ चार्ट बनाएँ"
-
-#: src/ui/workspace/toolbar.rs
-msgid "Chart grid"
-msgstr "चार्ट ग्रिड"
 
 #: src/ui/alert/script_list.rs
 msgid "Chart not open"
@@ -3231,10 +3245,6 @@ msgstr "वह एसेट चुनें जिसके लिए यह ल
 #: src/pine_studio/bar.rs
 msgid "Choose the market to test on"
 msgstr "टेस्ट के लिए मार्केट चुनें"
-
-#: src/pine_studio/ai/panel.rs
-msgid "Choose the model"
-msgstr "मॉडल चुनें"
 
 #: src/workspace/watchlist.rs
 msgid "Choose watchlist symbols"
@@ -3498,10 +3508,6 @@ msgstr "पेपर पोज़िशन क्लोज़ करें"
 msgid "Close paper short position, {size}"
 msgstr "पेपर शॉर्ट पोज़िशन बंद करें, {size}"
 
-#: src/model/chart/context/mod.rs
-msgid "Close position"
-msgstr "पोज़िशन बंद करें"
-
 #: src/ui/chart/session_stats_view/mod.rs
 msgid "Close session statistics"
 msgstr "सेशन आँकड़े बंद करें"
@@ -3574,9 +3580,9 @@ msgstr "क्लोवर"
 msgid "Code block: lines {first}–{last}"
 msgstr "कोड ब्लॉक: लाइनें {first}–{last}"
 
-#: src/trading/paper/backend.rs
-msgid "CoinMarketCap charts have no tradable price, so paper trading skips them."
-msgstr "CoinMarketCap चार्ट की कोई ट्रेड करने योग्य कीमत नहीं होती, इसलिए पेपर ट्रेडिंग उन्हें छोड़ देती है।"
+#: src/model/labels.rs
+msgid "CoinMarketCap website data (unofficial)"
+msgstr "CoinMarketCap वेबसाइट डेटा (अनौपचारिक)"
 
 #: src/ui/settings/api_keys.rs
 msgid "CoinMarketCap works without an API key. Adding one gives DegenView higher API rate limits."
@@ -3585,10 +3591,6 @@ msgstr "CoinMarketCap बिना API कुंजी के काम कर�
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Collapse Section"
 msgstr "सेक्शन समेटें"
-
-#: src/ui/window/update_sheet/mod.rs
-msgid "Collapse all"
-msgstr "सभी समेटें"
 
 #: src/ui/chart/object_tree/mod.rs
 msgid "Collapse group"
@@ -3668,6 +3670,14 @@ msgstr "टिप्पणियाँ"
 msgid "Commission"
 msgstr "कमीशन"
 
+#: src/pine_studio/drawer/performance.rs
+msgid "Commission paid"
+msgstr "चुकाया गया कमीशन"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Commission type"
+msgstr "कमीशन का प्रकार"
+
 #: src/trading/broker/backend.rs
 msgid "Committed to open orders"
 msgstr "खुले ऑर्डर में लगी राशि"
@@ -3691,14 +3701,6 @@ msgstr "संक्षिप्त आँकड़े"
 #: src/ui/fundamentals/summary/mod.rs
 msgid "Company filings come from the SEC, which asks for your email address first."
 msgstr "कंपनी की फ़ाइलिंग SEC से आती हैं, जो पहले आपका ईमेल पता माँगता है।"
-
-#: src/ui/setup/words.rs
-msgid "Company filings in the Financials window"
-msgstr "वित्तीय आँकड़े विंडो में कंपनी फ़ाइलिंग"
-
-#: src/ui/setup/words.rs
-msgid "Company search by name, dividends and splits"
-msgstr "नाम से कंपनी खोज, डिविडेंड और स्प्लिट"
 
 #: src/ui/chart/settings/compare.rs src/ui/chart/settings/mod.rs
 #: src/ui/chart/symbol_picker/detail/action.rs
@@ -3903,6 +3905,10 @@ msgstr "चार्ट के बाएँ किनारे तक जार�
 msgid "Continue to the right edge of the chart."
 msgstr "चार्ट के दाएँ किनारे तक जारी रखें।"
 
+#: src/pine_studio/drawer/properties.rs
+msgid "Contracts"
+msgstr "कॉन्ट्रैक्ट"
+
 #: src/model/editor_theme/roles.rs
 msgid "Control flow"
 msgstr "कंट्रोल फ़्लो"
@@ -4024,8 +4030,8 @@ msgid "Copy as Text"
 msgstr "टेक्स्ट के रूप में कॉपी करें"
 
 #: src/ui/settings/api_keys.rs
-msgid "Copy both values here."
-msgstr "दोनों मान यहाँ कॉपी करें।"
+msgid "Copy both values here. Alpaca only shows the secret once."
+msgstr "दोनों मान यहाँ कॉपी करें। Alpaca गुप्त कुंजी सिर्फ़ एक बार दिखाता है।"
 
 #: src/ui/settings/about.rs
 msgid "Copy build info"
@@ -4058,14 +4064,6 @@ msgstr "लिंक कॉपी करें"
 msgid "Copy message"
 msgstr "संदेश कॉपी करें"
 
-#: src/model/chart/context/mod.rs
-msgid "Copy price"
-msgstr "कीमत कॉपी करें"
-
-#: src/model/chart/context/mod.rs
-msgid "Copy price {price}"
-msgstr "कीमत {price} कॉपी करें"
-
 #: src/pine_studio/drawer/mod.rs
 msgid "Copy problem"
 msgstr "समस्या कॉपी करें"
@@ -4079,12 +4077,8 @@ msgid "Copy style"
 msgstr "स्टाइल कॉपी करें"
 
 #: src/ui/settings/api_keys.rs
-msgid "Copy the API key from the developer dashboard."
-msgstr "डेवलपर डैशबोर्ड से API कुंजी कॉपी करें।"
-
-#: src/ui/settings/api_keys.rs
-msgid "Copy the account ID and the token here."
-msgstr "खाता ID और टोकन यहाँ कॉपी करें।"
+msgid "Copy the account ID and the token here. Oanda only shows the token once."
+msgstr "खाता ID और टोकन यहाँ कॉपी करें। Oanda टोकन सिर्फ़ एक बार दिखाता है।"
 
 #: src/ui/chart/session_stats_view/mod.rs
 msgid "Copy the answer"
@@ -4118,6 +4112,10 @@ msgstr "लागत आधार, मुनाफ़ा और शुल्क 
 #: src/ui/fundamentals/labels.rs
 msgid "Cost of goods sold"
 msgstr "बेचे गए माल की लागत"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Costs"
+msgstr "लागतें"
 
 #: src/host/sync/mod.rs
 msgid "Could not act on that choice: {error}"
@@ -4465,10 +4463,6 @@ msgstr "अपनी पहली स्क्रिप्ट बनाएँ"
 msgid "Create a free Alpaca account."
 msgstr "मुफ़्त Alpaca खाता बनाएँ।"
 
-#: src/ui/settings/api_keys.rs
-msgid "Create a free account at tiingo.com."
-msgstr "tiingo.com पर मुफ़्त खाता बनाएँ।"
-
 #: src/ui/chart/object_tree/mod.rs
 msgid "Create a group of drawings"
 msgstr "ड्रॉइंग का समूह बनाएँ"
@@ -4585,6 +4579,14 @@ msgstr "ऊपर पार करे"
 msgid "Crosses below"
 msgstr "नीचे पार करे"
 
+#: src/ui/alert/center.rs
+msgid "Crosses line down"
+msgstr "रेखा को नीचे की ओर काटता है"
+
+#: src/ui/alert/center.rs
+msgid "Crosses line up"
+msgstr "रेखा को ऊपर की ओर काटता है"
+
 #: src/model/drawings/tool.rs src/ui/chart/settings/canvas.rs
 msgid "Crosshair"
 msgstr "क्रॉसहेयर"
@@ -4609,6 +4611,23 @@ msgstr "वॉचलिस्ट में जोड़े गए क्रि�
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Crypto exchanges"
 msgstr "क्रिप्टो एक्सचेंज"
+
+#: src/ui/chart/symbol_picker/mod.rs
+msgid "Crypto market cap"
+msgstr "क्रिप्टो मार्केट कैप"
+
+#: src/model/watchlist/text.rs
+msgid ""
+"Crypto market caps are written TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D or USDT.D"
+msgstr "क्रिप्टो मार्केट कैप TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D या USDT.D लिखे जाते हैं"
+
+#: src/ui/tradingview/choose/symbols.rs
+msgid ""
+"Crypto market caps count the same 125 coins as TradingView, from "
+"CoinMarketCap’s data. Recent values agree closely and older ones can differ "
+"by a few percent, so levels, and drawings placed on them, can land a little "
+"differently."
+msgstr "क्रिप्टो मार्केट कैप में CoinMarketCap के डेटा से वही 125 कॉइन गिने जाते हैं जो TradingView में हैं। हाल के मान लगभग मिलते हैं और पुराने मान कुछ प्रतिशत अलग हो सकते हैं, इसलिए स्तर और उन पर बनाई गई ड्रॉइंग थोड़ी अलग जगह पड़ सकती हैं।"
 
 #: src/ui/chart/symbol_picker/dashboards.rs
 msgid "Crypto sentiment"
@@ -4749,6 +4768,10 @@ msgstr "ड्रॉइंग"
 msgid "Daily candles"
 msgstr "दैनिक कैंडल"
 
+#: src/ui/settings/appearance.rs
+msgid "Daily change"
+msgstr "दैनिक बदलाव"
+
 #: src/ui/theme/mod.rs
 msgid "Dark"
 msgstr "डार्क"
@@ -4858,6 +4881,10 @@ msgstr "डिफ़ॉल्ट"
 msgid "Default text"
 msgstr "डिफ़ॉल्ट टेक्स्ट"
 
+#: src/ui/pine/settings_popover.rs
+msgid "Defaults"
+msgstr "डिफ़ॉल्ट"
+
 #: src/native_bridge.rs
 msgid "DegenView Documentation"
 msgstr "DegenView दस्तावेज़"
@@ -4877,6 +4904,10 @@ msgstr "DegenView को कैश के लिए कोई फ़ोल्ड
 #: src/app/window.rs
 msgid "DegenView couldn’t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
 msgstr "DegenView यह नहीं सहेज सका कि कौन-से टैब खुले हैं, इसलिए हो सकता है कि रीस्टार्ट के बाद वे दोबारा न खुलें। वह बैकग्राउंड में कोशिश करता रहेगा।"
+
+#: src/ui/tradingview/welcome/mod.rs
+msgid "DegenView found it on this computer. You choose what comes over."
+msgstr "DegenView को यह इस कंप्यूटर पर मिला। क्या लाना है, यह आप चुनते हैं।"
 
 #: src/service/update/install/mod.rs
 msgid "DegenView is missing from {target} and the previous version is in {old}. Move it back, then try the update again."
@@ -4901,14 +4932,6 @@ msgstr "DegenView का निशान"
 #: src/native_bridge.rs
 msgid "DegenView on GitHub"
 msgstr "GitHub पर DegenView"
-
-#: src/ui/setup/words.rs
-msgid "DegenView reads TradingView’s data only when you choose to import."
-msgstr "DegenView TradingView का डेटा तभी पढ़ता है, जब आप इंपोर्ट करना चुनते हैं।"
-
-#: src/ui/settings/sec_edgar.rs
-msgid "DegenView sends this to sec.gov with each request, and nowhere else."
-msgstr "DegenView इसे हर अनुरोध के साथ sec.gov को भेजता है, और कहीं नहीं।"
 
 #: src/model/webhook/policy.rs
 msgid "DegenView sets this header itself."
@@ -5182,10 +5205,6 @@ msgstr "घटते क्रम में"
 #: src/pine_studio/ai/panel.rs
 msgid "Describe a change"
 msgstr "बदलाव बताएँ"
-
-#: src/ui/settings/window.rs
-msgid "Describe a change and an AI model edits your Pine script, using your own API key."
-msgstr "बदलाव बताएँ और AI मॉडल आपकी अपनी API कुंजी से आपकी Pine स्क्रिप्ट संपादित करेगा।"
 
 #: src/pine_studio/ai/panel.rs
 msgid "Describe a change to {script}."
@@ -5555,10 +5574,6 @@ msgstr "ड्रॉअर टैब"
 msgid "Drawing"
 msgstr "ड्रॉइंग"
 
-#: src/ui/drawing/properties/mod.rs
-msgid "Drawing properties"
-msgstr "ड्रॉइंग के गुण"
-
 #: src/ui/snapshot_studio/window/preview.rs
 msgid "Drawing the image…"
 msgstr "इमेज बन रही है…"
@@ -5647,10 +5662,6 @@ msgstr "लाइन की नक़ल ऊपर बनाएँ"
 msgid "Duplicate Transaction"
 msgstr "लेन-देन की नक़ल बनाएँ"
 
-#: src/model/chart/context/mod.rs
-msgid "Duplicate chart"
-msgstr "चार्ट की नक़ल बनाएँ"
-
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Duplicate template"
 msgstr "टेम्पलेट की नक़ल बनाएँ"
@@ -5723,10 +5734,6 @@ msgstr "हर पेयर की आधे घंटे की कैंडल
 msgid "Each position is closed at market."
 msgstr "हर पोज़िशन मार्केट पर बंद की जाती है।"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Each row's height, in steps of the chart's last printed price place."
-msgstr "हर पंक्ति की ऊँचाई, चार्ट की कीमत के आखिरी दिखाए गए अंक के स्टेप में।"
-
 #: src/pine_studio/profiler/marks.rs
 msgid "Each run is shorter than the clock can tell apart ({resolution}), so its share is an estimate."
 msgstr "हर रन इतना छोटा है कि क्लॉक उसे अलग से नहीं माप सकती ({resolution}), इसलिए उसका हिस्सा अनुमानित है।"
@@ -5738,6 +5745,12 @@ msgstr "हर स्क्रिप्ट की असिस्टेंट �
 #: src/platform.rs
 msgid "Each script's conversation with the assistant is kept on this computer so it is there after a restart. It is never synced."
 msgstr "हर स्क्रिप्ट की असिस्टेंट से हुई बातचीत इस कंप्यूटर पर रखी जाती है ताकि रीस्टार्ट के बाद भी मिले। वह कभी सिंक नहीं होती।"
+
+#: src/pine_studio/drawer/history.rs
+msgid ""
+"Each strategy result you stop at is kept here, to compare before and after a "
+"change."
+msgstr "आप जिस भी रणनीति परिणाम पर रुकते हैं, वह यहाँ रखा जाता है, ताकि बदलाव से पहले और बाद की तुलना हो सके।"
 
 #: src/pine_studio/drawer/trades.rs
 msgid "Each trade is listed here once the strategy closes it."
@@ -5757,16 +5770,10 @@ msgid "Earnings and financials"
 msgstr "आय और वित्तीय आँकड़े"
 
 #: src/ui/settings/sec_edgar.rs
-msgid "Earnings dates and company filings come from the SEC's public EDGAR system. No account or key is needed, and the SEC doesn't check the address, so a made-up one works too."
-msgstr "अर्निंग की तारीखें और कंपनी फ़ाइलिंग SEC के सार्वजनिक EDGAR सिस्टम से आती हैं। किसी खाते या कुंजी की ज़रूरत नहीं, और SEC पते की जाँच नहीं करता, इसलिए मनगढ़ंत पता भी चलता है।"
-
-#: src/ui/setup/words.rs
-msgid "Earnings dates and filings"
-msgstr "अर्निंग की तारीखें और फ़ाइलिंग"
-
-#: src/ui/setup/words.rs
-msgid "Earnings dates for US stocks, marked on the chart"
-msgstr "अमेरिकी स्टॉक की अर्निंग तारीखें, चार्ट पर चिह्नित"
+msgid ""
+"Earnings dates and company filings come from the SEC's public EDGAR system. No"
+" account or key is needed."
+msgstr "कमाई की तारीख़ें और कंपनी फ़ाइलिंग SEC की सार्वजनिक EDGAR प्रणाली से आती हैं। किसी खाते या कुंजी की ज़रूरत नहीं।"
 
 #: src/ui/fundamentals/labels.rs
 msgid "Earnings yield"
@@ -6271,10 +6278,6 @@ msgstr "लाइन में // के बाद का सब कुछ।"
 msgid "Everything held except {currency}, at the latest prices"
 msgstr "{currency} को छोड़कर सारी होल्डिंग, ताज़ा कीमतों पर"
 
-#: src/ui/setup/finish_page.rs
-msgid "Everything is ready."
-msgstr "सब कुछ तैयार है।"
-
 #: src/ui/fundamentals/event_popover.rs
 #: src/ui/fundamentals/financials/dividends.rs
 #: src/ui/fundamentals/financials/overview.rs
@@ -6316,10 +6319,6 @@ msgstr "फ़ुल स्क्रीन से बाहर निकले�
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Expand Section"
 msgstr "सेक्शन फैलाएँ"
-
-#: src/ui/window/update_sheet/mod.rs
-msgid "Expand all"
-msgstr "सभी फैलाएँ"
 
 #: src/ui/chart/object_tree/mod.rs
 msgid "Expand group"
@@ -6419,10 +6418,6 @@ msgstr "विस्तार"
 msgid "Extend left"
 msgstr "बाईं ओर बढ़ाएँ"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Extend point of control"
-msgstr "पॉइंट ऑफ़ कंट्रोल आगे बढ़ाएँ"
-
 #: src/ui/drawing/properties/style.rs
 msgid "Extend right"
 msgstr "दाईं ओर बढ़ाएँ"
@@ -6497,10 +6492,6 @@ msgstr "पसंदीदा का नाम बदला जा सकता 
 #: src/ui/chart/cmc_gauge.rs
 msgid "Fear"
 msgstr "डर"
-
-#: src/ui/setup/words.rs
-msgid "Fear and Greed and Altcoin Season charts"
-msgstr "Fear and Greed और Altcoin Season चार्ट"
 
 #: src/ui/chart/picker_kit/suggestions.rs
 msgid "Fed decision"
@@ -6603,6 +6594,10 @@ msgstr "फ़िब वेज"
 msgid "Fibonacci"
 msgstr "फ़िबोनाची"
 
+#: src/pine_studio/drawer/history_compare.rs
+msgid "Figure"
+msgstr "आँकड़ा"
+
 #: src/pine_studio/drawer/figures.rs
 msgid "Figures"
 msgstr "आँकड़े"
@@ -6676,9 +6671,9 @@ msgstr "लोकल नेटवर्क पर इस Mac का पता �
 msgid "Fill in this computer's address on the local network"
 msgstr "लोकल नेटवर्क पर इस कंप्यूटर का पता भरें"
 
-#: src/ui/settings/window.rs
-msgid "Fill sound"
-msgstr "फ़िल की ध्वनि"
+#: src/pine_studio/drawer/properties.rs
+msgid "Fill orders using standard OHLC"
+msgstr "मानक OHLC से ऑर्डर फ़िल करें"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Fill the bands"
@@ -6803,14 +6798,6 @@ msgstr "खोजें…"
 #: src/ui/settings/graphics.rs
 msgid "Fine-tune how frames are queued. Most people can leave these alone."
 msgstr "फ़्रेम कतार में कैसे लगें, इसे बारीकी से सेट करें। ज़्यादातर लोगों को इन्हें बदलने की ज़रूरत नहीं।"
-
-#: src/platform.rs
-msgid "Finish the rest any time from Help ▸ Setup Assistant… or in Settings."
-msgstr "बाकी काम कभी भी सहायता ▸ सेटअप सहायक… से या सेटिंग में पूरा करें।"
-
-#: src/platform.rs
-msgid "Finish the rest any time from Settings ▸ About."
-msgstr "बाकी काम कभी भी सेटिंग ▸ परिचय से पूरा करें।"
 
 #: src/pine_studio/debug/panel/mod.rs
 msgid "Finished — the script ran to the end of the bars"
@@ -6981,29 +6968,9 @@ msgstr "सिर्फ़ ऐप खुला होने पर"
 msgid "Forex"
 msgstr "फ़ॉरेक्स"
 
-#: src/ui/setup/words.rs
-msgid "Forex history kept on this computer"
-msgstr "फ़ॉरेक्स इतिहास इस कंप्यूटर पर"
-
-#: src/ui/setup/words.rs
-msgid "Forex pairs, metals and index CFDs from Oanda"
-msgstr "Oanda से फ़ॉरेक्स पेयर, धातुएँ और इंडेक्स CFD"
-
-#: src/ui/setup/words.rs
-msgid "Forex pairs, metals and index CFDs, live and with history"
-msgstr "फ़ॉरेक्स पेयर, धातुएँ और इंडेक्स CFD, लाइव और इतिहास के साथ"
-
-#: src/ui/setup/words.rs
-msgid "Forex, metals and index CFDs"
-msgstr "फ़ॉरेक्स, धातुएँ और इंडेक्स CFD"
-
 #: src/ui/settings/snapshots.rs
 msgid "Forget"
 msgstr "भूल जाएँ"
-
-#: src/ui/drawing/properties/templates.rs
-msgid "Forget my default"
-msgstr "मेरा डिफ़ॉल्ट भूल जाएँ"
 
 #: src/ui/fundamentals/financials/filings.rs
 msgid "Form"
@@ -7012,14 +6979,6 @@ msgstr "फ़ॉर्म"
 #: src/ui/fundamentals/event_popover.rs
 msgid "Forward split"
 msgstr "फ़ॉरवर्ड स्प्लिट"
-
-#: src/ui/setup/words.rs
-msgid "Free Basic plan"
-msgstr "मुफ़्त Basic प्लान"
-
-#: src/ui/setup/words.rs
-msgid "Free account"
-msgstr "मुफ़्त खाता"
 
 #: src/ui/fundamentals/labels.rs
 msgid "Free cash flow"
@@ -7032,22 +6991,6 @@ msgstr "फ़्री कैश फ़्लो मार्जिन"
 #: src/ui/fundamentals/labels.rs
 msgid "Free cash flow yield"
 msgstr "फ़्री कैश फ़्लो यील्ड"
-
-#: src/ui/setup/words.rs
-msgid "Free plan"
-msgstr "मुफ़्त प्लान"
-
-#: src/ui/setup/words.rs
-msgid "Free practice account"
-msgstr "मुफ़्त प्रैक्टिस खाता"
-
-#: src/ui/setup/words.rs
-msgid "Free with your Apple Account"
-msgstr "आपके Apple खाते के साथ मुफ़्त"
-
-#: src/ui/setup/words.rs
-msgid "Free, no account"
-msgstr "मुफ़्त, बिना खाते के"
 
 #: src/ui/fundamentals/financials/dividends.rs
 msgid "Frequency"
@@ -7177,17 +7120,9 @@ msgstr "क्रेडेंशियल बनाएँ"
 msgid "Get API Key"
 msgstr "API कुंजी पाएँ"
 
-#: src/ui/setup/mod.rs
-msgid "Get Started"
-msgstr "शुरू करें"
-
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Get an ImgBB API key"
 msgstr "ImgBB API कुंजी पाएँ"
-
-#: src/ui/chart/symbol_picker/notice.rs
-msgid "Get deeper stock history with Alpaca"
-msgstr "Alpaca से स्टॉक का लंबा इतिहास पाएँ"
 
 #: src/ui/trade/order_sheet/mod.rs
 msgid "Getting ready"
@@ -7196,10 +7131,6 @@ msgstr "तैयारी हो रही है"
 #: src/ui/settings/api_keys.rs
 msgid "Getting your credentials"
 msgstr "अपने क्रेडेंशियल कैसे पाएँ"
-
-#: src/ui/settings/api_keys.rs
-msgid "Getting your key"
-msgstr "अपनी कुंजी कैसे पाएँ"
 
 #: src/ui/settings/api_keys.rs
 msgid "Getting your keys"
@@ -7290,9 +7221,17 @@ msgstr "ग्रिड"
 msgid "Grid color"
 msgstr "ग्रिड का रंग"
 
+#: src/pine_studio/optimizer.rs
+msgid "Grid tries every combination; random tries a sample of them."
+msgstr "ग्रिड हर संयोजन आज़माता है; रैंडम उनमें से कुछ नमूने आज़माता है।"
+
 #: src/ui/paper/tables.rs
 msgid "Gross"
 msgstr "सकल"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Gross loss"
+msgstr "कुल घाटा"
 
 #: src/ui/fundamentals/labels.rs
 msgid "Gross margin"
@@ -7386,6 +7325,10 @@ msgstr "हेडर, {count} सेट"
 msgid "Healthy"
 msgstr "सामान्य"
 
+#: src/pine_studio/drawer/optimizer_heatmap.rs
+msgid "Heatmap"
+msgstr "हीटमैप"
+
 #: src/ui/drawing/properties/content.rs src/ui/snapshot_studio/window/footer.rs
 #: src/ui/snapshot_studio/window/tests.rs
 msgid "Height"
@@ -7394,6 +7337,10 @@ msgstr "ऊँचाई"
 #: src/model/chart/kind.rs src/ui/chart/card/crosshair.rs src/ui/pine/report.rs
 msgid "Heikin Ashi"
 msgstr "Heikin Ashi"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Heikin Ashi charts: orders fill at the real market prices."
+msgstr "Heikin Ashi चार्ट: ऑर्डर असली बाज़ार भाव पर फ़िल होते हैं।"
 
 #: src/model/mcp/activity.rs
 msgid "Held"
@@ -7526,10 +7473,6 @@ msgstr "चार्ट पर ट्रेडिंग छिपाएँ"
 msgid "Hide {app}"
 msgstr "{app} छिपाएँ"
 
-#: src/ui/pine/style_view.rs
-msgid "Hide {output}"
-msgstr "{output} छिपाएँ"
-
 #: src/ui/kit/field.rs
 msgid "Hide {title}"
 msgstr "{title} छिपाएँ"
@@ -7562,10 +7505,6 @@ msgstr "हाई-लो बार"
 #: src/model/chart/kind.rs
 msgid "High/Low"
 msgstr "हाई/लो"
-
-#: src/ui/setup/words.rs
-msgid "Higher request limits with a free Basic plan key"
-msgstr "मुफ़्त Basic प्लान की कुंजी से ज़्यादा अनुरोध सीमा"
 
 #: src/model/drawings/tool.rs
 msgid "Highlighter"
@@ -7635,9 +7574,11 @@ msgstr "इतिहास लेन-देन की तारीखों औ�
 msgid "History is kept on this computer"
 msgstr "इतिहास इस कंप्यूटर पर रखा जाता है"
 
-#: src/ui/setup/words.rs
-msgid "History kept on this computer, within the free plan's limits"
-msgstr "इतिहास इस कंप्यूटर पर, मुफ़्त प्लान की सीमाओं के अंदर"
+#: src/pine_studio/drawer/properties.rs
+msgid ""
+"History loads back to this day (UTC), at most {max} bars. Empty loads the Bars"
+" count."
+msgstr "इतिहास इस दिन (UTC) तक लोड होता है, अधिकतम {max} बार। ख़ाली छोड़ने पर Bars की गिनती लोड होती है।"
 
 #: src/pine_studio/debug/panel/lists.rs
 msgid "Hit count"
@@ -7748,17 +7689,35 @@ msgstr "यह कैसे काम करता है"
 msgid "How long the arrow spans."
 msgstr "तीर कितने समय तक फैला है।"
 
+#: src/pine_studio/drawer/properties.rs
+msgid ""
+"How many bars of history to load and run on, at most {max}. A From date below "
+"loads back to that day instead."
+msgstr "इतिहास के कितने बार लोड करके चलाने हैं, अधिकतम {max}। नीचे की From तारीख़ हो तो इतिहास उस दिन तक लोड होता है।"
+
 #: src/ui/drawing/properties/style.rs
 msgid "How many bars the arrow spans."
 msgstr "तीर कितने बार तक फैला है।"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "How many entries in the same direction may be open at once."
+msgstr "एक ही दिशा में एक साथ कितनी एंट्री खुली रह सकती हैं।"
 
 #: src/ui/chart/settings/style.rs
 msgid "How many previous lines a close has to break to turn the trend."
 msgstr "ट्रेंड पलटने के लिए क्लोज़ को पिछली कितनी लाइनें तोड़नी होंगी।"
 
+#: src/pine_studio/optimizer.rs
+msgid "How many random combinations to try."
+msgstr "कितने रैंडम संयोजन आज़माने हैं।"
+
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "How many rows the range is cut into."
 msgstr "रेंज को कितनी पंक्तियों में बाँटा जाए।"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "How much each entry order buys or sells."
+msgstr "हर एंट्री ऑर्डर कितना ख़रीदता या बेचता है।"
 
 #: src/ui/snapshot_studio/window/footer.rs
 msgid "How much of the price axis the image shows. Drag the ruler left to zoom in, right to zoom out; double-click to reset."
@@ -7875,6 +7834,10 @@ msgstr "इमेज"
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Image hosting with your own API key"
 msgstr "आपकी अपनी API कुंजी से इमेज होस्टिंग"
+
+#: src/pine_studio/ai/panel.rs
+msgid "Image not found"
+msgstr "छवि नहीं मिली"
 
 #: src/ui/drawing/layer/draw.rs
 msgid "Image unavailable (waiting to sync)"
@@ -8036,6 +7999,10 @@ msgstr "उपयोग में"
 #: src/ui/settings/window.rs
 msgid "In-App Banners"
 msgstr "ऐप के अंदर बैनर"
+
+#: src/pine_studio/optimizer.rs
+msgid "In-sample %"
+msgstr "इन-सैंपल %"
 
 #: src/ui/snapshot_studio/window/tests.rs
 #: src/ui/snapshot_studio/window/toolbar.rs
@@ -8453,21 +8420,13 @@ msgstr "कुंजियाँ हटा दी गईं। स्टॉक �
 msgid "Keys saved"
 msgstr "कुंजियाँ सहेजी गई हैं"
 
-#: src/platform.rs
-msgid "Keys stay in Windows Credential Manager"
-msgstr "कुंजियाँ Windows Credential Manager में रहती हैं"
-
-#: src/platform.rs
-msgid "Keys stay in secure storage"
-msgstr "कुंजियाँ सुरक्षित स्टोरेज में रहती हैं"
-
-#: src/platform.rs
-msgid "Keys stay in your Keychain"
-msgstr "कुंजियाँ आपके Keychain में रहती हैं"
-
 #: src/model/editor_theme/roles.rs
 msgid "Keywords"
 msgstr "कीवर्ड"
+
+#: src/model/watchlist/text.rs
+msgid "KuCoin markets are written BASE-QUOTE, like BTC-USDT"
+msgstr "KuCoin मार्केट BASE-QUOTE के रूप में लिखे जाते हैं, जैसे BTC-USDT"
 
 #: src/ui/trade/venue_pill.rs
 msgid "LIVE"
@@ -8522,6 +8481,14 @@ msgstr "बड़ी"
 #: src/model/chart/snapshot/studio.rs
 msgid "Larger labels, a title block and the DegenView mark"
 msgstr "बड़े लेबल, शीर्षक ब्लॉक और DegenView का निशान"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Largest losing trade"
+msgstr "सबसे बड़ा घाटे का ट्रेड"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Largest winning trade"
+msgstr "सबसे बड़ा मुनाफ़े का ट्रेड"
 
 #: src/ui/portfolio/holdings.rs
 msgid "Largest · {name} {share}"
@@ -8627,6 +8594,10 @@ msgstr "सबसे नया {when}"
 msgid "Layout"
 msgstr "लेआउट"
 
+#: src/ui/workspace/toolbar.rs
+msgid "Layout arrangement and sync"
+msgstr "लेआउट व्यवस्था और सिंक"
+
 #: src/ui/workspace/layout_prompts.rs
 msgid "Layout name"
 msgstr "लेआउट का नाम"
@@ -8648,10 +8619,6 @@ msgstr "लेआउट: {name}"
 #: src/ui/workspace/toolbar.rs
 msgid "Layouts"
 msgstr "लेआउट"
-
-#: src/ui/setup/words.rs
-msgid "Layouts and drawings"
-msgstr "लेआउट और ड्रॉइंग"
 
 #: src/ui/setup/words.rs src/ui/tradingview/mod.rs
 #: src/ui/tradingview/welcome/mod.rs
@@ -8994,6 +8961,22 @@ msgstr "टैब लिंक करें"
 msgid "Link charts"
 msgstr "चार्ट लिंक करें"
 
+#: src/ui/workspace/link_charts.rs
+msgid "Link charts: position"
+msgstr "चार्ट लिंक करें: स्थिति"
+
+#: src/ui/workspace/link_charts.rs
+msgid "Link charts: position and zoom"
+msgstr "चार्ट लिंक करें: स्थिति और ज़ूम"
+
+#: src/ui/workspace/link_charts.rs
+msgid "Link charts: separate timeframes"
+msgstr "चार्ट लिंक करें: अलग टाइमफ़्रेम"
+
+#: src/ui/workspace/link_charts.rs
+msgid "Link charts: zoom"
+msgstr "चार्ट लिंक करें: ज़ूम"
+
 #: src/ui/window/tab_bar/mod.rs
 msgid "Linked tab: {color} ({synced})"
 msgstr "लिंक किया टैब: {color} ({synced})"
@@ -9026,10 +9009,6 @@ msgstr "लाइव बार, सूचना देता है · {frequenc
 #: src/ui/portfolio/empty.rs src/ui/portfolio/tab/mod.rs
 msgid "Live market value"
 msgstr "लाइव मार्केट वैल्यू"
-
-#: src/ui/setup/words.rs
-msgid "Live quotes and candles for US stocks and ETFs from an official feed, with years of intraday history"
-msgstr "आधिकारिक फ़ीड से अमेरिकी स्टॉक और ETF के लाइव भाव और कैंडल, कई सालों के इंट्राडे इतिहास के साथ"
 
 #: src/ui/broker/panel.rs
 msgid "Live trading"
@@ -9245,10 +9224,6 @@ msgstr "लिक्विडेट हुए लॉन्ग"
 msgid "Longs {long} · shorts {short}"
 msgstr "लॉन्ग {long} · शॉर्ट {short}"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Look"
-msgstr "दिखावट"
-
 #: src/ui/settings/about.rs
 msgid "Look for a newer version"
 msgstr "नया वर्शन खोजें"
@@ -9280,6 +9255,10 @@ msgstr "लुकअप"
 #: src/model/editor_theme/typography.rs
 msgid "Loose"
 msgstr "खुला"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Losing trades"
+msgstr "घाटे के ट्रेड"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 #: src/ui/drawing/properties/tests.rs
@@ -9355,10 +9334,6 @@ msgstr "कॉपी बनाएँ…"
 msgid "Make a copy"
 msgstr "कॉपी बनाएँ"
 
-#: src/ui/drawing/properties/templates.rs
-msgid "Make this the default {tool}"
-msgstr "इसे डिफ़ॉल्ट {tool} बनाएँ"
-
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Make your own"
 msgstr "अपनी थीम बनाएँ"
@@ -9382,6 +9357,14 @@ msgstr "टेम्पलेट प्रबंधित करें"
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Manage Templates…"
 msgstr "टेम्पलेट प्रबंधित करें…"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Manage layout drawings"
+msgstr "लेआउट ड्रॉइंग प्रबंधित करें"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Manage old drawings"
+msgstr "पुरानी ड्रॉइंग प्रबंधित करें"
 
 #: src/model/chart/context/mod.rs
 msgid "Manage templates…"
@@ -9454,10 +9437,6 @@ msgstr "मार्केट खुला है"
 msgid "Market orders, changing an order and Cancel all always ask."
 msgstr "मार्केट ऑर्डर, ऑर्डर में बदलाव और “सभी रद्द करें” पर हमेशा पूछा जाता है।"
 
-#: src/ui/setup/words.rs
-msgid "Market sentiment charts"
-msgstr "मार्केट सेंटिमेंट चार्ट"
-
 #: src/ui/settings/window.rs
 msgid "Market sentiment charts, with optional higher API rate limits."
 msgstr "मार्केट सेंटिमेंट चार्ट, चाहें तो ज़्यादा API रेट लिमिट के साथ।"
@@ -9526,9 +9505,30 @@ msgstr "मिलान करें…"
 msgid "Max"
 msgstr "अधिकतम"
 
+#: src/pine_studio/drawer/history.rs
+#: src/pine_studio/drawer/optimizer_results.rs
+msgid "Max DD"
+msgstr "अधिकतम DD"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Max consecutive losses"
+msgstr "लगातार अधिकतम घाटे"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Max consecutive wins"
+msgstr "लगातार अधिकतम मुनाफ़े"
+
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Max drawdown"
 msgstr "अधिकतम ड्रॉडाउन"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Max run-up"
+msgstr "अधिकतम रन-अप"
+
+#: src/pine_studio/optimizer.rs
+msgid "Maximise"
+msgstr "बड़ा करें"
 
 #: src/ui/window/chrome.rs
 msgid "Maximize"
@@ -9627,10 +9627,6 @@ msgid "Middle line color"
 msgstr "बीच की लाइन का रंग"
 
 #: src/ui/drawing/properties/style.rs
-msgid "Middle line style"
-msgstr "बीच की लाइन का स्टाइल"
-
-#: src/ui/drawing/properties/style.rs
 msgid "Middle point"
 msgstr "मध्य पॉइंट"
 
@@ -9641,6 +9637,10 @@ msgstr "मिडलाइन औसत और आगे प्रोजेक�
 #: src/model/paper/ticket.rs
 msgid "Minimum is {minimum}."
 msgstr "न्यूनतम {minimum} है।"
+
+#: src/pine_studio/optimizer.rs
+msgid "Minimum trades"
+msgstr "न्यूनतम ट्रेड"
 
 #: src/ui/portfolio/transactions.rs
 msgid "Mining"
@@ -9705,6 +9705,11 @@ msgstr "बदली गई लाइनें {first}–{last}"
 #: src/model/indicators/catalog.rs
 msgid "Momentum"
 msgstr "मोमेंटम"
+
+#: src/ui/chart/settings/indicators.rs
+msgid ""
+"Momentum from 0–100 across the bottom, with guides at {low} and {high}."
+msgstr "नीचे 0 से 100 तक मोमेंटम, {low} और {high} पर गाइड के साथ।"
 
 #: src/model/pine/bundled/mod.rs
 msgid "Money Flow Index"
@@ -9809,10 +9814,6 @@ msgstr "टैब को विंडो में ले जाएँ"
 msgid "Move Up"
 msgstr "ऊपर ले जाएँ"
 
-#: src/ui/drawing/properties/fib_pages.rs
-msgid "Move down"
-msgstr "नीचे ले जाएँ"
-
 #: src/ui/workspace/favorites_bar.rs
 msgid "Move favorites toolbar"
 msgstr "पसंदीदा टूलबार खिसकाएँ"
@@ -9841,9 +9842,9 @@ msgstr "सीक्रेट में ले जाएँ"
 msgid "Move to Section"
 msgstr "सेक्शन में ले जाएँ"
 
-#: src/ui/drawing/properties/fib_pages.rs
-msgid "Move up"
-msgstr "ऊपर ले जाएँ"
+#: src/ui/chart/object_tree/mod.rs
+msgid "Move to group"
+msgstr "समूह में ले जाएँ"
 
 #: src/ui/chart/settings/canvas.rs
 msgid "Move, collapse, maximize and remove, on each script pane."
@@ -9897,10 +9898,6 @@ msgstr "मेरी स्क्रिप्ट"
 #: src/model/chart/context/mod.rs src/ui/chart/settings/templates/mod.rs
 msgid "My templates"
 msgstr "मेरे टेम्पलेट"
-
-#: src/ui/drawing/properties/templates.rs
-msgid "My {tool}"
-msgstr "मेरा टेम्पलेट: {tool}"
 
 #: src/ui/chart/object_tree/mod.rs src/ui/drawing/properties/content.rs
 #: src/ui/portfolio/sheets.rs src/ui/settings/pine_studio/mod.rs
@@ -9992,6 +9989,11 @@ msgstr "{min} बंद ट्रेड चाहिए, अब तक {have}"
 msgid "Net"
 msgstr "शुद्ध"
 
+#: src/pine_studio/drawer/history.rs
+#: src/pine_studio/run_history/compare.rs
+msgid "Net %"
+msgstr "नेट %"
+
 #: src/ui/fundamentals/labels.rs
 msgid "Net change in cash"
 msgstr "नकदी में शुद्ध बदलाव"
@@ -10027,6 +10029,10 @@ msgstr "शुद्ध प्राप्ति"
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Net profit"
 msgstr "शुद्ध मुनाफ़ा"
+
+#: src/pine_studio/optimizer.rs
+msgid "Net profit %"
+msgstr "नेट मुनाफ़ा %"
 
 #: src/pine_studio/drawer/figures.rs
 msgid "Net profit {net}, {ret}"
@@ -10129,9 +10135,9 @@ msgstr "नई ड्रॉइंग: ग्लोबल रूप से सि
 msgid "New drawings: sync in layout"
 msgstr "नई ड्रॉइंग: लेआउट में सिंक"
 
-#: src/ui/setup/progress.rs
-msgid "New in DegenView"
-msgstr "DegenView में नया"
+#: src/ui/chart/object_tree/mod.rs
+msgid "New group"
+msgstr "नया समूह"
 
 #: src/ui/trade/panel_header.rs
 msgid "New order"
@@ -10271,6 +10277,10 @@ msgstr "कोई सेक्शन नहीं"
 msgid "No Symbols"
 msgstr "कोई सिंबल नहीं"
 
+#: src/ui/tradingview/welcome/mod.rs
+msgid "No Thanks"
+msgstr "नहीं, धन्यवाद"
+
 #: src/ui/portfolio/asset_detail.rs src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transactions.rs
 msgid "No Transactions"
@@ -10323,10 +10333,6 @@ msgstr "कोई ब्रेकपॉइंट नहीं"
 #: src/pine_studio/debug/panel/lists.rs
 msgid "No call stack"
 msgstr "कोई कॉल स्टैक नहीं"
-
-#: src/ui/window/update_sheet/mod.rs
-msgid "No changes you would notice."
-msgstr "ऐसा कोई बदलाव नहीं जो आपको नज़र आए।"
 
 #: src/ui/chart/symbol_picker/detail/chart.rs
 msgid "No chart for this market"
@@ -10408,6 +10414,14 @@ msgstr "कोई शुल्क नहीं चुकाया गया"
 msgid "No figures to show"
 msgstr "दिखाने के लिए कोई आँकड़े नहीं"
 
+#: src/pine_studio/drawer/history_compare.rs
+msgid "No figures were kept for one of these runs"
+msgstr "इनमें से एक रन के लिए कोई आँकड़े नहीं रखे गए"
+
+#: src/pine_studio/drawer/history.rs
+msgid "No figures were kept for this run"
+msgstr "इस रन के लिए कोई आँकड़े नहीं रखे गए"
+
 #: src/ui/broker/panel.rs
 msgid "No fills yet"
 msgstr "अभी कोई फ़िल नहीं"
@@ -10435,6 +10449,10 @@ msgstr "“{query}” से कोई इंडिकेटर मेल नह
 #: src/ui/snapshot_studio/window/toolbar.rs
 msgid "No indicators on this chart"
 msgstr "इस चार्ट पर कोई इंडिकेटर नहीं"
+
+#: src/pine_studio/drawer/history.rs
+msgid "No inputs"
+msgstr "कोई इनपुट नहीं"
 
 #: src/ui/settings/pine_studio/font_picker/mod.rs
 msgid "No installed monospaced font matches."
@@ -10508,6 +10526,16 @@ msgstr "कोई भी संदेश स्तर, तारीख और �
 #: src/pine_studio/ai/panel.rs
 msgid "No model matches."
 msgstr "कोई मॉडल मेल नहीं खाता।"
+
+#: src/pine_studio/drawer/properties.rs
+msgid ""
+"No new entries before this day (UTC), and history loads back to it (at most "
+"the Bars maximum). Empty is no limit."
+msgstr "इस दिन (UTC) से पहले कोई नई एंट्री नहीं, और इतिहास उस दिन तक लोड होता है (अधिकतम Bars की सीमा तक)। ख़ाली का मतलब कोई सीमा नहीं।"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "No new entries from this day on (UTC). Empty is no limit."
+msgstr "इस दिन (UTC) से कोई नई एंट्री नहीं। ख़ाली का मतलब कोई सीमा नहीं।"
 
 #: src/ui/portfolio/asset_detail.rs
 msgid "No open position — the transactions below net to zero."
@@ -10609,6 +10637,10 @@ msgstr "कोई स्क्रिप्ट लागू नहीं"
 msgid "No script open"
 msgstr "कोई स्क्रिप्ट खुली नहीं"
 
+#: src/pine_studio/library/picker.rs
+msgid "No script's name or source contains that text."
+msgstr "किसी स्क्रिप्ट के नाम या स्रोत में यह टेक्स्ट नहीं है।"
+
 #: src/ui/chart/settings/scripts/mod.rs
 msgid "No scripts match “{query}”"
 msgstr "“{query}” से कोई स्क्रिप्ट मेल नहीं खाती"
@@ -10621,6 +10653,10 @@ msgstr "इस चार्ट पर कोई स्क्रिप्ट न�
 #: src/ui/chart/settings/scripts/mod.rs
 msgid "No scripts yet"
 msgstr "अभी कोई स्क्रिप्ट नहीं"
+
+#: src/ui/window/update_sheet/mod.rs
+msgid "No summary of changes is available for this version."
+msgstr "इस संस्करण के बदलावों का सारांश उपलब्ध नहीं है।"
 
 #: src/ui/drawing/sync.rs
 msgid "No sync"
@@ -10720,10 +10756,6 @@ msgid "Not a session. Write it as 0930-1600, with days after a colon (0930-1600:
 msgstr "यह सेशन नहीं है। इसे 0930-1600 की तरह लिखें, दिन कोलन के बाद (0930-1600:23456), या 24x7 लिखें।"
 
 #: src/model/watchlist/text.rs
-msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
-msgstr "यह {exchange} का स्पॉट सिंबल नहीं है (परपेचुअल और फ़्यूचर्स समर्थित नहीं)"
-
-#: src/model/watchlist/text.rs
 msgid "Not a {exchange} symbol like BTCUSDT or BTCUSDT.P (dated futures aren't supported)"
 msgstr "यह BTCUSDT या BTCUSDT.P जैसा {exchange} सिंबल नहीं है (तारीख वाले फ़्यूचर्स समर्थित नहीं)"
 
@@ -10779,6 +10811,10 @@ msgstr "किसी एक्सचेंज पर नहीं मिला"
 msgid "Not in any line"
 msgstr "किसी लाइन में नहीं"
 
+#: src/ui/workspace/link_charts.rs
+msgid "Not linked: {charts}. Price-based chart types have no shared time."
+msgstr "लिंक नहीं: {charts}। कीमत-आधारित चार्ट प्रकारों में साझा समय नहीं होता।"
+
 #: src/ui/kit/matching.rs
 msgid "Not matched"
 msgstr "मिलान नहीं हुआ"
@@ -10786,10 +10822,6 @@ msgstr "मिलान नहीं हुआ"
 #: src/ui/fundamentals/labels.rs
 msgid "Not meaningful"
 msgstr "अर्थपूर्ण नहीं"
-
-#: src/ui/setup/finish_page.rs
-msgid "Not now"
-msgstr "अभी नहीं"
 
 #: src/ui/tradingview/words.rs
 msgid "Not on Yahoo Finance; try an Alpaca key"
@@ -11080,25 +11112,17 @@ msgstr "OBV"
 msgid "OK"
 msgstr "ठीक"
 
+#: src/pine_studio/drawer/optimizer_results.rs
+msgid "OOS"
+msgstr "OOS"
+
 #: src/model/watchlist/text.rs
 msgid "Oanda instruments are written BASE_QUOTE, like EUR_USD"
 msgstr "Oanda के इंस्ट्रूमेंट BASE_QUOTE रूप में लिखे जाते हैं, जैसे EUR_USD"
 
-#: src/ui/settings/api_keys.rs
-msgid "Oanda only shows the token once."
-msgstr "Oanda टोकन सिर्फ़ एक बार दिखाता है।"
-
 #: src/service/provider_message.rs
 msgid "Oanda refused your access token. Check it in Settings"
 msgstr "Oanda ने आपका ऐक्सेस टोकन अस्वीकार कर दिया। उसे सेटिंग में जाँचें"
-
-#: src/ui/settings/api_keys.rs
-msgid "Oanda's API is only available with accounts from the US, Canada, the UK, Australia, Singapore and Japan, practice accounts included. Oanda's EU and Global Markets accounts don't have it: use Tiingo instead."
-msgstr "Oanda का API सिर्फ़ अमेरिका, कनाडा, यूके, ऑस्ट्रेलिया, सिंगापुर और जापान के खातों में उपलब्ध है, प्रैक्टिस खाते भी इसमें शामिल हैं। Oanda के EU और Global Markets खातों में यह नहीं है: उसकी जगह Tiingo का उपयोग करें।"
-
-#: src/ui/setup/words.rs
-msgid "Oanda's markets need an account ID and an access token. A practice account works."
-msgstr "Oanda के मार्केट के लिए खाता ID और ऐक्सेस टोकन चाहिए। प्रैक्टिस खाता भी चलता है।"
 
 #: src/model/chart/context/mod.rs src/ui/chart/object_tree/mod.rs
 msgid "Object tree"
@@ -11161,10 +11185,6 @@ msgstr "पुराना हिस्सा {older} · नया हिस्�
 #: src/ui/chart/session_stats_view/text.rs
 msgid "Older half {older} · newer half {newer} · the halves differ"
 msgstr "पुराना हिस्सा {older} · नया हिस्सा {newer} · दोनों हिस्से अलग हैं"
-
-#: src/ui/window/update_sheet/mod.rs
-msgid "Older versions are not listed here."
-msgstr "पुराने वर्शन यहाँ सूचीबद्ध नहीं हैं।"
 
 #: src/ui/chart/table_view.rs
 msgid "Oldest first"
@@ -11296,6 +11316,12 @@ msgstr "यहाँ सिर्फ़ वही है जिसे TradingVie
 msgid "Only when you ask, for the one link you chose"
 msgstr "सिर्फ़ आपके कहने पर, आपके चुने हुए एक लिंक के लिए"
 
+#: src/ui/chart/settings/indicators.rs
+msgid ""
+"Only {loaded} candles loaded — RSI needs more than {period}. Zoom out or "
+"pick a longer range."
+msgstr "केवल {loaded} कैंडल लोड हुईं — RSI को {period} से अधिक चाहिए। ज़ूम आउट करें या लंबी अवधि चुनें।"
+
 #: src/ui/market_flow/flow.rs
 msgid "Only {observed} of the last 5 minutes was observed: the sockets were not connected for the rest."
 msgstr "पिछले 5 मिनट में से केवल {observed} दर्ज हुआ: बाकी समय सॉकेट कनेक्ट नहीं थे।"
@@ -11367,10 +11393,6 @@ msgstr "स्क्रिप्ट खोलें…"
 msgid "Open Settings"
 msgstr "सेटिंग खोलें"
 
-#: src/ui/settings/api_keys.rs
-msgid "Open Tiingo’s API page"
-msgstr "Tiingo का API पेज खोलें"
-
 #: src/pine_studio/workspace.rs
 msgid "Open a Script"
 msgstr "कोई स्क्रिप्ट खोलें"
@@ -11403,6 +11425,10 @@ msgstr "फ़ोकस वाले चार्ट में खोलें"
 msgid "Open in New Tab"
 msgstr "नए टैब में खोलें"
 
+#: src/pine_studio/inputs.rs
+msgid "Open in a window"
+msgstr "विंडो में खोलें"
+
 #: src/model/chart/snapshot/mod.rs
 msgid "Open in new tab"
 msgstr "नए टैब में खोलें"
@@ -11432,16 +11458,8 @@ msgid "Open the API page and copy your API key."
 msgstr "API पेज खोलें और अपनी API कुंजी कॉपी करें।"
 
 #: src/ui/settings/api_keys.rs
-msgid "Open the API section of your account and copy your API token."
-msgstr "अपने खाते का API सेक्शन खोलें और अपना API टोकन कॉपी करें।"
-
-#: src/ui/settings/api_keys.rs
 msgid "Open the Alpaca dashboard"
 msgstr "Alpaca डैशबोर्ड खोलें"
-
-#: src/ui/settings/api_keys.rs
-msgid "Open the CoinMarketCap sign-up"
-msgstr "CoinMarketCap साइन-अप खोलें"
 
 #: src/ui/settings/broker_words.rs
 msgid "Open the Coinbase Developer Platform (portal.cdp.coinbase.com) and sign in."
@@ -11479,10 +11497,6 @@ msgstr "OpenRouter, Ollama, LM Studio और ऐसे अन्य। https:// 
 msgid "OpenRouter, Ollama, LM Studio and similar. Use https://, or http:// for a server on this computer."
 msgstr "OpenRouter, Ollama, LM Studio और ऐसे अन्य। https:// इस्तेमाल करें, या इस कंप्यूटर पर चल रहे सर्वर के लिए http://।"
 
-#: src/ui/settings/about.rs
-msgid "Open…"
-msgstr "खोलें…"
-
 #: src/ui/fundamentals/labels.rs
 msgid "Operating expenses"
 msgstr "परिचालन खर्च"
@@ -11498,6 +11512,20 @@ msgstr "परिचालन मार्जिन"
 #: src/model/editor_theme/roles.rs
 msgid "Operators"
 msgstr "ऑपरेटर"
+
+#: src/pine_studio/optimizer.rs
+msgid "Optimize {group}"
+msgstr "{group} को ऑप्टिमाइज़ करें"
+
+#: src/pine_studio/drawer/history.rs
+#: src/pine_studio/drawer/mod.rs
+#: src/pine_studio/run_history/mod.rs
+msgid "Optimizer"
+msgstr "ऑप्टिमाइज़र"
+
+#: src/pine_studio/drawer/history.rs
+msgid "Optimizer · {runs} runs"
+msgstr "ऑप्टिमाइज़र — {runs} रन"
 
 #: src/ui/portfolio/transaction_editor.rs src/ui/setup/words.rs
 #: src/ui/trade/order_sheet/form.rs src/ui/webhook/editor.rs
@@ -11555,6 +11583,14 @@ msgstr "ऑर्डर अस्वीकार हुआ"
 #: src/model/paper/mod.rs
 msgid "Order rejected: insufficient available funds. Required margin: {required}; available funds: {available}."
 msgstr "ऑर्डर अस्वीकृत: पर्याप्त उपलब्ध फ़ंड नहीं है। ज़रूरी मार्जिन: {required}; उपलब्ध फ़ंड: {available}।"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Order size"
+msgstr "ऑर्डर का आकार"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Order size type"
+msgstr "ऑर्डर आकार का प्रकार"
 
 #: src/ui/trade/order_sheet/form.rs
 msgid "Order value"
@@ -11620,6 +11656,10 @@ msgstr "चार्ट पर दूसरा सिंबल"
 msgid "Other uses of the name under the caret."
 msgstr "कर्सर वाले नाम के बाकी इस्तेमाल।"
 
+#: src/pine_studio/drawer/optimizer_results.rs
+msgid "Out-of-sample"
+msgstr "आउट-ऑफ़-सैंपल"
+
 #: src/ui/chart/settings/style.rs
 msgid "Outline the bodies."
 msgstr "बॉडी की आउटलाइन बनाएँ।"
@@ -11629,8 +11669,10 @@ msgid "Outlined star"
 msgstr "रेखा वाला तारा"
 
 #: src/ui/pine/style_view.rs
-msgid "Outputs without a color well take their color bar by bar from the script."
-msgstr "जिन आउटपुट में रंग चुनने का बॉक्स नहीं है, उनका रंग स्क्रिप्ट बार-दर-बार तय करती है।"
+msgid ""
+"Outputs whose color the script sets bar by bar keep it; their swatch sets only"
+" the line."
+msgstr "जिन आउटपुट का रंग स्क्रिप्ट बार-दर-बार तय करती है, वे उसे रखते हैं; उनका स्वैच केवल रेखा तय करता है।"
 
 #: src/ui/portfolio/cards/top_performers.rs
 msgid "Over {period}"
@@ -11721,6 +11763,11 @@ msgstr "पेपर सुरक्षा ऑर्डर का साइज�
 msgid "PAPER {role} protection activated"
 msgstr "पेपर {role} सुरक्षा ऑर्डर सक्रिय हुआ"
 
+#: src/pine_studio/drawer/history.rs
+#: src/pine_studio/drawer/optimizer_results.rs
+msgid "PF"
+msgstr "PF"
+
 #: src/ui/mcp/activity.rs
 msgid "Page {page} of {pages}"
 msgstr "पेज {page} / {pages}"
@@ -11748,10 +11795,6 @@ msgstr "पेपर खाता नहीं मिला।"
 #: src/model/paper/mod.rs
 msgid "Paper order not found."
 msgstr "पेपर ऑर्डर नहीं मिला।"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Paper orders are not available during replay."
-msgstr "रीप्ले के दौरान पेपर ऑर्डर उपलब्ध नहीं हैं।"
 
 #: src/trading/paper/backend.rs src/ui/settings/brokers.rs
 #: src/ui/settings/window.rs
@@ -11835,10 +11878,6 @@ msgstr "क्लिपबोर्ड से पेस्ट करें"
 msgid "Paste it below and turn ImgBB on."
 msgstr "उसे नीचे पेस्ट करें और ImgBB चालू करें।"
 
-#: src/ui/settings/api_keys.rs
-msgid "Paste it here."
-msgstr "इसे यहाँ पेस्ट करें।"
-
 #: src/ui/drawing/layer/menu.rs
 msgid "Paste style"
 msgstr "स्टाइल पेस्ट करें"
@@ -11854,12 +11893,6 @@ msgstr "X की किसी पोस्ट का लिंक पेस्�
 #: src/ui/drawing/content/sheet.rs
 msgid "Paste the link of another post on X."
 msgstr "X की किसी दूसरी पोस्ट का लिंक पेस्ट करें।"
-
-#: src/workspace/chart/context/mod.rs
-msgid "Pasted {count} drawing."
-msgid_plural "Pasted {count} drawings."
-msgstr[0] "{count} ड्रॉइंग पेस्ट की गई।"
-msgstr[1] "{count} ड्रॉइंग पेस्ट की गईं।"
 
 #: src/model/drawings/tool.rs
 msgid "Path"
@@ -12017,6 +12050,11 @@ msgstr "चार्ट की चौड़ाई या ऊँचाई का 
 msgid "Percents"
 msgstr "प्रतिशत"
 
+#: src/pine_studio/drawer/mod.rs
+#: src/pine_studio/drawer/performance.rs
+msgid "Performance"
+msgstr "प्रदर्शन"
+
 #: src/ui/fundamentals/event_popover.rs
 #: src/ui/fundamentals/financials/earnings.rs
 #: src/ui/fundamentals/financials/filings.rs
@@ -12087,6 +12125,18 @@ msgstr "Pine Script दस्तावेज़"
 #: src/native_bridge.rs src/ui/settings/window.rs
 msgid "Pine Studio"
 msgstr "Pine Studio"
+
+#: src/ui/chart/card/legend.rs
+msgid ""
+"Pine Studio runs on at most {max} bars. Set its From date to {date} to run on "
+"the same bars as this chart."
+msgstr "Pine Studio अधिकतम {max} बार पर चलता है। इस चार्ट के समान बार पर चलाने के लिए इसकी From तारीख़ {date} रखें।"
+
+#: src/ui/chart/card/legend.rs
+msgid ""
+"Pine Studio runs on the last {count} bars unless told otherwise. Set its Bars "
+"property to {total} to run on the same bars as this chart."
+msgstr "Pine Studio, अन्यथा कहा न जाए तो, आख़िरी {count} बार पर चलता है। इस चार्ट के समान बार पर चलाने के लिए इसकी Bars प्रॉपर्टी {total} रखें।"
 
 #: src/model/chart/context/mod.rs src/ui/pine/logs_view/mod.rs
 msgid "Pine logs"
@@ -12180,14 +12230,6 @@ msgstr "चलाएँ"
 #: src/ui/replay/bar.rs
 msgid "Play (Shift–Down Arrow)"
 msgstr "चलाएँ (Shift–Down Arrow)"
-
-#: src/ui/settings/brokers.rs
-msgid "Play a sound when a paper order is filled"
-msgstr "पेपर ऑर्डर फ़िल होने पर ध्वनि बजाएँ"
-
-#: src/ui/settings/window.rs
-msgid "Play a sound when a paper order is filled."
-msgstr "पेपर ऑर्डर फ़िल होने पर ध्वनि बजाएँ।"
 
 #: src/ui/settings/window.rs
 msgid "Play an alert sound when a notification is delivered."
@@ -12313,10 +12355,6 @@ msgstr "पोर्टफ़ोलियो टैब में पोर्ट
 #: src/ui/chart/symbol_picker/detail/mod.rs
 msgid "Portfolio · {scope}"
 msgstr "पोर्टफ़ोलियो · {scope}"
-
-#: src/ui/setup/words.rs
-msgid "Portfolios and paper-trading accounts too"
-msgstr "पोर्टफ़ोलियो और पेपर ट्रेडिंग खाते भी"
 
 #: src/model/chart/snapshot/studio.rs
 msgid "Portion"
@@ -12617,10 +12655,6 @@ msgid "Print how closely the price follows the line (-1 to 1)."
 msgstr "लिखें कि कीमत लाइन के कितने करीब चलती है (-1 से 1)।"
 
 #: src/ui/drawing/properties/levels.rs
-msgid "Print the Fibonacci ratio of each leg on the dashed line it is measured along."
-msgstr "हर लेग का फ़िबोनाची अनुपात उस डैश वाली लाइन पर लिखें जिस पर वह मापा गया है।"
-
-#: src/ui/drawing/properties/levels.rs
 msgid "Print the name of each pivot beside it."
 msgstr "हर पिवट के बगल में उसका नाम लिखें।"
 
@@ -12708,6 +12742,10 @@ msgstr "प्रोफ़ाइलिंग… {total} में से {done} 
 msgid "Profit factor"
 msgstr "प्रॉफ़िट फ़ैक्टर"
 
+#: src/pine_studio/drawer/mod.rs
+msgid "Properties"
+msgstr "प्रॉपर्टी"
+
 #: src/pine_studio/ai/panel.rs
 msgid "Proposed change"
 msgstr "प्रस्तावित बदलाव"
@@ -12768,6 +12806,10 @@ msgstr "इस पेज की हर सेटिंग पहले जैस
 msgid "Puts the chart type and its settings, the colors and the whole canvas back to the defaults. Indicators, scripts, drawings and alerts stay. The price axis' decimals stay too."
 msgstr "चार्ट का प्रकार और उसकी सेटिंग, रंग और पूरा कैनवस डिफ़ॉल्ट पर लौटा देता है। इंडिकेटर, स्क्रिप्ट, ड्रॉइंग और अलर्ट बने रहते हैं। कीमत अक्ष के दशमलव भी बने रहते हैं।"
 
+#: src/pine_studio/drawer/properties.rs
+msgid "Pyramiding"
+msgstr "पिरामिडिंग"
+
 #: src/ui/portfolio/asset_detail.rs src/ui/portfolio/holdings.rs
 #: src/ui/portfolio/import_preview.rs src/ui/portfolio/transaction_editor.rs
 #: src/ui/portfolio/transactions.rs
@@ -12802,10 +12844,6 @@ msgstr "{app} बंद करें"
 msgid "Q{part} '{year}"
 msgstr "Q{part} '{year}"
 
-#: src/model/pine/bundled/mod.rs
-msgid "RSI"
-msgstr "RSI"
-
 #: src/model/drawings/style.rs
 msgid "Radiation"
 msgstr "विकिरण"
@@ -12822,6 +12860,10 @@ msgstr "त्रिज्या पॉइंट"
 msgid "Random"
 msgstr "रैंडम"
 
+#: src/pine_studio/drawer/history.rs
+msgid "Random, {samples} samples"
+msgstr "रैंडम, {samples} नमूने"
+
 #: src/model/chart/kind.rs src/ui/chart/settings/style.rs src/ui/pine/report.rs
 msgid "Range"
 msgstr "रेंज"
@@ -12833,6 +12875,11 @@ msgstr "रेंज बार"
 #: src/ui/drawing/properties/fib_pages.rs
 msgid "Ranges and ratio"
 msgstr "रेंज और अनुपात"
+
+#: src/pine_studio/optimizer.rs
+msgid ""
+"Rank on this share of the bars and show the rest as a check. 0 turns it off."
+msgstr "बारों के इस हिस्से पर रैंक करें और बाक़ी को जाँच के रूप में दिखाएँ। 0 से यह बंद हो जाता है।"
 
 #: src/ui/mcp/activity.rs
 msgid "Rate limit reached"
@@ -13068,9 +13115,9 @@ msgstr "साल के हिसाब से प्रति शेयर न
 msgid "Rejected"
 msgstr "अस्वीकृत"
 
-#: src/model/pine/bundled/mod.rs
-msgid "Relative Strength Index, 14 periods, 0 to 100."
-msgstr "Relative Strength Index, 14 पीरियड, 0 से 100 तक।"
+#: src/model/indicators/catalog.rs
+msgid "Relative Strength Index, 14 periods."
+msgstr "रिलेटिव स्ट्रेंथ इंडेक्स, 14 अवधि।"
 
 #: src/model/editor_theme/typography.rs
 msgid "Relaxed"
@@ -13202,10 +13249,6 @@ msgid "Remove breakpoint"
 msgstr "ब्रेकपॉइंट हटाएँ"
 
 #: src/model/chart/context/mod.rs
-msgid "Remove chart"
-msgstr "चार्ट हटाएँ"
-
-#: src/model/chart/context/mod.rs
 msgid "Remove drawings"
 msgstr "ड्रॉइंग हटाएँ"
 
@@ -13237,6 +13280,10 @@ msgstr "चार्ट से हटाएँ"
 msgid "Remove from favorites"
 msgstr "पसंदीदा से हटाएँ"
 
+#: src/ui/chart/object_tree/mod.rs
+msgid "Remove from group"
+msgstr "समूह से हटाएँ"
+
 #: src/ui/chart/card/header.rs
 msgid "Remove from watchlist"
 msgstr "वॉचलिस्ट से हटाएँ"
@@ -13244,6 +13291,10 @@ msgstr "वॉचलिस्ट से हटाएँ"
 #: src/ui/webhook/editor.rs
 msgid "Remove header"
 msgstr "हेडर हटाएँ"
+
+#: src/ui/kit/chat/attach.rs
+msgid "Remove image"
+msgstr "छवि हटाएँ"
 
 #: src/model/chart/context/mod.rs
 msgid "Remove indicators"
@@ -13253,9 +13304,9 @@ msgstr "इंडिकेटर हटाएँ"
 msgid "Remove key"
 msgstr "कुंजी हटाएँ"
 
-#: src/ui/drawing/properties/fib_pages.rs
-msgid "Remove level"
-msgstr "लेवल हटाएँ"
+#: src/ui/pine/settings_popover.rs
+msgid "Remove my default"
+msgstr "मेरा डिफ़ॉल्ट हटाएँ"
 
 #: src/ui/settings/network/mod.rs
 msgid "Remove password"
@@ -13300,12 +13351,6 @@ msgstr "वॉच हटाएँ"
 #: src/workspace/chart/collection.rs
 msgid "Remove {chart}?"
 msgstr "{chart} हटाएँ?"
-
-#: src/workspace/grid/preset.rs
-msgid "Remove {count} chart?"
-msgid_plural "Remove {count} charts?"
-msgstr[0] "{count} चार्ट हटाएँ?"
-msgstr[1] "{count} चार्ट हटाएँ?"
 
 #: src/model/chart/context/mod.rs
 msgid "Remove {count} drawing"
@@ -13616,6 +13661,10 @@ msgstr "पॉइंट रीसेट करें…"
 msgid "Reset price scale"
 msgstr "कीमत स्केल रीसेट करें"
 
+#: src/ui/pine/settings_popover.rs
+msgid "Reset settings"
+msgstr "सेटिंग रीसेट करें"
+
 #: src/ui/drawing/layer/menu.rs
 msgid "Reset shape"
 msgstr "आकार रीसेट करें"
@@ -13640,10 +13689,6 @@ msgstr "डिफ़ॉल्ट पर रीसेट करें"
 msgid "Reset to default"
 msgstr "डिफ़ॉल्ट पर रीसेट करें"
 
-#: src/ui/drawing/properties/templates.rs
-msgid "Reset to the default style"
-msgstr "डिफ़ॉल्ट स्टाइल पर रीसेट करें"
-
 #: src/ui/settings/pine_studio/theme_editor/mod.rs
 msgid "Reset to {theme}'s {color}"
 msgstr "{theme} के {color} पर रीसेट करें"
@@ -13661,14 +13706,6 @@ msgid "Reset {count} color"
 msgid_plural "Reset {count} colors"
 msgstr[0] "{count} रंग रीसेट करें"
 msgstr[1] "{count} रंग रीसेट करें"
-
-#: src/ui/workspace/grid/splitter.rs
-msgid "Resize charts"
-msgstr "चार्ट का साइज़ बदलें"
-
-#: src/ui/workspace/grid/splitter.rs
-msgid "Resize columns"
-msgstr "कॉलम का साइज़ बदलें"
 
 #: src/ui/drawing/properties/content.rs
 msgid "Resizing keeps the picture's proportions."
@@ -13810,6 +13847,10 @@ msgstr "रजिस्ट्रेशन फिर करें"
 msgid "Return"
 msgstr "रिटर्न"
 
+#: src/pine_studio/optimizer.rs
+msgid "Return / drawdown"
+msgstr "रिटर्न / ड्रॉडाउन"
+
 #: src/ui/fundamentals/labels.rs
 msgid "Return of capital"
 msgstr "पूँजी वापसी"
@@ -13893,10 +13934,6 @@ msgstr "बदलाव की समीक्षा करें"
 #: src/pine_studio/ai/panel.rs src/pine_studio/ai/review_view.rs
 msgid "Review changes"
 msgstr "बदलाव जाँचें"
-
-#: src/ui/setup/words.rs
-msgid "Review what is set up and finish the rest. Every step is optional."
-msgstr "देखें कि क्या सेट है और बाकी पूरा करें। हर चरण वैकल्पिक है।"
 
 #: src/ui/portfolio/import_preview.rs
 msgid "Review what will be added to your portfolio."
@@ -14025,10 +14062,6 @@ msgstr "अपने नियंत्रण वाले सर्वर प�
 msgid "Run flatpak update if you installed from the DegenView repository, or download the new .flatpak from the release page."
 msgstr "अगर आपने DegenView रिपॉज़िटरी से इंस्टॉल किया है तो flatpak update चलाएँ, या रिलीज़ पेज से नई .flatpak डाउनलोड करें।"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Run it on to the edge of the chart."
-msgstr "इसे चार्ट के किनारे तक बढ़ाएँ।"
-
 #: src/ui/pine/report.rs
 msgid "Run on a {name} chart: orders filled at its constructed prices, not at prices the market traded at. Treat the results as indicative only."
 msgstr "{name} चार्ट पर चलाया गया: ऑर्डर इसकी बनाई गई कीमतों पर फ़िल हुए, उन कीमतों पर नहीं जिन पर मार्केट में ट्रेड हुआ। नतीजों को केवल सांकेतिक मानें।"
@@ -14065,6 +14098,14 @@ msgstr "दूसरे Mac पर चल रहा है। यहाँ ऑ�
 msgid "Running on {name}. Placing an order here takes it over."
 msgstr "{name} पर चल रहा है। यहाँ ऑर्डर लगाने पर यह Mac इसे सँभाल लेगा।"
 
+#: src/pine_studio/drawer/optimizer_results.rs
+msgid "Running these inputs on every bar"
+msgstr "ये इनपुट हर बार पर चल रहे हैं"
+
+#: src/pine_studio/drawer/history.rs
+msgid "Runs"
+msgstr "रन"
+
 #: src/pine_studio/profiler/ui.rs
 msgid "Runs the script once on the preview chart's bars and times every line."
 msgstr "प्रीव्यू चार्ट के बार पर स्क्रिप्ट एक बार चलाता है और हर लाइन का समय मापता है।"
@@ -14097,6 +14138,10 @@ msgstr "सिस्टम जैसा"
 msgid "Same as the system"
 msgstr "सिस्टम के समान"
 
+#: src/pine_studio/drawer/history_compare.rs
+msgid "Same inputs, properties, market and script"
+msgstr "वही इनपुट, प्रॉपर्टी, मार्केट और स्क्रिप्ट"
+
 #: src/workspace/overlay/mod.rs
 msgid "Same market as the chart"
 msgstr "चार्ट वाला ही मार्केट"
@@ -14104,6 +14149,10 @@ msgstr "चार्ट वाला ही मार्केट"
 #: src/model/editor_theme/roles.rs
 msgid "Same name"
 msgstr "समान नाम"
+
+#: src/pine_studio/optimizer.rs
+msgid "Samples"
+msgstr "नमूने"
 
 #: src/ui/kit/color_picker/inline.rs src/ui/kit/color_picker/mod.rs
 msgid "Saturation and brightness"
@@ -14141,9 +14190,9 @@ msgstr "स्क्रिप्ट के सहेजे वर्शन क�
 msgid "Save as Template"
 msgstr "टेम्पलेट के रूप में सहेजें"
 
-#: src/ui/drawing/properties/templates.rs
-msgid "Save as template…"
-msgstr "टेम्पलेट के रूप में सहेजें…"
+#: src/ui/pine/settings_popover.rs
+msgid "Save as default"
+msgstr "डिफ़ॉल्ट के रूप में सहेजें"
 
 #: src/pine_studio/library/unsaved.rs
 msgid "Save changes to {count} script?"
@@ -14329,6 +14378,10 @@ msgstr "स्क्रिप्ट अलर्ट आपकी स्क्र
 msgid "Script changed — re-arm"
 msgstr "स्क्रिप्ट बदली — फिर चालू करें"
 
+#: src/pine_studio/drawer/history.rs
+msgid "Script defaults"
+msgstr "स्क्रिप्ट डिफ़ॉल्ट"
+
 #: src/model/alert/pine.rs src/ui/alert/script_list.rs
 msgid "Script deleted"
 msgstr "स्क्रिप्ट डिलीट हो गई"
@@ -14348,6 +14401,10 @@ msgstr "स्क्रिप्ट लोड नहीं हुई"
 #: src/ui/alert/script_list.rs
 msgid "Script stopped with an error"
 msgstr "स्क्रिप्ट गड़बड़ी के साथ रुक गई"
+
+#: src/pine_studio/drawer/history_compare.rs
+msgid "Script: changed"
+msgstr "स्क्रिप्ट: बदली गई"
 
 #: src/pine_studio/bar.rs src/ui/alert/center.rs src/ui/chart/settings/mod.rs
 #: src/ui/chart/settings/scripts/mod.rs src/ui/setup/words.rs
@@ -14448,9 +14505,17 @@ msgstr "मार्केट खोजें"
 msgid "Search markets (e.g. Bitcoin, Fed, election)"
 msgstr "मार्केट खोजें (जैसे Bitcoin, Fed, चुनाव)"
 
+#: src/model/mcp/mod.rs
+msgid "Search markets, read quotes and company data"
+msgstr "मार्केट खोजें, भाव और कंपनी डेटा पढ़ें"
+
 #: src/model/editor_theme/roles.rs
 msgid "Search matches"
 msgstr "खोज परिणाम"
+
+#: src/pine_studio/library/picker.rs
+msgid "Search name or source"
+msgstr "नाम या स्रोत खोजें"
 
 #: src/ui/chart/settings/scripts/mod.rs
 msgid "Search scripts"
@@ -14471,6 +14536,13 @@ msgstr "सिंबल खोजें ({shortcut})"
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Search symbol…"
 msgstr "सिंबल खोजें…"
+
+#: src/model/mcp/mod.rs
+msgid ""
+"Search the data providers for symbols, read the last price, 24-hour change and"
+" volume of a market, and read a US stock's company data: financial statements,"
+" earnings, dividends and SEC filings."
+msgstr "सिंबल के लिए डेटा प्रदाताओं में खोजें, किसी मार्केट का आख़िरी भाव, 24 घंटे का बदलाव और वॉल्यूम पढ़ें, और अमेरिकी स्टॉक का कंपनी डेटा पढ़ें: वित्तीय विवरण, कमाई, लाभांश और SEC फ़ाइलिंग।"
 
 #: src/ui/chart/symbol_picker/mod.rs
 msgid "Search to add to {list}…"
@@ -14621,9 +14693,17 @@ msgstr "एक साथ कई ऑर्डर रद्द करने के
 msgid "Selected"
 msgstr "चुना गया"
 
+#: src/pine_studio/drawer/optimizer_results.rs
+msgid "Selected inputs"
+msgstr "चुने हुए इनपुट"
+
 #: src/model/chart/snapshot/studio.rs
 msgid "Selected portion"
 msgstr "चुना गया हिस्सा"
+
+#: src/pine_studio/drawer/history.rs
+msgid "Selected run"
+msgstr "चुना हुआ रन"
 
 #: src/model/editor_theme/roles.rs
 msgid "Selected suggestion"
@@ -14775,10 +14855,6 @@ msgstr "{provider} को भेजा जाता है  ·  प्लान 
 msgid "Sent to {provider}  ·  {context}"
 msgstr "{provider} को भेजा जाता है  ·  {context}"
 
-#: src/ui/setup/words.rs
-msgid "Sentiment charts such as Fear and Greed and Altcoin Season come from CoinMarketCap. They work without a key; a free one raises the request limits."
-msgstr "Fear and Greed और Altcoin Season जैसे सेंटिमेंट चार्ट CoinMarketCap से आते हैं। ये बिना कुंजी के भी चलते हैं; मुफ़्त कुंजी से अनुरोध सीमा बढ़ जाती है।"
-
 #: src/ui/chart/indicator_picker/sections.rs
 msgid "Separate pane"
 msgstr "अलग पेन"
@@ -14810,10 +14886,6 @@ msgstr "सेशन आँकड़ों के लिए घंटे वा�
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Set Flag"
 msgstr "फ़्लैग लगाएँ"
-
-#: src/ui/setup/mod.rs
-msgid "Set Up Later"
-msgstr "बाद में सेट अप करें"
 
 #: src/ui/alert/editor.rs
 msgid "Set a level to create the alert."
@@ -14883,14 +14955,6 @@ msgstr "सेटिंग"
 msgid "Settings…"
 msgstr "सेटिंग…"
 
-#: src/ui/settings/about.rs src/ui/setup/words.rs
-msgid "Setup Assistant"
-msgstr "सेटअप सहायक"
-
-#: src/native_bridge.rs
-msgid "Setup Assistant…"
-msgstr "सेटअप सहायक…"
-
 #: src/ui/settings/provider_card.rs
 msgid "Setup needed"
 msgstr "सेटअप ज़रूरी"
@@ -14934,6 +14998,17 @@ msgstr "शेयरिंग बंद है"
 #: src/ui/settings/snapshots.rs
 msgid "Sharing to {host}"
 msgstr "{host} पर शेयरिंग"
+
+#: src/pine_studio/drawer/figures.rs
+#: src/pine_studio/drawer/history.rs
+#: src/pine_studio/optimizer.rs
+#: src/pine_studio/run_history/compare.rs
+msgid "Sharpe"
+msgstr "शार्प"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Sharpe ratio"
+msgstr "शार्प अनुपात"
 
 #: src/pine_studio/drawer/trades.rs src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/market_flow/mod.rs src/ui/pine/report.rs
@@ -15093,10 +15168,6 @@ msgstr "और थीम दिखाएँ"
 msgid "Show object tree ({shortcut})"
 msgstr "ऑब्जेक्ट ट्री दिखाएँ ({shortcut})"
 
-#: src/ui/drawing/properties/visibility.rs
-msgid "Show on"
-msgstr "इन पर दिखाएँ"
-
 #: src/ui/chart/settings/compare.rs
 msgid "Show on the chart"
 msgstr "चार्ट पर दिखाएँ"
@@ -15156,10 +15227,6 @@ msgstr "चार्ट पर ट्रेडिंग दिखाएँ"
 #: src/ui/settings/brokers.rs
 msgid "Show working orders on charts"
 msgstr "चार्ट पर सक्रिय ऑर्डर दिखाएँ"
-
-#: src/ui/pine/style_view.rs
-msgid "Show {output}"
-msgstr "{output} दिखाएँ"
 
 #: src/ui/kit/field.rs
 msgid "Show {title}"
@@ -15229,10 +15296,6 @@ msgstr "डिलीट करने के लिए iCloud में साइ
 msgid "Sign in to iCloud to sync"
 msgstr "सिंक के लिए iCloud में साइन इन करें"
 
-#: src/ui/settings/api_keys.rs
-msgid "Sign up for the free Basic plan."
-msgstr "मुफ़्त Basic प्लान के लिए साइन अप करें।"
-
 #: src/ui/mcp/activity.rs
 msgid "Sign-in refused"
 msgstr "साइन-इन अस्वीकार किया गया"
@@ -15253,9 +15316,9 @@ msgstr "सिम्युलेटेड पैसा।"
 msgid "Simulation"
 msgstr "सिमुलेशन"
 
-#: src/ui/setup/words.rs
-msgid "Since you last went through setup, DegenView added these."
-msgstr "पिछली बार आपके सेटअप करने के बाद DegenView में ये जुड़े हैं।"
+#: src/model/watchlist/daily_change.rs
+msgid "Since the previous close"
+msgstr "पिछली क्लोज़ से"
 
 #: src/model/drawings/tool.rs
 msgid "Sine line"
@@ -15314,6 +15377,10 @@ msgstr[1] "बिना मैप किए टिकर के {count} ले�
 msgid "Skull"
 msgstr "खोपड़ी"
 
+#: src/pine_studio/drawer/properties.rs
+msgid "Slippage"
+msgstr "स्लिपेज"
+
 #: src/pine_studio/profiler/marks.rs
 msgid "Slowest"
 msgstr "सबसे धीमा"
@@ -15370,10 +15437,6 @@ msgstr "कुछ चीज़ें जोड़ी नहीं जा सक�
 msgid "Some venues were not connected for all of it."
 msgstr "कुछ प्लेटफ़ॉर्म इस पूरी अवधि में कनेक्ट नहीं थे।"
 
-#: src/ui/setup/words.rs
-msgid "Something New to Set Up"
-msgstr "सेट अप करने को कुछ नया"
-
 #: src/ui/settings/sync.rs
 msgid "Something went wrong syncing"
 msgstr "सिंक करते समय कुछ गड़बड़ हुई"
@@ -15381,6 +15444,17 @@ msgstr "सिंक करते समय कुछ गड़बड़ हु�
 #: src/ui/watchlist/sidebar/header.rs src/ui/watchlist/sidebar/menus.rs
 msgid "Sort By"
 msgstr "क्रम लगाएँ"
+
+#: src/pine_studio/drawer/figures.rs
+#: src/pine_studio/drawer/history.rs
+#: src/pine_studio/optimizer.rs
+#: src/pine_studio/run_history/compare.rs
+msgid "Sortino"
+msgstr "सोर्टिनो"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Sortino ratio"
+msgstr "सोर्टिनो अनुपात"
 
 #: src/ui/settings/window.rs
 msgid "Sound"
@@ -15498,11 +15572,6 @@ msgstr "वॉचलिस्ट में किसी मार्केट �
 msgid "Start"
 msgstr "शुरुआत"
 
-#: src/ui/replay/bar.rs
-msgctxt "replay button"
-msgid "Start"
-msgstr "शुरू करें"
-
 #: src/ui/replay/date_sheet.rs
 msgid "Start Replay"
 msgstr "रीप्ले शुरू करें"
@@ -15555,10 +15624,6 @@ msgstr "डेटा की शुरुआत"
 msgid "Start of move"
 msgstr "मूव की शुरुआत"
 
-#: src/pine_studio/ai/panel.rs
-msgid "Start over"
-msgstr "नए सिरे से शुरू करें"
-
 #: src/ui/paper/account_sheet.rs
 msgid "Start over with a fresh balance."
 msgstr "नए बैलेंस के साथ फिर से शुरू करें।"
@@ -15574,6 +15639,10 @@ msgstr "शुरू हो रहा है"
 #: src/ui/paper/account_sheet.rs
 msgid "Starting balance"
 msgstr "शुरुआती बैलेंस"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Starting equity of the backtest."
+msgstr "बैकटेस्ट की शुरुआती इक्विटी।"
 
 #: src/pine_studio/debug/panel/mod.rs
 msgid "Starting…"
@@ -15618,6 +15687,10 @@ msgstr "स्थिति"
 msgid "Status line"
 msgstr "स्टेटस लाइन"
 
+#: src/pine_studio/optimizer.rs
+msgid "Step"
+msgstr "चरण"
+
 #: src/ui/replay/bar.rs
 msgid "Step Back (Shift–Left Arrow)"
 msgstr "एक स्टेप पीछे (Shift–Left Arrow)"
@@ -15645,10 +15718,6 @@ msgstr "स्टेप आउट: फ़ंक्शन के लौटने 
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Step over: run this statement and stop at the next one"
 msgstr "स्टेप ओवर: यह स्टेटमेंट चलाएँ और अगले पर रुकें"
-
-#: src/ui/setup/progress.rs
-msgid "Step {at} of {of}"
-msgstr "चरण {at}/{of}"
 
 #: src/ui/replay/bar.rs
 msgid "Step {number} of {count}"
@@ -15688,12 +15757,12 @@ msgid "Stocks & forex"
 msgstr "स्टॉक और फ़ॉरेक्स"
 
 #: src/ui/chart/symbol_picker/notice.rs
-msgid "Stocks already work through Yahoo Finance. Free Alpaca API keys add years of intraday history and an official data feed."
-msgstr "स्टॉक पहले से Yahoo Finance के ज़रिए काम करते हैं। मुफ़्त Alpaca API कुंजियों से कई साल का इंट्राडे इतिहास और आधिकारिक डेटा फ़ीड मिलता है।"
-
-#: src/ui/chart/symbol_picker/notice.rs
 msgid "Stocks could not be searched"
 msgstr "स्टॉक खोजे नहीं जा सके"
+
+#: src/ui/chart/symbol_picker/notice.rs
+msgid "Stocks need an Alpaca key"
+msgstr "स्टॉक के लिए Alpaca कुंजी चाहिए"
 
 #: src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/drawing/properties/coordinates.rs
@@ -15761,6 +15830,14 @@ msgstr "रोका गया"
 #: src/pine_studio/ai/mod.rs
 msgid "Stopped before it finished."
 msgstr "पूरा होने से पहले रोका गया।"
+
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total} ({time})."
+msgstr "{total} में से बार {bar} पर रोका गया ({time})।"
+
+#: src/ui/chart/card/legend.rs
+msgid "Stopped on bar {bar} of {total}."
+msgstr "{total} में से बार {bar} पर रोका गया।"
 
 #: src/pine_studio/ai/mod.rs
 msgid "Stopped."
@@ -15848,6 +15925,10 @@ msgstr "स्ट्रिंग"
 msgid "Strong magnet"
 msgstr "मज़बूत मैग्नेट"
 
+#: src/pine_studio/drawer/optimizer_heatmap.rs
+msgid "Stronger colour is better. Red squares lost money."
+msgstr "गहरा रंग बेहतर है। लाल वर्ग घाटे में रहे।"
+
 #: src/model/indicators/catalog.rs
 msgid "Structure"
 msgstr "स्ट्रक्चर"
@@ -15893,10 +15974,6 @@ msgstr "सुझाव सूची"
 #: src/ui/workspace/empty_state/tabs.rs
 msgid "Suggestions"
 msgstr "सुझाव"
-
-#: src/ui/setup/progress.rs
-msgid "Summary"
-msgstr "सारांश"
 
 #: src/ui/chart/picker_kit/suggestions.rs
 msgid "Super Bowl"
@@ -15988,10 +16065,6 @@ msgstr "सिंक बंद है। इस Mac पर सब कुछ अ�
 #: src/ui/workspace/tool_sidebar.rs
 msgid "Sync new drawings"
 msgstr "नई ड्रॉइंग सिंक करें"
-
-#: src/ui/workspace/link_charts.rs
-msgid "Sync symbol"
-msgstr "सिंबल सिंक करें"
 
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Sync this tab’s charts with other tabs."
@@ -16160,6 +16233,16 @@ msgstr "टेस्ट एनवायरनमेंट, असली पै�
 msgid "Test message"
 msgstr "टेस्ट संदेश"
 
+#: src/pine_studio/drawer/properties.rs
+msgid ""
+"Testing on {from} – {to} · new entries only in this range, {bars} bars "
+"loaded"
+msgstr "{from} — {to} पर परीक्षण — नई एंट्री केवल इसी सीमा में, {bars} बार लोड हुए"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Testing on {span} · {bars} bars (all loaded bars)"
+msgstr "{span} पर परीक्षण — {bars} बार (सभी लोड हुए बार)"
+
 #: src/ui/webhook/settings.rs
 msgid "Testing…"
 msgstr "टेस्ट हो रहा है…"
@@ -16169,6 +16252,10 @@ msgstr "टेस्ट हो रहा है…"
 #: src/ui/webhook/picker.rs
 msgid "Text"
 msgstr "टेक्स्ट"
+
+#: src/ui/drawing/properties/text.rs
+msgid "Text alignment"
+msgstr "टेक्स्ट संरेखण"
 
 #: src/model/drawings/tool.rs
 msgid "Text and notes"
@@ -16297,9 +16384,21 @@ msgstr "वह तस्वीर पढ़ी नहीं जा सकी।"
 msgid "That picture is over 10 MB. Choose a smaller one."
 msgstr "वह तस्वीर 10 MB से बड़ी है। कोई छोटी तस्वीर चुनें।"
 
+#: src/service/attachment.rs
+msgid "That picture is over 20 MB. Choose a smaller one."
+msgstr "वह चित्र 20 MB से बड़ा है। छोटा चुनें।"
+
+#: src/service/attachment.rs
+msgid "That picture is still over 5 MB after shrinking."
+msgstr "छोटा करने के बाद भी वह चित्र 5 MB से बड़ा है।"
+
 #: src/service/annotation/ingest.rs
 msgid "That picture is too large (over 8192 pixels a side)."
 msgstr "वह तस्वीर बहुत बड़ी है (एक भुजा 8192 पिक्सेल से ज़्यादा)।"
+
+#: src/service/attachment.rs
+msgid "That picture is too large."
+msgstr "वह चित्र बहुत बड़ा है।"
 
 #: src/pine_studio/open_script.rs
 msgid "That script is no longer in the Pine Studio."
@@ -16361,14 +16460,6 @@ msgstr "सहेजे हुए MCP क्रेडेंशियल की �
 msgid "The Keychain key was replaced but the saved MCP state could not be cleared. Choose Reset MCP Access again."
 msgstr "Keychain कुंजी बदल दी गई, पर सहेजी हुई MCP स्थिति साफ़ नहीं हो सकी। “MCP ऐक्सेस रीसेट करें” फिर से चुनें।"
 
-#: src/ui/setup/words.rs
-msgid "The Pine scripts you wrote, saved to your script library."
-msgstr "आपकी लिखी Pine स्क्रिप्ट, आपकी स्क्रिप्ट लाइब्रेरी में सहेजी जाती हैं।"
-
-#: src/ui/setup/words.rs
-msgid "The SEC asks automated requests to say who to write to. It doesn't check the address, so a made-up one such as name@example.com works too."
-msgstr "SEC चाहता है कि स्वचालित अनुरोध बताएँ कि किसे लिखा जाए। वह पते की जाँच नहीं करता, इसलिए name@example.com जैसा मनगढ़ंत पता भी चलता है।"
-
 #: src/ui/fundamentals/message.rs
 msgid "The SEC lists no company under this ticker."
 msgstr "SEC की सूची में इस टिकर के तहत कोई कंपनी नहीं है।"
@@ -16376,6 +16467,12 @@ msgstr "SEC की सूची में इस टिकर के तहत �
 #: src/ui/fundamentals/message.rs
 msgid "The SEC lists this ticker under another company's name, so no filings are shown."
 msgstr "SEC की सूची में यह टिकर किसी दूसरी कंपनी के नाम पर है, इसलिए कोई फ़ाइलिंग नहीं दिखाई गई है।"
+
+#: src/ui/settings/sec_edgar.rs
+msgid ""
+"The SEC requires automated requests to say who to write to. DegenView sends "
+"this to sec.gov with each request, and nowhere else."
+msgstr "SEC चाहता है कि स्वचालित अनुरोध बताएँ कि किसे लिखना है। DegenView हर अनुरोध के साथ यह sec.gov को भेजता है, और कहीं नहीं।"
 
 #: src/ui/fundamentals/message.rs
 msgid "The SEC's figures do not include the {form} filed {date} yet."
@@ -16698,10 +16795,6 @@ msgstr "डाउनलोड अनपैक होने पर अपडे�
 msgid "The download uses an unsupported zip format."
 msgstr "डाउनलोड में ऐसा zip फ़ॉर्मैट है जो समर्थित नहीं है।"
 
-#: src/ui/drawing/properties/visibility.rs
-msgid "The drawing is kept when you switch to a timeframe it is not shown on."
-msgstr "जिस टाइमफ़्रेम पर ड्रॉइंग नहीं दिखती, उस पर जाने पर भी वह बनी रहती है।"
-
 #: src/model/editor_theme/roles.rs
 msgid "The editor's background."
 msgstr "एडिटर का बैकग्राउंड।"
@@ -16713,6 +16806,14 @@ msgstr "इस अलर्ट के लिए विनिमय दर अभ
 #: src/pine_studio/debug/panel/lists.rs
 msgid "The expression of a request.security() runs on its own bars, in its own state."
 msgstr "request.security() का एक्सप्रेशन अपने अलग बार पर, अपनी अलग स्थिति में चलता है।"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "The fee charged on each order."
+msgstr "हर ऑर्डर पर लगने वाला शुल्क।"
+
+#: src/pine_studio/optimizer.rs
+msgid "The figure to rank the combinations by."
+msgstr "संयोजनों को रैंक करने का आँकड़ा।"
 
 #: src/service/system/file_dialog.rs
 msgid "The file dialog failed: {message}"
@@ -16729,6 +16830,14 @@ msgstr "ब्रैकेट और उसके जोड़े के पी�
 #: src/ui/chart/settings/appearance.rs
 msgid "The first bar shown reads 100; the rest are 100 plus their change."
 msgstr "दिख रहा पहला बार 100 होता है; बाकी 100 में अपना बदलाव जोड़कर दिखते हैं।"
+
+#: src/pine_studio/optimizer.rs
+msgid "The first value."
+msgstr "पहला मान।"
+
+#: src/pine_studio/optimizer.rs
+msgid "The gap between values."
+msgstr "मानों के बीच का अंतर।"
 
 #: src/model/editor_theme/roles.rs
 msgid "The guide of the block the caret is in."
@@ -16806,6 +16915,10 @@ msgstr "पिछला ऑटोसेव लिखा नहीं जा स�
 msgid "The last price's tag shows the price alone."
 msgstr "आखिरी कीमत के टैग में केवल कीमत दिखती है।"
 
+#: src/pine_studio/optimizer.rs
+msgid "The last value."
+msgstr "आख़िरी मान।"
+
 #: src/model/pine/bundled/mod.rs
 msgid "The least-squares line of recent closes with deviation bands."
 msgstr "हाल के क्लोज़ की लीस्ट-स्क्वेयर लाइन, विचलन बैंड के साथ।"
@@ -16829,10 +16942,6 @@ msgstr "कीमत चार्ट और स्क्रिप्ट के �
 #: src/ui/chart/settings/canvas.rs
 msgid "The line between the price chart and each script pane."
 msgstr "कीमत चार्ट और हर स्क्रिप्ट पेन के बीच की लाइन।"
-
-#: src/ui/drawing/properties/fib_pages.rs
-msgid "The line joining the anchors."
-msgstr "एंकर को जोड़ने वाली लाइन।"
 
 #: src/ui/chart/settings/canvas.rs
 msgid "The lines that bound the price and time axes."
@@ -16903,8 +17012,10 @@ msgid "The number of the line the caret is on."
 msgstr "कर्सर वाली लाइन का नंबर।"
 
 #: src/ui/market_flow/book/mod.rs
-msgid "The order book follows the focused chart when it is on Binance, Bybit or Bitvavo."
-msgstr "फ़ोकस वाला चार्ट Binance, Bybit या Bitvavo पर हो, तो ऑर्डर बुक उसी के साथ चलती है।"
+msgid ""
+"The order book follows the focused chart when it is a Binance, Bybit or "
+"Bitvavo spot market, a Binance Futures chart, or a Binance perpetual."
+msgstr "ऑर्डर बुक फ़ोकस वाले चार्ट का अनुसरण करती है, जब वह Binance, Bybit या Bitvavo स्पॉट मार्केट, Binance Futures चार्ट या Binance परपेचुअल हो।"
 
 #: src/model/paper/mod.rs
 msgid "The order can no longer be changed."
@@ -16953,6 +17064,10 @@ msgstr "पासवर्ड बाद के लिए सहेजा नह�
 #: src/workspace/drawing/content.rs
 msgid "The picture could not be read."
 msgstr "तस्वीर पढ़ी नहीं जा सकी।"
+
+#: src/pine_studio/ai/host.rs
+msgid "The picture could not be saved, so the message was not sent."
+msgstr "चित्र सहेजा नहीं जा सका, इसलिए संदेश नहीं भेजा गया।"
 
 #: src/workspace/drawing/content.rs
 msgid "The picture could not be saved: {error}"
@@ -17042,10 +17157,6 @@ msgstr "प्रदाता इस मार्केट को नहीं �
 msgid "The provider returned no quote"
 msgstr "प्रदाता ने कोई कोट नहीं भेजा"
 
-#: src/ui/window/update_sheet/mod.rs
-msgid "The release notes could not be loaded."
-msgstr "रिलीज़ नोट लोड नहीं हो सके।"
-
 #: src/pine_studio/ai/mod.rs
 msgid "The reply hit the model's length limit, so the script is cut off. Ask for a smaller change."
 msgstr "जवाब मॉडल की लंबाई सीमा तक पहुँच गया, इसलिए स्क्रिप्ट कट गई है। कोई छोटा बदलाव माँगें।"
@@ -17058,17 +17169,9 @@ msgstr "जवाब मिलने से पहले ही अनुरो�
 msgid "The room around the price range."
 msgstr "कीमत की रेंज के आसपास की जगह।"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "The row with the most volume."
-msgstr "सबसे ज़्यादा वॉल्यूम वाली पंक्ति।"
-
 #: src/ui/chart/settings/appearance.rs
 msgid "The same prices, written the way this chart will show them."
 msgstr "वही कीमतें, उस तरह लिखी हुई जैसे यह चार्ट उन्हें दिखाएगा।"
-
-#: src/ui/setup/words.rs
-msgid "The same setup on every Mac"
-msgstr "हर Mac पर एक जैसा सेटअप"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "The same size, different candles."
@@ -17085,10 +17188,6 @@ msgstr "सहेजे हुए MCP क्रेडेंशियल Keychain
 #: src/host/mcp/confirmation.rs
 msgid "The saved source is overwritten and cannot be undone from here."
 msgstr "सहेजा गया सोर्स ओवरराइट हो जाएगा और इसे यहाँ से वापस नहीं लाया जा सकता।"
-
-#: src/ui/drawing/properties/levels.rs
-msgid "The scale of the move: it sets how the waves are written."
-msgstr "मूव का पैमाना: इससे तय होता है कि वेव कैसे लिखी जाएँ।"
 
 #: src/pine_studio/ai/mod.rs
 msgid "The script already does this. Nothing to change."
@@ -17117,6 +17216,10 @@ msgstr "स्क्रिप्ट चलते समय विफल हु�
 #: src/pine_studio/sheets.rs
 msgid "The script file will be moved to the Trash."
 msgstr "स्क्रिप्ट फ़ाइल ट्रैश में डाल दी जाएगी।"
+
+#: src/pine_studio/drawer/history.rs
+msgid "The script has changed since this run"
+msgstr "इस रन के बाद स्क्रिप्ट बदल गई है"
 
 #: src/pine_studio/debug/host.rs
 msgid "The script has errors. Fix them to debug it."
@@ -17173,10 +17276,6 @@ msgstr "नाम के बाद वे सेटिंग जिनसे इ
 #: src/host/snapshot/mod.rs src/host/tab/link.rs src/host/tab/title.rs
 msgid "The settings database is unavailable."
 msgstr "सेटिंग डेटाबेस उपलब्ध नहीं है।"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "The share of the volume the value area holds, grown out from the point of control."
-msgstr "वैल्यू एरिया में आने वाला वॉल्यूम का हिस्सा, जो पॉइंट ऑफ़ कंट्रोल से बाहर की ओर बढ़ाया जाता है।"
 
 #: src/ui/drawing/properties/style.rs
 msgid "The signed number of bars from start to end."
@@ -17374,10 +17473,6 @@ msgstr "खर्च करने के लिए कुछ नहीं है
 msgid "These Transactions Can't Be Valued"
 msgstr "इन लेन-देन की वैल्यू नहीं निकाली जा सकती"
 
-#: src/workspace/grid/preset.rs
-msgid "These leave this tab: {charts}. You can add them again from the symbol search."
-msgstr "ये इस टैब से हट जाएँगे: {charts}। आप इन्हें सिंबल खोज से दोबारा जोड़ सकते हैं।"
-
 #: src/ui/settings/sync.rs
 msgid "These would have left a portfolio with more sold than bought, so they wait until the missing transactions arrive."
 msgstr "इनसे किसी पोर्टफ़ोलियो में खरीद से ज़्यादा बिक्री हो जाती, इसलिए ये बाकी लेन-देन आने तक रुके रहेंगे।"
@@ -17514,10 +17609,6 @@ msgstr "DegenView की यह कॉपी iCloud के लिए साइ�
 #: src/service/update/code_signature.rs
 msgid "This copy of DegenView is not signed with a Developer ID, so it cannot update itself."
 msgstr "DegenView की इस कॉपी पर Developer ID से साइन नहीं है, इसलिए यह खुद अपडेट नहीं हो सकती।"
-
-#: src/mcp/confirm.rs
-msgid "This credential can be used from another machine, so it asks first."
-msgstr "यह क्रेडेंशियल किसी दूसरी मशीन से इस्तेमाल हो सकता है, इसलिए पहले पूछा जाता है।"
 
 #: src/service/tradingview/mod.rs
 msgid "This folder doesn’t hold TradingView’s data."
@@ -17744,10 +17835,6 @@ msgstr "नाम व्यवस्थित करें और कमें�
 msgid "Tiingo instruments are written like EURUSD or XAUUSD"
 msgstr "Tiingo के इंस्ट्रूमेंट ऐसे लिखे जाते हैं: EURUSD या XAUUSD"
 
-#: src/ui/setup/words.rs
-msgid "Tiingo's free plan covers forex pairs, metals and index CFDs. DegenView keeps the history it downloads on this computer, so it stays within the plan's limits."
-msgstr "Tiingo के मुफ़्त प्लान में फ़ॉरेक्स पेयर, धातुएँ और इंडेक्स CFD शामिल हैं। DegenView डाउनलोड किया इतिहास इस कंप्यूटर पर रखता है, इसलिए प्लान की सीमाओं के अंदर रहता है।"
-
 #: src/model/chart/table.rs src/pine_studio/debug/panel/bar_break.rs
 #: src/pine_studio/profiler/marks.rs src/ui/broker/panel.rs
 #: src/ui/drawing/properties/coordinates.rs
@@ -17758,10 +17845,6 @@ msgstr "Tiingo के मुफ़्त प्लान में फ़ॉर�
 #: src/ui/window/tab_link_menu/mod.rs
 msgid "Time"
 msgstr "समय"
-
-#: src/ui/drawing/properties/coordinates.rs
-msgid "Time (UTC)"
-msgstr "समय (UTC)"
 
 #: src/model/drawings/tool.rs
 msgid "Time cycles"
@@ -17778,10 +17861,6 @@ msgstr "समय लेबल"
 #: src/model/fib/gann.rs src/model/fib/mod.rs
 msgid "Time levels"
 msgstr "टाइम लेवल"
-
-#: src/ui/workspace/link_charts.rs
-msgid "Time not linked: {charts}. Price-based chart types have no shared time."
-msgstr "समय लिंक नहीं: {charts}। कीमत पर आधारित चार्ट प्रकारों में साझा समय नहीं होता।"
 
 #: src/ui/replay/bar.rs
 msgid "Time of the replay cursor, in your time zone"
@@ -17851,6 +17930,10 @@ msgstr "बहुत ज़्यादा वॉचलिस्ट"
 msgid "Too many closed trades to reshuffle here"
 msgstr "यहाँ फेंटने के लिए बंद ट्रेड बहुत ज़्यादा हैं"
 
+#: src/ui/kit/chat/attach.rs
+msgid "Too many images for one message."
+msgstr "एक संदेश के लिए बहुत ज़्यादा चित्र।"
+
 #: src/model/chart/snapshot/mod.rs
 msgid "Too many uploads. Try again in a moment."
 msgstr "बहुत ज़्यादा अपलोड। थोड़ी देर में फिर कोशिश करें।"
@@ -17882,6 +17965,10 @@ msgstr "टॉप परफ़ॉर्मर"
 #: src/ui/drawing/properties/fib_pages.rs
 msgid "Top labels"
 msgstr "ऊपर के लेबल"
+
+#: src/pine_studio/drawer/history.rs
+msgid "Top {shown} of {runs} kept"
+msgstr "{runs} में से शीर्ष {shown} रखे गए"
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Top-left corner"
@@ -17972,6 +18059,14 @@ msgstr "ट्रेड"
 #: src/pine_studio/drawer/trades.rs src/ui/pine/report.rs
 msgid "Trades ({count})"
 msgstr "ट्रेड ({count})"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Trades by side"
+msgstr "पक्ष के अनुसार ट्रेड"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "Trades on chart"
+msgstr "चार्ट पर ट्रेड"
 
 #: src/ui/settings/brokers.rs
 msgid "Trading"
@@ -18122,6 +18217,10 @@ msgstr "फिर कोशिश करें"
 msgid "Try another symbol or name."
 msgstr "कोई दूसरा सिंबल या नाम आज़माएँ।"
 
+#: src/pine_studio/optimizer.rs
+msgid "Try several values of this input."
+msgstr "इस इनपुट के कई मान आज़माएँ।"
+
 #: src/pine_studio/drawer/intro.rs
 msgid "Tune a script without editing it"
 msgstr "संपादन किए बिना स्क्रिप्ट ट्यून करें"
@@ -18247,17 +18346,9 @@ msgstr "US इंडेक्स"
 msgid "US regular hours"
 msgstr "US के नियमित घंटे"
 
-#: src/ui/setup/words.rs
-msgid "US stock data comes from Alpaca, which asks every app for an API key. A free account is enough. Without one, stock charts use Yahoo Finance."
-msgstr "अमेरिकी स्टॉक डेटा Alpaca से आता है, जो हर ऐप से API कुंजी माँगता है। मुफ़्त खाता काफ़ी है। कुंजी न हो तो स्टॉक चार्ट Yahoo Finance से चलते हैं।"
-
 #: src/ui/portfolio/asset_picker.rs
 msgid "US stock symbol or company name (e.g. AAPL)"
 msgstr "US स्टॉक सिंबल या कंपनी का नाम (जैसे AAPL)"
-
-#: src/ui/setup/words.rs
-msgid "US stocks and ETFs"
-msgstr "अमेरिकी स्टॉक और ETF"
 
 #: src/model/session_stats/mod.rs
 msgid "UTC days"
@@ -18484,6 +18575,10 @@ msgstr "पोज़िशन खोलने के लिए चार्ट �
 msgid "Use Market"
 msgstr "मार्केट इस्तेमाल करें"
 
+#: src/service/attachment.rs
+msgid "Use PNG or JPEG."
+msgstr "PNG या JPEG का उपयोग करें।"
+
 #: src/ui/settings/sync.rs
 msgid "Use This Account"
 msgstr "यह खाता इस्तेमाल करें"
@@ -18668,10 +18763,6 @@ msgstr "वैल्यू रेंज"
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Value area high and low"
 msgstr "वैल्यू एरिया हाई और लो"
-
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "Value area lines"
-msgstr "वैल्यू एरिया लाइनें"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Value area volume"
@@ -19005,10 +19096,6 @@ msgstr "वॉचलिस्ट उपलब्ध नहीं हैं"
 msgid "Watchlists, layouts and drawings, templates, Pine scripts, alerts, portfolios, paper-trading accounts and preferences."
 msgstr "वॉचलिस्ट, लेआउट और ड्रॉइंग, टेम्पलेट, Pine स्क्रिप्ट, अलर्ट, पोर्टफ़ोलियो, पेपर ट्रेडिंग खाते और प्राथमिकताएँ।"
 
-#: src/ui/setup/words.rs
-msgid "Watchlists, layouts, drawings, templates and scripts, the same on every Mac"
-msgstr "वॉचलिस्ट, लेआउट, ड्रॉइंग, टेम्पलेट और स्क्रिप्ट, हर Mac पर एक जैसे"
-
 #: src/ui/chart/settings/canvas.rs
 msgid "Watermark"
 msgstr "वॉटरमार्क"
@@ -19113,13 +19200,20 @@ msgstr "साप्ताहिक कैंडल"
 msgid "Weights each bar's volume by where it closed inside its range and sums over N bars. Above zero means closes lean toward the highs (buying pressure). It needs volume."
 msgstr "हर कैंडल के वॉल्यूम को इस आधार पर भार देता है कि वह अपनी रेंज में कहाँ बंद हुई, और N कैंडल का योग करता है। शून्य से ऊपर का मतलब है कि क्लोज़ हाई की ओर झुके हैं (खरीद का दबाव)। इसके लिए वॉल्यूम ज़रूरी है।"
 
-#: src/ui/setup/words.rs
-msgid "Welcome to DegenView"
-msgstr "DegenView में आपका स्वागत है"
-
 #: src/ui/settings/appearance.rs
 msgid "What a chart tab shows. The layout name and the price follow the tab's focused chart."
 msgstr "चार्ट टैब पर क्या दिखे। लेआउट का नाम और कीमत टैब के फ़ोकस वाले चार्ट के अनुसार होते हैं।"
+
+#: src/ui/settings/appearance.rs
+msgid ""
+"What a crypto or forex market's change is measured from. TradingView measures "
+"it since the previous daily close: 00:00 UTC for crypto, 17:00 New York for "
+"forex."
+msgstr "क्रिप्टो या फ़ॉरेक्स मार्केट का बदलाव किससे नापा जाता है। TradingView इसे पिछली दैनिक क्लोज़ से नापता है: क्रिप्टो के लिए 00:00 UTC, फ़ॉरेक्स के लिए न्यूयॉर्क 17:00।"
+
+#: src/pine_studio/drawer/history_compare.rs
+msgid "What changed"
+msgstr "क्या बदला"
 
 #: src/platform.rs
 msgid "What connected clients asked DegenView to do, newest first. Kept on this Mac only, and holds ids and results, never what a request contained."
@@ -19157,6 +19251,14 @@ msgstr "किसकी योजना बनानी है?"
 msgid "What syncs"
 msgstr "क्या सिंक होता है"
 
+#: src/pine_studio/drawer/properties.rs
+msgid "What the commission counts."
+msgstr "कमीशन किसे गिनता है।"
+
+#: src/pine_studio/drawer/properties.rs
+msgid "What the order size counts."
+msgstr "ऑर्डर का आकार किसे गिनता है।"
+
 #: src/ui/trade/order_sheet/form.rs
 msgid "What trading this order is expected to cost. The venue's own check replaces the estimate once it has run."
 msgstr "इस ऑर्डर पर होने वाला अनुमानित ट्रेडिंग खर्च। ट्रेडिंग प्लेटफ़ॉर्म की अपनी जाँच पूरी होने पर इस अनुमान की जगह उसका आँकड़ा दिखता है।"
@@ -19169,13 +19271,13 @@ msgstr "ये चीज़ें जोड़ी जाएँगी। आप�
 msgid "What will be requested, with the secret hidden"
 msgstr "जो अनुरोध भेजा जाएगा, सीक्रेट छिपाकर"
 
-#: src/ui/setup/step_page.rs
-msgid "What you get"
-msgstr "आपको क्या मिलेगा"
-
 #: src/ui/portfolio/empty.rs
 msgid "What you put in"
 msgstr "आपने जो लगाया"
+
+#: src/pine_studio/drawer/history.rs
+msgid "When"
+msgstr "कब"
 
 #: src/ui/chart/session_stats_view/text.rs
 msgid "When (n = {days}): half by {median} · 90% by {p90}"
@@ -19225,6 +19327,10 @@ msgstr "ऐप पहले किस API से शुरू हो। बद�
 msgid "White flag"
 msgstr "सफ़ेद झंडा"
 
+#: src/pine_studio/drawer/performance.rs
+msgid "Whole run"
+msgstr "पूरा रन"
+
 #: src/ui/chart/settings/style.rs src/ui/drawing/properties/forecast_pages.rs
 msgid "Wick"
 msgstr "विक"
@@ -19256,9 +19362,11 @@ msgstr "वाइल्डर का Average True Range, कीमत इका�
 msgid "Wilder's Parabolic Stop and Reverse puts a dot below the bars while the trend is up and above them while it is down, speeding up as the trend runs. A dot that flips side is a reversal signal."
 msgstr "वाइल्डर का Parabolic Stop and Reverse अपट्रेंड में कैंडल के नीचे और डाउनट्रेंड में ऊपर एक बिंदु लगाता है, और ट्रेंड के चलते उसकी रफ़्तार बढ़ती है। बिंदु का दूसरी ओर पलटना रिवर्सल का संकेत है।"
 
-#: src/model/pine/bundled/mod.rs
-msgid "Wilder's momentum oscillator: the average gain over the average loss across the last N bars, scaled from 0 to 100. Above the upper level is conventionally overbought and below the lower level oversold."
-msgstr "वाइल्डर का मोमेंटम ऑसिलेटर: पिछली N कैंडल में औसत बढ़त और औसत गिरावट का अनुपात, 0 से 100 के पैमाने पर। आम तौर पर ऊपरी लेवल से ऊपर ओवरबॉट और निचले लेवल से नीचे ओवरसोल्ड माना जाता है।"
+#: src/model/indicators/catalog.rs
+msgid ""
+"Wilder's momentum oscillator, from 0 to 100, with the 70 and 30 levels drawn. "
+"Above 70 is conventionally overbought and below 30 oversold."
+msgstr "Wilder का मोमेंटम ऑसिलेटर, 0 से 100 तक, 70 और 30 के स्तर के साथ। 70 से ऊपर को परंपरागत रूप से ओवरबॉट और 30 से नीचे को ओवरसोल्ड माना जाता है।"
 
 #: src/pine_studio/commands.rs
 msgid "Will be saved as “{name}”."
@@ -19272,6 +19380,14 @@ msgstr "विलियम्स %R"
 msgid "Williams Fractals"
 msgstr "विलियम्स फ़्रैक्टल"
 
+#: src/pine_studio/drawer/history.rs
+msgid "Win"
+msgstr "जीत"
+
+#: src/pine_studio/run_history/compare.rs
+msgid "Win %"
+msgstr "जीत %"
+
 #: src/ui/portfolio/statistics/win_rate.rs
 msgid "Win Rate"
 msgstr "विन रेट"
@@ -19279,6 +19395,10 @@ msgstr "विन रेट"
 #: src/pine_studio/drawer/figures.rs src/ui/pine/report.rs
 msgid "Win rate"
 msgstr "जीत दर"
+
+#: src/pine_studio/drawer/performance.rs
+msgid "Winning trades"
+msgstr "मुनाफ़े के ट्रेड"
 
 #: src/ui/tradingview/choose/symbols.rs
 msgid "Without an Alpaca key, US stocks are matched on Yahoo Finance, which needs none. Add an Alpaca key in Settings to chart them on Alpaca’s own feed instead."
@@ -19299,10 +19419,6 @@ msgstr "दूसरे आँकड़ों से निकाला गय�
 #: src/ui/trade/order_sheet/open_orders.rs src/ui/trade/tables.rs
 msgid "Working orders rest here until they fill or are cancelled."
 msgstr "चालू ऑर्डर फ़िल या रद्द होने तक यहाँ रहते हैं।"
-
-#: src/ui/setup/words.rs
-msgid "Works with practice and live accounts"
-msgstr "प्रैक्टिस और लाइव, दोनों खातों के साथ चलता है"
 
 #: src/ui/portfolio/overview/summary.rs
 msgid "Worst Performer"
@@ -19371,6 +19487,10 @@ msgstr "X कॉलम"
 #: src/model/drawings/tool.rs
 msgid "XABCD pattern"
 msgstr "XABCD पैटर्न"
+
+#: src/pine_studio/inputs.rs
+msgid "YYYY-MM-DD"
+msgstr "YYYY-MM-DD"
 
 #: src/ui/chart/cmc_gauge.rs
 msgid "Yearly High"
@@ -19460,10 +19580,6 @@ msgstr "बिना सहेजे DegenView बंद करने पर आ
 msgid "Your changes will be lost if you switch layouts without saving."
 msgstr "बिना सहेजे लेआउट बदलने पर आपके बदलाव खो जाएँगे।"
 
-#: src/ui/setup/words.rs
-msgid "Your chart grids, with the markets, timeframes and drawings on them."
-msgstr "आपके चार्ट ग्रिड, उनके मार्केट, टाइमफ़्रेम और ड्रॉइंग के साथ।"
-
 #: src/ui/settings/sec_edgar.rs
 msgid "Your contact address"
 msgstr "आपका संपर्क पता"
@@ -19471,10 +19587,6 @@ msgstr "आपका संपर्क पता"
 #: src/ui/settings/sync.rs
 msgid "Your data is stored in your private iCloud storage for DegenView, tied to your Apple Account. Pine scripts are synced as written, so remove any secrets you pasted into them."
 msgstr "आपका डेटा DegenView के लिए आपके निजी iCloud स्टोरेज में, आपके Apple खाते से जुड़ा रहता है। Pine स्क्रिप्ट जैसी लिखी हैं वैसी ही सिंक होती हैं, इसलिए उनमें पेस्ट किए गए सीक्रेट हटा दें।"
-
-#: src/ui/setup/words.rs
-msgid "Your lists and their sections, matched to markets here."
-msgstr "आपकी सूचियाँ और उनके सेक्शन, यहाँ के मार्केट से मिलाकर।"
 
 #: src/ui/settings/sync.rs
 msgid "Your other Macs"
@@ -19519,10 +19631,6 @@ msgstr "आपके {provider} प्लान में यह डेटा �
 #: src/ui/chart/indicator_picker/mod.rs
 msgid "Yours"
 msgstr "आपके"
-
-#: src/ui/setup/finish_page.rs
-msgid "You’re All Set"
-msgstr "सब तैयार है"
 
 #: src/ui/drawing/properties/fib_pages.rs
 msgid "Zero takes it from the two anchors."
@@ -19611,6 +19719,10 @@ msgstr "तेज़ी"
 msgid "cancel requested"
 msgstr "रद्द करने का अनुरोध"
 
+#: src/pine_studio/drawer/history.rs
+msgid "cancelled"
+msgstr "रद्द"
+
 #: src/ui/chart/symbol_picker/detail/mod.rs
 msgid "chance"
 msgstr "संभावना"
@@ -19673,6 +19785,10 @@ msgstr "जैसे bar_index > 100 and close > open"
 msgid "edit requested"
 msgstr "संपादन का अनुरोध"
 
+#: src/pine_studio/drawer/history.rs
+msgid "edited"
+msgstr "संपादित"
+
 #: src/model/session_stats/mod.rs
 msgid "every day"
 msgstr "हर दिन"
@@ -19728,10 +19844,6 @@ msgstr "DegenView के इस बिल्ड में iCloud सिंक �
 #: src/ui/settings/sync.rs
 msgid "iCloud Sync isn't available"
 msgstr "iCloud सिंक उपलब्ध नहीं है"
-
-#: src/ui/setup/words.rs
-msgid "iCloud Sync uses your Apple Account and your own iCloud storage, so there is nothing else to sign up for."
-msgstr "iCloud सिंक आपका Apple खाता और आपका अपना iCloud स्टोरेज इस्तेमाल करता है, इसलिए कहीं और साइन अप करने की ज़रूरत नहीं।"
 
 #: src/ui/settings/sync.rs
 msgid "iCloud already has DegenView data"
@@ -20009,6 +20121,10 @@ msgstr "आज"
 msgid "true, false and na"
 msgstr "true, false और na"
 
+#: src/pine_studio/drawer/history.rs
+msgid "under 1 s"
+msgstr "1 सेकंड से कम"
+
 #: src/service/update/archive.rs
 msgid "unexpected executable {relative}"
 msgstr "अनपेक्षित एक्ज़ीक्यूटेबल {relative}"
@@ -20174,6 +20290,10 @@ msgstr "{color}, चुना गया। अनलिंक करने क�
 #: src/ui/chart/table_view.rs
 msgid "{column} {value}"
 msgstr "{column} {value}"
+
+#: src/pine_studio/drawer/optimizer.rs
+msgid "{combinations} combinations · {runs} runs"
+msgstr "{combinations} संयोजन — {runs} रन"
 
 #: src/ui/portfolio/cmc_import.rs
 msgid "{count} CSV error requires attention"
@@ -20437,12 +20557,6 @@ msgid_plural "{count} fills"
 msgstr[0] "{count} फ़िल"
 msgstr[1] "{count} फ़िल"
 
-#: src/ui/window/update_sheet/mod.rs
-msgid "{count} fixed"
-msgid_plural "{count} fixed"
-msgstr[0] "{count} सुधार"
-msgstr[1] "{count} सुधार"
-
 #: src/ui/settings/mcp/clients.rs
 msgid "{count} granted permission held back by the maximum"
 msgid_plural "{count} granted permissions held back by the maximum"
@@ -20643,17 +20757,11 @@ msgid_plural "{count} named orders on “{account}”"
 msgstr[0] "“{account}” पर {count} चुना गया ऑर्डर"
 msgstr[1] "“{account}” पर {count} चुने गए ऑर्डर"
 
-#: src/ui/window/update_sheet/mod.rs
-msgid "{count} new"
-msgid_plural "{count} new"
-msgstr[0] "{count} नया"
-msgstr[1] "{count} नए"
-
-#: src/ui/window/update_sheet/mod.rs
-msgid "{count} new version"
-msgid_plural "{count} new versions"
-msgstr[0] "{count} नया वर्शन"
-msgstr[1] "{count} नए वर्शन"
+#: src/mcp/chart/mod.rs
+msgid "{count} news note"
+msgid_plural "{count} news notes"
+msgstr[0] "{count} समाचार नोट"
+msgstr[1] "{count} समाचार नोट"
 
 #: src/workspace/drawing/mod.rs
 msgid "{count} of them is synced and goes from other charts too."
@@ -20810,12 +20918,6 @@ msgid "{count} sell"
 msgid_plural "{count} sells"
 msgstr[0] "{count} बिक्री"
 msgstr[1] "{count} बिक्री"
-
-#: src/ui/setup/progress.rs
-msgid "{count} set up"
-msgid_plural "{count} set up"
-msgstr[0] "{count} सेट"
-msgstr[1] "{count} सेट"
 
 #: src/ui/chart/indicator_picker/mod.rs
 msgid "{count} shown"
@@ -21124,10 +21226,6 @@ msgstr "{folder} में लिखा नहीं जा सकता। Dege
 msgid "{form} filed {date}"
 msgstr "{form}, {date} को फ़ाइल हुआ"
 
-#: src/ui/drawing/properties/forecast_pages.rs
-msgid "{from} to {to}"
-msgstr "{from} से {to} तक"
-
 #: src/ui/chart/card/logs_range.rs src/ui/pine/logs_view/mod.rs
 msgid "{from} – {to}"
 msgstr "{from} – {to}"
@@ -21159,6 +21257,10 @@ msgstr "{hours}h {minutes}m"
 #: src/pine_studio/profiler/marks.rs
 msgid "{iterations} (about {average} per entry)"
 msgstr "{iterations} (हर प्रवेश पर लगभग {average})"
+
+#: src/pine_studio/drawer/history.rs
+msgid "{key}-click a second run to compare"
+msgstr "दूसरे रन की तुलना के लिए {key}-क्लिक करें"
 
 #: src/ui/portfolio/transactions.rs
 msgid "{kind} {count}"
@@ -21480,6 +21582,10 @@ msgstr "{note} — लोड नहीं हो सका: {message}"
 msgid "{note} — {status}"
 msgstr "{note} — {status}"
 
+#: src/ui/chart/card/script_inputs/note.rs
+msgid "{n} of {total}"
+msgstr "{total} में से {n}"
+
 #: src/ui/portfolio/statistics/win_rate.rs
 msgid "{n} priced"
 msgstr "{n} कीमत वाले"
@@ -21608,6 +21714,10 @@ msgstr "{relative} ऐप के बाहर लिंक करता है"
 msgid "{rows} × {columns} table"
 msgstr "{rows} × {columns} टेबल"
 
+#: src/pine_studio/drawer/history.rs
+msgid "{runs} runs"
+msgstr "{runs} रन"
+
 #: src/pine_studio/drawer/simulation.rs
 msgid "{runs} runs, each drawing {trades} of the closed trades at random, repeats allowed. Profits add up as money, so position sizing does not compound."
 msgstr "{runs} रन, हर एक में बंद ट्रेड में से {trades} ट्रेड बेतरतीब ढंग से चुने जाते हैं, दोहराव संभव है। मुनाफ़ा रकम के रूप में जुड़ता है, इसलिए पोज़िशन साइज़ कंपाउंड नहीं होता।"
@@ -21691,8 +21801,8 @@ msgid "{side} at {price}"
 msgstr "{price} पर {side}"
 
 #: src/ui/paper/chart_trading.rs
-msgid "{side} {price} — opens a paper order ticket"
-msgstr "{side} {price} — पेपर ऑर्डर टिकट खुलता है"
+msgid "{side} {price} — places a market order at the size shown"
+msgstr "{side} {price} — दिखाए गए आकार का मार्केट ऑर्डर लगाता है"
 
 #: src/host/mcp/confirmation.rs
 msgid "{side} {quantity} {market} on “{account}”: {changes}"
@@ -21770,18 +21880,6 @@ msgstr "{source} की दर सीमा पूरी हुई · पिछ�
 msgid "{standing}, Qty: {quantity}"
 msgstr "{standing}, मात्रा: {quantity}"
 
-#: src/ui/setup/progress.rs
-msgid "{step}: not set up"
-msgstr "{step}: सेट नहीं है"
-
-#: src/ui/setup/progress.rs
-msgid "{step}: set up"
-msgstr "{step}: सेट है"
-
-#: src/ui/setup/progress.rs
-msgid "{step}: skipped"
-msgstr "{step}: छोड़ा गया"
-
 #: src/pine_studio/ai/panel.rs
 msgid "{stored} The script is sent to the provider you pick."
 msgstr "{stored} स्क्रिप्ट आपके चुने हुए प्रदाता को भेजी जाती है।"
@@ -21802,9 +21900,17 @@ msgstr "{symbol} अलर्ट {price}"
 msgid "{symbol} alert: {condition} {target}, {status}"
 msgstr "{symbol} अलर्ट: {condition} {target}, {status}"
 
+#: src/host/mcp/confirmation.rs
+msgid "{symbol} crosses above the line"
+msgstr "{symbol} रेखा के ऊपर पार करता है"
+
 #: src/host/mcp/confirmation.rs src/mcp/alert/mod.rs
 msgid "{symbol} crosses above {price}"
 msgstr "{symbol} {price} को ऊपर की ओर पार करे"
+
+#: src/host/mcp/confirmation.rs
+msgid "{symbol} crosses below the line"
+msgstr "{symbol} रेखा के नीचे पार करता है"
 
 #: src/host/mcp/confirmation.rs src/mcp/alert/mod.rs
 msgid "{symbol} crosses below {price}"
@@ -22053,18 +22159,6 @@ msgstr "{width} px"
 #: src/ui/drawing/properties/content.rs
 msgid "{width} × {height} pixels"
 msgstr "{width} × {height} पिक्सेल"
-
-#: src/ui/drawing/properties/fib_pages.rs
-msgid "{width}px"
-msgstr "{width}px"
-
-#: src/ui/drawing/properties/fib_pages.rs
-msgid "{width}px dashed"
-msgstr "{width}px डैश वाली"
-
-#: src/ui/drawing/properties/fib_pages.rs
-msgid "{width}px dotted"
-msgstr "{width}px बिंदीदार"
 
 #: src/ui/portfolio/statistics/mod.rs
 msgid "{winners} in profit · {losers} at a loss"
@@ -22640,10 +22734,10 @@ msgctxt "readout label"
 msgid "Brick"
 msgstr "ब्रिक"
 
-#: src/ui/chart/card/values_tooltip.rs
+#: src/ui/chart/card/mod.rs
 msgctxt "readout label"
-msgid "Chg"
-msgstr "बदलाव"
+msgid "Chance"
+msgstr "संभावना"
 
 #: src/ui/chart/card/crosshair.rs
 msgctxt "readout label"
@@ -22705,6 +22799,11 @@ msgctxt "release notes heading"
 msgid "New"
 msgstr "नया"
 
+#: src/ui/replay/bar.rs
+msgctxt "replay button"
+msgid "Start"
+msgstr "शुरू करें"
+
 #: src/pine_studio/ai/review_view.rs
 msgctxt "select changes"
 msgid "All"
@@ -22714,12 +22813,6 @@ msgstr "सभी"
 msgctxt "select changes"
 msgid "None"
 msgstr "कोई नहीं"
-
-#: src/ui/setup/finish_page.rs src/ui/setup/step_page.rs
-#: src/ui/setup/welcome_page.rs
-msgctxt "setup status"
-msgid "Set up"
-msgstr "सेट है"
 
 #: src/model/broker/ticket.rs src/model/paper/format.rs src/trading/draft.rs
 #: src/trading/edit/mod.rs src/ui/broker/panel.rs
@@ -22827,51 +22920,3 @@ msgstr "क्षेत्र"
 msgctxt "window button"
 msgid "Minimize"
 msgstr "मिनिमाइज़ करें"
-
-#: src/model/indicators/catalog.rs
-msgid "A Pine library from your Scripts folder."
-msgstr "आपके Scripts फ़ोल्डर की एक Pine लाइब्रेरी।"
-
-#: src/pine_studio/library/picker.rs
-msgid "All scripts"
-msgstr "सभी स्क्रिप्ट"
-
-#: src/pine_studio/library/picker.rs
-msgid "Edit a copy"
-msgstr "कॉपी संपादित करें"
-
-#: src/pine_studio/library/picker.rs
-msgid "In editor"
-msgstr "एडिटर में"
-
-#: src/pine_studio/library/picker.rs
-msgid "No script's name or code contains “{query}”."
-msgstr "किसी भी स्क्रिप्ट के नाम या कोड में “{query}” नहीं है।"
-
-#: src/ui/indicator_picker/sections.rs
-msgid "Nothing used yet. What you use shows up here."
-msgstr "अभी तक कुछ इस्तेमाल नहीं हुआ। आप जो इस्तेमाल करेंगे, वह यहाँ दिखेगा।"
-
-#: src/pine_studio/library/picker.rs
-msgid "Open your copy"
-msgstr "अपनी कॉपी खोलें"
-
-#: src/ui/indicator_picker/sections.rs
-msgid "Recents"
-msgstr "हाल के"
-
-#: src/pine_studio/library/picker.rs
-msgid "Search {total} scripts, names and code"
-msgstr "{total} स्क्रिप्ट के नाम और कोड में खोजें"
-
-#: src/ui/indicator_picker/card.rs
-msgid "Your library"
-msgstr "आपकी लाइब्रेरी"
-
-#: src/model/indicators/catalog.rs
-msgid "Your saved Pine library."
-msgstr "आपकी सहेजी हुई Pine लाइब्रेरी।"
-
-#: src/ui/indicator_picker/card.rs
-msgid "Your strategy"
-msgstr "आपकी स्ट्रैटेजी"

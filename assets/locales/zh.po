@@ -13867,10 +13867,6 @@ msgstr "按 {unit} 金额下单"
 msgid "Not a {exchange} symbol like BTCUSDT or BTCUSDT.P (dated futures aren't supported)"
 msgstr "不是 BTCUSDT 或 BTCUSDT.P 这样的 {exchange} 代码（不支持交割合约）"
 
-#: src/model/watchlist/text.rs
-msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
-msgstr "不是 {exchange} 现货代码（不支持永续合约和期货）"
-
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Perpetual"
 msgstr "永续"
@@ -22574,3 +22570,35 @@ msgstr "延"
 msgctxt "watchlist status"
 msgid "Delayed"
 msgstr "延迟"
+
+
+msgid "CoinMarketCap website data (unofficial)"
+msgstr "CoinMarketCap 网站数据（非官方）"
+
+msgid "Crypto market cap"
+msgstr "加密货币市值"
+
+msgid "Crypto market caps are written TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D or USDT.D"
+msgstr "加密货币市值写作 TOTAL、TOTAL2、TOTAL3、BTC.D、ETH.D 或 USDT.D"
+
+msgid "Crypto market caps count the same 125 coins as TradingView, from CoinMarketCap’s data. Recent values agree closely and older ones can differ by a few percent, so levels, and drawings placed on them, can land a little differently."
+msgstr "加密货币市值与 TradingView 统计相同的 125 种币，数据来自 CoinMarketCap。近期数值非常接近，较早的数值可能相差几个百分点，因此价位以及画在其上的图形可能会略有不同。"
+
+msgid "Daily change"
+msgstr "日涨跌"
+
+msgid "Search markets, read quotes and company data"
+msgstr "搜索市场，读取报价和公司数据"
+
+msgid "Search the data providers for symbols, read the last price, 24-hour change and volume of a market, and read a US stock's company data: financial statements, earnings, dividends and SEC filings."
+msgstr "在数据提供商处搜索代码，读取市场的最新价、24 小时涨跌和成交量，并读取美股的公司数据：财务报表、收益、股息和 SEC 文件。"
+
+msgid "Since the previous close"
+msgstr "自上一收盘以来"
+
+msgid "What a crypto or forex market's change is measured from. TradingView measures it since the previous daily close: 00:00 UTC for crypto, 17:00 New York for forex."
+msgstr "加密货币或外汇市场的涨跌幅从何时起算。TradingView 从上一个日收盘起算：加密货币为 UTC 00:00，外汇为纽约 17:00。"
+
+msgctxt "replay button"
+msgid "Start"
+msgstr "开始"

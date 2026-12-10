@@ -13917,10 +13917,6 @@ msgstr "Gastar una cantidad de {unit}"
 msgid "Not a {exchange} symbol like BTCUSDT or BTCUSDT.P (dated futures aren't supported)"
 msgstr "No es un símbolo de {exchange} como BTCUSDT o BTCUSDT.P (no se admiten futuros con vencimiento)"
 
-#: src/model/watchlist/text.rs
-msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
-msgstr "No es un símbolo al contado de {exchange} (no se admiten perpetuos ni futuros)"
-
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Perpetual"
 msgstr "Perpetuo"
@@ -22779,3 +22775,35 @@ msgstr "R"
 msgctxt "watchlist status"
 msgid "Delayed"
 msgstr "Con retraso"
+
+
+msgid "CoinMarketCap website data (unofficial)"
+msgstr "Datos del sitio web de CoinMarketCap (no oficial)"
+
+msgid "Crypto market cap"
+msgstr "Capitalización de mercado cripto"
+
+msgid "Crypto market caps are written TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D or USDT.D"
+msgstr "Las capitalizaciones de mercado cripto se escriben TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D o USDT.D"
+
+msgid "Crypto market caps count the same 125 coins as TradingView, from CoinMarketCap’s data. Recent values agree closely and older ones can differ by a few percent, so levels, and drawings placed on them, can land a little differently."
+msgstr "Las capitalizaciones de mercado cripto cuentan las mismas 125 monedas que TradingView, con datos de CoinMarketCap. Los valores recientes coinciden de cerca y los antiguos pueden diferir unos pocos puntos porcentuales, por lo que los niveles y los dibujos colocados sobre ellos pueden quedar algo distintos."
+
+msgid "Daily change"
+msgstr "Variación diaria"
+
+msgid "Search markets, read quotes and company data"
+msgstr "Buscar mercados, leer cotizaciones y datos de empresas"
+
+msgid "Search the data providers for symbols, read the last price, 24-hour change and volume of a market, and read a US stock's company data: financial statements, earnings, dividends and SEC filings."
+msgstr "Busca símbolos en los proveedores de datos, lee el último precio, la variación de 24 horas y el volumen de un mercado, y lee los datos de empresa de una acción de EE. UU.: estados financieros, resultados, dividendos y presentaciones ante la SEC."
+
+msgid "Since the previous close"
+msgstr "Desde el cierre anterior"
+
+msgid "What a crypto or forex market's change is measured from. TradingView measures it since the previous daily close: 00:00 UTC for crypto, 17:00 New York for forex."
+msgstr "Desde qué punto se mide la variación de un mercado cripto o forex. TradingView la mide desde el cierre diario anterior: 00:00 UTC para cripto, 17:00 Nueva York para forex."
+
+msgctxt "replay button"
+msgid "Start"
+msgstr "Iniciar"
