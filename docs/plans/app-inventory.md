@@ -1,0 +1,257 @@
+# App inventory: what main has today
+
+Written 2026-12-10 for main `5dc7c672f` (branch main, tests: 11735 pass, 1 known fail, clippy clean). Plain list so nobody says "feature X is missing" when it is in.
+
+## 1. How to use this file
+
+- Before you say a feature is missing, look here, then run `git grep -n -i <word> main -- src crates docs`.
+- Before any merge from upstream, read section 4. Every row there must look and work the same after the merge. If not, do not merge into main (rule in CLAUDE.local.md).
+- After every port or merge: add the new rows, change the ledger (section 2), and re-run the proof check (every proof path must still match).
+- "Source" column is read from git, not from memory: `fork-only` = path is in the fork before the sync (backup/main-before-origin-sync) and not upstream. `origin` = path arrived from upstream in the sync. `both` = path is in both; where they collided, the owner's choice decides (section 2 and 4).
+- Proof column is a file or folder in main where the feature's code was found by grep on 2026-12-10. A row without proof was dropped.
+- Feature docs: one file per area in `docs/`. Sync notes: `docs/plans/origin-sync/`.
+
+## 2. Origin sync ledger
+
+| Item | State |
+|---|---|
+| Upstream range in main | rc.43 to rc.46 (upstream `4b9908474`) plus the post-rc.46 commits that were in local upstream/main (`57f377952`, `5dc7c672f`) |
+| Main hash | `5dc7c672f` (fast-forwarded wave by wave; wave 3b at `281dd5989`) |
+| Backup of main before the sync | `backup/main-before-origin-sync` (`e737233eb`) |
+| Earlier ports | step 1+2 on 2026-12-02 (fx, TradingView import, portfolio overhaul, Pine fixes); step 3 on 2026-12-03 (`ebfd7955`); fork-restore `f398bfa8` |
+| Waves | 1 (data fixes, store write lock, hours per market, Bitget, Hyperliquid, Pine fixes), 2 (paging, Yahoo client, biquote, time axis by calendar, Pine host caches, array.slice), 3a (header, values line, legend, bar snap, linked crosshair), 3b (delayed marks, drawings, groups, shared drawings, Volume Candles, egui 0.37, Win11 corners, Graphics page) |
+| NOT in main | upstream rc.47, rc.48, rc.49 (tags exist in upstream; review is the next job) |
+| Fundamentals | F3 to F7b are in main through upstream (crate degenview-fundamentals =0.1.1). Branch `port/origin-fund` is superseded |
+
+### Left out or adapted
+
+| Commit or group | What | Why |
+|---|---|---|
+| `8964354b7` | fullscreen, macOS only | Fork keeps F11 on Windows (owner) |
+| iCloud engine (15 commits) | CloudKit sync | Mac only; shared Rust parts wait for a Windows transport |
+| `8b4bf7ccf` | calendar fix | Became empty after step 20; same behaviour already in |
+| `bfd1dbf41` | needs upstream `service::request_reach` | First left out, then ported as `57f377952` |
+| Yahoo client | upstream client taken, fork extras kept on top (R1) | Any ticker, extended hours, typed ticker, all search hits; Yahoo 1h folds from 30m (upstream has no 60m) |
+| Time axis | upstream calendar taken (Q1 B) | Linear future axis kept only where a chart has no calendar (R2) |
+| Folders to groups | upstream groups replace fork folders (Q3 B) | Old folders migrate on every load path (saved layouts, shared drawings) |
+| Object tree | upstream Alt+O | Fork keys re-added: Ctrl+A, Ctrl+G, Esc, Esc in a drag, drop below list = send to back, hold-to-rename 0.8 s |
+| Selection, paste, Shift measure | upstream (Q8 B) | Fork quick measure on Shift no longer exists on the main plot |
+| Header, OHLC line, legend rows | upstream (Q7 B) | Fork additions kept (section 4) |
+| Delayed marks, shared drawings, linked crosshair, bar snap | upstream (Q10, Q4, Q5, Q6 B) | Pane drawings are never shared (R6) |
+| Pine marker sizes | upstream kept by owner | |
+| Wave 3a/3b fixes | market pane title, Volume menu Settings, failed-bar tooltip "Stopped on bar X of Y", folder to group migration, hold-to-rename, Object tree keys, pane drawings never shared | Found in review, fixed before merge |
+
+## 3. Features by area
+
+Source: fork-only / origin / both (see section 1). "Where" is the menu, key or panel.
+
+### Charts
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Chart types (candles, bars, line, area, Heikin Ashi, price-based types) | Chart type menu | both | `src/model/chart` |
+| Price scale modes: Regular, Percent, Log, Indexed; invert scale | Scale menu / alt+key | both | `src/ui/chart/scale_menu.rs` |
+| Compare overlays (markets drawn on the chart) | Compare button | both | `src/ui/chart/card` |
+| Zoom to a rectangle, Zoom out history | Zoom tool | both | `src/model/chart/viewport` |
+| Go to date | Alt+G / date button | fork-only | `src/workspace/go_to_date` |
+| Bar countdown (TradingView 24/7 and stocks; not Yahoo) | Chart settings, default off | both | `src/model/chart/countdown/mod.rs` |
+| Time axis past newest bar by market calendar; linear fallback where no calendar (R2) | Chart axis | both | `crates/market-core/src/calendar.rs` |
+| Time axis labels like TradingView (weights, bold) | Chart axis | both | `crates/chart-core` |
+| Crosshair bar-snap; linked crosshair by period; pane crosshair; magnet hover snap | Chart | both | `src/ui/chart/card/crosshair.rs` |
+| Chart canvas settings and chart appearance templates | Chart settings, Canvas | both | `docs/chart-canvas.md` |
+| Chart snapshots (camera: five actions) | Toolbar camera | both | `src/ui/chart/snapshot_scene.rs` |
+| Session statistics view | Chart menu | both | `src/ui/chart/session_stats_view` |
+| Linked charts (timeframe, pan, zoom) and tab linking by colour | Tab colour dot | both | `src/workspace/tab_link` |
+| Regular / Extended session switch (also on Yahoo stocks) | Chart settings | origin | `crates/market/src/yahoo/klines.rs` |
+| Chart-only fullscreen, F11 on Windows | F11 | fork-only | `src/workspace/chart_only.rs` |
+| Maximize chart and range buttons | Chart corner | fork-only | `src/workspace/maximize.rs` |
+| Replay and replay trading | Replay button | fork-only | `src/workspace/replay_trading.rs` |
+| Market flow panel: liquidations, taker flow, order book | Flame button | both | `src/workspace/market_flow.rs` |
+| Cursors: Cross, Dot, Arrow, Demonstration, Eraser | Tool rail first tile | both | `src/model/cursor` |
+
+### Drawings
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Drawing tools (basic, Fibonacci/Gann, patterns, forecast, annotation) | Tool strip | both | `src/model/drawings/tool.rs` |
+| Drawing groups (nested; replace old folders) | Object tree | origin | `src/model/drawings/groups` |
+| Filing key and old-folder to group migration on every load path | Load | fork-only | `src/model/drawings/label.rs` |
+| Object tree, Alt+O, hold-to-rename 0.8 s, Ctrl+A, Ctrl+G, Esc, Esc in drag, drop below list = to back | Alt+O | both | `src/ui/chart/object_tree` |
+| Object tree: "Move to group" menu | Right-click a row | both | `src/ui/chart/object_tree` |
+| Pane drawings (indicator panes), undo puts them back; never shared | Draw in a pane | fork-only | `src/model/drawings/pane.rs` |
+| AI mark on drawings, MCP add_drawings into a named group | Object tree chip | fork-only | `src/model/drawings/label.rs` |
+| Drawing age (changed_at); Manage layout drawings / old drawings | Object tree | fork-only | `src/model/drawings/label.rs` |
+| Shared drawings and share modes (globe button) | Drawing menu | origin | `src/model/drawings/synced.rs` |
+| Drawing keeps last look; templates; favourites | Tool strip star | both | `src/model/drawings/favorites.rs` |
+| Shift to measure (upstream rework; Q8 B) | Shift+click | both | `src/ui/drawing/layer` |
+| Paste (upstream placement, Q8 B); pane-aware paste | Ctrl+V | both | `src/ui/drawing/layer/mod.rs` |
+| Drawing options stay across tabs; drawings survive restart | Tools | both | `src/store/drawing_template.rs` |
+| Line alerts past the end; slope line and Fib alerts | Alert on a drawing | both | `src/model/alert` |
+
+### Legend
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Header with change beside the title; OHLC values line; legend rows (upstream) | Chart top-left | origin | `src/ui/chart/legend` |
+| Market pane title for compared market panes | Legend | both | `src/ui/chart/card/frame.rs` |
+| Failed-bar tooltip "Stopped on bar X of Y" | Legend warning mark | origin | `src/ui/chart/card/legend.rs` |
+| Volume row menu: Settings; Volume Candles width; volume settings dialog | Volume row right-click | fork-only | `src/ui/chart/volume_dialog.rs` |
+| Indicator picker and catalog | Indicators button | fork-only | `src/ui/chart/indicator_picker` |
+| Indicator value labels on the axis | Chart settings | both | `src/model/indicators` |
+
+### Pine
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Pine Studio editor with themes and colour swatches | Pine Studio | both | `src/pine_studio` |
+| Debugger (breakpoints, stepping) | Pine Studio | both | `src/pine/debug` |
+| Profiler (per-line time) | Pine Studio | both | `src/pine/profile` |
+| Logs: log.info / log.warning / log.error | Pine Studio | both | `src/pine/logs` |
+| Volume footprint: request.footprint | Script | both | `src/pine/footprint` |
+| Interactive inputs (confirm = true), Reset points | Script settings | both | `src/pine/inputs` |
+| Linked colour inputs (color_links) | Script settings | both | `src/pine/inputs` |
+| array.slice as a live window (origin Q11) | Script | both | `src/pine/builtins/array.rs` |
+| Overloads and builtin names free to declare | Script | both | `src/pine/check` |
+| Strategy Lab: backtest, optimizer, run history, trade focus, 20k trade cap | Strategy tab | both | `src/pine/strategy` |
+| TA parity (true range, na sources) | Script | both | `src/pine/builtins` |
+| Time zones, number text, round_to_mintick | Script | both | `src/pine/time/timezone.rs` |
+| User-defined functions and methods | Script | both | `src/pine/check` |
+| Native RSI indicator | Indicators | both | `src/model/indicators` |
+
+### Markets
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Binance, Bybit, OKX, Kraken, Coinbase, Gate.io, MEXC, Bitvavo | Symbol picker | both | `crates/market/src` |
+| Bitget spot and USDT perpetuals (origin) | Symbol picker | origin | `crates/market/src/bitget` |
+| Hyperliquid perpetuals and spot (origin) | Symbol picker | origin | `crates/market/src/hyperliquid` |
+| Biquote keyless source (origin) | Symbol picker | origin | `crates/market/src/biquote` |
+| Yahoo: upstream client (crumb auth) plus fork extras: any ticker, extended hours, typed ticker, all search hits; 1h from 30m | Symbol picker | both | `crates/market/src/yahoo` |
+| Yahoo indices tab, VIX hours, futures, forex pairs (origin) | Symbol picker tabs | both | `crates/market-core/src/market` |
+| Delayed-market marks ("D" beside price, 15 min delayed) | Chart header | both | `src/ui/chart/card` |
+| Hours per market (market grid by symbol) | Chart | both | `crates/market-core/src/market` |
+| Oanda, Tiingo (forex), Alpaca (stocks) | Symbol picker | both | `crates/market/src/oanda` |
+| Polymarket, Kalshi prediction markets | Symbol picker | both | `crates/market/src/polymarket` |
+| TradingView market source and hidden-drawing sync | Symbol picker | both | `src/service/tradingview` |
+| DexScreener, GeckoTerminal, CoinGecko, CMC | Symbol picker | both | `crates/market/src/coingecko` |
+| Paging older candles, short pages (Alpaca, Bitvavo) | Chart scroll | both | `crates/market/src/paging.rs` |
+| Market emblems and source logos | Picker | both | `assets/source_logos` |
+
+### Fundamentals
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Financials window (6 pages) | Chart menu | both | `src/ui` |
+| Chart markers: dividends, splits, earnings, popover; events toggle | Chart | both | `src/service/fundamentals` |
+| Watchlist summary; Settings SEC EDGAR | Watchlist, Settings | both | `src/ui/settings/sec_edgar.rs` |
+
+### Alerts
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Price alerts, line alerts, script alerts | Alerts pane | fork-only | `src/workspace/alerts_pane.rs` |
+| Windows notifications, sound, in-app banner | Settings, Notifications | both | `src/service/notify.rs` |
+| Webhook delivery | Alert dialog | both | `src/service/webhook` |
+
+### Trading
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Paper trading | Trade panel | both | `src/trading/paper` |
+| Live broker trading (venue layer, BrokerCommands) | Trade panel | both | `src/trading/broker/commands.rs` |
+| Order drafts, preview, confirm | Trade panel | both | `src/trading/preview.rs` |
+| Portfolio tab, portfolio cards, fx rates | Portfolio tab | both | `src/model/portfolio` |
+| Import from TradingView (layouts, drawings, watchlists, scripts) | Settings / menu | both | `src/service/tradingview` |
+
+### Watchlist
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Watchlist with quotes, move to top/bottom, hidden with Space | Watchlist panel | both | `src/workspace/watchlist.rs` |
+| Watchlist quote streaming | Watchlist | both | `src/service/watchlist_quotes` |
+
+### AI / MCP
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| AI assistant in Pine Studio (own API key or Claude Code CLI) | Pine Studio | both | `src/service/llm` |
+| Chart co-pilot docked pane | Right of chart | fork-only | `src/workspace/copilot.rs` |
+| Local MCP server (chart, indicator, alert, paper, pine, portfolio tools) | Settings, MCP | both | `src/mcp/tools.rs` |
+
+### Settings
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Settings window pages (Appearance, Graphics, Data sources, Network...) | Settings | both | `src/ui/settings/mod.rs` |
+| Graphics page (upstream rc.46) plus fork art additions | Settings, Graphics | origin | `src/ui/settings/graphics.rs` |
+| Fork art page | Settings | both | `src/ui/settings/art.rs` |
+| Network proxy | Settings, Network | both | `src/ui/settings/network` |
+| Remember window frame; Win11 rounded corners | Window | both | `src/ui/settings/window.rs` |
+| Keyboard shortcut catalog and F1 sheet | F1 | both | `src/ui/shortcut.rs` |
+
+### Sync
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| iCloud sync engine (Mac only; not in main) | Settings, Sync | both | `src/sync` |
+| Two tabs one layout drawings; save while another writes (store write lock) | Layouts | origin | `src/store/other_writer.rs` |
+
+### i18n
+
+| Feature | Where in app | Source | Proof |
+|---|---|---|---|
+| Interface languages (en, de, es, ru, zh) | Settings | both | `src/i18n` |
+
+## 4. Protected list: fork features that must survive every merge
+
+From CLAUDE.local.md (fork wins) and docs/plans/origin-sync/fork-only/. Never drop, replace or call these "left" without the owner. One exception: when origin ships an equivalent, converge on origin only with evidence that look and behaviour are the same.
+
+| Feature | Kind | Source | Proof |
+|---|---|---|---|
+| Magnet preview: crosshair sits on the snapped point before the click | Fork look | both | `src/ui/drawing/layer/mod.rs` |
+| Magnet in indicator panes snaps to the script values | Fork look | both | `src/ui/drawing/layer/snap.rs` |
+| Crosshair, tags and ring over compared market panes | Fork look | both | `src/ui/chart/card/crosshair.rs` |
+| Layout menu switches: Crosshair and Symbol sync | Fork look | both | `src/model/chart/sync` |
+| Indicator value tags on the price scale | Fork look | fork-only | `src/ui/chart/card/indicator_tags.rs` |
+| Volume settings dialog (MA length, colours, per-timeframe) | Fork look | fork-only | `src/ui/chart/volume_dialog.rs` |
+| Volume MA pair in the values line | Fork look | both | `src/ui/chart/card/crosshair.rs` |
+| Built-in RSI (own pane and legend row) | Fork look | both | `src/model/indicators/mod.rs` |
+| Bar countdown default off; not on Yahoo | Fork look | both | `src/model/chart/countdown/mod.rs` |
+| Prediction-market header: leading outcome and chance | Fork look | both | `src/ui/chart/card/crosshair.rs` |
+| Linked colour inputs | Fork look | both | `src/pine/inputs` |
+| Pine input.time pick and drag | Fork look | both | `src/pine/inputs` |
+| Volume dialog: Reset settings and Save as default (live preview not proven here) | Fork look | fork-only | `src/ui/chart/volume_dialog.rs` |
+| USD line alerts | Fork look | both | `src/model/alert` |
+| Binance Futures in the picker | Fork look | both | `crates/market/src/binance` |
+| 20k strategy trade cap | Fork look | both | `src/pine/strategy` |
+| F11 fullscreen on Windows (upstream macOS-only fullscreen left out) | Fork look | both | `src/ui/shortcut.rs` |
+| Pane drawings (PaneRef) with undo; never shared | Fork data | fork-only | `src/model/drawings/pane.rs` |
+| Drawing age (changed_at) and Manage layout drawings | Fork data | fork-only | `src/model/drawings/label.rs` |
+| Move to group menu and slow-click rename 0.8 s | Fork data | both | `src/ui/chart/object_tree/mod.rs` |
+| Yahoo: any ticker, extended hours, typed ticker, all search hits (R1) | Fork data | origin | `crates/market/src/yahoo/search.rs` |
+| Linear future time slots where the market has no calendar (R2) | Fork data | both | `src/ui/drawing/render.rs` |
+| Prefer Pine marker sizes: upstream kept by owner | Fork data | both | `src/pine/outputs` |
+
+Also fork-only by owner decision R3 to R6: AI mark on drawings, MCP add_drawings into a named group, Manage layout drawings, drawing age, Move to group menu, slow-click rename, pane drawings with undo (not shareable). Rows above carry the proof.
+Fork parts the owner agreed to drop (do not re-add): fork flat folders and Alt+Shift+O, fork Shift quick measure on the main plot, fork paste-at-pointer, fork header price row and "move over the screen bars" change, fork legend click-opens-settings and "+N more" line, fork time tag text "MM-DD HH:MM" (R3 kept 9 parts, dropped 5; exact split in fork-only/diff-*.md).
+
+## 5. Known gaps and not verified
+
+| Area | Gap | Source |
+|---|---|---|
+| Owner check | Screenshots still wanted: Yahoo extended hours, BTC-USD, VOD.L; time axis past newest bar on a stock, EURUSD (Tiingo), Oanda; header, values line, legend, Volume Candles width, Object tree groups, Alt+O | morning-report.md |
+| Tests | 1 known fail: changelog test (CRLF line endings in this working copy) | morning-report.md |
+| Tests | Flaky once: `ui::chart::card::points::tests::a_price_pick_in_a_pane_shows_one_line_and_the_value_the_click_gives` (passed alone) | morning-report.md |
+| Translations | New de, es, ru, zh strings from wave 3a were written by hand; need a native check | morning-report.md |
+| Yahoo | Upstream client needs fc.yahoo.com and getcrumb; a blocked host fails Yahoo entirely | diff-yahoo.md |
+| iCloud | Engine not in main; real CloudKit and a second Mac never tried; pictures are never deleted | annotation-tools.md, icloud-sync.md |
+| AI assistant | Review sheet, links, Copy, typing and Keychain prompt not seen in a real window; default model names may need updating | ai-assistant.md |
+| Chart canvas | Not verified: seconds-chart weights, pre/post bars on the axis, 12-hour clock | chart-canvas.md |
+| Countdown | Inferred, not verified: floor at 00:00, place above price, Heikin Ashi, instant a bar closes | chart-canvas.md |
+| Zoom rectangle | Inferred: 8 pt minimum, 8-deep zoom-out history, Escape, log scale, panes | chart-navigation.md |
+| Coinbase history | Not verified live | chart-navigation.md |
+| Broker layer | Settings > Brokers still talks to BrokerHost directly; rest goes through BrokerCommands | broker-trading.md |
+| Not ported | request.security rewrite, input-in-if, undo of script settings, Alpaca half days (excluded from step 2) | origin-port-status.md |
+| Not ported | Step 3 "origin crates/ market split" not planned | origin-port-status.md |
+| Not proven here | Alert rows showing a venue for Oanda, Tiingo, TradingView and Yahoo scripts (review accepted it; no single grep found it) | morning-report.md |
+| Not proven here | Many "Proof" paths prove the file holds the feature's code, not that the screen works; the "fn" style proofs only show the file exists | this file |

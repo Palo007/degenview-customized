@@ -52,3 +52,15 @@ Then: build, test, clippy, and fast-forward main to port/origin-sync.
 - Tests: 11526 passed. 1 known fail (CRLF changelog). 1 flaky: ui::chart::card::points::tests::a_price_pick_in_a_pane_shows_one_line_and_the_value_the_click_gives (failed once in full run, passed alone 2 times).
 - main = ff7f0f0db Origin-sync wave 3a: clippy fixes.
 - Next (waits for owner OK): steps 12 and 21-26.
+
+
+## Wave 3b merged (2026-12-10 ~04:35)
+
+- Merged steps 12 and 21-26 into port/origin-sync; main fast-forwarded to 281dd5989.
+- Review: C:/Users/user/AppData/Local/Temp/claude/s/851513721613/scratchpad/review-w3b.md. Fixed: folder-to-group migration now runs on saved layouts and shared drawings (e0821689a); fork hold-to-rename 0.8 s back (39bb64657); pane drawings never shared via a shared group (dcbb5d7ad); dropped fork tree tests re-added (536a75c5f); fork tree keys back: Ctrl+A, Ctrl+G, Esc, Esc in a drag, drop below list = send to back (281dd5989).
+- Tests: 11734 passed, 1 known fail (CRLF changelog). CI clippy clean.
+- Graphics files equal upstream rc.46 (24d06fa37 and 2eb04b082 content is in), except fork additions in src/ui/settings/art.rs.
+- Changed to upstream by owner choice Q8 B: Shift on a drawing no longer does the fork quick measure; main-plot paste is upstream's.
+- Owner check: the Object tree menu now says "Move to group" (folders became groups). Settings window min height 574 -> 600 for the new Graphics page.
+- Later ported too: bfd1dbf41 (57f377952) and post-rc.46 test fix f1a1b28bc (5dc7c672f). Tests 11735 pass, 1 known fail, clippy clean. main = 5dc7c672f. Every upstream commit in the plan, plus the post-rc.46 ones in the local upstream/main, is now in main.
+- The whole rc.43..rc.46 plan is now in main.
