@@ -69,3 +69,23 @@ Upstream adds grid presets, resizable columns, duplicate/remove chart and a grid
 - A: keep today's logos.
 - B: take round.
 - Pick: **B**. Small, matches TradingView; first I check how main draws them.
+
+
+## New questions after the steps 1-14 port (2026-12-10)
+
+Steps 1-14 are on branch port/rc49-sync (6dc7ac04c): builds, 11935 tests pass, clippy clean, reviewed. NOT merged into main, because these items change how a fork feature looks or works.
+
+**N12. Countdown on the price axis.** Upstream sizes the axis by its prices only; a long countdown tag ("23:59:59") now reaches left over the plot instead of making the axis wider.
+- A: keep fork (axis grows to fit the countdown). B: take upstream. Pick: **A**.
+
+**N13. Forecast position tool.** Upstream adds a shaded progress box and a dashed line from entry to the current price; P&L text shows only after a bar traded the entry price (fork: "Open P&L" as soon as bars exist after the anchor).
+- A: keep fork. B: take upstream (closer to TradingView). Pick: **B**.
+
+**N14. Manual layout, autosave off: a drawing now marks the layout "(unsaved)"** and asks before another layout opens (fork: drawings alone never did).
+- A: keep fork. B: take upstream. Pick: **B** (no lost drawings).
+
+**N15. Symbol picker Alpaca note.** Fork: "Stocks need an Alpaca key". Upstream: "Get deeper stock history with Alpaca" (stocks now work without keys via Yahoo).
+- A: keep fork text. B: take upstream text. Pick: **B** (fork text is no longer true).
+
+**N16. Left out, need a choice:** 500-bar backtest range (6437e6ffd b818d25bd a46b2be93 e93828b02; fork has its own Bars/From history length) and middle-click removes an indicator (000abea6c e4619ed10 fbf9f0e7c; clashes with fork indicator pick code).
+- A: skip both. B: port both. Pick: **A** for backtest range, **B** for middle-click.

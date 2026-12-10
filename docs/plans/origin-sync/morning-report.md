@@ -64,3 +64,11 @@ Then: build, test, clippy, and fast-forward main to port/origin-sync.
 - Owner check: the Object tree menu now says "Move to group" (folders became groups). Settings window min height 574 -> 600 for the new Graphics page.
 - Later ported too: bfd1dbf41 (57f377952) and post-rc.46 test fix f1a1b28bc (5dc7c672f). Tests 11735 pass, 1 known fail, clippy clean. main = 5dc7c672f. Every upstream commit in the plan, plus the post-rc.46 ones in the local upstream/main, is now in main.
 - The whole rc.43..rc.46 plan is now in main.
+
+
+## rc.47-rc.49 steps 1-14 (2026-12-10 ~08:15)
+
+- Branch port/rc49-sync = 6dc7ac04c. Tests 11935 pass (1 known CRLF fail), market 812, market-core 449, clippy clean.
+- Review: C:/Users/user/AppData/Local/Temp/claude/s/851513721613/scratchpad/review-rc49.md. No bugs found; 4 look/behaviour changes -> owner questions N12-N16 in docs/plans/origin-sync-rc49/owner-questions.md.
+- Not merged into main until N12-N15 are answered (fork-look rule).
+- Hindi translations are machine-written, not native-reviewed.
