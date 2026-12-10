@@ -922,9 +922,7 @@ fn names_the_time_ahead(mut harness: Harness) -> bool {
     let slot = probe.start as i64
         + ((x - probe.plot.left()) / probe.slot_width - probe.lead).floor() as i64;
     assert!(slot >= harness.candles.len() as i64, "slot {slot} is empty");
-    let wanted = harness
-        .card
-        .time_text(slot * HOUR);
+    let wanted = crate::ui::chart::time_tag::text(slot * HOUR, harness.card.timeframe);
     drawn.texts.iter().any(|(_, text, _)| *text == wanted)
 }
 

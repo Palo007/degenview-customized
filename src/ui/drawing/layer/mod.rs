@@ -1654,6 +1654,8 @@ impl DrawingLayer {
                     }
                     (Some(hit), false) => vec![hit.id],
                     (None, true) => frame.selected.clone(),
+                    // Shift on empty plot starts a measurement and leaves the selection as it is.
+                    (None, false) if modifiers.shift => frame.selected.clone(),
                     (None, false) => Vec::new(),
                 });
                 if double

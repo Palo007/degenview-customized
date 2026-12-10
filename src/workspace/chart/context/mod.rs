@@ -1371,7 +1371,16 @@ impl ChartWorkspace {
                 })
                 .map(|instance| instance.pane_ref())
         };
-        let (drawings, skipped) = match clip.placed(log, first_own_id, pane_map, position) {
+        // A pane drawing lands under the pointer, as the fork's paste always put it.
+        let hover = self
+            .context
+            .hover
+            .clone()
+            .filter(|(hover, _, _)| *hover == chart_id);
+        let pane_at = hover
+            .as_ref()
+            .map(|(_, anchor, pane)| (*anchor, pane.as_ref()));
+        let (drawings, skipped) = match clip.placed(log, first_own_id, pane_map, position, pane_at) {
             Ok(placed) => (placed.drawings, placed.skipped),
             Err(error) => {
                 self.say(error.to_string(), true);
@@ -1910,7 +1919,8 @@ impl ChartWorkspace {
                 self.edit_built_ins(chart_id, |config| indicator.set_applied(config, false));
             }
             TreeAction::Delete(TreeKey::Indicator(IndicatorKey::Script(id))) => {
-                self.edit_script(chart_id, &ScriptCommand::Remove(id));
+                // The script's pane drawings go with it, and come back with it on an undo.
+                self.remove_pine_instance_from(chart_id, id);
             }
             TreeAction::Delete(TreeKey::Overlay(id)) => {
                 self.apply_overlay_command(chart_id, OverlayCommand::Remove(id));
@@ -2021,6 +2031,7 @@ impl ChartWorkspace {
             parts.push(Snapshot::Overlays {
                 list: chart.overlays.clone(),
                 scale_mode: reverts.then_some(chart.scale_mode),
+                ordered: false,
             });
         }
         let before = Snapshot::All(parts);

@@ -37,6 +37,9 @@ pub(super) enum Snapshot {
     Overlays {
         list: crate::model::overlay::OverlayList,
         scale_mode: Option<crate::model::chart::price_scale::PriceScaleMode>,
+        /// Set by a reorder of the compared markets (the Object tree's drop, an undo step of its
+        /// own): the step puts the order back too. Else the order the user has now is kept.
+        ordered: bool,
     },
     /// What part of the chart was on screen before a Zoom In or Zoom out, and which way applying it
     /// takes Zoom out's history (a zoom is undone by going back; its inverse goes forward).
@@ -141,6 +144,7 @@ impl Snapshot {
             Self::Overlays {
                 mut list,
                 scale_mode,
+                ordered,
             } => {
                 // The step says which markets are on the chart, not how their panes are laid
                 // out: one still there keeps its pane as the user has it now.
@@ -150,8 +154,11 @@ impl Snapshot {
                     }
                 }
                 // Pane order is the list order, and moving a pane is not a step: keep it too.
-                list.follow_order_of(&chart.overlays);
+                if !ordered {
+                    list.follow_order_of(&chart.overlays);
+                }
                 Self::Overlays {
+                    ordered,
                     list: std::mem::replace(&mut chart.overlays, list),
                     scale_mode: scale_mode
                         .map(|mode| std::mem::replace(&mut chart.scale_mode, mode)),

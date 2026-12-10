@@ -3273,7 +3273,8 @@ mod tests {
         assert_eq!(filing(0).groups.len(), 1);
         assert_eq!(filing(0).groups[0].id, 2);
         assert_eq!(filing(0).groups[0].name, "Plan");
-        assert_eq!(filing(2).groups, filing(0).groups);
+        let target = drawings.iter().find(|d| d.stored_id() == 3).unwrap();
+        assert_eq!(target.filing().unwrap().groups, filing(0).groups);
         // The members of a group sit together after reading.
         assert!(drawings[0..2].iter().any(|d| d.stored_id() == 3));
         assert_eq!(

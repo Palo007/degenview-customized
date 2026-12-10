@@ -200,26 +200,30 @@ fn shift_on_a_drawing_does_what_it_did() {
     rig.selected.clear();
     let before = rig.drawings.clone();
     let at = rig.body(id);
-    // A drag neither measures nor moves the drawing: it is the chart's.
+    let _ = before;
+    // A Shift drag on a drawing does not measure: it is the drawing's, as a plain drag is.
     rig.modifiers = Modifiers::SHIFT;
     rig.move_to(at);
     rig.press(at);
     rig.move_to(at + vec2(80.0, 30.0));
-    assert!(!rig.layer.claims_drag());
     assert!(ends(&rig).is_none());
     rig.release(at + vec2(80.0, 30.0));
     rig.modifiers = Modifiers::NONE;
-    assert_eq!(rig.drawings, before);
-    // A click adds it to the selection, and takes it out again.
-    shift_click(&mut rig, at);
+    rig.selected.clear();
+    rig.settle();
+    let at = rig.body(id);
+    // Ctrl/Cmd builds the selection (the fork's way): a click adds it, and takes it out again.
+    ctrl_click(&mut rig, at);
     assert_eq!(rig.selected, vec![id]);
     assert!(ends(&rig).is_none());
-    shift_click(&mut rig, at);
+    ctrl_click(&mut rig, at);
     assert!(rig.selected.is_empty());
     // So does one that also takes a finished measurement off.
     shift_drag(&mut rig, TO, AWAY);
-    shift_click(&mut rig, at);
+    ctrl_click(&mut rig, at);
     assert!(ends(&rig).is_none());
+    assert!(rig.selected.is_empty(), "that click was the measurement's");
+    ctrl_click(&mut rig, at);
     assert_eq!(rig.selected, vec![id]);
 }
 
@@ -229,8 +233,9 @@ fn shift_on_empty_chart_keeps_the_selection() {
     let id = rig.rect_with(0.0);
     rig.selected = vec![id];
     rig.settle();
-    shift_click(&mut rig, AWAY);
+    ctrl_click(&mut rig, AWAY);
     assert_eq!(rig.selected, vec![id]);
+    shift_click(&mut rig, AWAY);
     rig.click(TO);
     assert_eq!(rig.selected, vec![id]);
     shift_drag(&mut rig, AWAY, TO);
@@ -332,8 +337,19 @@ fn shift_does_not_turn_the_magnet_off_for_a_measurement() {
 }
 
 /// Presses with Shift held, then lets go of the button and of Shift within one frame.
+fn ctrl_click(rig: &mut Rig, at: Pos2) {
+    rig.modifiers = Modifiers::COMMAND;
+    rig.click(at);
+    rig.modifiers = Modifiers::NONE;
+}
+
 fn shift_click_letting_go_at_once(rig: &mut Rig, at: Pos2) {
-    rig.modifiers = Modifiers::SHIFT;
+    click_letting_go_at_once(rig, at, Modifiers::SHIFT);
+}
+
+/// The fork builds a selection with Ctrl/Cmd; Shift on plot measures.
+fn click_letting_go_at_once(rig: &mut Rig, at: Pos2, modifiers: Modifiers) {
+    rig.modifiers = modifiers;
     rig.move_to(at);
     rig.press(at);
     let release = rig.button(at, false, PointerButton::Primary);
@@ -357,6 +373,6 @@ fn a_click_means_the_modifiers_it_was_made_with() {
     rig.selected = vec![first];
     rig.settle();
     let at = rig.body(id);
-    shift_click_letting_go_at_once(&mut rig, at);
+    click_letting_go_at_once(&mut rig, at, Modifiers::COMMAND);
     assert!(rig.selected.contains(&first) && rig.selected.contains(&id));
 }

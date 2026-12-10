@@ -240,7 +240,29 @@ impl DrawingClip {
         first_id: u64,
         map: impl Fn(&PaneRef) -> Option<PaneRef>,
         mut position: impl FnMut(usize, Anchor) -> Anchor,
+        pane_at: Option<(Anchor, Option<&PaneRef>)>,
     ) -> Result<Placed, ClipError> {
+        // A drawing in an indicator pane lands where the pointer is (fork): its times move by the
+        // way the first drawing's first anchor goes to the pointer, and its values by the way the
+        // first drawing of the pane under the pointer goes to the pointer's value. Another pane's
+        // keep their values.
+        let pane_shift = pane_at.and_then(|(at, at_pane)| {
+            let origin = self
+                .drawings
+                .iter()
+                .find_map(|drawing| drawing.anchors().first().copied())?;
+            let reference = at_pane.and_then(|at_pane| {
+                self.drawings
+                    .iter()
+                    .find(|drawing| drawing.pane().and_then(&map).as_ref() == Some(at_pane))
+                    .and_then(|drawing| drawing.anchors().first().copied())
+            });
+            Some((
+                at.time_ms.saturating_sub(origin.time_ms),
+                at_pane,
+                reference.map(|reference| at.price - reference.price),
+            ))
+        });
         let mut drawings = Vec::with_capacity(self.drawings.len());
         // The pasted drawings make groups of their own, not more members of the copied ones.
         let mut groups = std::collections::HashMap::new();
@@ -272,6 +294,7 @@ impl DrawingClip {
             };
             let mut copy = drawing.clone().with_id(id);
             copy.set_pane(pane);
+            let here = copy.pane().cloned();
             if in_pane && let Some(filing) = copy.filing_mut() {
                 filing.reach = None;
             }
@@ -281,6 +304,14 @@ impl DrawingClip {
                 next += 1;
                 if in_pane {
                     anchor.price = copied.price;
+                    if let Some((shift_time, at_pane, shift_price)) = pane_shift {
+                        anchor.time_ms = copied.time_ms.saturating_add(shift_time);
+                        if here.as_ref() == at_pane
+                            && let Some(shift_price) = shift_price
+                        {
+                            anchor.price = copied.price + shift_price;
+                        }
+                    }
                 }
                 if !anchor.price.is_finite() || (log && anchor.price <= 0.0) {
                     return Err(ClipError::OutOfRange);
@@ -350,7 +381,7 @@ mod tests {
         let clip = DrawingClip::copy("BTCUSDT", &grouped).unwrap();
         let back = DrawingClip::decode(&clip.encode().unwrap()).unwrap();
         let pasted = back
-            .placed(false, 20, |pane| Some(pane.clone()), |_, a| a)
+            .placed(false, 20, |pane| Some(pane.clone()), |_, a| a, None)
             .unwrap()
             .drawings;
         let tags: Vec<&GroupTag> = pasted
@@ -381,7 +412,7 @@ mod tests {
 
         let pasted = DrawingClip::decode(&text)
             .unwrap()
-            .placed(false, 20, |pane| Some(pane.clone()), |_, a| a)
+            .placed(false, 20, |pane| Some(pane.clone()), |_, a| a, None)
             .unwrap()
             .drawings;
 
@@ -562,6 +593,7 @@ mod tests {
                 1,
                 |_| Some(target.clone()),
                 |_, a| anchor(a.time_ms + 4_000, a.price + 1_000.0),
+                None,
             )
             .unwrap();
         assert_eq!(placed.skipped, 0);
@@ -572,7 +604,7 @@ mod tests {
 
     #[test]
     fn a_pane_drawing_without_its_indicator_is_skipped() {
-        let placed = pane_clip().placed(false, 7, |_| None, |_, a| a).unwrap();
+        let placed = pane_clip().placed(false, 7, |_| None, |_, a| a, None).unwrap();
         assert_eq!(placed.skipped, 1);
         assert_eq!(placed.drawings.len(), 1);
         assert_eq!(placed.drawings[0].id(), 7);
@@ -590,6 +622,7 @@ mod tests {
                     seen.push(index);
                     anchor(a.time_ms + 1, a.price * 2.0)
                 },
+                None,
             )
             .unwrap()
             .drawings;
@@ -602,7 +635,7 @@ mod tests {
 
     #[test]
     fn paste_refuses_a_price_the_scale_cannot_hold() {
-        let at = |price: f64, log| clip().placed(log, 1, |_| None, |_, a| anchor(a.time_ms, price));
+        let at = |price: f64, log| clip().placed(log, 1, |_| None, |_, a| anchor(a.time_ms, price), None);
         assert_eq!(at(f64::NAN, false), Err(ClipError::OutOfRange));
         assert_eq!(at(0.0, true), Err(ClipError::OutOfRange));
         assert!(at(-5.0, false).is_ok());
@@ -629,7 +662,7 @@ mod tests {
     fn the_source_drawings_are_untouched() {
         let original = clip();
         let before = original.clone();
-        let _ = original.placed(false, 1, |_| None, |_, _| anchor(5, 5.0));
+        let _ = original.placed(false, 1, |_| None, |_, _| anchor(5, 5.0), None);
         assert_eq!(original, before);
     }
 }

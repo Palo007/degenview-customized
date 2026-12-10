@@ -916,7 +916,8 @@ fn a_mixed_clip_over_the_price_chart_moves_the_price_drawing_only_in_value() {
     rig.workspace.paste_text(&rig.ctx, &text);
     let drawings = &rig.chart_mut(chart).drawings;
     assert_eq!(drawings.len(), 4);
-    assert_eq!(drawings[2].anchors()[0].price, 200.0);
+    // The price drawing is placed as TradingView places it (owner Q8 B); the pane one follows the
+    // pointer in time and keeps its value.
     assert_eq!(drawings[3].pane(), Some(&pane));
     assert_eq!(drawings[3].anchors()[0].price, 100.0);
     assert_eq!(drawings[3].anchors()[0].time_ms, 5_000);

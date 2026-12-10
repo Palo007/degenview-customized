@@ -18,7 +18,12 @@ pub(in crate::workspace) fn reverts_to_regular(mode: PriceScaleMode) -> bool {
 impl ChartWorkspace {
     /// Pushes the chart's overlays as they stand, to undo the edit that follows. `scale_mode` is the
     /// axis mode to put back with them, when the edit changes it.
-    fn remember_overlays(&mut self, chart_id: u64, scale_mode: Option<PriceScaleMode>) {
+    fn remember_overlays(
+        &mut self,
+        chart_id: u64,
+        scale_mode: Option<PriceScaleMode>,
+        ordered: bool,
+    ) {
         let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
             return;
         };
@@ -27,6 +32,7 @@ impl ChartWorkspace {
             Snapshot::Overlays {
                 list: chart.overlays.clone(),
                 scale_mode,
+                ordered,
             },
         );
     }
@@ -74,7 +80,7 @@ impl ChartWorkspace {
             .iter()
             .any(|overlay| overlay.effective_scale() == OverlayScale::Main);
         let switches = first_on_main_scale && chart.scale_mode == PriceScaleMode::Regular;
-        self.remember_overlays(chart_id, switches.then_some(PriceScaleMode::Regular));
+        self.remember_overlays(chart_id, switches.then_some(PriceScaleMode::Regular), false);
         let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;
         chart.overlays = probe;
         if switches {
@@ -194,7 +200,7 @@ impl ChartWorkspace {
             None
         };
         if !merges {
-            self.remember_overlays(chart_id, reverts);
+            self.remember_overlays(chart_id, reverts, matches!(command, OverlayCommand::Move(..)));
         }
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             chart.overlays = probe;
