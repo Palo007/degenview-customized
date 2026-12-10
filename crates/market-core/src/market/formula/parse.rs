@@ -54,9 +54,17 @@ fn is_pair_spelling(text: &str) -> bool {
             || (is_asset(base) && is_asset(&quote)))
 }
 
-/// An asset's own name (`SOL`, `XAG`, `INR`): a word that is no number, index or share, and no
-/// market until it is given a quote.
+/// An asset's own name (`SOL`, `XAG`, `JITOSOL`): a word that is no number, index or share, and
+/// not already a pair, priced in money (`BTCUSDT`, `EURUSD`) or in a coin (`SOLBTC`).
 fn is_asset(word: &str) -> bool {
+    let upper = word.to_uppercase();
+    let priced = || {
+        (2..upper.len()).any(|at| {
+            upper
+                .get(at..)
+                .is_some_and(|quote| quote.len() >= 3 && is_quote(quote))
+        })
+    };
     number(word).is_none()
         && crypto_cap::find(word).is_none()
         && well_known::company(word).is_none()
