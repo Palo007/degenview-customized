@@ -925,9 +925,9 @@ mod tests {
             Scope::Indices.venues(),
             [
                 DataSource::CryptoCap,
-                DataSource::Yahoo,
                 DataSource::Tiingo,
                 DataSource::Oanda,
+                DataSource::Yahoo,
                 DataSource::Biquote,
             ]
         );

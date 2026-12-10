@@ -81,6 +81,13 @@ pub(crate) fn rank_results(results: Vec<SearchResult>, query: &str) -> Vec<Searc
 pub fn merge_ranked(groups: Vec<Vec<SearchResult>>, query: &str) -> Vec<SearchResult> {
     let needle = normalize(query);
 
+    // A crypto market cap typed by its ticker is the market meant, ahead of every market that
+    // merely carries the name (a perpetual of a coin called `TOTAL`).
+    let cap_typed = !needle.is_empty()
+        && groups
+            .iter()
+            .flatten()
+            .any(|hit| is_crypto_cap_ticker(hit, &needle));
     let mut keyed: Vec<(Key, SearchResult)> = groups
         .into_iter()
         .enumerate()
@@ -91,7 +98,7 @@ pub fn merge_ranked(groups: Vec<Vec<SearchResult>>, query: &str) -> Vec<SearchRe
                 .map(move |(offset, result)| (group, offset, result))
         })
         .map(|(group, offset, result)| {
-            let key = Key::of(&result, &needle, group, offset);
+            let key = Key::of(&result, &needle, cap_typed, group, offset);
             (key, result)
         })
         .collect();
@@ -102,6 +109,7 @@ pub fn merge_ranked(groups: Vec<Vec<SearchResult>>, query: &str) -> Vec<SearchRe
 /// The sort key of one hit.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Key {
+    behind_a_cap: bool,
     tier: u8,
     group: usize,
     quote: usize,
@@ -110,13 +118,20 @@ struct Key {
 }
 
 impl Key {
-    fn of(result: &SearchResult, needle: &str, group: usize, offset: usize) -> Self {
+    fn of(
+        result: &SearchResult,
+        needle: &str,
+        cap_typed: bool,
+        group: usize,
+        offset: usize,
+    ) -> Self {
         let (tier, quote) = if needle.is_empty() {
             (0, 0)
         } else {
             (tier(result, needle), quote_order(result))
         };
         Self {
+            behind_a_cap: cap_typed && !is_crypto_cap_ticker(result, needle),
             tier,
             group,
             quote,

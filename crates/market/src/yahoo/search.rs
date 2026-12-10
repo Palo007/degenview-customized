@@ -202,7 +202,8 @@ mod tests {
             .into_iter()
             .map(|hit| hit.full_symbol)
             .collect();
-        assert_eq!(hits, ["COST", "CMRE"]);
+        // Any ticker Yahoo knows is kept (owner R1), the Mexican listing too.
+        assert_eq!(hits, ["COST", "CMRE", "COST.MX"]);
         let listing = parse_listing(body, "COST")
             .expect("answer")
             .expect("listed");

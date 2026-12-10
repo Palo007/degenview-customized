@@ -934,8 +934,7 @@ msgstr ""
 msgid "Add to Watches"
 msgstr ""
 
-#: src/ui/chart/card/header.rs
-#: src/ui/portfolio/cards/mod.rs
+#: src/ui/chart/card/header_buttons.rs
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Add to Watchlist"
 msgstr ""
@@ -3800,6 +3799,10 @@ msgstr ""
 msgid "Code block: lines {first}–{last}"
 msgstr ""
 
+#: src/model/labels.rs
+msgid "CoinMarketCap website data (unofficial)"
+msgstr ""
+
 #: src/ui/settings/api_keys.rs
 msgid ""
 "CoinMarketCap works without an API key. Adding one gives DegenView higher API "
@@ -4914,10 +4917,6 @@ msgid ""
 "differently."
 msgstr ""
 
-#: src/trading/paper/backend.rs
-msgid "Crypto market caps have no tradable price, so paper trading skips them."
-msgstr ""
-
 #: src/ui/chart/symbol_picker/dashboards.rs
 msgid "Crypto sentiment"
 msgstr ""
@@ -5061,6 +5060,10 @@ msgstr ""
 #: src/model/drawings/style.rs
 #: src/model/labels.rs
 msgid "Daily candles"
+msgstr ""
+
+#: src/ui/settings/appearance.rs
+msgid "Daily change"
 msgstr ""
 
 #: src/ui/theme/mod.rs
@@ -6155,7 +6158,6 @@ msgid "Earnings yield"
 msgstr ""
 
 #: src/pine_studio/ai/prompt.rs
-#: src/pine_studio/menu_bar/mod.rs
 #: src/ui/alert/center.rs
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/portfolio/transactions.rs
@@ -8984,6 +8986,10 @@ msgstr ""
 msgid "Keywords"
 msgstr ""
 
+#: src/model/watchlist/text.rs
+msgid "KuCoin markets are written BASE-QUOTE, like BTC-USDT"
+msgstr ""
+
 #: src/ui/trade/venue_pill.rs
 msgid "LIVE"
 msgstr ""
@@ -9062,6 +9068,7 @@ msgid "Last 12 months, per share"
 msgstr ""
 
 #: src/model/mcp/activity.rs
+#: src/model/watchlist/daily_change.rs
 msgid "Last 24 hours"
 msgstr ""
 
@@ -11530,6 +11537,10 @@ msgstr ""
 msgid "Not meaningful"
 msgstr ""
 
+#: src/ui/tradingview/words.rs
+msgid "Not on Yahoo Finance; try an Alpaca key"
+msgstr ""
+
 #: src/ui/chart/session_stats_view/result.rs
 msgid "Not on this timeframe"
 msgstr ""
@@ -12423,6 +12434,10 @@ msgstr ""
 msgid "Other exchange"
 msgstr ""
 
+#: src/ui/tradingview/choose/symbols.rs
+msgid "Other provider"
+msgstr ""
+
 #: src/ui/alert/script_list.rs
 msgid "Other symbol on chart"
 msgstr ""
@@ -12455,6 +12470,15 @@ msgstr ""
 
 #: src/ui/chart/indicator_picker/sections.rs
 msgid "Overlays"
+msgstr ""
+
+#: src/ui/chart/card/header.rs
+#: src/ui/watchlist/sidebar/detail.rs
+msgid "Overnight"
+msgstr ""
+
+#: src/ui/watchlist/rows.rs
+msgid "Overnight {price} ({percent})"
 msgstr ""
 
 #: src/pine_studio/drawer/mod.rs
@@ -14051,9 +14075,8 @@ msgstr ""
 msgid "Remove Breakpoint"
 msgstr ""
 
-#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/header_buttons.rs
 #: src/ui/chart/settings/mod.rs
-#: src/ui/portfolio/cards/mod.rs
 msgid "Remove Chart"
 msgstr ""
 
@@ -16300,6 +16323,10 @@ msgstr ""
 msgid "Simulation"
 msgstr ""
 
+#: src/model/watchlist/daily_change.rs
+msgid "Since the previous close"
+msgstr ""
+
 #: src/model/drawings/tool.rs
 msgid "Sine line"
 msgstr ""
@@ -16566,7 +16593,6 @@ msgstr ""
 #: src/ui/drawing/properties/coordinates.rs
 #: src/ui/drawing/properties/style.rs
 #: src/ui/drawing/properties/tests.rs
-#: src/ui/replay/bar.rs
 msgid "Start"
 msgstr ""
 
@@ -16769,10 +16795,6 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
 msgid "Stocks need an Alpaca key"
-msgstr ""
-
-#: src/ui/tradingview/words.rs
-msgid "Stocks need an Alpaca key (Settings)"
 msgstr ""
 
 #: src/ui/drawing/layer/forecast_shapes.rs
@@ -20321,6 +20343,7 @@ msgstr ""
 msgid "Watching the market."
 msgstr ""
 
+#: src/ui/settings/appearance.rs
 #: src/workspace/watchlist.rs
 msgid "Watchlist"
 msgstr ""
@@ -20471,6 +20494,13 @@ msgstr ""
 msgid ""
 "What a chart tab shows. The layout name and the price follow the tab's focused"
 " chart."
+msgstr ""
+
+#: src/ui/settings/appearance.rs
+msgid ""
+"What a crypto or forex market's change is measured from. TradingView measures "
+"it since the previous daily close: 00:00 UTC for crypto, 17:00 New York for "
+"forex."
 msgstr ""
 
 #: src/pine_studio/drawer/history_compare.rs
@@ -20692,6 +20722,13 @@ msgstr ""
 
 #: src/pine_studio/drawer/performance.rs
 msgid "Winning trades"
+msgstr ""
+
+#: src/ui/tradingview/choose/symbols.rs
+msgid ""
+"Without an Alpaca key, US stocks are matched on Yahoo Finance, which needs "
+"none. Add an Alpaca key in Settings to chart them on Alpaca’s own feed "
+"instead."
 msgstr ""
 
 #: src/ui/portfolio/cmc_import.rs
@@ -23899,6 +23936,7 @@ msgid "log"
 msgstr ""
 
 #: src/native_bridge.rs
+#: src/pine_studio/menu_bar/mod.rs
 msgctxt "menu bar"
 msgid "Edit"
 msgstr ""
@@ -24110,6 +24148,11 @@ msgid "StopLimit"
 msgstr ""
 
 #: src/ui/chart/card/paint.rs
+msgctxt "overnight price tag"
+msgid "Overnight"
+msgstr ""
+
+#: src/ui/chart/card/paint.rs
 msgctxt "post-market price tag"
 msgid "Post"
 msgstr ""
@@ -24224,6 +24267,11 @@ msgstr ""
 #: src/ui/window/update_sheet/mod.rs
 msgctxt "release notes heading"
 msgid "New"
+msgstr ""
+
+#: src/ui/replay/bar.rs
+msgctxt "replay button"
+msgid "Start"
 msgstr ""
 
 #: src/pine_studio/ai/review_view.rs
@@ -24353,8 +24401,4 @@ msgstr ""
 #: src/ui/window/chrome.rs
 msgctxt "window button"
 msgid "Minimize"
-msgstr ""
-
-#: src/model/watchlist/text.rs
-msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
 msgstr ""

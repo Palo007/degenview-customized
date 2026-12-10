@@ -656,7 +656,13 @@ impl ServerHandler for DegenViewMcp {
             })
             .unwrap_or_default();
         if let Some(own) = client.and_then(|client| self.shared.run_tools(&client.id)) {
-            tools.extend(own.specs().into_iter().map(listed));
+            // A run's own tools are always callable by that run, so they are listed as granted.
+            tools.extend(own.specs().into_iter().map(listed).map(|mut tool| {
+                let mut meta = tool.meta.take().unwrap_or_default();
+                meta.0.insert("degenview".to_owned(), json!({"granted": true}));
+                tool.meta = Some(meta);
+                tool
+            }));
         }
         Ok(ListToolsResult {
             result_type: Some(ResultType::COMPLETE),

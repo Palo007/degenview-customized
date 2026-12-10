@@ -187,7 +187,7 @@ fn each_venue_carries_as_many_markets_a_request_as_its_api_takes() {
     ]; // The fork's own sources (TradingView, Yahoo, Binance Futures) follow the venues listed here.
     assert_eq!(
         expected.map(|(source, _)| source).as_slice(),
-        &DataSource::ALL[..17]
+        &DataSource::ALL[..20]
     );
     for (source, size) in expected {
         assert_eq!(batch(source, Market::Spot), size, "{source:?}");
@@ -238,8 +238,8 @@ fn a_request_to_a_host_with_a_schedule_waits_in_a_lane_of_its_own() {
             (CoinGecko, Pace::CoinGecko),
             (DexScreener, Pace::GeckoTerminal),
             (Alpaca, Pace::Alpaca { waits: true }),
-            (Tiingo, Pace::Tiingo),
             (CryptoCap, Pace::CryptoCap),
+            (Tiingo, Pace::Tiingo),
         ]
     );
 }

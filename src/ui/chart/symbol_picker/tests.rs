@@ -745,7 +745,7 @@ fn a_closed_alpaca_offer_stays_closed_but_still_explains_an_alpaca_search() {
 #[test]
 fn clicking_the_close_button_puts_the_alpaca_offer_away() {
     let mut rig = Rig::new(1100.0, "eth");
-    let title = "Get deeper stock history with Alpaca";
+    let title = "Stocks need an Alpaca key";
     assert!(texts(&mut rig).iter().any(|text| text == title));
     let close = rig
         .screen

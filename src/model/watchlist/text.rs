@@ -614,7 +614,7 @@ mod tests {
         let parsed = parse("YAHOO:gc=f\nYAHOO:EURUSD=X\nYAHOO:LE=F\nALPACA:GC=F");
         assert_eq!(
             instruments(&parsed),
-            [("YAHOO", "GC=F"), ("YAHOO", "EURUSD=X")]
+            [("YAHOO", "GC=F"), ("YAHOO", "EURUSD=X"), ("YAHOO", "LE=F")]
                 .map(|(source, symbol)| (source.to_owned(), symbol.to_owned()))
         );
         assert_eq!(parsed.skipped.len(), 1, "{:?}", parsed.skipped);

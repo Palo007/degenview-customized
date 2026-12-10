@@ -195,14 +195,14 @@ mod tests {
                 assert_eq!(lookup.unsupported, None, "{text}");
             }
         }
-        // Spot stays on the exchange's own provider, a stock on Alpaca.
+        // Spot stays on the exchange's own provider, a stock on Yahoo while no Alpaca keys are saved.
         assert_eq!(
             of("BINANCE:BTCUSDT", Scope::All).venue,
             Some(DataSource::Binance)
         );
         assert_eq!(
             of("NASDAQ:AAPL", Scope::All).venue,
-            Some(DataSource::Alpaca)
+            Some(DataSource::Yahoo)
         );
         // TradingView's own prefix already reaches it, with the venue left in the text.
         let own = of("TRADINGVIEW:BINANCE:BTCUSDT.P", Scope::All);
