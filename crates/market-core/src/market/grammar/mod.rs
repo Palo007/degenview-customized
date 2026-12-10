@@ -30,7 +30,7 @@ mod oanda;
 mod okx;
 pub mod perpetual;
 #[cfg(test)]
-mod pinned;
+pub(crate) mod pinned;
 mod polymarket;
 pub mod symbol;
 #[cfg(test)]

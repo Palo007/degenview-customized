@@ -97,7 +97,7 @@ pub struct AddChartParams {
     /// The provider's own symbol: `BTCUSDT` (binance), `BTC-USD` (coinbase), `bitcoin`
     /// (coingecko), `chain/address` (dexscreener), `AAPL` (alpaca),
     /// `NASDAQ:AAPL` (tradingview), `^GSPC` (yahoo).
-    #[schemars(length(min = 1, max = 128))]
+    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
 }
 
