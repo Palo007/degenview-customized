@@ -82,7 +82,7 @@ pub use field::{
 };
 pub use form::{
     Segment, StepDirection, color_well, paint_switch, segmented, segmented_filling, segments,
-    segments_width, stepper, stepper_arrows, switch,
+    segments_width, stepper, stepper_arrows, switch, switch_row,
 };
 pub use menu::{
     HEADING_INSET, MenuRow, context_popup, fitted_context_menu, fitted_context_menu_min,
