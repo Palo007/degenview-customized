@@ -1094,10 +1094,9 @@ fn letting_go_above_or_below_the_list_puts_the_row_back() {
     rig.drag(from, pos2(from.x, list_top - 20.0));
     assert!(rig.drops().is_empty(), "above: {:?}", rig.actions);
     assert_eq!(rig.state.dragging, None);
-    // Below a list that is shorter than the panel.
-    let bottom = rig.row(Key::Drawing(8)).bottom();
+    // Below the panel altogether.
     let from = rig.on(Key::Drawing(7), 0.5);
-    rig.drag(from, pos2(from.x, bottom + 80.0));
+    rig.drag(from, pos2(from.x, 900.0));
     assert!(rig.drops().is_empty(), "below: {:?}", rig.actions);
     assert_eq!(rig.state.dragging, None);
 }
@@ -1526,4 +1525,104 @@ fn a_filter_lists_what_is_in_a_folded_group_anyway() {
     probe::clear();
     let rig = rig.settled();
     assert!(rig.drawn(Key::Drawing(4)));
+}
+
+fn primary() -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers {
+            mac_cmd: true,
+            command: true,
+            ..Modifiers::NONE
+        }
+    } else {
+        Modifiers {
+            ctrl: true,
+            command: true,
+            ..Modifiers::NONE
+        }
+    }
+}
+
+fn chord(key: egui::Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+#[test]
+fn ctrl_a_selects_every_drawing_and_escape_clears_when_the_pointer_is_on_the_tree() {
+    let mut rig = Rig::with(three());
+    rig.move_to(pos2(100.0, 400.0));
+    rig.frame(vec![chord(egui::Key::A, primary())]);
+    assert_eq!(rig.actions, [TreeAction::Pick(vec![7, 8, 9])]);
+    rig.actions.clear();
+    rig.selected = vec![7, 8];
+    rig.frame(vec![chord(egui::Key::Escape, Modifiers::NONE)]);
+    assert_eq!(rig.actions, [TreeAction::Pick(Vec::new())]);
+}
+
+#[test]
+fn the_keys_do_nothing_while_the_pointer_is_elsewhere() {
+    let mut rig = Rig::with(three());
+    rig.move_to(pos2(900.0, 900.0));
+    rig.frame(vec![chord(egui::Key::A, primary())]);
+    assert!(rig.actions.is_empty());
+}
+
+#[test]
+fn ctrl_g_groups_the_selected_drawings_and_nothing_when_none_are_selected() {
+    let mut rig = Rig::with(three());
+    rig.move_to(pos2(100.0, 400.0));
+    rig.frame(vec![chord(egui::Key::G, primary())]);
+    assert!(rig.actions.is_empty());
+    rig.selected = vec![8, 9];
+    rig.frame(vec![chord(egui::Key::G, primary())]);
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Group(vec![Item::Drawing(8), Item::Drawing(9)])]
+    );
+}
+
+#[test]
+fn the_empty_space_below_the_list_takes_a_drawing_out_to_the_back() {
+    let mut rig = Rig::with(three());
+    let from = rig.on(Key::Drawing(7), 0.5);
+    let below = pos2(from.x, rig.row(Key::Drawing(9)).bottom() + 60.0);
+    rig.drag(from, below);
+    assert_eq!(
+        rig.drops(),
+        [&TreeAction::Move {
+            items: vec![Item::Drawing(7)],
+            place: Place::Bottom,
+        }]
+    );
+}
+
+#[test]
+fn escape_cancels_a_drag_and_the_drop_does_nothing() {
+    let mut rig = Rig::with(three());
+    let from = rig.on(Key::Drawing(7), 0.5);
+    let target = rig.on(Key::Drawing(9), 0.8);
+    rig.move_to(from);
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    rig.frame(vec![button(from, true)]);
+    for point in [from.lerp(target, 0.5), target] {
+        rig.frame(vec![Event::PointerMoved(point)]);
+    }
+    rig.frame(Vec::new());
+    assert!(rig.state.dragging.is_some());
+    rig.frame(vec![chord(egui::Key::Escape, Modifiers::NONE)]);
+    assert!(rig.state.dragging.is_none());
+    rig.frame(vec![button(target, false)]);
+    rig.frame(Vec::new());
+    assert!(rig.drops().is_empty(), "{:?}", rig.actions);
 }

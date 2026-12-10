@@ -21,7 +21,7 @@ use crate::ui::drawing::sync;
 use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::icons::{self, Icon};
 use crate::ui::workspace::tool_sidebar::tool_icon;
-use crate::ui::{accessibility, kit, theme};
+use crate::ui::{accessibility, kit, shortcut, theme};
 use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
 use std::collections::HashSet;
 
@@ -283,6 +283,7 @@ pub fn show(
         no_matches(ui, state);
         return actions;
     }
+    keys(ui, state, rows, &selection, &mut actions);
     let folded = folded_groups(rows, &state.opened);
     let list = unfolded(rows, &state.collapsed, &folded, filtering);
     // A name being typed in a row that is gone is dropped with it.
@@ -334,6 +335,10 @@ pub fn show(
             carry_drawings(
                 ui,
                 &rows_area,
+                Rect::from_min_max(
+                    pos2(area.inner_rect.left(), area.inner_rect.bottom()),
+                    ui.max_rect().right_bottom(),
+                ),
                 every,
                 &list,
                 key,
@@ -352,6 +357,42 @@ pub fn show(
         hint(ui);
     }
     actions
+}
+
+/// The keys the tree answers while the pointer is over it and no text field has the keyboard:
+/// Ctrl+A selects every drawing, Ctrl+G files the selected ones in a new group, Escape ends a
+/// drag, or else clears the selection.
+fn keys(
+    ui: &mut Ui,
+    state: &mut TreeState,
+    rows: &[Row],
+    selection: &Selection,
+    actions: &mut Vec<TreeAction>,
+) {
+    if state.dragging.is_some() {
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            state.dragging = None;
+        }
+        return;
+    }
+    if !ui.rect_contains_pointer(ui.max_rect()) || ui.ctx().egui_wants_keyboard_input() {
+        return;
+    }
+    let some = !selection.ids.is_empty();
+    if ui.input_mut(|input| shortcut::SELECT_ALL.consume(input)) {
+        let every = rows.iter().filter_map(|row| match row.key {
+            Key::Drawing(id) if row.tool.is_some() => Some(id),
+            _ => None,
+        });
+        state.picked.clear();
+        actions.push(TreeAction::Pick(every.collect()));
+    } else if some && ui.input_mut(|input| shortcut::GROUP_DRAWINGS.consume(input)) {
+        actions.push(TreeAction::Group(selection.targets.clone()));
+    } else if some && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        state.anchor = None;
+        state.picked.clear();
+        actions.push(TreeAction::Pick(Vec::new()));
+    }
 }
 
 /// A toolbar button that is greyed, and takes no click, when there is nothing for it to do.
@@ -854,6 +895,7 @@ fn carry(
 fn carry_drawings(
     ui: &Ui,
     area: &RowsArea,
+    below: Rect,
     every: &[Row],
     list: &[&Row],
     key: Key,
@@ -916,11 +958,27 @@ fn carry_drawings(
         }
         None => {}
     }
+    // The empty space under the last row takes the drawings out, to the back.
+    let to_the_back = target.is_none() && pointer_of(ui).is_some_and(|at| below.contains(at));
+    if to_the_back {
+        painter.line_segment(
+            [
+                pos2(area.rect.left() + INSET, area.rect.bottom()),
+                pos2(area.rect.right() - INSET, area.rect.bottom()),
+            ],
+            egui::Stroke::new(2.0, theme::text_primary()),
+        );
+    }
     if ui.input(|input| input.pointer.primary_down()) {
         return true;
     }
     if let Some((place, _)) = target {
         actions.push(TreeAction::Move { items, place });
+    } else if to_the_back {
+        actions.push(TreeAction::Move {
+            items,
+            place: Place::Bottom,
+        });
     }
     false
 }
