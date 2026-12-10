@@ -358,7 +358,7 @@ impl ChartWorkspace {
                     return false;
                 }
                 let mut was_applied = false;
-                let applied = self.edit_built_ins(chart_id, |config| {
+                self.edit_built_ins(chart_id, |config| {
                     was_applied = kind.applied(config);
                     kind.set_applied(config, true);
                     if *kind == BuiltIn::Volume
@@ -367,8 +367,7 @@ impl ChartWorkspace {
                     {
                         config.volume = saved;
                     }
-                });
-                applied
+                })
             }
             Action::Remove(kind) => {
                 self.edit_built_ins(chart_id, |config| kind.set_applied(config, false))
@@ -444,7 +443,7 @@ impl ChartWorkspace {
                 false
             }
             Action::Select(kind) => {
-                self.select_indicator(chart_id, ui::chart::indicator_action::Kind::from(*kind));
+                self.select_indicator(chart_id, *kind);
                 false
             }
             Action::ConfigureOverlay(id, anchor) => {

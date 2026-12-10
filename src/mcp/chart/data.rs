@@ -636,10 +636,10 @@ pub fn plan_add_panes(
             apply_closed(&mut drawing, spec.patch.closed).map_err(label)?;
             drawing.set_ai(true);
             drawing.set_pane(target.map(|target| target.pane.clone()));
-            if let Some(folder) = &folder {
-                if let Some(filing) = drawing.filing_mut() {
-                    filing.groups = vec![folder.clone()];
-                }
+            if let Some(folder) = &folder
+                && let Some(filing) = drawing.filing_mut()
+            {
+                filing.groups = vec![folder.clone()];
             }
             Ok(drawing)
         })
