@@ -8,4 +8,8 @@ impl SymbolGrammar for Grammar {
     fn id(&self, symbol: &str) -> String {
         symbol.to_uppercase()
     }
+
+    fn base_asset(&self, symbol: &str) -> String {
+        super::stock_ticker_of(symbol)
+    }
 }
