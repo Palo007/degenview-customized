@@ -677,6 +677,12 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   chart's automatic range fits the extended price while the newest bar is on screen (not compared
   with TradingView), and a price is dropped once the next session opens
   (`ExtendedQuote::holds_at`).
+- **Extended hours column** (TradingView's `Ext`, web watchlist, observed 2026-12-10 in the pre
+  market). Off by default, after Volume: the extended price's percent from the regular close, signed
+  and coloured, with no price. A market without an extended price has an empty cell, not a dash, and
+  sorts last either way (`WatchlistColumn::ExtendedHours`). TradingView's two-line list view shows
+  no extended figure, only the dot, so rows are not changed. How it is stored:
+  [iCloud Sync, newer versions](../icloud-sync.md#newer-versions).
 - **Daily change of a crypto or forex market** is the exchange's or broker's rolling 24 hours
   (`ChangeBasis::Rolling24h`) unless Settings ▸ Appearance ▸ Watchlist says
   `DailyChange::PreviousClose`, TradingView's measure: the change since the previous daily close, on

@@ -392,7 +392,14 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                     .price_currency(&item.instrument.symbol);
                 (watchlist::quote::volume_text(quote, &currency), weak)
             }
-            WatchlistColumn::Exchange => (item.instrument.source.display_name().to_owned(), weak),
+            WatchlistColumn::ExtendedHours => {
+                let Some((percent, direction)) = watchlist::quote::extended_percent(quote) else {
+                    continue;
+                };
+                let color = direction_color(direction, ui.visuals().weak_text_color());
+                (percent, color.gamma_multiply(alpha))
+            }
+                        WatchlistColumn::Exchange => (item.instrument.source.display_name().to_owned(), weak),
             WatchlistColumn::Status => {
                 let freshness = quote.map_or(watchlist::quote::Freshness::Unavailable, |quote| {
                     quote.freshness
