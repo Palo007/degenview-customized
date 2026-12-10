@@ -199,6 +199,9 @@ Read [chart overlays](../chart-overlays.md) first.
   (`Drawing::migrated`) and never written again; `label` keeps only `ai` and `changed_at`. If
   upstream ever takes 4 for something else, give that one 5 and say so here.
 - Main pane and script panes: a drawing's `pane` picks its surface (`ui/drawing/layer/surface.rs`); use the surface's drawn bars (constructed, replay-cut; in a pane, the indicator's series), never index candles directly.
+  Exception: what says whether the price reached a level (position, forecast) reads
+  `Projection::market`, the market's candles; select them by time, as their indexes are not the
+  drawn bars'.
 - Text/note/content tools ([Annotation tools](../annotation-tools.md)) add: size boxes with
   `Projection.measure` (painting context), never guess. Nothing painted at the click spot → needs
   `Screen.hit`. Screen-fixed tools (pinned table) have no anchors, move via `edit::translate`.

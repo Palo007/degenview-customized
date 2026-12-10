@@ -246,6 +246,15 @@ Esc, switching tool, losing window focus, or the card going unseen (another tab)
 without a command, so a cancelled drawing is never an undo entry. A press and release within two
 pixels of each other makes no shape. Only the primary button draws and pans.
 
+A middle click removes the drawing under the pointer, with any tool held and with the Eraser; on a
+drawing that is part of the selection it removes the whole selection, by the same rule as Delete
+(one undo step, locked ones are asked about). A locked drawing is not a target, and neither is the
+inside of a filled shape: only its lines, handles and the surfaces that are the drawing itself (text
+boxes, tables, measurers). Under Demonstration nothing is removed. Read from TradingView's code and
+probed on its web chart (2026-12-09): the single, selected, locked and filled cases. **Different
+here:** there a selection holding a locked drawing is left whole, without a question; and its middle
+click also removes indicators, which this one does not.
+
 Selection hit-tests the real geometry: strokes, arrow glyphs, curves, and the interior of filled
 shapes. A selected drawing's handles win over everything beneath them. Shift-click builds a
 selection, which moves, locks, hides, duplicates and deletes together as one step.
@@ -316,6 +325,29 @@ asked for this; it was not observed on TradingView.
 The cursor menu on the strip's first tile has an Eraser that removes drawings by clicking or
 sweeping over them; see [Chart cursors](chart-cursors.md).
 
+## Shift on lines and channels
+
+Shift holds the second anchor of a trend line, ray, info line, extended line, trend angle, arrow,
+arrow marker and the three channels on a multiple of 45 degrees around the first (`snaps_angle`),
+while it is placed and while that end is dragged (`edit::shift_held`). Only the baseline is held:
+a channel's width point is free (`baseline` hands `held` the first anchor only while the second is
+placed). The held end goes through `keep_channel_width` like any other edit.
+
+Shift and a drag of a drawing's body hold it to the axis the pointer has travelled further
+along, taken afresh every frame (`edit::held_to_axis`). Shift may be down from the press: a
+selected drawing's end or body drags then (`begin_drag`), while a drawing outside the selection
+stays the selection's and the measurement's, so a Shift-drag on it moves nothing.
+
+Measured on TradingView (web, signed in, 2026-12-09, by pointer events with Shift): the trend
+line, info line, ray, extended line, trend angle and the parallel, flat and disjoint channels
+place their second point level under Shift and take it level when an end is dragged; a channel's
+third point is the same with and without Shift; the pitchfork, Schiff and inside pitchfork place
+their points the same with and without Shift; a body drag under Shift moves along the axis of the
+pointer's travel from the press, and one that swings past the diagonal changes axis; with
+Shift down at the press a selected drawing drags (an end level, the body along an axis), an
+unselected one neither drags nor is selected, and a Shift-click leaves a selected one selected.
+**Not measured:** Shift on a pitchfork's handles, a regression trend's ends, and arrow and arrow marker.
+
 ## Styles, text, templates
 
 `DrawingStyle` (`model/drawings/style.rs`) holds stroke, fill, text style, extension, middle line,
@@ -373,6 +405,11 @@ The stacking order goes back only if nobody else restacked. One batch of command
 step; a batch that changes nothing, or only the transient ruler, is none. Restyles that arrive in
 a burst (dragging a colour picker) merge into one step (800 ms, same drawing). The properties
 dialog edits a copy shown live and commits once.
+
+The drawing layer paints the queued commands' resulting state in the same frame that input
+produces them, using the same command application as the workspace. A drag includes the pointer's
+release position, so its final preview and committed geometry meet without an intermediate frame
+of the old drawing. Persistence and undo remain the workspace's responsibility.
 
 A change to a chart's own drawings marks the saved layout unsaved, like any other layout edit:
 opening another layout asks first, and an Autosave layout writes it. Unsaved means different from
