@@ -43,7 +43,7 @@ fn stub_search(source: DataSource, query: &str) -> Result<Vec<SearchResult>, Pro
             "BTC",
         )]),
         (Binance, "btcusdt") => Ok(vec![pair(Binance, "BTCUSDT", "BTC", "USDT")]),
-        (Yahoo, "aapl") => Ok(vec![SearchResult::new(Yahoo, "AAPL — Apple Inc.", "AAPL")]),
+        (Yahoo, "appl") => Ok(vec![SearchResult::new(Yahoo, "AAPL — Apple Inc.", "AAPL")]),
         (Alpaca, "aapl") => Ok(vec![SearchResult::new(Alpaca, "AAPL — Apple Inc.", "AAPL")]),
         (Binance, "eth") => Ok(vec![
             pair(Binance, "ETHUSDT", "ETH", "USDT"),
@@ -1518,7 +1518,7 @@ fn a_prefixed_query_searches_the_symbol_on_that_venue_alone() {
     // A US exchange needs no key: without one it is Yahoo's.
     rig.picker.query.clear();
     // The stub's Yahoo answers this spelling.
-    rig.type_text("nasdaq:aapl");
+    rig.type_text("nasdaq:appl");
     assert_eq!(rig.names(), ["AAPL — Apple Inc."]);
     assert_eq!(rig.picker.lookup().venue, Some(DataSource::Yahoo));
 }

@@ -35,8 +35,6 @@ pub enum DataSource {
     DexScreener,
     Alpaca,
     Oanda,
-    /// TradingView's `CRYPTOCAP`: the whole crypto market's cap and its dominances.
-    CryptoCap,
     Polymarket,
     Kalshi,
     CoinMarketCap,
@@ -61,6 +59,10 @@ pub enum DataSource {
     /// Bitstamp's spot markets, kept after the fork's own sources like Bitget, for the same
     /// reason.
     Bitstamp,
+    /// TradingView's `CRYPTOCAP`: the whole crypto market's cap and its dominances. Kept after
+    /// the fork's own sources like Bitget, so the saved switches of every earlier source keep
+    /// their bit.
+    CryptoCap,
 }
 
 #[cfg(not(any(test, feature = "per-thread-mask")))]
@@ -613,7 +615,7 @@ mod tests {
     #[test]
     fn every_source_is_listed_once_and_starts_enabled() {
         let unique: std::collections::HashSet<_> = DataSource::ALL.into_iter().collect();
-        assert_eq!(unique.len(), 22);
+        assert_eq!(unique.len(), 25);
         assert!(DataSource::ALL.into_iter().all(DataSource::is_enabled));
         assert!(DataSource::disabled().is_empty());
     }
@@ -632,6 +634,7 @@ mod tests {
         assert_eq!(DataSource::Hyperliquid as u32, 20);
         assert_eq!(DataSource::KuCoin as u32, 22);
         assert_eq!(DataSource::Bitstamp as u32, 23);
+        assert_eq!(DataSource::CryptoCap as u32, 24);
         assert_eq!(DataSource::Yahoo as u32, 16);
         assert_eq!(source.display_name(), "Binance Futures");
         assert_eq!(source.watchlist_slug(), "BINANCEUSDM");
@@ -664,7 +667,7 @@ mod tests {
         DataSource::set_disabled(&[DataSource::Yahoo]);
         assert_eq!(DataSource::disabled(), [DataSource::Yahoo]);
         DataSource::set_disabled(&DataSource::ALL);
-        assert_eq!(DataSource::disabled().len(), 22);
+        assert_eq!(DataSource::disabled().len(), 25);
     }
     #[test]
     fn forex_markets_say_the_places_they_are_quoted_in() {
@@ -877,7 +880,7 @@ mod tests {
     fn an_unlisted_yahoo_ticker_keeps_the_utc_day_and_has_no_extended_hours() {
         use crate::market::bucket::Grid;
         let yahoo = DataSource::Yahoo;
-        for symbol in ["BTC-USD", "VOD.L", "^TNX", "ES=F"] {
+        for symbol in ["BTC-USD", "VOD.L", "^TNX", "XX=F"] {
             assert!(!yahoo.is_stock(symbol), "{symbol}");
             assert!(!yahoo.has_extended_hours(symbol), "{symbol}");
             assert_eq!(yahoo.market_grid(symbol), Grid::Utc, "{symbol}");
