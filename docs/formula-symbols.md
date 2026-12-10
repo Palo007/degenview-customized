@@ -89,7 +89,8 @@ account cannot show and this does not do: intraday highs and lows can differ fro
   latest leg, and counts down a bar only where every leg's bars close on the UTC clock and none is
   biquote's. Its volume is shown only where a leg has one.
 - The watchlist price is the newest joined daily close against the one before it, for a coin too.
-- No tradable price: paper trading takes no formula. No currency is written beside its values.
+- No tradable price (`DataSource::has_tradable_price`): paper trading takes no formula, and a
+  portfolio cannot hold one (`portfolio::holdable`). No currency is written beside its values.
 - A value of zero or less is a real value (`DataSource::takes_values_below_zero`): a row, the
   picker's preview and a new-tab row show how far it moved and no percentage, also where the move
   only crossed zero (`DataSource::move_has_share`). Price alerts still take levels above zero only, as everywhere: the

@@ -172,9 +172,11 @@ impl PortfolioAsset {
 }
 
 /// Whether a portfolio can hold the market `symbol` names on `source`: a perpetual is a contract,
-/// an index a number, and a future or a currency pair a rate to trade, none an asset to own.
+/// an index a number, and a future or a currency pair a rate to trade, none an asset to own. A source with no tradable price (a formula's arithmetic, a
+/// whole market's cap) names nothing to own either.
 pub fn holdable(source: DataSource, symbol: &str) -> bool {
-    InstrumentId::new(source, symbol).market() == Market::Spot
+    source.has_tradable_price()
+        && InstrumentId::new(source, symbol).market() == Market::Spot
         && source.index(symbol).is_none()
         && source.contract(symbol).is_none()
 }
@@ -431,6 +433,14 @@ pub fn unique_copy_name(base: &str, existing: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_formula_is_not_an_asset_a_portfolio_holds() {
+        assert!(holdable(DataSource::Binance, "BTCUSDT"));
+        for formula in ["BINANCE:SHIBUSDT/BINANCE:BTCUSDT", "BINANCE:BTCUSDT-48796"] {
+            assert!(!holdable(DataSource::Formula, formula), "{formula}");
+        }
+    }
 
     #[test]
     fn copies_get_a_free_name_that_fits() {
