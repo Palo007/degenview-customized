@@ -1380,7 +1380,8 @@ impl ChartWorkspace {
         let pane_at = hover
             .as_ref()
             .map(|(_, anchor, pane)| (*anchor, pane.as_ref()));
-        let (drawings, skipped) = match clip.placed(log, first_own_id, pane_map, position, pane_at) {
+        let (drawings, skipped) = match clip.placed(log, first_own_id, pane_map, position, pane_at)
+        {
             Ok(placed) => (placed.drawings, placed.skipped),
             Err(error) => {
                 self.say(error.to_string(), true);

@@ -21,6 +21,7 @@ use crate::pine::runtime::support::{
 };
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 use crate::pine::time::bucket::timeframe_of;
+use crate::service::keychain::api_keys;
 use crate::store::scripts::registry::LibraryRegistry;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::retry::while_transient;
@@ -57,7 +58,8 @@ impl KlineSecurityDataProvider {
     /// or fetched. A ticker construction is applied to the whole of it.
     fn serve(&self, key: &SecurityKey, chart: Option<ChartSpan>) -> Option<Vec<Kline>> {
         let (plain, _) = ticker::split(&key.symbol);
-        let settle_ms = resolve_symbol(plain).and_then(|(source, symbol)| source.settle_delay_ms(&symbol));
+        let settle_ms =
+            resolve_symbol(plain).and_then(|(source, symbol)| source.settle_delay_ms(&symbol));
         let reach = |held: &[Kline]| Self::reach(key, chart, held, fetch_older);
         let candles = SECURITY_CACHE
             .held_by(&self.hold)
@@ -548,7 +550,11 @@ fn source_for_slug(slug: &str) -> Option<DataSource> {
         "POLYMARKET" => Some(DataSource::Polymarket),
         "KALSHI" => Some(DataSource::Kalshi),
         "CMC" => Some(DataSource::CoinMarketCap),
-        _ => None,
+        // A US exchange (`NASDAQ:AAPL`) names a listing: Alpaca's with keys saved, else Yahoo's.
+        other => degenview_market_core::market::venue::source_for_prefix(
+            other,
+            api_keys::stock_source_looked_up(),
+        ),
     }
 }
 
@@ -666,7 +672,15 @@ pub fn run_strategy(
     inputs: &HashMap<String, InputValue>,
     properties: &crate::pine::strategy::properties::StrategyProperties,
 ) -> (VisualOutput, Option<Diagnostic>) {
-    run_script_with(source, bars, symbol, inputs, None, Some(properties), SeriesHold::default())
+    run_script_with(
+        source,
+        bars,
+        symbol,
+        inputs,
+        None,
+        Some(properties),
+        SeriesHold::default(),
+    )
 }
 
 #[cfg(test)]
@@ -990,9 +1004,15 @@ mod tests {
         let Reach::Series(made) = reach else {
             panic!("no series: {reach:?}");
         };
-        let at = made.iter().position(|c| c.open_time == 1_000 * HOUR).unwrap();
+        let at = made
+            .iter()
+            .position(|c| c.open_time == 1_000 * HOUR)
+            .unwrap();
         assert_eq!(made[at].volume, held(0, HOUR, 1)[0].volume);
-        assert!(made.windows(2).all(|w| w[1].open_time - w[0].open_time == HOUR));
+        assert!(
+            made.windows(2)
+                .all(|w| w[1].open_time - w[0].open_time == HOUR)
+        );
         assert_eq!(made.last(), hourly.last());
     }
 
@@ -1300,6 +1320,7 @@ mod tests {
             resolve_symbol("BINANCE:BTCUSDT"),
             Some((DataSource::Binance, "BTCUSDT".to_owned()))
         );
+        drop(stores);
         assert_eq!(
             resolve_symbol("BINANCE:.P"),
             Some((DataSource::Binance, ".P".to_owned()))

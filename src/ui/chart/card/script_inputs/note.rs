@@ -3,9 +3,7 @@
 use crate::i18n::tr;
 use crate::pine::inputs::pick::Step;
 use crate::ui::{accessibility, kit, theme};
-use eframe::egui::{
-    self, Align, Align2, Frame, Id, Layout, Margin, Order, Rect, Stroke, Role,
-};
+use eframe::egui::{self, Align, Align2, Frame, Id, Layout, Margin, Order, Rect, Role, Stroke};
 
 /// The widest the tooltip line gets before it wraps.
 const TOOLTIP_WIDTH: f32 = 420.0;

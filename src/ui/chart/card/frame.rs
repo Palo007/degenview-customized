@@ -14,11 +14,11 @@ use super::overlays::{OverlayFrame, OwnAxis};
 use super::scripts::shows_values;
 use super::*;
 use crate::i18n::tr;
-use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::canvas::PaneHeights;
 use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
 use crate::model::overlay::{AxisSide, OverlayId};
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::legend as legend_ui;
 use crate::ui::chart::time_tag;
@@ -64,7 +64,7 @@ pub(super) struct FrameData<'a> {
     /// The time the forming bar has left, resolved once for the frame (a snapshot's is the one
     /// it was taken with). `None` when there is nothing to promise.
     pub countdown: Option<Countdown>,
-    /// The pre or post market price (a snapshot's is the one it was taken with).
+    /// The extended-hours price (a snapshot's is the one it was taken with).
     pub extended: Option<ExtendedQuote>,
     /// How late the market is published, for the "D" beside its price.
     pub delay: Option<std::time::Duration>,
@@ -469,7 +469,9 @@ impl ChartCard {
                     }
                     for (id, pine) in &pane_outputs {
                         for tag in indicator_tags::plot_tags(pine, self.indicator_name(*id)) {
-                            widest = widest.max(measure(&super::scripts::pane_format(pine).text(Some(tag.value))));
+                            widest = widest.max(measure(
+                                &super::scripts::pane_format(pine).text(Some(tag.value)),
+                            ));
                         }
                     }
                     let (prices, rsi) = indicator_tags::builtin_tags(&builtin_readings);

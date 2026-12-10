@@ -20704,6 +20704,9 @@ msgstr "Ninguno de sus gráficos tiene mercado, así que no se importa"
 msgid "Not found on any exchange"
 msgstr "No se encontró en ningún exchange"
 
+msgid "Not on Yahoo Finance; try an Alpaca key"
+msgstr "No está en Yahoo; prueba Alpaca"
+
 msgid "Nothing Was Added"
 msgstr "No se añadió nada"
 
@@ -20718,6 +20721,12 @@ msgstr "Abrir diseño"
 
 msgid "Other exchange"
 msgstr "Otro exchange"
+
+msgid "Other provider"
+msgstr "Otro proveedor"
+
+msgid "Without an Alpaca key, US stocks are matched on Yahoo Finance, which needs none. Add an Alpaca key in Settings to chart them on Alpaca’s own feed instead."
+msgstr "Sin una clave de Alpaca, las acciones de EE. UU. se asocian con Yahoo Finance, que no necesita ninguna. Añade una clave de Alpaca en Ajustes para graficarlas con el feed propio de Alpaca."
 
 msgid "This perpetual or future isn’t available"
 msgstr "Este perpetuo o futuro no está disponible"
@@ -20742,9 +20751,6 @@ msgstr "Buscar de nuevo"
 
 msgid "Some things couldn’t be added"
 msgstr "Algunas cosas no se pudieron añadir"
-
-msgid "Stocks need an Alpaca key (Settings)"
-msgstr "Las acciones necesitan una clave de Alpaca (Ajustes)"
 
 msgid "Text of {count} drawing is shortened"
 msgid_plural "Text of {count} drawings is shortened"
@@ -21878,9 +21884,17 @@ msgstr "Las cifras de la SEC llegan hasta el {reached}. Aún no incluyen el {for
 msgid "Post-market"
 msgstr "Postmercado"
 
+#: src/ui/chart/card/header.rs src/ui/watchlist/sidebar/detail.rs
+msgid "Overnight"
+msgstr "Nocturno"
+
 #: src/ui/watchlist/rows.rs
 msgid "Post-market {price} ({percent})"
 msgstr "Postmercado {price} ({percent})"
+
+#: src/ui/watchlist/rows.rs
+msgid "Overnight {price} ({percent})"
+msgstr "Nocturno {price} ({percent})"
 
 #: src/ui/chart/card/header.rs src/ui/watchlist/sidebar/detail.rs
 msgid "Pre-market"
@@ -21894,6 +21908,11 @@ msgstr "Premercado {price} ({percent})"
 msgctxt "post-market price tag"
 msgid "Post"
 msgstr "Post"
+
+#: src/ui/chart/card/paint.rs
+msgctxt "overnight price tag"
+msgid "Overnight"
+msgstr "Noche"
 
 #: src/ui/chart/card/paint.rs
 msgctxt "pre-market price tag"

@@ -136,7 +136,8 @@ impl Overlays for LiveOverlays<'_> {
             layout.plot,
             view,
             data.bars,
-            self.card.bar_calendar(data.chart_type, (data.symbol, data.source)),
+            self.card
+                .bar_calendar(data.chart_type, (data.symbol, data.source)),
         );
     }
 
@@ -252,7 +253,8 @@ impl Overlays for LiveOverlays<'_> {
                 plot,
                 data.candles,
                 self.card.appearance.price_format(),
-                self.card.bar_calendar(data.chart_type, (data.symbol, data.source)),
+                self.card
+                    .bar_calendar(data.chart_type, (data.symbol, data.source)),
                 self.ui.ctx(),
             );
             lines::show_sloped(self.ui, plot, scale, &self.card.sloped_alerts, |time_ms| {
@@ -265,7 +267,8 @@ impl Overlays for LiveOverlays<'_> {
                 plot,
                 data.candles,
                 format,
-                self.card.bar_calendar(data.chart_type, (data.symbol, data.source)),
+                self.card
+                    .bar_calendar(data.chart_type, (data.symbol, data.source)),
                 self.ui.ctx(),
             );
             let card = self.card;

@@ -213,8 +213,8 @@ impl Calendar {
 
     /// `t` as a number of bars from a fixed origin, whole at a bar's open.
     fn position(self, t: i64) -> f64 {
-        if self.grid == Grid::Forex {
-            return self.forex_position(forex_dated(t));
+        if self.grid.is_forex_day() {
+            return self.forex_position(forex_dated(t - self.session_open_ms()));
         }
         let length = self.timeframe.nominal_ms();
         match self.timeframe.unit() {
@@ -268,8 +268,8 @@ impl Calendar {
 
     /// The inverse of `position`.
     fn moment(self, position: f64) -> i64 {
-        if self.grid == Grid::Forex {
-            return forex_instant(self.forex_moment(position));
+        if self.grid.is_forex_day() {
+            return forex_instant(self.forex_moment(position)) + self.session_open_ms();
         }
         let length = self.timeframe.nominal_ms();
         match self.timeframe.unit() {
@@ -330,17 +330,96 @@ impl Calendar {
         }
     }
 
+    /// What the clock of [`forex_dated`] is moved by for this calendar: intraday bars count from
+    /// their session's open, longer ones are whole trading days.
+    fn session_open_ms(self) -> i64 {
+        if self.timeframe.is_intraday() {
+            self.grid.session_open_ms()
+        } else {
+            0
+        }
+    }
+
+    /// The runs of buckets of an intraday length that hold trading in a session, as bucket numbers
+    /// from its open, `first..past`: a bucket is a bar where any of the market's windows touches
+    /// it. A pair's day is one run of all its buckets.
+    fn forex_runs(self) -> Vec<(i64, i64)> {
+        let length = self.timeframe.nominal_ms();
+        let mut runs: Vec<(i64, i64)> = Vec::new();
+        for &(from, to) in self.grid.session_windows() {
+            let (first, past) = (
+                from.div_euclid(length),
+                (to + length - 1).div_euclid(length),
+            );
+            match runs.last_mut() {
+                Some(run) if first <= run.1 => run.1 = run.1.max(past),
+                _ => runs.push((first, past)),
+            }
+        }
+        runs
+    }
+
+    /// How many bars a trading day holds at an intraday length.
+    fn forex_bars_per_day(self) -> i64 {
+        self.forex_runs()
+            .iter()
+            .map(|(first, past)| past - first)
+            .sum()
+    }
+
+    /// `ms` into a session as a number of its bars: whole at a bar's open, and, in the hours the
+    /// market is shut, the open of the bar after them.
+    fn forex_bars_into(self, ms: i64) -> f64 {
+        let ms = ms.clamp(0, DAY_MS);
+        if ms == DAY_MS {
+            return self.forex_bars_per_day() as f64;
+        }
+        let length = self.timeframe.nominal_ms();
+        let bucket = ms / length;
+        let runs = self.forex_runs();
+        let before: i64 = runs
+            .iter()
+            .map(|(first, past)| (bucket.min(*past) - first).max(0))
+            .sum();
+        if runs
+            .iter()
+            .any(|(first, past)| (*first..*past).contains(&bucket))
+        {
+            let bar = length.min(DAY_MS - bucket * length);
+            before as f64 + (ms - bucket * length) as f64 / bar as f64
+        } else {
+            before as f64
+        }
+    }
+
+    /// The inverse of `forex_bars_into`, for less than all of the day's bars.
+    fn forex_ms_into(self, bars: f64) -> i64 {
+        let mut index = (bars.floor() as i64).clamp(0, self.forex_bars_per_day() - 1);
+        let part = bars - index as f64;
+        let length = self.timeframe.nominal_ms();
+        let mut bucket = 0;
+        for (first, past) in self.forex_runs() {
+            if index < past - first {
+                bucket = first + index;
+                break;
+            }
+            index -= past - first;
+        }
+        let bar = length.min(DAY_MS - bucket * length);
+        bucket * length + (part * bar as f64).round() as i64
+    }
+
     /// `position` of the dated instant `at`.
     fn forex_position(self, at: i64) -> f64 {
         match self.timeframe.unit() {
             TimeUnit::Second | TimeUnit::Minute | TimeUnit::Hour => {
                 let day = at.div_euclid(DAY_MS);
                 let within = if forex::is_trading_day(day) {
-                    self.bars_into(day, at - day * DAY_MS)
+                    self.forex_bars_into(at - day * DAY_MS)
                 } else {
                     0.0
                 };
-                (weekdays_before(day) * self.bars_in(DAY_MS)) as f64 + within
+                (weekdays_before(day) * self.forex_bars_per_day()) as f64 + within
             }
             TimeUnit::Day => {
                 let count = i64::from(self.timeframe.count());
@@ -365,10 +444,10 @@ impl Calendar {
     fn forex_moment(self, position: f64) -> i64 {
         match self.timeframe.unit() {
             TimeUnit::Second | TimeUnit::Minute | TimeUnit::Hour => {
-                let per_day = self.bars_in(DAY_MS) as f64;
+                let per_day = self.forex_bars_per_day() as f64;
                 let weekday = (position / per_day).floor();
                 let day = nth_weekday(weekday as i64);
-                day * DAY_MS + self.ms_into(day, position - weekday * per_day)
+                day * DAY_MS + self.forex_ms_into(position - weekday * per_day)
             }
             TimeUnit::Day => {
                 let count = i64::from(self.timeframe.count());

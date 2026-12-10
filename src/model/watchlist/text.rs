@@ -150,7 +150,8 @@ fn line_for(item: &WatchlistInstrument) -> String {
 
 // MARK: Import
 
-pub fn parse(text: &str) -> Parsed {
+/// `us_stocks` serves the lines that name a US exchange (`venue::source_for_prefix`).
+pub fn parse(text: &str, us_stocks: DataSource) -> Parsed {
     let mut parsed = Parsed::default();
     let mut text = text;
     if text.len() > MAX_IMPORT_BYTES {
@@ -190,7 +191,7 @@ pub fn parse(text: &str) -> Parsed {
             ));
             continue;
         }
-        match instrument_from(token) {
+        match instrument_from(token, us_stocks) {
             Ok(item) => parsed.rows.push(Row::Instrument(item)),
             Err(reason) => parsed.skipped.push(Skipped {
                 line: offset + 1,
@@ -222,24 +223,27 @@ pub fn market_item(source: DataSource, symbol: &str) -> Result<WatchlistInstrume
     // A colon separates a venue from a symbol, except in a Hyperliquid name (`xyz:SP500`).
     let colon_is_a_name = source == DataSource::Hyperliquid;
     if symbol.chars().count() > MAX_SYMBOL_LEN
-        || symbol
-            .chars()
-            .any(|c| c.is_control() || c == '|' || (c == ':' && source != DataSource::TradingView && !colon_is_a_name))
+        || symbol.chars().any(|c| {
+            c.is_control()
+                || c == '|'
+                || (c == ':' && source != DataSource::TradingView && !colon_is_a_name)
+        })
     {
         return Err("Symbol contains unsupported characters".to_owned());
     }
     if source.is_prediction_market() {
         return Err("Prediction markets need their event details; add them from search".to_owned());
     }
-    instrument_from(&format!("{}:{symbol}", source.watchlist_slug()))
+    // The token names its provider, so who serves the US exchanges does not enter into it.
+    instrument_from(&format!("{}:{symbol}", source.watchlist_slug()), source)
 }
 
-fn instrument_from(token: &str) -> Result<WatchlistInstrument, String> {
+fn instrument_from(token: &str, us_stocks: DataSource) -> Result<WatchlistInstrument, String> {
     let Some(VenueQuery {
         prefix,
         source,
         symbol: mut rest,
-    }) = venue::parse(token)
+    }) = venue::parse(token, us_stocks)
     else {
         return Err("Missing exchange prefix, expected SOURCE:SYMBOL".to_owned());
     };
@@ -554,6 +558,11 @@ pub fn import_into(list: &mut Watchlist, parsed: &Parsed) -> Result<ImportReport
 mod tests {
     use super::*;
 
+    /// A list read with Alpaca serving the US exchanges.
+    fn parse(text: &str) -> Parsed {
+        super::parse(text, DataSource::Alpaca)
+    }
+
     #[test]
     fn a_portfolio_card_is_left_out_of_the_text_export() {
         use crate::model::portfolio::card::{CardKind, PortfolioCard};
@@ -593,7 +602,7 @@ mod tests {
 
     #[test]
     fn a_yahoo_future_or_currency_pair_imports_under_its_name_and_exports_as_it_came() {
-        let parsed = parse("YAHOO:gc=f\nYAHOO:EURUSD=X\nALPACA:GC=F");
+        let parsed = parse("YAHOO:gc=f\nYAHOO:EURUSD=X\nYAHOO:LE=F\nALPACA:GC=F");
         assert_eq!(
             instruments(&parsed),
             [("YAHOO", "GC=F"), ("YAHOO", "EURUSD=X")]

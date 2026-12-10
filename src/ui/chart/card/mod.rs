@@ -445,7 +445,7 @@ pub struct ChartCard {
     /// The time the forming bar has left, which the workspace works out each frame from the
     /// chart's data and the clock. The card draws it and never looks at either.
     countdown: Option<Countdown>,
-    /// The pre or post market price of a stock, which the workspace reads from the quote book.
+    /// The extended-hours price of a stock, which the workspace reads from the quote book.
     /// Drawn as a second price tag; not part of a replayed chart.
     extended: Option<ExtendedQuote>,
     /// What a stock is listed as (company, exchange), which the workspace reads from its listing
@@ -773,7 +773,7 @@ impl ChartCard {
         self.countdown = countdown;
     }
 
-    /// The pre or post market price to show beside the chart's own, or `None` inside the regular
+    /// The extended-hours price to show beside the chart's own, or `None` inside the regular
     /// session and for a market without one.
     pub fn set_extended_quote(&mut self, extended: Option<ExtendedQuote>) {
         self.extended = extended;
@@ -799,7 +799,9 @@ impl ChartCard {
         let Some(full) = self.header_context(source) else {
             return Vec::new();
         };
-        let timeframe = self.timeframe.map(|timeframe| timeframe.label().to_string());
+        let timeframe = self
+            .timeframe
+            .map(|timeframe| timeframe.label().to_string());
         match timeframe {
             Some(timeframe) if timeframe != full => vec![full, timeframe],
             _ => vec![full],
@@ -1070,11 +1072,7 @@ impl ChartCard {
     fn leading_line(&self) -> Option<(&SeriesLine, &Kline)> {
         self.series
             .iter()
-            .filter_map(|line| {
-                self.series_points(line)
-                    .last()
-                    .map(|candle| (line, candle))
-            })
+            .filter_map(|line| self.series_points(line).last().map(|candle| (line, candle)))
             .max_by(|a, b| a.1.close.total_cmp(&b.1.close))
     }
 
@@ -1207,8 +1205,8 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
-mod plus_button;
 mod plot_map;
+mod plus_button;
 mod points;
 mod price_scale;
 mod script_inputs;

@@ -7,7 +7,8 @@
 
 use super::events::Placed as PlacedEvent;
 use super::frame::{
-    Decor, FrameData, FrameLayout, Overlays, PaneSlot, Placed, paint_pane_title, split_forced_overlays,
+    Decor, FrameData, FrameLayout, Overlays, PaneSlot, Placed, paint_pane_title,
+    split_forced_overlays,
 };
 use super::overlays::OverlayFrame;
 use super::*;
@@ -37,7 +38,7 @@ pub struct SnapshotInput<'a> {
     pub replay_active: bool,
     /// The time the forming bar had left when the picture was taken, frozen with it.
     pub countdown: Option<Countdown>,
-    /// The pre or post market price when the picture was taken.
+    /// The extended-hours price when the picture was taken.
     pub extended: Option<ExtendedQuote>,
     /// Draw the paper-trading orders and positions, if the chart shows them.
     pub include_trading: bool,
@@ -228,10 +229,12 @@ impl ChartCard {
     /// its `bars`. Unlike [`Self::pine_outputs`] it starts and requests nothing.
     fn last_pine_outputs(&self, input: &SnapshotInput, bars: &[Kline]) -> Vec<Placed> {
         let series = self.pine_series(input.symbol, input.source, self.timeframe, input.candles);
-        self.with_empty_panes(
-            self.pine
-                .last_outputs(&self.instances, self.timeframe, &series, bars),
-        )
+        self.with_empty_panes(self.pine.last_outputs(
+            &self.instances,
+            self.timeframe,
+            &series,
+            bars,
+        ))
     }
 
     /// The scripts' last runs, frozen for a snapshot to draw whatever happens to them next.

@@ -84,8 +84,9 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
     currency pairs (`EURUSD=X`), from `market::contract` (found by `EURUSD` too). Yahoo's rows say
     "Forex". With the box empty, and nothing recent, the tab lists Yahoo's pairs
     (`search::yahoo_contracts`).
-  - **Futures** lists Yahoo's own list of futures (`GC=F` gold, `CL=F` WTI, `BZ=F` Brent, found by
-    `GOLD`, `BRENT` too) and nothing else: the venue pull-down offers only Yahoo, and Oanda's and
+  - **Futures** lists Yahoo's own list of futures (metals and energy such as `GC=F` gold and `CL=F` WTI,
+    the equity indices `ES=F`, `NQ=F`, `YM=F`, `RTY=F`, and the grains `ZC=F` corn, `ZW=F`, `KE=F`,
+    `ZS=F`, `ZM=F`, `ZL=F`; found by `GOLD`, `BRENT`, `CORN` too) and nothing else: the venue pull-down offers only Yahoo, and Oanda's and
     Tiingo's metal and oil CFDs stay under Forex. Rows say "Futures". With the box empty, and
     nothing recent, all of them are listed. Neither tab's Yahoo rows are under Stocks.
   - **Watchlists** lists the markets of the user's watchlists, one captioned group per list in the
@@ -115,7 +116,8 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
     while the tab shows). Nothing here has a price to fetch.
 - **Typed `VENUE:SYMBOL`** (`lookup.rs`, in every mode): `BINANCE:BTCUSDT`, `nasdaq: aapl`. The prefix
   is read by `degenview_market_core::market::venue`, the same parser the watchlist import uses (a provider's
-  watchlist slug, or a US exchange, which is Alpaca's), in any case and with spaces. The symbol is the
+  watchlist slug, or a US exchange, which is Alpaca's with keys saved and else Yahoo Finance's,
+  `api_keys::stock_source`), in any case and with spaces. The symbol is the
   query and the prefix's provider the venue filter, over whatever the pull-down says (the pull-down
   then shows that venue). `BINANCE:` alone lists the venue's recent or popular markets. The Watchlists
   and Predictions tabs read only a prefix they know (a prediction title can hold a colon), Dashboards

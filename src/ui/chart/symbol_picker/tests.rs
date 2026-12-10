@@ -680,9 +680,8 @@ fn a_missing_oanda_login_prompts_only_where_oanda_is_the_venue() {
     assert!(rig.picker.notice(&listing, &lookup).is_none());
     let shown = texts(&mut rig);
     assert!(
-        shown.iter().any(
-            |text| text == "Nothing matches “zzz”. Searched: Tiingo, Oanda, Yahoo Finance, and biquote."
-        ),
+        shown.iter().any(|text| text
+            == "Nothing matches “zzz”. Searched: Tiingo, Oanda, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
 
@@ -1489,10 +1488,12 @@ fn a_prefixed_query_searches_the_symbol_on_that_venue_alone() {
     rig.picker.set_venue(Some(DataSource::Coinbase));
     rig.type_text(" BINANCE : BTCUSDT");
     assert_eq!(rig.names(), ["BTCUSDT"]);
-    // A US exchange is Alpaca's.
+    // A US exchange needs no key: without one it is Yahoo's.
     rig.picker.query.clear();
-    rig.type_text("nasdaq:aapl");
+    // The stub's Yahoo answers this spelling.
+    rig.type_text("nasdaq:appl");
     assert_eq!(rig.names(), ["AAPL — Apple Inc."]);
+    assert_eq!(rig.picker.lookup().venue, Some(DataSource::Yahoo));
 }
 
 #[test]
@@ -2043,8 +2044,14 @@ fn the_futures_tab_offers_yahoos_futures_only_while_the_box_is_empty() {
     rig.picker.set_scope(Scope::Futures);
     rig.settle();
     let names = rig.names();
-    assert_eq!(names.len(), 8, "{names:?}");
+    use degenview_market_core::market::contract::{CONTRACTS, ContractKind};
+    let futures = CONTRACTS
+        .iter()
+        .filter(|contract| contract.kind == ContractKind::Future)
+        .count();
+    assert_eq!(names.len(), futures, "{names:?}");
     assert!(names.iter().any(|name| name == "GC=F — Gold"), "{names:?}");
+    assert!(names.iter().any(|name| name == "ZC=F — Corn"), "{names:?}");
     assert!(names.iter().all(|name| name.contains("=F")), "{names:?}");
 }
 
