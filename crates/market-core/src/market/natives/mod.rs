@@ -462,9 +462,7 @@ impl DataSource {
     /// clock (a crypto pair on TradingView): it has no session or holiday to run through, so its
     /// bars close on the UTC clock. Yahoo's markets stay out.
     pub fn counts_down_bars_all_day(self) -> bool {
-        !self.natives().is_empty()
-            && self.grid() == Grid::Utc
-            && !matches!(self, Self::Yahoo)
+        !self.natives().is_empty() && self.grid() == Grid::Utc && !matches!(self, Self::Yahoo)
     }
 
     /// Whether the bars of the market `symbol` names close on a clock a countdown can follow: the

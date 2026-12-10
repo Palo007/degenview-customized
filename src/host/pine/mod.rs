@@ -58,7 +58,8 @@ impl KlineSecurityDataProvider {
     /// or fetched. A ticker construction is applied to the whole of it.
     fn serve(&self, key: &SecurityKey, chart: Option<ChartSpan>) -> Option<Vec<Kline>> {
         let (plain, _) = ticker::split(&key.symbol);
-        let settle_ms = resolve_symbol(plain).and_then(|(source, symbol)| source.settle_delay_ms(&symbol));
+        let settle_ms =
+            resolve_symbol(plain).and_then(|(source, symbol)| source.settle_delay_ms(&symbol));
         let reach = |held: &[Kline]| Self::reach(key, chart, held, fetch_older);
         let candles = SECURITY_CACHE
             .held_by(&self.hold)
@@ -671,7 +672,15 @@ pub fn run_strategy(
     inputs: &HashMap<String, InputValue>,
     properties: &crate::pine::strategy::properties::StrategyProperties,
 ) -> (VisualOutput, Option<Diagnostic>) {
-    run_script_with(source, bars, symbol, inputs, None, Some(properties), SeriesHold::default())
+    run_script_with(
+        source,
+        bars,
+        symbol,
+        inputs,
+        None,
+        Some(properties),
+        SeriesHold::default(),
+    )
 }
 
 #[cfg(test)]
@@ -995,9 +1004,15 @@ mod tests {
         let Reach::Series(made) = reach else {
             panic!("no series: {reach:?}");
         };
-        let at = made.iter().position(|c| c.open_time == 1_000 * HOUR).unwrap();
+        let at = made
+            .iter()
+            .position(|c| c.open_time == 1_000 * HOUR)
+            .unwrap();
         assert_eq!(made[at].volume, held(0, HOUR, 1)[0].volume);
-        assert!(made.windows(2).all(|w| w[1].open_time - w[0].open_time == HOUR));
+        assert!(
+            made.windows(2)
+                .all(|w| w[1].open_time - w[0].open_time == HOUR)
+        );
         assert_eq!(made.last(), hourly.last());
     }
 

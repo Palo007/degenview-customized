@@ -800,7 +800,9 @@ impl ChartCard {
         let Some(full) = self.header_context(source) else {
             return Vec::new();
         };
-        let timeframe = self.timeframe.map(|timeframe| timeframe.label().to_string());
+        let timeframe = self
+            .timeframe
+            .map(|timeframe| timeframe.label().to_string());
         match timeframe {
             Some(timeframe) if timeframe != full => vec![full, timeframe],
             _ => vec![full],
@@ -1071,11 +1073,7 @@ impl ChartCard {
     fn leading_line(&self) -> Option<(&SeriesLine, &Kline)> {
         self.series
             .iter()
-            .filter_map(|line| {
-                self.series_points(line)
-                    .last()
-                    .map(|candle| (line, candle))
-            })
+            .filter_map(|line| self.series_points(line).last().map(|candle| (line, candle)))
             .max_by(|a, b| a.1.close.total_cmp(&b.1.close))
     }
 
@@ -1207,8 +1205,8 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
-mod plus_button;
 mod plot_map;
+mod plus_button;
 mod points;
 mod price_scale;
 mod script_inputs;

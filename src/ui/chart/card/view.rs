@@ -492,4 +492,3 @@ impl ChartCard {
         self.viewport.vertical.reset();
     }
 }
-

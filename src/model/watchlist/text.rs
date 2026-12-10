@@ -223,9 +223,11 @@ pub fn market_item(source: DataSource, symbol: &str) -> Result<WatchlistInstrume
     // A colon separates a venue from a symbol, except in a Hyperliquid name (`xyz:SP500`).
     let colon_is_a_name = source == DataSource::Hyperliquid;
     if symbol.chars().count() > MAX_SYMBOL_LEN
-        || symbol
-            .chars()
-            .any(|c| c.is_control() || c == '|' || (c == ':' && source != DataSource::TradingView && !colon_is_a_name))
+        || symbol.chars().any(|c| {
+            c.is_control()
+                || c == '|'
+                || (c == ':' && source != DataSource::TradingView && !colon_is_a_name)
+        })
     {
         return Err("Symbol contains unsupported characters".to_owned());
     }

@@ -14,11 +14,11 @@ use super::overlays::{OverlayFrame, OwnAxis};
 use super::scripts::shows_values;
 use super::*;
 use crate::i18n::tr;
-use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::canvas::PaneHeights;
 use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
 use crate::model::overlay::{AxisSide, OverlayId};
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::legend as legend_ui;
 use crate::ui::chart::time_tag;
@@ -428,10 +428,9 @@ impl ChartCard {
             // The countdown's width comes from what the chart could show, not from what it shows
             // now, so the axis keeps its width as the digits change and as the countdown comes
             // and goes with the connection.
-            if let Some(timeframe) = self
-                .timeframe
-                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source, data.symbol))
-            {
+            if let Some(timeframe) = self.timeframe.filter(|_| {
+                style.bar_countdown && countdown::eligible(chart_type, data.source, data.symbol)
+            }) {
                 for text in countdown::widest_texts(timeframe) {
                     widest = widest.max(
                         price_text::PriceText::new(
@@ -491,7 +490,9 @@ impl ChartCard {
                     }
                     for (id, pine) in &pane_outputs {
                         for tag in indicator_tags::plot_tags(pine, self.indicator_name(*id)) {
-                            widest = widest.max(measure(&super::scripts::pane_format(pine).text(Some(tag.value))));
+                            widest = widest.max(measure(
+                                &super::scripts::pane_format(pine).text(Some(tag.value)),
+                            ));
                         }
                     }
                     let (prices, rsi) = indicator_tags::builtin_tags(&builtin_readings);

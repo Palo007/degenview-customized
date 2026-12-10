@@ -576,11 +576,9 @@ impl PineSubscriptionHost {
 
 /// The source a subscription's `"<source>:<ticker>"` key names.
 fn source_of(symbol_key: &str) -> Option<DataSource> {
-    symbol_key
-        .split_once(':')
-        .and_then(|(prefix, _)| {
-            degenview_market_core::market::venue::source_for_prefix(prefix, api_keys::stock_source())
-        })
+    symbol_key.split_once(':').and_then(|(prefix, _)| {
+        degenview_market_core::market::venue::source_for_prefix(prefix, api_keys::stock_source())
+    })
 }
 
 /// Builds the `SymbolInfo` a subscription's `"<source>:<ticker>"` key implies. Ticker id is the

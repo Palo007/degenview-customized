@@ -327,9 +327,17 @@ fn only_sources_with_utc_candles_count_down() {
 #[test]
 fn a_tradingview_chart_counts_down_on_the_utc_grid_round_the_clock_and_from_the_open_for_a_stock() {
     use crate::pine::time::trading_session::MarketSessions;
-    assert!(eligible(ChartType::Candles, DataSource::TradingView, "NASDAQ:AAPL"));
+    assert!(eligible(
+        ChartType::Candles,
+        DataSource::TradingView,
+        "NASDAQ:AAPL"
+    ));
     assert!(!eligible(ChartType::Candles, DataSource::Yahoo, "AAPL"));
-    assert!(!eligible(ChartType::Renko, DataSource::TradingView, "NASDAQ:AAPL"));
+    assert!(!eligible(
+        ChartType::Renko,
+        DataSource::TradingView,
+        "NASDAQ:AAPL"
+    ));
     assert!(!eligible(ChartType::Candles, DataSource::Alpaca, "AAPL"));
 
     let now = 1_704_153_600_000 + 3_600_000 * 7 + 1_234;

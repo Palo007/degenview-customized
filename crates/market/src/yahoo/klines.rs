@@ -229,8 +229,8 @@ impl Yahoo {
         // The pre and post market bars lie outside the session grid, which would drop them: an
         // extended chart of stocks is cut on the UTC clock, as the bars are stamped.
         if how.extended && timeframe.is_intraday() && plan.grid() == Grid::UsEquities {
-            plan = FoldPlan::in_grid(Grid::Utc, timeframe, symbol.listing().natives())
-                .unwrap_or(plan);
+            plan =
+                FoldPlan::in_grid(Grid::Utc, timeframe, symbol.listing().natives()).unwrap_or(plan);
         }
         let requested = plan.base_count(span.count()).min(MAX_BARS);
         let now = self.clock.now_ms();

@@ -36,9 +36,10 @@ impl ChangeBasis {
             | DataSource::DexScreener
             | DataSource::Oanda
             | DataSource::Tiingo => Self::Rolling24h,
-            DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo | DataSource::Biquote => {
-                Self::PreviousClose
-            }
+            DataSource::Alpaca
+            | DataSource::TradingView
+            | DataSource::Yahoo
+            | DataSource::Biquote => Self::PreviousClose,
             DataSource::Polymarket | DataSource::Kalshi | DataSource::CoinMarketCap => Self::Window,
         }
     }
