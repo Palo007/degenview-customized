@@ -487,10 +487,17 @@ pub fn known_matches(source: DataSource, query: &str) -> Vec<SearchResult> {
     discovery::rank::settle(for_source(source).search().known_tickers(query))
 }
 
-/// What Alpaca lists a US stock as, company and exchange, for a chart's header. Reads the asset
-/// list searches use, so it may download it: never from a frame.
-pub fn stock_listing(ticker: &str) -> Result<Option<StockListing>, ProviderError> {
-    wiring::venues().alpaca.stock_listing(ticker)
+/// What a stock source lists a stock as, company and exchange, for a chart's header. Alpaca's
+/// reads the asset list searches use, so it may download it; Yahoo's is a search. Never from a
+/// frame.
+pub fn stock_listing(
+    source: DataSource,
+    ticker: &str,
+) -> Result<Option<StockListing>, ProviderError> {
+    match source {
+        DataSource::Yahoo => wiring::venues().yahoo.stock_listing(ticker),
+        _ => wiring::venues().alpaca.stock_listing(ticker),
+    }
 }
 
 /// `source`'s options on `underlying` that expire on `expiry` (a day since 1970-01-01), or on the

@@ -358,8 +358,8 @@ prints the whole number), a dominance a percent with two decimals (`written_curr
 ## Prices carry the market's currency
 
 Never write `$` in front of a market's price or turnover. Ask `DataSource::price_currency(symbol)`
-(the pair's `quote_asset`, else the listing's own for a European ETF on Yahoo
-(`yahoo_listing::currency`: euros, Swiss francs), else US dollars: stocks, CoinGecko coins, DEX pools
+(the pair's `quote_asset`, else the listing's own for a European ETF or a Toronto listing on Yahoo
+(`yahoo_listing::currency`: euros, Swiss francs, Canadian dollars), else US dollars: stocks, CoinGecko coins, DEX pools
 and prediction markets; a portfolio asset takes it too, `asset_from_search_result`) and write the sum with `crate::format::headline` or `in_currency`: `$` for a dollar or a
 coin pegged to one (`market::currency::is_dollar_quote`), `€`, `£`, otherwise the code after the
 number (`152.345 JPY`). A DEX search hit's own quote (`WETH`) names the pool, not what its prices
@@ -893,6 +893,14 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   reads the pool's token symbols once, remembers, and asks `token=quote` when the base is a stablecoin
   or wrapped native coin (`QUOTE_ASSETS`) and the quote is not; else base. Without it the chart shows
   the stablecoin at ~$1. Unreadable tokens: base, unremembered.
+- **Toronto listings** (Yahoo Finance only: `.TO` the TSX, `.V` TSX Venture, `yahoo_listing`) are
+  shares and ETFs on `Grid::Toronto`: New York's hours, which are Toronto's, on the Toronto
+  calendar (`session::Exchanges::Toronto`: its own holidays, and a half day on 24 December only).
+  New York's grid would drop the afternoon of the Friday after US Thanksgiving, which Toronto
+  trades in full (checked with `RY.TO`, 2026-12-10). Prices are Canadian dollars, US dollars for
+  `-U` units (`DLR-U.TO`). No pre or post market, no fundamentals, events or options
+  (`DataSource::is_us_stock`), and no portfolio holdings in Canadian dollars (`holdable`: the
+  portfolio cannot convert them). Cboe Canada (`.NE`) is not offered.
 - Prediction-market lines: `degenview_market_core::market::line::window(timeframe)` (span and point spacing), read by
   `polymarket::pm_window` and `kalshi::kalshi_window`; the table above has the rules.
 

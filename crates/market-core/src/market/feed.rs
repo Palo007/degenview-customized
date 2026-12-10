@@ -87,7 +87,7 @@ impl DataSource {
         }
         let day = session::local_day(now_ms);
         let moving = grid.day_open_ms(day)..grid.day_close_ms(day) + SETTLING_MS;
-        !(session::is_trading_day(day) && moving.contains(&now_ms))
+        !(grid.exchanges().is_trading_day(day) && moving.contains(&now_ms))
     }
 
     /// How often candles are asked of a source that weighs every request against one small

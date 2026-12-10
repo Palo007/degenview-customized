@@ -2,14 +2,15 @@
 //! symbol picker and the symbols of Pine scripts ([`resolve`]), so a line that imports also finds
 //! its market when typed and a script can ask for it.
 //!
-//! A prefix is a provider's watchlist slug ([`DataSource::watchlist_slug`]) or a US stock
-//! exchange. An exchange names a listing, not a provider: the caller says who the user's US stocks
-//! come from (`us_stocks`: Alpaca once its keys are saved, else Yahoo Finance, which needs none).
+//! A prefix is a provider's watchlist slug ([`DataSource::watchlist_slug`]), a US stock exchange
+//! or a Toronto one (`TSX`, `TSXV`, which only Yahoo Finance lists). A US exchange names a
+//! listing, not a provider: the caller says who the user's US stocks come from (`us_stocks`:
+//! Alpaca once its keys are saved, else Yahoo Finance, which needs none).
 //! Anything else (POLONIEX, BITFINEX, HKEX) names a venue no provider
 //! here lists; the parse keeps the prefix so callers can say so.
 
 use crate::DataSource;
-use crate::market::{crypto_cap, formula, grammar, well_known};
+use crate::market::{crypto_cap, formula, grammar, well_known, yahoo_listing};
 
 /// The US stock exchanges, whose listings Alpaca and Yahoo Finance both serve.
 pub const US_EXCHANGES: [&str; 7] = [
@@ -45,6 +46,9 @@ pub fn source_for_prefix(prefix: &str, us_stocks: DataSource) -> Option<DataSour
     if is_us_exchange(prefix) {
         return Some(us_stocks);
     }
+    if yahoo_listing::suffix_of(prefix).is_some() {
+        return Some(DataSource::Yahoo);
+    }
     DataSource::from_watchlist_slug(prefix.trim())
 }
 
@@ -66,6 +70,20 @@ pub fn pair_from_tradingview(source: DataSource, ticker: String) -> String {
     grammar::of(source).joined_pair(&ticker).unwrap_or(ticker)
 }
 
+/// A Toronto exchange's ticker as Yahoo Finance writes it: a hyphen before a class or unit
+/// (`BBD-B.TO`) and the exchange's `suffix` after a dot. Empty stays empty, and a ticker already
+/// written with the suffix keeps one.
+fn toronto_ticker(suffix: &str, ticker: &str) -> String {
+    if ticker.is_empty() {
+        return String::new();
+    }
+    let bare = ticker
+        .rsplit_once('.')
+        .filter(|(_, last)| last.eq_ignore_ascii_case(suffix))
+        .map_or(ticker, |(bare, _)| bare);
+    format!("{}.{suffix}", bare.replace('.', "-"))
+}
+
 /// The inverse of [`us_ticker`]: a stock source's ticker as the exchanges and SEC EDGAR write it,
 /// a share class after a dot (`BRK.B`).
 pub fn exchange_ticker(source: DataSource, ticker: &str) -> String {
@@ -85,6 +103,8 @@ pub fn parse(text: &str, us_stocks: DataSource) -> Option<VenueQuery> {
         prefix: prefix.trim().to_uppercase(),
         symbol: if is_us_exchange(prefix) {
             us_ticker(us_stocks, symbol)
+        } else if let Some(suffix) = yahoo_listing::suffix_of(prefix) {
+            toronto_ticker(suffix, symbol)
         } else {
             symbol.to_owned()
         },
@@ -145,6 +165,21 @@ mod tests {
 
     fn resolve(text: &str) -> Option<(DataSource, String)> {
         super::resolve(text, DataSource::Alpaca)
+    }
+
+    #[test]
+    fn a_toronto_exchange_is_yahoos_ticker_with_a_suffix() {
+        for (text, symbol) in [
+            ("TSX:RY", "RY.TO"),
+            ("tsx: RY.TO", "RY.TO"),
+            ("TSX:BBD.B", "BBD-B.TO"),
+            ("TSXV:DEF", "DEF.V"),
+            ("TSX:", ""),
+        ] {
+            let query = parse(text).expect(text);
+            assert_eq!(query.source, Some(DataSource::Yahoo), "{text}");
+            assert_eq!(query.symbol, symbol, "{text}");
+        }
     }
 
     #[test]

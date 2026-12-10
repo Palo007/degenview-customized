@@ -1,5 +1,6 @@
-//! Yahoo Finance for US stocks and ETFs, supported European ETFs, any other ticker it charts and
-//! the options on US stocks: candles, search, prices and option chains, with no key.
+//! Yahoo Finance for US stocks and ETFs, Toronto listings, supported European ETFs, any other
+//! ticker it charts and the options on US stocks: candles, search, prices and option chains,
+//! with no key.
 //!
 //! Its concerns are beside this file: `auth` (the cookie and crumb Yahoo asks of some requests,
 //! and the one place every request is sent through), `wire` (the answers' shapes), `klines`

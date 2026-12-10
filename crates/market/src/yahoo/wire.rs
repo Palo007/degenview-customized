@@ -4,7 +4,7 @@
 use super::SessionWindows;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use degenview_market_core::DataSource;
-use degenview_market_core::market::yahoo_listing;
+use degenview_market_core::market::yahoo_listing::{self, Region};
 use degenview_market_core::market::{contract, index, option};
 use serde_json::Value;
 
@@ -25,7 +25,7 @@ const US_EXCHANGES: [&str; 9] = [
 /// Whether the market Yahoo describes as `symbol`'s is one this venue charts: one of the indices
 /// of [`index`], which must say it is an index in dollars, one of the futures and currency pairs of
 /// [`contract`], which must say it is that kind of market in its own currency, an option contract
-/// ([`option`]) in dollars, else a US stock or ETF, else a supported European ETF listing.
+/// ([`option`]) in dollars, else a US stock or a supported listing abroad.
 pub(super) fn is_charted(
     symbol: &str,
     exchange: Option<&str>,
@@ -39,7 +39,7 @@ pub(super) fn is_charted(
     } else if option::parse(symbol).is_some() {
         kind == Some("OPTION") && currency == Some("USD")
     } else {
-        is_us_stock(exchange, kind, currency) || is_international_etf(symbol, kind, currency)
+        is_us_stock(exchange, kind, currency) || is_listed_abroad(symbol, kind, currency)
     }
 }
 
@@ -110,17 +110,16 @@ fn window_text(period: &Value) -> Option<String> {
     Some(format!("{}-{}:23456", local(start), local(end)))
 }
 
-/// A non-US ETF is accepted only when its Yahoo suffix is supported and any reported currency
-/// agrees with that suffix.
-pub(super) fn is_international_etf(
-    symbol: &str,
-    kind: Option<&str>,
-    currency: Option<&str>,
-) -> bool {
-    kind == Some("ETF")
-        && yahoo_listing::currency(symbol).is_some_and(|expected| {
-            currency.is_none_or(|reported| reported.eq_ignore_ascii_case(expected))
-        })
+/// A listing outside the US is accepted only when its Yahoo suffix is supported ([`yahoo_listing`]:
+/// shares and ETFs in Toronto, ETFs in Europe) and any reported currency agrees with it.
+pub(super) fn is_listed_abroad(symbol: &str, kind: Option<&str>, currency: Option<&str>) -> bool {
+    yahoo_listing::find(symbol).is_some_and(|listing| {
+        let charted = match listing.region {
+            Region::Europe => kind == Some("ETF"),
+            Region::Canada => matches!(kind, Some("EQUITY" | "ETF")),
+        };
+        charted && currency.is_none_or(|reported| reported.eq_ignore_ascii_case(listing.currency))
+    })
 }
 
 /// The exchange as TradingView's legend names it ("NASDAQ"), from Yahoo's code. Arca and NYSE

@@ -638,7 +638,7 @@ impl Chart {
         // A market with closing hours trades a part of the clock, so it needs that much less:
         // US equities six and a half hours of five days in seven, currencies five days in seven.
         let (trading, clock) = match self.source.market_grid(&self.symbol) {
-            Grid::UsEquities if timeframe.is_intraday() => (13 * 5, 48 * 7),
+            Grid::UsEquities | Grid::Toronto if timeframe.is_intraday() => (13 * 5, 48 * 7),
             // `^VIX` trades thirteen hours of its five days.
             Grid::CboeFull if timeframe.is_intraday() => (13 * 5, 24 * 7),
             Grid::Utc => (1, 1),

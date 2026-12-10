@@ -554,7 +554,8 @@ fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'st
     // TradingView and Yahoo answer every kind of market: only a US equity has a session the app knows.
     let any_market = matches!(source, DataSource::TradingView | DataSource::Yahoo);
     let hours = MarketHours::for_market(source, symbol);
-    if matches!(hours, MarketHours::UsStock | MarketHours::ExchangeDays)
+    if hours.is_stock_session()
+        || hours == MarketHours::ExchangeDays
         || (any_market && trades_in_us_session(source, symbol))
         // biquote publishes no hours and shuts some of its tokens too: only its quote says.
         || source == DataSource::Biquote

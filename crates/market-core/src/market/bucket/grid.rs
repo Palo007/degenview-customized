@@ -23,7 +23,7 @@ use super::{
     DAY_MS, bucket_start_ms as utc_bucket_start_ms, nests_in,
     next_bucket_start_ms as utc_next_bucket_start_ms,
 };
-use crate::market::session::{self, forex};
+use crate::market::session::{self, Exchanges, forex};
 use crate::{Kline, TimeUnit, Timeframe};
 
 /// How many times more base candles than the session holds a request asks for, see
@@ -53,6 +53,9 @@ pub enum Grid {
     /// The regular US equity session, [`session`]: intraday buckets anchor at its open and end at
     /// its close, and only candles inside it exist.
     UsEquities,
+    /// The Toronto exchanges' session: [`Grid::UsEquities`]'s hours, on their own days off and
+    /// half days. No pre or post market.
+    Toronto,
     /// `^VIX`'s day, as TradingView's full trading hours cut `CBOE:VIX` (measured 2026-12-04): one
     /// run of candles from 03:15 to 16:15 New York (13:15 on a half day) whose intraday buckets
     /// count from 03:15 and again from 09:30. Exchange holidays hold no candles.
@@ -69,10 +72,18 @@ pub enum Grid {
 }
 
 impl Grid {
-    /// Whether the candles keep a New York session: its days open and shut, and weekends and
-    /// nights hold none.
+    /// Whether the candles keep a session on the New York clock (Toronto's is the same one): its
+    /// days open and shut, and weekends and nights hold none.
     pub fn is_us_session(self) -> bool {
-        matches!(self, Self::UsEquities | Self::CboeFull)
+        matches!(self, Self::UsEquities | Self::Toronto | Self::CboeFull)
+    }
+
+    /// Whose days off and half days a session grid keeps.
+    pub fn exchanges(self) -> Exchanges {
+        match self {
+            Self::Toronto => Exchanges::Toronto,
+            _ => Exchanges::UnitedStates,
+        }
     }
 
     /// Whether days, weeks and months are made of the forex trading day.
@@ -158,7 +169,7 @@ impl Grid {
 
     /// When it shuts.
     pub fn day_close_ms(self, day: i64) -> i64 {
-        let close = session::close_ms(day);
+        let close = self.exchanges().close_ms(day);
         match self {
             Self::CboeFull => close + session::CBOE_LATE_MS,
             _ => close,
@@ -174,11 +185,11 @@ impl Grid {
     /// Whether the session is open at `t_ms`. A holiday counts as a weekday for a stock, which
     /// has no candle to show for it, and not for `^VIX`, whose provider sends some.
     pub fn is_open(self, t_ms: i64) -> bool {
-        if self != Self::CboeFull {
+        if !matches!(self, Self::CboeFull | Self::Toronto) {
             return session::is_open(t_ms);
         }
         let day = session::local_day(t_ms);
-        session::is_trading_day(day)
+        self.exchanges().is_trading_day(day)
             && (self.day_open_ms(day)..self.day_close_ms(day)).contains(&t_ms)
     }
 
@@ -280,12 +291,12 @@ impl Grid {
                     next = self.next_bucket_start_ms(timeframe, next);
                 }
             }
-            Self::UsEquities | Self::CboeFull if !timeframe.is_intraday() => {
+            Self::UsEquities | Self::Toronto | Self::CboeFull if !timeframe.is_intraday() => {
                 while !has_weekday(next, self.next_bucket_start_ms(timeframe, next)) {
                     next = self.next_bucket_start_ms(timeframe, next);
                 }
             }
-            Self::UsEquities | Self::CboeFull if !self.is_open(next) => {
+            Self::UsEquities | Self::Toronto | Self::CboeFull if !self.is_open(next) => {
                 let mut day = session::local_day(start_ms) + 1;
                 while !self.is_open(self.day_open_ms(day)) {
                     day += 1;
@@ -323,7 +334,7 @@ impl Grid {
             }
             Self::CboeFull if timeframe.is_intraday() => self.is_open(t_ms),
             Self::CboeFull => timeframe > Timeframe::DAY_1 || !self.on_holiday(t_ms),
-            _ => !self.anchors(timeframe) || session::is_open(t_ms),
+            _ => !self.anchors(timeframe) || self.is_open(t_ms),
         }
     }
 
@@ -335,7 +346,7 @@ impl Grid {
     pub fn fetch_slack(self, base: Timeframe) -> usize {
         // `^VIX`'s answers hold next to nothing outside its day: no hours around it, only whole
         // holidays, which its fetch leaves out before it counts.
-        if self == Self::UsEquities && self.anchors(base) {
+        if matches!(self, Self::UsEquities | Self::Toronto) && self.anchors(base) {
             EXTENDED_HOURS_SLACK
         } else {
             1
@@ -437,7 +448,9 @@ impl Grid {
     pub fn dated_ms(self, t_ms: i64) -> i64 {
         match self {
             Self::Forex | Self::Globex | Self::Grains => forex::trading_day(t_ms) * DAY_MS,
-            Self::Utc | Self::WeekdayUtc | Self::UsEquities | Self::CboeFull => t_ms,
+            Self::Utc | Self::WeekdayUtc | Self::UsEquities | Self::Toronto | Self::CboeFull => {
+                t_ms
+            }
         }
     }
 

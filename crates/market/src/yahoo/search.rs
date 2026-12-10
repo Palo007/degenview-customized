@@ -10,7 +10,7 @@
 use super::Yahoo;
 use super::auth::Auth;
 use super::wire::{
-    LIST_STATUSES, SEARCH_URL, exchange_name, is_international_etf, is_symbol, is_us_stock, json,
+    LIST_STATUSES, SEARCH_URL, exchange_name, is_listed_abroad, is_symbol, is_us_stock, json,
 };
 use crate::error::ProviderError;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, StockListing, SymbolSearch};
@@ -19,6 +19,7 @@ use degenview_market_core::market::asset_name::company_name;
 use degenview_market_core::market::contract::{self, Contract};
 use degenview_market_core::market::index::{self, StockIndex};
 use degenview_market_core::market::option::{self, OptionContract};
+use degenview_market_core::market::yahoo_listing;
 use serde_json::Value;
 
 /// How many hits one search asks Yahoo for; the app ranks and cuts them.
@@ -146,7 +147,7 @@ fn parse_listing(body: &str, ticker: &str) -> Result<Option<StockListing>, Provi
             return None;
         }
         let us_listing = is_us_stock(text("exchange"), text("quoteType"), Some("USD"));
-        if !us_listing && !is_international_etf(ticker, text("quoteType"), text("currency")) {
+        if !us_listing && !is_listed_abroad(ticker, text("quoteType"), text("currency")) {
             return None;
         }
         let name = text("longname")
@@ -154,9 +155,12 @@ fn parse_listing(body: &str, ticker: &str) -> Result<Option<StockListing>, Provi
             .filter(|name| !name.is_empty())?;
         Some(StockListing {
             company: company_name(name),
-            exchange: us_listing
-                .then(|| text("exchange").map(|code| exchange_name(code).to_owned()))
-                .flatten(),
+            exchange: if us_listing {
+                text("exchange").map(exchange_name)
+            } else {
+                yahoo_listing::find(ticker).and_then(|listing| listing.exchange)
+            }
+            .map(str::to_owned),
         })
     }))
 }
@@ -226,6 +230,23 @@ mod tests {
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].full_symbol, "DCAM.PA");
         assert!(hits[0].etf);
+    }
+
+    /// As Yahoo answered `RY.TO` on 2026-12-10: a Toronto share is a hit and its listing names the
+    /// exchange TradingView does. (The fork keeps every hit Yahoo's search gives.)
+    #[test]
+    fn a_toronto_share_is_a_hit_with_its_exchange() {
+        let body = r#"{"quotes":[
+            {"symbol":"RY.TO","longname":"Royal Bank of Canada","quoteType":"EQUITY","exchange":"TOR"},
+            {"symbol":"VML.V","shortname":"Viscount Mining Corp.","quoteType":"EQUITY","exchange":"VAN"}]}"#;
+        let hits = parse_hits(body).expect("hits");
+        let symbols: Vec<_> = hits.iter().map(|hit| hit.full_symbol.as_str()).collect();
+        assert_eq!(symbols, ["RY.TO", "VML.V"]);
+        let listing = parse_listing(body, "RY.TO")
+            .expect("answer")
+            .expect("listed");
+        assert_eq!(listing.company, "Royal Bank of Canada");
+        assert_eq!(listing.exchange.as_deref(), Some("TSX"));
     }
 
     #[test]
