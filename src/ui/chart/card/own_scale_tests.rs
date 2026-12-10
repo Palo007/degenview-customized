@@ -84,6 +84,7 @@ pub(super) fn wheel(chart: &mut Harness, at: Pos2, dy: f32) {
         delta: vec2(0.0, dy),
         phase: egui::TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     for _ in 0..30 {
         step(chart);

@@ -33,7 +33,7 @@ use crate::ui::settings::network::NetworkAction;
 use crate::ui::settings::snapshots::SnapshotsAction;
 use crate::ui::settings::storage::StorageAction;
 use crate::ui::settings::tiingo::{History, TiingoAction};
-use crate::ui::settings::window::{SettingsAction, SettingsInput, SettingsState};
+use crate::ui::settings::window::{SettingsAction, SettingsInput, SettingsSection, SettingsState};
 use crate::ui::webhook::settings::{WebhookSettingsAction, WebhookSettingsInput};
 use degenview_market_core::DataSource;
 use eframe::egui;
@@ -341,6 +341,7 @@ impl SettingsHost {
         self.collect_test_results(ctx);
         self.collect_storage_events();
         self.collect_tiingo_deletion(store);
+        let section = self.state.section;
         let mut out = Vec::new();
         // The page fills the native Settings window itself: no egui window inside it, which
         // drew a second title bar and let the page be dragged around within its own window.
@@ -363,7 +364,6 @@ impl SettingsHost {
             crate::model::chart::snapshot::SnapshotPrefs::default()
         };
         // Read again every second: the assistant panel changes these too, in another window.
-        let ai_fallback = AiPrefs::default();
         if matches!(section, SettingsSection::Ai)
             && (self.ai_prefs.is_none()
                 || self

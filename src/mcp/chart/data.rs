@@ -573,6 +573,7 @@ pub fn plan_add_panes(
                 .unwrap_or_else(|| crate::model::drawings::filing::GroupTag {
                     id: crate::model::drawings::filing::new_group_id(),
                     name,
+                    rev: 0,
                 })
         });
     // The ids `first_id..first_id + specs.len()`, and the counter after them, must exist. A

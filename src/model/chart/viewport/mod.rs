@@ -269,17 +269,17 @@ impl HorizontalViewport {
         let span = last - first + 1;
         let margin = (span / 10).max(2);
         if span + 2 * margin > self.visible {
-            self.set_visible(span + 2 * margin, total);
+            self.set_visible(span + 2 * margin, BarAxis::new(total, 0, None));
         }
         let middle = (first + last) as f64 / 2.0;
         self.right_offset = (total.saturating_sub(1)) as f64 - middle - self.visible as f64 / 2.0;
-        self.clamp(total);
+        self.clamp(BarAxis::new(total, 0, None));
     }
 
     /// Moves by whole `bars` (the scroll buttons and keys).
     pub fn scroll_by(&mut self, bars: f64, total: usize) {
         self.right_offset += bars;
-        self.clamp(total);
+        self.clamp(BarAxis::new(total, 0, None));
     }
 
     /// The most slot widths the plot may show: enough for all the bars, but never fewer than the

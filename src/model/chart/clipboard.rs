@@ -349,7 +349,10 @@ mod tests {
         }
         let clip = DrawingClip::copy("BTCUSDT", &grouped).unwrap();
         let back = DrawingClip::decode(&clip.encode().unwrap()).unwrap();
-        let pasted = back.placed(anchor(9_000, 100.0), false, 20).unwrap();
+        let pasted = back
+            .placed(false, 20, |pane| Some(pane.clone()), |_, a| a)
+            .unwrap()
+            .drawings;
         let tags: Vec<&GroupTag> = pasted
             .iter()
             .map(|d| &d.filing().unwrap().groups[0])
@@ -378,8 +381,9 @@ mod tests {
 
         let pasted = DrawingClip::decode(&text)
             .unwrap()
-            .placed(false, 20, |_, a| a)
-            .unwrap();
+            .placed(false, 20, |pane| Some(pane.clone()), |_, a| a)
+            .unwrap()
+            .drawings;
 
         assert_eq!(pasted[0].id(), 20);
         assert_eq!(pasted[0].filing().unwrap().reach, None);
@@ -534,10 +538,10 @@ mod tests {
     #[test]
     fn a_main_only_clip_is_version_one_and_a_pane_clip_version_two() {
         let main = line(1, anchor(0, 1.0), anchor(1, 2.0));
-        let plain = DrawingClip::copy("X", [&main]).unwrap().encode();
+        let plain = DrawingClip::copy("X", [&main]).unwrap().encode().unwrap();
         assert!(plain.contains("\"version\":1,"));
         assert!(!plain.contains("pane"));
-        let text = pane_clip().encode();
+        let text = pane_clip().encode().unwrap();
         assert!(text.contains("\"version\":2,"));
         assert_eq!(DrawingClip::decode(&text), Ok(pane_clip()));
         let three = text.replacen("\"version\":2", "\"version\":3", 1);
@@ -613,7 +617,7 @@ mod tests {
         };
         let screen = vec![[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8]];
         let taken = clip().taken_from(origin.clone(), screen);
-        let back = DrawingClip::decode(&taken.encode()).unwrap();
+        let back = DrawingClip::decode(&taken.encode().unwrap()).unwrap();
         assert_eq!(back.origin(), Some(&origin));
         assert_eq!(back.screen(1), Some([0.3, 0.4]));
 

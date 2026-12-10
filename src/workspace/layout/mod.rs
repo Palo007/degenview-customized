@@ -1088,6 +1088,7 @@ mod tests {
             let card = workspace.charts.iter_mut().find(|c| c.id == chart).unwrap();
             card.chart.add_pine_instance(None, "RSI", "//@version=6");
             card.drawings
+                .shown_mut()
                 .push(rectangle(2, 200).in_pane(Some(PaneRef::new(1, "RSI"))));
         }
         assert!(workspace.save_named("Nico".to_owned(), Some(true)));
@@ -1098,7 +1099,7 @@ mod tests {
             chart,
             vec![rectangle(1, 100), rectangle(50, 5000)],
         );
-        workspace.adopt_remote_layout();
+        workspace.merge_stored_layout();
         assert_eq!(live_ids(&workspace, chart), [1, 50]);
 
         workspace.undo(&egui::Context::default());

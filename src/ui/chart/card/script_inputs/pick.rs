@@ -76,15 +76,8 @@ pub(in crate::ui::chart::card) fn click_at(
     if !plot.contains(pointer) {
         return None;
     }
-    let time_ms = overlay::candle_at(
-        pointer.x,
-        plot.left(),
-        view.slot_width,
-        view.lead,
-        view.start,
-        view.end,
-    )
-    .map(time_of);
+    let slots = view.slots(plot);
+    let time_ms = overlay::candle_at(pointer.x, &slots, view.start, view.end).map(time_of);
     let price = view.scale.price(pointer.y);
     let price = format.plain(price).parse::<f64>().unwrap_or(price);
     Some(PickClick { time_ms, price })

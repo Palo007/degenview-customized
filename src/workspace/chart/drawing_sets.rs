@@ -459,6 +459,8 @@ impl Chart {
         let shown = self.drawing_market();
         take_matching(self.drawings.shown_mut(), &shown, &wanted, &mut taken);
         let parked: Vec<String> = self
+            .drawings
+            .parked()
             .sets()
             .filter(|(_, set)| set.iter().any(&wanted))
             .map(|(market, _)| market.to_owned())

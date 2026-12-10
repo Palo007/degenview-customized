@@ -94,19 +94,9 @@ impl Overlays for LiveOverlays<'_> {
                     );
                 }
                 if let Some(pick) = &self.card.input_pick {
-                    let bar = overlay::candle_at(
-                        position.x,
-                        layout.plot.left(),
-                        view.slot_width,
-                        view.lead,
-                        view.start,
-                        view.end,
-                    );
-                    let x = bar.map(|index| {
-                        layout.plot.left()
-                            + view.slot_width * ((index - view.start) as f32 + 0.5)
-                            + view.slot_width * view.lead
-                    });
+                    let slots = view.slots(layout.plot);
+                    let bar = overlay::candle_at(position.x, &slots, view.start, view.end);
+                    let x = bar.map(|index| slots.centre(index as f64));
                     let time_text = bar.map(|index| self.card.time_text(data.bar_open_time(index)));
                     let price = view.scale.price(position.y);
                     script_inputs::paint_marker(

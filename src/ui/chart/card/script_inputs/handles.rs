@@ -124,15 +124,9 @@ pub(in crate::ui::chart::card) fn show(
     // No button down and none just released: a drag key left over is stale.
     let idle = !any_down && !released;
     // Past the right edge the pointer snaps to the last bar, for the tag and the saved value alike.
+    let slots = view.slots(plot);
     let bar_at = |x: f32| {
-        overlay::candle_at(
-            x,
-            plot.left(),
-            view.slot_width,
-            view.lead,
-            view.start,
-            view.end,
-        )
+        overlay::candle_at(x, &slots, view.start, view.end)
         .or_else(|| {
             (x >= plot.right() - 0.5)
                 .then(|| view.end.checked_sub(1))

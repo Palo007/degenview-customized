@@ -126,10 +126,12 @@ impl ChartCard {
                 .partition_point(|candle| candle.open_time <= time_ms)
                 .saturating_sub(1)
         };
+        let widths = self.bar_widths(candles);
+        let axis = self.bar_axis(total, widths.as_deref());
         self.scroll_from.get_or_insert(self.viewport.horizontal);
         if start_ms < first.open_time {
             let horizontal = &mut self.viewport.horizontal;
-            horizontal.right_offset = horizontal.offset_limits(total).1;
+            horizontal.right_offset = horizontal.offset_limits(axis).1;
             return Scrolled::BeforeHistory;
         }
         let (entry, exit) = (
@@ -137,6 +139,7 @@ impl ChartCard {
             if end_ms > 0 { at(end_ms) } else { total - 1 },
         );
         self.viewport.horizontal.center_span(entry, exit, total);
+        self.viewport.horizontal.clamp(axis);
         self.bar_marker = Some((candles[entry].open_time, Instant::now()));
         Scrolled::Done
     }

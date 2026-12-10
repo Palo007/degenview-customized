@@ -272,7 +272,9 @@ mod tests {
             groups: vec![GroupTag {
                 id: 3,
                 name: "Plan".into(),
+                rev: 0,
             }],
+            ..Filing::default()
         };
         let mut drawings = MarketDrawings::default();
         drawings.put("BINANCE:BTCUSDT", vec![named.clone(), line(2)]);

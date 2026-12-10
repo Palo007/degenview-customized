@@ -731,7 +731,7 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 81] = [
+    pub(crate) const ALL: [(&str, Shortcut); 80] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),

@@ -33,7 +33,7 @@ use crate::model::drawings::ghost::Ghost;
 use crate::model::mcp::{McpAuditEntry, McpAuditKind, McpAuditOutcome};
 use crate::model::paper::{PaperOrderChanges, PaperOrderRequest, PaperOrderType};
 use crate::model::watchlist::new_id;
-use crate::model::{Drawing, DrawingCommand};
+use crate::model::DrawingCommand;
 use crate::store::watchlist::WatchlistStore;
 use crate::workspace::ChartWorkspace;
 use std::sync::{Arc, Mutex};

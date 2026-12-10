@@ -15,6 +15,8 @@ fn row(key: Key, label: &str, shown: Option<bool>, locked: Option<bool>) -> Row 
         locked,
         tool: None,
         reach: None,
+        ai: false,
+        pane: false,
         count: 0,
         depth: 0,
         height: u8::from(matches!(key, Key::Group(_))),

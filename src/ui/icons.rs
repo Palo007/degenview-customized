@@ -164,8 +164,6 @@ pub enum Icon {
     LockFill,
     SplitColumns,
     Tag,
-    /// A folder: a tab on the left of the top edge.
-    Folder,
     Bolt,
     BoltSlash,
     Link,
@@ -2363,14 +2361,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             ]);
             circle(p(5.4, 5.4), 1.1, true);
         }
-        Icon::Folder => closed(&[
-            p(1.8, 3.6),
-            p(6.2, 3.6),
-            p(7.8, 5.4),
-            p(14.2, 5.4),
-            p(14.2, 12.6),
-            p(1.8, 12.6),
-        ]),
         Icon::Bolt => closed(&[
             p(9.2, 1.4),
             p(3.6, 9.0),

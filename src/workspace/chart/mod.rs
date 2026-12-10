@@ -13,7 +13,6 @@ pub(in crate::workspace) mod symbol_picker;
 
 use super::PersistedChart;
 use crate::host::portfolio::card::CardRuntime;
-use crate::model::IndicatorConfig;
 use crate::model::chart::countdown::{Countdown, CountdownInput};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::overlay::OverlayList;
@@ -21,7 +20,7 @@ use crate::model::pine::bundled;
 use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
-use crate::model::{Drawing, IndicatorConfig, SessionMode};
+use crate::model::{IndicatorConfig, SessionMode};
 use crate::pine::time::trading_session::MarketSessions;
 use crate::service;
 use crate::ui::ReplayGap;

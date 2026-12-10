@@ -138,6 +138,7 @@ pub fn drawing(id: u64, trade: &Trade, capital: f64, focused: bool) -> Drawing {
         locked: true,
         hidden: false,
         visibility: Default::default(),
+        filing: Default::default(),
         label: Default::default(),
         pane: None,
     }

@@ -754,6 +754,7 @@ fn gallery_of_the_session_row() {
                     delta: egui::vec2(0.0, -1200.0),
                     phase: egui::TouchPhase::Move,
                     modifiers: Default::default(),
+                    source: egui::MouseWheelSource::Unknown,
                 },
             ]
         } else {

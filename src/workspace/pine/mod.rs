@@ -406,7 +406,25 @@ impl ChartWorkspace {
                 self.toggle_script(chart_id, *id);
                 true
             }
-            Action::ToggleVisible(IndicatorKey::BuiltIn(kind)) => {
+            Action::ToggleVisible(Kind::Overlay(id)) => {
+                let visible = self
+                    .charts
+                    .iter()
+                    .find(|chart| chart.id == chart_id)
+                    .and_then(|chart| chart.overlays.get(*id))
+                    .map(|overlay| overlay.visible);
+                match visible {
+                    Some(visible) => {
+                        self.apply_overlay_command(
+                            chart_id,
+                            OverlayCommand::SetVisible(*id, !visible),
+                        );
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Action::ToggleVisible(Kind::BuiltIn(kind)) => {
                 self.edit_built_ins(chart_id, |config| kind.toggle_visible(config))
             }
             Action::EmaPeriod(period) => {
@@ -794,7 +812,7 @@ mod tests {
         let mut workspace = empty_workspace(7);
         let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
         let chart = workspace.add_chart_for(&btc, &ctx).chart_id;
-        let ema = IndicatorKey::BuiltIn(BuiltIn::Ema);
+        let ema = crate::model::IndicatorKey::BuiltIn(BuiltIn::Ema);
         workspace.apply_indicator_action(chart, &Action::Add(BuiltIn::Ema));
         let added = workspace.charts[0].indicators;
         let steps = workspace.history.steps();
@@ -803,7 +821,7 @@ mod tests {
         workspace.apply_indicator_action(chart, &Action::EmaPeriod(added.ema_period));
         assert_eq!(workspace.history.steps(), steps);
 
-        workspace.apply_indicator_action(chart, &Action::ToggleVisible(ema));
+        workspace.apply_indicator_action(chart, &Action::ToggleVisible(ema.into()));
         workspace.apply_indicator_action(chart, &Action::EmaPeriod(200));
         assert_eq!(workspace.history.steps(), steps + 2);
 

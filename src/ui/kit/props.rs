@@ -65,7 +65,7 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool) -> Response {
     }
     let checked = *value;
     response
-        .widget_info(|| WidgetInfo::selected(Role::Checkbox, ui.is_enabled(), checked, ""));
+        .widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), checked, ""));
     if ui.is_rect_visible(rect) {
         let tick = if checked { Tick::All } else { Tick::None };
         if ui.is_enabled() {

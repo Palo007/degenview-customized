@@ -599,6 +599,7 @@ pub(super) fn pane_shapes(
     tail: usize,
     slot_width: f32,
     x_for_index: &dyn Fn(i64) -> f32,
+    width_for: &dyn Fn(i64) -> f32,
     view: super::pane_scale::PaneView,
 ) -> crate::ui::pine::chart_render::PlotShapes {
     let plot = pane_plot(price_plot, pane);
@@ -615,6 +616,7 @@ pub(super) fn pane_shapes(
         price_y: &y_for,
         slot_width,
         x_for_index,
+        width_for,
         y_for: &y_for,
     }
     .plot_shapes()

@@ -163,7 +163,7 @@ impl ChartWorkspace {
             return;
         }
         let SharedChanges {
-            mut put, remove, ..
+            put, remove, ..
         } = changes;
         // What belongs to the unsaved layout stays in the tab.
         let (unsaved, stored): (Vec<_>, Vec<_>) = put

@@ -161,6 +161,7 @@ pub(in crate::ui) fn surfaces<'a>(
                 start: main.start,
                 slot_width: main.slot_width,
                 lead: main.lead,
+                widths: main.widths.clone(),
                 measure: main.measure.clone(),
             },
             axis: pane.axis,

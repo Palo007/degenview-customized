@@ -63,6 +63,7 @@ impl DrawingLayer {
             id: 0,
             a: measure.from,
             b: measure.to,
+            pane: None,
         })
     }
 

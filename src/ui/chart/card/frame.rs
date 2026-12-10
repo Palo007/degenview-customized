@@ -1148,6 +1148,7 @@ impl ChartCard {
                 plot,
                 x_for: &x_for,
                 x_for_index: &x_for_index,
+                width_for: &width_for_index,
                 scale,
                 slot_width,
                 tail,
@@ -1425,6 +1426,7 @@ struct IndicatorPicks<'a> {
     plot: Rect,
     x_for: &'a dyn Fn(usize) -> f32,
     x_for_index: &'a dyn Fn(i64) -> f32,
+    width_for: &'a dyn Fn(i64) -> f32,
     scale: &'a PriceScale,
     slot_width: f32,
     tail: usize,
@@ -1498,6 +1500,7 @@ impl ChartCard {
                 picks.tail,
                 picks.slot_width,
                 picks.x_for_index,
+                picks.width_for,
                 self.pane_view(*id, picks.tail),
             );
             push_target(&mut targets, Kind::Script(*id), shapes);

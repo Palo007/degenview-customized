@@ -1746,6 +1746,7 @@ impl Drawing {
                 .push(crate::model::drawings::filing::GroupTag {
                     id: folder.id,
                     name: crate::model::drawings::filing::clean_name(&folder.name),
+                    rev: 0,
                 });
         }
         label.name.clear();
@@ -3136,7 +3137,7 @@ mod tests {
         assert_eq!(drawings[2].changed_at(), Some(500), "added");
         assert!(apply_commands_at(
             &mut drawings,
-            vec![DrawingCommand::Reorder { id: 3, step: -2 }],
+            vec![DrawingCommand::Reorder { ids: vec![3], step: -2 }],
             Some(900)
         ));
         assert_eq!(drawings[0].id(), 3);

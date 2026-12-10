@@ -433,7 +433,7 @@ pub(super) fn detail_panel(
         let badge = kit::paint_delay_badge(ui, ui.painter(), x, baseline - 10.0);
         ui.interact(
             badge,
-            Id::new(("watchlist-detail-delay", list.id)),
+            Id::unique(("watchlist-detail-delay", list.id)),
             Sense::hover(),
         )
         .on_hover_text(crate::model::labels::data_delay(delay));

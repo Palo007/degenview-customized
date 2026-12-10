@@ -2454,6 +2454,7 @@ fn deleting_a_script_in_the_object_tree_takes_the_pane_drawings_too() {
     let mut rig = Rig::new();
     let chart = rsi_chart(&mut rig);
     rig.workspace.apply_tree_action(
+        &rig.ctx,
         chart,
         TreeAction::Delete(TreeKey::Indicator(IndicatorKey::Script(1))),
     );
@@ -2728,7 +2729,7 @@ fn removing_a_layout_symbol_is_one_undoable_step_and_a_parked_one_is_dropped_for
     use crate::ui::chart::object_tree::TreeAction;
     let (mut rig, chart) = tree_rig();
     let market = rig.chart_mut(chart).drawing_market();
-    let kept = rig.chart_mut(chart).drawings.clone();
+    let kept = rig.chart_mut(chart).drawings.to_vec();
     rig.chart_mut(chart)
         .drawings
         .parked_mut()

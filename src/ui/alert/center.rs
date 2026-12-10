@@ -724,7 +724,7 @@ fn mark(ui: &egui::Ui, at: Pos2, icon: Icon, id: Id, tip: &str) -> f32 {
 fn late_mark(ui: &egui::Ui, at: Pos2, delay: std::time::Duration, alert: AlertId) -> f32 {
     let rect = kit::paint_delay_badge(ui, ui.painter(), at.x, at.y);
     let _ = ui
-        .interact(rect, Id::new(("alert-delay", alert)), Sense::hover())
+        .interact(rect, Id::unique(("alert-delay", alert)), Sense::hover())
         .on_hover_text(crate::model::labels::data_delay(delay));
     rect.width() + 6.0
 }
@@ -1048,7 +1048,7 @@ fn rule_row(
             } else {
                 (Icon::Repeat, tr!("Triggers every time"))
             };
-            let mut width = mark(ui, at, frequency, Id::new(("alert-frequency", id)), tip);
+            let mut width = mark(ui, at, frequency, Id::unique(("alert-frequency", id)), tip);
             if let Some(delay) = alert.asset.data_delay() {
                 width += late_mark(ui, at + Vec2::new(width, 0.0), delay, id);
             }

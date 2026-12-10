@@ -14,7 +14,6 @@ use std::sync::Arc;
 use super::ChartCard;
 use super::pane_scale::PaneView;
 use crate::model::chart::pane::{PaneKey, PaneZoom};
-use crate::model::chart::viewport::Scroll;
 use crate::model::chart::viewport::{
     BarAxis, BarWidths, ChartViewport, HorizontalViewport, MIN_VISIBLE, PanGesture, PriceRange,
     VerticalViewport,
