@@ -9,6 +9,7 @@ use crate::ui::kit::matching::{self, RowAction, RowState, Tally};
 use crate::ui::kit::{self, ticker_icon};
 use crate::ui::theme;
 use crate::ui::tradingview::{Action, Content, section_title, words};
+use degenview_market_core::DataSource;
 use eframe::egui::{self, Align, Color32, Id, Layout, Rect, Ui, Vec2, pos2};
 
 /// Where a symbol row's market starts: TradingView's names run longer than a CSV's tickers.
@@ -101,6 +102,30 @@ pub(super) fn show(
                     "Without an Alpaca key, US stocks are matched on Yahoo Finance, which needs \
                      none. Add an Alpaca key in Settings to chart them on Alpaca\u{2019}s own feed \
                      instead."
+                ),
+                kit::size::SUBHEADLINE,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ))
+            .wrap(),
+        );
+    }
+    // Said once, for every crypto market cap, which TradingView and DegenView compute alike but
+    // from different sets of coins.
+    if symbols.iter().any(|(symbol, _)| {
+        matches!(
+            content.mappings.status(symbol),
+            Match::Substitute(market) if market.source == DataSource::CryptoCap
+        )
+    }) {
+        ui.add_space(4.0);
+        ui.add(
+            egui::Label::new(kit::text(
+                tr!(
+                    "Crypto market caps count the same 125 coins as TradingView, from \
+                     CoinMarketCap\u{2019}s data. Recent values agree closely and older ones can \
+                     differ by a few percent, so levels, and drawings placed on them, can land a \
+                     little differently."
                 ),
                 kit::size::SUBHEADLINE,
                 kit::REGULAR,

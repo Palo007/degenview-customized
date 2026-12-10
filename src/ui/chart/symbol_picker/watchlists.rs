@@ -47,6 +47,14 @@ fn market(item: &WatchlistInstrument) -> Option<SearchResult> {
             };
             SearchResult::new(source, symbol, id)
         }
+        // Named as the search names them, by ticker and title.
+        DataSource::CryptoCap => {
+            let symbol = source.crypto_cap(id).map_or_else(
+                || source.display_symbol(id),
+                |cap| format!("{}{NAME_SEPARATOR}{}", cap.symbol, cap.name),
+            );
+            SearchResult::new(source, symbol, id)
+        }
         DataSource::TradingView | DataSource::Yahoo => {
             SearchResult::new(source, source.display_symbol(id), id)
         }

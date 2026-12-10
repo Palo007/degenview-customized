@@ -23,6 +23,7 @@ use crate::service::discovery::coin_index;
 use degenview_market::venue::coins::CoinDirectory;
 use degenview_market_core::DataSource;
 use degenview_market_core::lock::lock;
+use degenview_market_core::market::crypto_cap::Art;
 use degenview_market_core::market::derivative;
 use degenview_market_core::market::emblem::Mark;
 use degenview_market_core::market::grammar::biquote::Class;
@@ -236,10 +237,12 @@ fn base_symbol(source: DataSource, symbol: &str) -> String {
         | DataSource::Kraken
         | DataSource::Bybit
         | DataSource::Bitget
+        | DataSource::KuCoin
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::Bitvavo
         | DataSource::BinanceUsdm
+        | DataSource::Bitstamp
         | DataSource::Hyperliquid
         | DataSource::Biquote => source.base_asset(symbol).to_lowercase(),
         _ => symbol.to_lowercase(),
@@ -269,6 +272,17 @@ fn resolve(source: DataSource, ticker: &str, base: &str) -> (Option<String>, boo
     // The other prediction markets have no coin behind them, and a CoinMarketCap card is an index.
     if source.is_prediction_market() || source == DataSource::CoinMarketCap {
         return (None, false);
+    }
+    // A market cap has no artwork; a dominance is a share of one coin, whose artwork it wears.
+    if source == DataSource::CryptoCap {
+        return match source.crypto_cap(ticker).map(|cap| cap.art) {
+            Some(Art::Coin(coin)) => resolve(
+                DataSource::Binance,
+                &format!("{coin}USDT"),
+                &coin.to_lowercase(),
+            ),
+            _ => (None, false),
+        };
     }
     // A share or a commodity under a coin's ticker would take that coin's artwork.
     if source.is_builder_market(ticker) || has_no_artwork(source, ticker) {

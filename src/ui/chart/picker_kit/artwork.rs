@@ -32,10 +32,12 @@ fn supports_ticker_icon_lookup(source: DataSource) -> bool {
             | DataSource::Kraken
             | DataSource::Bybit
             | DataSource::Bitget
+            | DataSource::KuCoin
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::BinanceUsdm
             | DataSource::Bitvavo
+            | DataSource::Bitstamp
             | DataSource::Hyperliquid
             | DataSource::CoinGecko
             | DataSource::DexScreener
@@ -45,6 +47,7 @@ fn supports_ticker_icon_lookup(source: DataSource) -> bool {
             // Pairs, metals and indices are drawn as emblems; their coins have artwork, and so do
             // biquote's shares.
             | DataSource::Biquote
+            | DataSource::CryptoCap
             | DataSource::Oanda
             | DataSource::Tiingo => true,
         // A prediction market brings its own artwork.
@@ -109,10 +112,12 @@ fn shares_a_coins_artwork(source: DataSource, symbol: &str) -> bool {
         | DataSource::Kraken
         | DataSource::Bybit
         | DataSource::Bitget
+        | DataSource::KuCoin
         | DataSource::Gate
         | DataSource::Mexc
         | DataSource::BinanceUsdm
         | DataSource::Bitvavo
+        | DataSource::Bitstamp
         | DataSource::Hyperliquid
         | DataSource::CoinGecko => !source.is_builder_market(symbol),
         _ => source.biquote_class(symbol) == Some(Class::Crypto),

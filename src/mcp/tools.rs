@@ -163,9 +163,11 @@ pub enum McpSource {
     Kraken,
     Bybit,
     Bitget,
+    Kucoin,
     Gateio,
     Mexc,
     Bitvavo,
+    Bitstamp,
     Hyperliquid,
     Coingecko,
     Dexscreener,
@@ -174,6 +176,7 @@ pub enum McpSource {
     Tradingview,
     Yahoo,
     Biquote,
+    Cryptocap,
 }
 
 impl McpSource {
@@ -186,9 +189,11 @@ impl McpSource {
             Self::Kraken => DataSource::Kraken,
             Self::Bybit => DataSource::Bybit,
             Self::Bitget => DataSource::Bitget,
+            Self::Kucoin => DataSource::KuCoin,
             Self::Gateio => DataSource::Gate,
             Self::Mexc => DataSource::Mexc,
             Self::Bitvavo => DataSource::Bitvavo,
+            Self::Bitstamp => DataSource::Bitstamp,
             Self::Hyperliquid => DataSource::Hyperliquid,
             Self::Coingecko => DataSource::CoinGecko,
             Self::Dexscreener => DataSource::DexScreener,
@@ -197,6 +202,7 @@ impl McpSource {
             Self::Tradingview => DataSource::TradingView,
             Self::Yahoo => DataSource::Yahoo,
             Self::Biquote => DataSource::Biquote,
+            Self::Cryptocap => DataSource::CryptoCap,
         }
     }
 }

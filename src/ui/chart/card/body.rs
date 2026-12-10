@@ -589,6 +589,7 @@ impl ChartCard {
         };
         let _ = loading;
         self.quoted_decimals = source.quoted_decimals(symbol);
+        self.quoted_in_units = source.quoted_in_units(symbol);
         if self.bar_symbol != symbol {
             symbol.clone_into(&mut self.bar_symbol);
         }

@@ -650,7 +650,7 @@ fn a_missing_oanda_login_prompts_only_where_oanda_is_the_venue() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
+            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, DEXScreener, CoinGecko, CRYPTOCAP, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     assert!(
@@ -1193,6 +1193,32 @@ fn dashboards_rig(with_portfolios: bool) -> Rig {
 }
 
 #[test]
+fn the_empty_indices_tab_lists_the_us_indices_then_the_crypto_market_caps() {
+    let mut rig = Rig::new(1100.0, "");
+    rig.picker.set_scope(Scope::Indices);
+    rig.settle();
+    assert_eq!(rig.heads(), ["US indices", "Crypto market cap"]);
+    let names = rig.names();
+    assert_eq!(names.len(), 11 + 6, "{names:?}");
+    assert_eq!(names[11], "TOTAL — Crypto Total Market Cap");
+    assert!(names.contains(&"BTC.D — Bitcoin Dominance".to_owned()));
+    // The caps are one provider's: narrowed to it, they stand alone under their own caption.
+    rig.picker.set_venue(Some(DataSource::CryptoCap));
+    assert_eq!(rig.heads(), ["Crypto market cap"]);
+    assert_eq!(rig.names().len(), 6);
+    // Neither the crypto tab nor the stock tab lists them.
+    rig.picker.set_venue(None);
+    for scope in [Scope::Crypto, Scope::Stocks] {
+        rig.picker.set_scope(scope);
+        rig.settle();
+        assert!(
+            !rig.names().iter().any(|name| name.starts_with("TOTAL")),
+            "{scope:?}"
+        );
+    }
+}
+
+#[test]
 fn the_dashboards_tab_lists_the_indices_then_the_portfolio_views() {
     let mut rig = dashboards_rig(true);
     let names = rig.names();
@@ -1509,20 +1535,20 @@ fn a_prefix_with_no_symbol_yet_lists_the_venues_own_markets() {
 #[test]
 fn a_venue_nothing_serves_is_named_and_the_symbol_searched_everywhere() {
     let mut rig = Rig::new(1100.0, "");
-    rig.type_text("kucoin:btc");
+    rig.type_text("poloniex:btc");
     assert!(rig.names().contains(&"BTCUSDT".to_owned()));
     assert_eq!(
         rig.heads(),
-        ["KUCOIN isn't supported · matches from other venues"]
+        ["POLONIEX isn't supported · matches from other venues"]
     );
 
     // Nothing found: the card says so and lists what was searched, and Return stays inert.
     let mut rig = Rig::new(1100.0, "");
-    rig.type_text("kucoin:zzz");
+    rig.type_text("poloniex:zzz");
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "KUCOIN isn't supported. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
+            == "POLONIEX isn't supported. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, DEXScreener, CoinGecko, CRYPTOCAP, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     assert!(
@@ -1539,7 +1565,7 @@ fn a_plain_miss_lists_the_venues_that_were_searched() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, DEXScreener, CoinGecko, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
+            == "Nothing matches “zzz”. Searched: Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, DEXScreener, CoinGecko, CRYPTOCAP, Alpaca, Tiingo, Oanda, TradingView, Yahoo Finance, and biquote."),
         "{shown:?}"
     );
     rig.picker.set_venue(Some(DataSource::Coinbase));
@@ -1843,13 +1869,13 @@ fn gallery_of_the_symbol_picker() {
             rig.type_text("btc");
         }),
         ("symbol-picker-unsupported-venue-narrow", 700.0, |rig| {
-            rig.type_text("kucoin:zzz");
+            rig.type_text("poloniex:zzz");
         }),
         (
             "symbol-picker-unsupported-venue-matches-narrow",
             700.0,
             |rig| {
-                rig.type_text("kucoin:btc");
+                rig.type_text("poloniex:btc");
             },
         ),
         ("symbol-picker-watchlist", 1100.0, |rig| {

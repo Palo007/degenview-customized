@@ -136,16 +136,18 @@ fn is_home_quote(source: DataSource, quote: &str) -> bool {
         DataSource::Kraken => "USD",
         DataSource::Bybit => "USDT",
         DataSource::Bitget => "USDT",
+        DataSource::KuCoin => "USDT",
         DataSource::Gate => "USDT",
         DataSource::Mexc => "USDT",
         DataSource::Bitvavo => "EUR",
+        DataSource::Bitstamp => "USD",
         DataSource::Hyperliquid => "USDC",
         _ => return false,
     };
     home.eq_ignore_ascii_case(quote)
 }
 
-/// An exchange's main quote first (EUR on Bitvavo, USDT on Binance, OKX, Bybit, Bitget, Gate.io and MEXC, USD on Coinbase and Kraken), then the other dollar
+/// An exchange's main quote first (EUR on Bitvavo, USDT on Binance, OKX, Bybit, Bitget, KuCoin, Gate.io and MEXC, USD on Coinbase, Kraken and Bitstamp), then the other dollar
 /// quotes in their own order; a hit with no quote (a coin, a share) after the exchange pairs;
 /// other quotes last. A perpetual that names no quote (Hyperliquid's `HYPE`) is its asset's
 /// main market there, not a coin.
@@ -169,6 +171,15 @@ fn is_index_ticker(result: &SearchResult, needle: &str) -> bool {
             .source
             .contract(&result.full_symbol)
             .is_some_and(|contract| contract.is_ticker(needle))
+        || is_crypto_cap_ticker(result, needle)
+}
+
+/// Whether `needle` is one of the tickers the crypto market cap `result` is, if it is one.
+fn is_crypto_cap_ticker(result: &SearchResult, needle: &str) -> bool {
+    result
+        .source
+        .crypto_cap(&result.full_symbol)
+        .is_some_and(|cap| cap.is_ticker(needle))
 }
 
 fn tier(result: &SearchResult, needle: &str) -> u8 {
@@ -229,6 +240,48 @@ mod tests {
             .iter()
             .map(|result| result.symbol.as_str())
             .collect()
+    }
+
+    #[test]
+    fn a_crypto_market_cap_typed_by_its_ticker_leads_the_markets_that_carry_the_name() {
+        let cap = |symbol: &str, name: &str| {
+            SearchResult::new(
+                DataSource::CryptoCap,
+                format!("{symbol} — {name}"),
+                symbol.to_owned(),
+            )
+        };
+        // A perpetual that carries the name is no spot pair of a coin.
+        let perpetual =
+            SearchResult::new(Binance, "TOTALUSDT.P", "TOTALUSDT.P").pair("TOTAL", "USDT");
+        let hits = || {
+            vec![
+                vec![perpetual.clone()],
+                vec![
+                    cap("TOTAL2", "Crypto Total Market Cap Excluding BTC"),
+                    cap("TOTAL", "Crypto Total Market Cap"),
+                ],
+            ]
+        };
+        let results = merge_ranked(hits(), "total");
+        assert_eq!(results[0].full_symbol, "TOTAL");
+        assert_eq!(results[0].source, DataSource::CryptoCap);
+        // Its other tickers lead too, and a longer ticker follows the exact one.
+        assert_eq!(
+            rank_results(vec![cap("TOTAL2", "x"), cap("TOTAL", "y")], "total")[0].full_symbol,
+            "TOTAL"
+        );
+        let dominance = cap("BTC.D", "Bitcoin Dominance");
+        for query in ["btc.d", "BTCD", "btc d"] {
+            let results = merge_ranked(
+                vec![vec![binance("BTC", "USDT")], vec![dominance.clone()]],
+                query,
+            );
+            assert_eq!(results[0].full_symbol, "BTC.D", "{query}");
+        }
+        // Typing the coin finds its dollar markets first, then the dominance.
+        let results = merge_ranked(vec![vec![binance("BTC", "USDT")], vec![dominance]], "btc");
+        assert_eq!(results[0].full_symbol, "BTCUSDT");
     }
 
     #[test]

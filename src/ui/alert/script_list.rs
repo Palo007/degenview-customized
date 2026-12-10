@@ -9,6 +9,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::Tone;
 use crate::ui::{kit, theme};
 use degenview_market_core::DataSource;
+use degenview_market_core::market::venue;
 use eframe::egui::{self, Id, Pos2, Rect, Sense, Vec2};
 
 /// One script alert as the list shows it.
@@ -66,15 +67,23 @@ impl ScriptAlertRow {
         rearm_block: Option<RearmBlock>,
     ) -> Self {
         let (status, tone) = status_of(subscription, dataset, failure);
-        let (prefix, ticker) = subscription
-            .symbol_key
-            .split_once(':')
-            .unwrap_or(("", &subscription.symbol_key));
+        // A key's venue is read as everywhere else; one nothing serves still shows its ticker.
+        let (source, ticker) = match venue::resolve(&subscription.symbol_key) {
+            Some((source, ticker)) => (Some(source), ticker),
+            None => (
+                None,
+                subscription
+                    .symbol_key
+                    .split_once(':')
+                    .map_or(subscription.symbol_key.as_str(), |(_, ticker)| ticker)
+                    .to_owned(),
+            ),
+        };
         Self {
             id: subscription.id,
             script_name: subscription.script_name.clone(),
-            symbol: ticker.to_owned(),
-            source: DataSource::from_watchlist_slug(prefix),
+            symbol: ticker,
+            source,
             timeframe: subscription.timeframe.clone(),
             note: subscription.note.clone(),
             problem: failure

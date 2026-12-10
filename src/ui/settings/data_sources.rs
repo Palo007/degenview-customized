@@ -19,6 +19,7 @@ pub const GROUPS: [(&str, &[DataSource]); 5] = [
             DataSource::Kraken,
             DataSource::Bybit,
             DataSource::Bitget,
+            DataSource::KuCoin,
             DataSource::Gate,
             DataSource::Mexc,
             DataSource::Bitvavo,

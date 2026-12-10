@@ -2047,6 +2047,10 @@ msgid "Bitvavo markets are written BASE-QUOTE, like BTC-EUR"
 msgstr "Bitvavo 市场的写法为 基础币-计价币，例如 BTC-EUR"
 
 #: src/model/watchlist/text.rs
+msgid "KuCoin markets are written BASE-QUOTE, like BTC-USDT"
+msgstr "KuCoin 市场的写法为 基础币-计价币，例如 BTC-USDT"
+
+#: src/model/watchlist/text.rs
 msgid "Hyperliquid markets are written like BTC, xyz:SP500 or PURR/USDC"
 msgstr "Hyperliquid 市场的写法如 BTC、xyz:SP500 或 PURR/USDC"
 
@@ -13862,6 +13866,10 @@ msgstr "按 {unit} 金额下单"
 #: src/model/watchlist/text.rs
 msgid "Not a {exchange} symbol like BTCUSDT or BTCUSDT.P (dated futures aren't supported)"
 msgstr "不是 BTCUSDT 或 BTCUSDT.P 这样的 {exchange} 代码（不支持交割合约）"
+
+#: src/model/watchlist/text.rs
+msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
+msgstr "不是 {exchange} 现货代码（不支持永续合约和期货）"
 
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Perpetual"

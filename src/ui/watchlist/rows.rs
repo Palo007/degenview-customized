@@ -4,6 +4,7 @@
 //! sidebar uses for clicks, drags and menus.
 
 use crate::i18n::{tr, tr_c, tr_n};
+use crate::model::PriceFormat;
 use crate::model::watchlist;
 use crate::model::watchlist::layout::Flags;
 use crate::model::watchlist::quote::{Direction, WatchlistQuote};
@@ -79,8 +80,9 @@ pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
         | DataSource::BinanceUsdm
         | DataSource::Bybit
         | DataSource::Bitget
-        | DataSource::Mexc) => source.base_asset(symbol),
-        DataSource::Coinbase | DataSource::Okx | DataSource::Bitvavo => {
+        | DataSource::Mexc
+        | DataSource::Bitstamp) => source.base_asset(symbol),
+        DataSource::Coinbase | DataSource::Okx | DataSource::KuCoin | DataSource::Bitvavo => {
             symbol.split('-').next().unwrap_or(symbol).to_uppercase()
         }
         DataSource::Kraken => symbol.split('/').next().unwrap_or(symbol).to_uppercase(),
@@ -99,7 +101,7 @@ pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
             .display_name
             .clone()
             .unwrap_or_else(|| item.name.clone()),
-        DataSource::Alpaca => symbol.to_uppercase(),
+        DataSource::Alpaca | DataSource::CryptoCap => symbol.to_uppercase(),
         // `NASDAQ:AAPL` names the stock AAPL.
         DataSource::TradingView => symbol.rsplit(':').next().unwrap_or(symbol).to_uppercase(),
         DataSource::Yahoo => symbol.to_uppercase(),
@@ -320,10 +322,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
     let quote = quote.filter(|_| item.card.is_none());
     let direction = watchlist::quote::direction(quote);
     let source = Some(item.instrument.source);
-    let places = item
-        .instrument
-        .source
-        .quoted_decimals(&item.instrument.symbol);
+    let format = PriceFormat::quoted(item.instrument.source, &item.instrument.symbol);
     // A late market is marked by its name, and says so under the pointer.
     let delay = item
         .instrument
@@ -348,7 +347,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                         Color32::from_rgb(255, 159, 10).gamma_multiply(alpha),
                     )
                 } else {
-                    let price = watchlist::quote::last_text(quote, source, places);
+                    let price = watchlist::quote::last_text(quote, source, format);
                     if change_under_price {
                         let price = kit::digits(
                             ui,
@@ -360,7 +359,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                         );
                         let change = kit::digits(
                             ui,
-                            &watchlist::quote::change_text(quote, source, places),
+                            &watchlist::quote::change_text(quote, source, format),
                             size::SUBHEADLINE,
                             kit::REGULAR,
                             change_color,
@@ -380,7 +379,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
                 }
             }
             WatchlistColumn::Change => (
-                watchlist::quote::change_text(quote, source, places),
+                watchlist::quote::change_text(quote, source, format),
                 change_color,
             ),
             WatchlistColumn::ChangePercent => {

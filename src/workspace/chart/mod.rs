@@ -247,16 +247,19 @@ impl Chart {
             | DataSource::Kraken
             | DataSource::Bybit
             | DataSource::Bitget
+            | DataSource::KuCoin
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::Bitvavo
+            | DataSource::Bitstamp
             | DataSource::CoinGecko
             | DataSource::Alpaca
             | DataSource::Oanda
             | DataSource::Tiingo
             | DataSource::TradingView
             | DataSource::Yahoo
-            | DataSource::Biquote => self.source.display_symbol(&self.symbol),
+            | DataSource::Biquote
+            | DataSource::CryptoCap => self.source.display_symbol(&self.symbol),
             DataSource::Hyperliquid if !self.source.is_opaque(&self.symbol) => {
                 self.source.display_symbol(&self.symbol)
             }

@@ -21,7 +21,7 @@ use crate::model::watchlist::{
 };
 use degenview_market_core::market::grammar::perpetual::split_market;
 use degenview_market_core::market::venue::{self, VenueQuery};
-use degenview_market_core::market::{contract, index};
+use degenview_market_core::market::{contract, crypto_cap, index};
 use degenview_market_core::{DataSource, InstrumentId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -274,7 +274,7 @@ fn instrument_from(token: &str, us_stocks: DataSource) -> Result<WatchlistInstru
             }
             Ok(item(source, &symbol, &symbol, &symbol))
         }
-        DataSource::BinanceUsdm | DataSource::Mexc => {
+        DataSource::BinanceUsdm | DataSource::Mexc | DataSource::Bitstamp => {
             let symbol = rest.to_uppercase();
             if !(3..=20).contains(&symbol.len()) || !symbol.chars().all(is_upper_alphanumeric) {
                 return Err(if source == DataSource::BinanceUsdm {
@@ -288,7 +288,7 @@ fn instrument_from(token: &str, us_stocks: DataSource) -> Result<WatchlistInstru
             }
             Ok(item(source, &symbol, &symbol, &symbol))
         }
-        DataSource::Coinbase | DataSource::Okx | DataSource::Bitvavo => {
+        DataSource::Coinbase | DataSource::Okx | DataSource::KuCoin | DataSource::Bitvavo => {
             let symbol = rest.to_uppercase();
             let valid = symbol.split_once('-').is_some_and(|(base, quote)| {
                 [base, quote]
@@ -300,6 +300,9 @@ fn instrument_from(token: &str, us_stocks: DataSource) -> Result<WatchlistInstru
                     DataSource::Okx => "OKX spot markets are written BASE-QUOTE, like BTC-USDT",
                     DataSource::Bitvavo => {
                         tr!("Bitvavo markets are written BASE-QUOTE, like BTC-EUR")
+                    }
+                    DataSource::KuCoin => {
+                        tr!("KuCoin markets are written BASE-QUOTE, like BTC-USDT")
                     }
                     _ => "Coinbase products are written BASE-QUOTE, like BTC-USD",
                 }
@@ -427,6 +430,12 @@ fn instrument_from(token: &str, us_stocks: DataSource) -> Result<WatchlistInstru
             found.display_name = Some(title);
             Ok(found)
         }
+        DataSource::CryptoCap => crypto_cap::find(&rest)
+            .map(|cap| item(source, cap.symbol, cap.name, cap.symbol))
+            .ok_or_else(|| {
+                tr!("Crypto market caps are written TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D or USDT.D")
+                    .to_owned()
+            }),
         DataSource::CoinMarketCap => Err("CoinMarketCap index charts aren't markets".to_owned()),
     }
 }
@@ -800,6 +809,16 @@ mod tests {
     }
 
     #[test]
+    fn a_bitstamp_perpetual_is_refused_as_no_spot_symbol() {
+        let parsed = parse("BITSTAMP:BTCUSD.P");
+        assert!(parsed.rows.is_empty());
+        assert_eq!(
+            parsed.skipped[0].reason,
+            "Not a Bitstamp spot symbol (perpetuals and futures aren't supported)"
+        );
+    }
+
+    #[test]
     fn oanda_rows_are_instruments_written_base_underscore_quote() {
         let parsed = parse("OANDA:eur_usd\nOANDA:EURUSD\nOANDA:EUR-USD\nOANDA:EUR_USD_PERP");
         assert_eq!(parsed.rows.len(), 1);
@@ -964,6 +983,45 @@ mod tests {
         assert!(validate_market(DataSource::Binance, "BTC-USD").is_err());
         assert!(validate_market(DataSource::Coinbase, "BTCUSD").is_err());
         assert!(validate_market(DataSource::Binance, "").is_err());
+    }
+
+    #[test]
+    fn a_crypto_market_cap_is_a_row_under_tradingviews_exchange_for_it() {
+        let parsed = parse("CRYPTOCAP:TOTAL\ncryptocap: btc.d\nCRYPTOCAP:TOTAL4");
+        let rows: Vec<(String, String)> = parsed
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Instrument(item) => Some((item.instrument.key(), item.name.clone())),
+                Row::Section(_) => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "CRYPTOCAP:TOTAL".to_owned(),
+                    "Crypto Total Market Cap".to_owned()
+                ),
+                ("CRYPTOCAP:BTC.D".to_owned(), "Bitcoin Dominance".to_owned()),
+            ]
+        );
+        assert_eq!(
+            parsed
+                .skipped
+                .iter()
+                .map(|skipped| skipped.reason.as_str())
+                .collect::<Vec<_>>(),
+            ["Crypto market caps are written TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D or USDT.D"]
+        );
+        // A list holding them is written back as it was read.
+        let mut list = Watchlist::new("L");
+        import_into(&mut list, &parse("CRYPTOCAP:TOTAL\nCRYPTOCAP:btc.d")).unwrap();
+        assert_eq!(export(&list), "CRYPTOCAP:TOTAL\nCRYPTOCAP:BTC.D");
+        assert_eq!(
+            validate_market(DataSource::CryptoCap, "etH.d").unwrap(),
+            InstrumentId::new(DataSource::CryptoCap, "ETH.D")
+        );
     }
 
     #[test]

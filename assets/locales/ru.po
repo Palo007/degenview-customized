@@ -2270,6 +2270,10 @@ msgid "Bitvavo markets are written BASE-QUOTE, like BTC-EUR"
 msgstr "Рынки Bitvavo записываются как БАЗОВАЯ-КОТИРУЕМАЯ, например BTC-EUR"
 
 #: src/model/watchlist/text.rs
+msgid "KuCoin markets are written BASE-QUOTE, like BTC-USDT"
+msgstr "Рынки KuCoin записываются как БАЗОВАЯ-КОТИРУЕМАЯ, например BTC-USDT"
+
+#: src/model/watchlist/text.rs
 msgid "Hyperliquid markets are written like BTC, xyz:SP500 or PURR/USDC"
 msgstr "Рынки Hyperliquid записываются как BTC, xyz:SP500 или PURR/USDC"
 
@@ -14858,6 +14862,10 @@ msgstr "Потратить сумму в {unit}"
 #: src/model/watchlist/text.rs
 msgid "Not a {exchange} symbol like BTCUSDT or BTCUSDT.P (dated futures aren't supported)"
 msgstr "Это не символ {exchange} вида BTCUSDT или BTCUSDT.P (срочные фьючерсы не поддерживаются)"
+
+#: src/model/watchlist/text.rs
+msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
+msgstr "Это не спотовый символ {exchange} (бессрочные контракты и фьючерсы не поддерживаются)"
 
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Perpetual"

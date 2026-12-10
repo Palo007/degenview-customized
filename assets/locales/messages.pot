@@ -4897,6 +4897,27 @@ msgstr ""
 msgid "Crypto exchanges"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/mod.rs
+msgid "Crypto market cap"
+msgstr ""
+
+#: src/model/watchlist/text.rs
+msgid ""
+"Crypto market caps are written TOTAL, TOTAL2, TOTAL3, BTC.D, ETH.D or USDT.D"
+msgstr ""
+
+#: src/ui/tradingview/choose/symbols.rs
+msgid ""
+"Crypto market caps count the same 125 coins as TradingView, from "
+"CoinMarketCap’s data. Recent values agree closely and older ones can differ "
+"by a few percent, so levels, and drawings placed on them, can land a little "
+"differently."
+msgstr ""
+
+#: src/trading/paper/backend.rs
+msgid "Crypto market caps have no tradable price, so paper trading skips them."
+msgstr ""
+
 #: src/ui/chart/symbol_picker/dashboards.rs
 msgid "Crypto sentiment"
 msgstr ""
@@ -24332,4 +24353,8 @@ msgstr ""
 #: src/ui/window/chrome.rs
 msgctxt "window button"
 msgid "Minimize"
+msgstr ""
+
+#: src/model/watchlist/text.rs
+msgid "Not a {exchange} spot symbol (perpetuals and futures aren't supported)"
 msgstr ""

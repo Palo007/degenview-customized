@@ -326,6 +326,8 @@ pub struct ChartCard {
     /// The symbol last drawn, which the clock of its bars is told by (`DataSource::bar_clock`) where
     /// the card shares its time scale with others before a frame draws.
     bar_symbol: String,
+    /// Whether the market last drawn is written in units (`DataSource::quoted_in_units`).
+    quoted_in_units: bool,
     appearance: ChartAppearance,
     /// Where the plot area was drawn at the last frame, in window points: what a snapshot is the
     /// size of, and what Select portion maps a selection from.
@@ -586,6 +588,7 @@ impl Default for ChartCard {
         Self {
             quoted_decimals: None,
             bar_symbol: String::new(),
+            quoted_in_units: false,
             appearance: ChartAppearance::default(),
             body_rect: Rect::ZERO,
             pine_sessions: None,
@@ -707,11 +710,13 @@ impl ChartCard {
     }
 
     /// How this chart prints its market's prices: the places the person pinned, else the places
-    /// the market is quoted in, else by the price's size.
+    /// the market is quoted in, else by the price's size; in units where the market is a sum of
+    /// trillions.
     pub fn price_format(&self) -> PriceFormat {
         let pinned = self.appearance.price_format();
         PriceFormat {
             decimals: pinned.decimals.or(self.quoted_decimals),
+            in_units: self.quoted_in_units,
             ..pinned
         }
     }
