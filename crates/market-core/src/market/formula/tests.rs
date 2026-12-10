@@ -644,3 +644,63 @@ fn a_formula_whose_canonical_text_is_too_long_is_refused() {
     assert_eq!(parse(&times(40), US), Err(FormulaError::TooLong));
     assert_eq!(detect(&times(40), US), Some(Err(FormulaError::TooLong)));
 }
+
+/// A pair after a venue is one market only where the venue is the whole text's: what stands before
+/// it is arithmetic.
+#[test]
+fn arithmetic_before_a_venue_is_not_taken_for_its_prefix() {
+    for (text, leg) in [
+        ("1/COINBASE:BTC-USD", "BTC-USD"),
+        ("100*KRAKEN:BTC/USD", "BTC/USD"),
+        ("2^OKX:BTC-USDT", "BTC-USDT"),
+    ] {
+        assert_eq!(
+            legs_of(text).last().map(String::as_str),
+            Some(leg),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn no_symbol_starts_with_a_dot() {
+    // Filed as Yahoo Finance's `-X`, `NASDAQ:.X` could not be read back.
+    for text in ["BTCUSDT+NASDAQ:.X", "BTCUSDT+.X", "BTCUSDT*.5"] {
+        assert!(parse(text, DataSource::Yahoo).is_err(), "{text}");
+    }
+}
+
+#[test]
+fn an_exchange_prefix_spells_its_leg_as_the_symbol_alone_is_spelled() {
+    for (text, canonical) in [
+        ("TSX:RY/NASDAQ:AAPL", "YAHOO:RY.TO/ALPACA:AAPL"),
+        ("TSX:BBD.B-TSXV:DEF", "YAHOO:BBD-B.TO-YAHOO:DEF.V"),
+        ("1/tsx:RY.TO", "1/YAHOO:RY.TO"),
+    ] {
+        assert_eq!(formula(text).canonical(), canonical, "{text}");
+    }
+}
+
+#[test]
+fn a_formula_claims_no_more_of_its_candles_than_its_legs_do() {
+    let formula = DataSource::Formula;
+    let hour = Timeframe::HOUR_1;
+    // Volume where a leg has one to add.
+    assert!(!formula.provides_volume("1/YAHOO:EURUSD=X", hour));
+    assert!(!formula.provides_volume("CRYPTOCAP:TOTAL-CRYPTOCAP:TOTAL2", hour));
+    assert!(formula.provides_volume("YAHOO:EURUSD=X*BINANCE:BTCUSDT", hour));
+    // No countdown, bar clock or live price over a market that shuts or answers late.
+    let shutting = "BINANCE:BTCUSDT/BIQUOTE:EURUSD";
+    assert!(!formula.counts_down_bars_of(shutting));
+    assert_eq!(formula.bar_clock(shutting), None);
+    assert_eq!(formula.bar_clock("1/OANDA:EUR_USD"), None);
+    for symbol in [shutting, "1/CRYPTOCAP:TOTAL"] {
+        assert!(
+            !formula.bars_are_real_time(symbol, hour),
+            "{symbol}"
+        );
+    }
+    let coins = "BINANCE:ETHUSDT/BINANCE:BTCUSDT";
+    assert!(formula.counts_down_bars_of(coins) && formula.bar_clock(coins).is_some());
+    assert!(formula.bars_are_real_time(coins, hour));
+}

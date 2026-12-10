@@ -142,7 +142,14 @@ impl DataSource {
     /// account. False for Alpaca bars from SIP, which a Basic account gets 15 minutes late, for
     /// bars read from what is kept, which may end long ago, and for biquote, whose shut markets
     /// answer with their last bars and say so only beside a quote.
-    pub fn bars_are_real_time(self, timeframe: Timeframe) -> bool {
+    pub fn bars_are_real_time(self, symbol: &str, timeframe: Timeframe) -> bool {
+        // A formula's bar is no newer than its oldest leg's.
+        let legs = self.legs(symbol);
+        if !legs.is_empty() {
+            return legs
+                .iter()
+                .all(|leg| leg.source.bars_are_real_time(&leg.symbol, timeframe));
+        }
         !(self.answers_with_kept_readings()
             || self == Self::Biquote
             || self == Self::Alpaca && AlpacaFeed::for_bars(timeframe) == AlpacaFeed::Sip)
