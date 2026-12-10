@@ -72,18 +72,34 @@ fn is_pair_spelling(text: &str) -> bool {
 /// An asset's own name (`SOL`, `XAG`, `JITOSOL`): a word that is no number, index or share, and
 /// not already a pair, priced in money (`BTCUSDT`, `EURUSD`) or in a coin (`SOLBTC`).
 fn is_asset(word: &str) -> bool {
+    let upper = word.to_uppercase();
+    let priced = || {
+        (2..upper.len()).any(|at| {
+            upper
+                .get(at..)
+                .is_some_and(|quote| quote.len() >= 3 && is_money(quote))
+        })
+    };
     number(word).is_none()
         && crypto_cap::find(word).is_none()
         && well_known::company(word).is_none()
-        && !InstrumentId::new(DataSource::Binance, word)
-            .canonical_symbol()
-            .eq_ignore_ascii_case(word)
+        && (is_money(&upper) || !priced())
 }
 
 fn is_quote(quote: &str) -> bool {
-    KNOWN_QUOTES.contains(&quote)
-        || crate::market::source::CURRENCIES.contains(&quote)
-        || matches!(quote, "FDUSD" | "BUSD" | "TUSD" | "DAI" | "TRY")
+    is_money(quote) || matches!(quote, "BTC" | "ETH")
+}
+
+/// A currency or a coin pegged to one, as the exchanges here price their pairs.
+fn is_money(code: &str) -> bool {
+    const MORE: [&str; 30] = [
+        "FDUSD", "BUSD", "TUSD", "DAI", "USD1", "RLUSD", "GUSD", "USDF", "USDS", "USDG", "USDD",
+        "USDQ", "USDH", "AUSD", "XUSD", "U", "EURC", "EURCV", "EURI", "EUROP", "FIDD", "SOFID",
+        "IDR", "AED", "THB", "ARS", "INR", "COP", "KZT", "BRL",
+    ];
+    (KNOWN_QUOTES.contains(&code) && !matches!(code, "BTC" | "ETH"))
+        || crate::market::source::CURRENCIES.contains(&code)
+        || MORE.contains(&code)
 }
 
 fn is_symbol_char(c: char) -> bool {
@@ -113,8 +129,12 @@ fn continuation(source: DataSource, symbol: &str, rest: &str) -> usize {
         // A coin's id is hyphenated any number of times.
         DataSource::CoinGecko => separator == '-',
         // A pool may be written `chain/address`.
-        DataSource::DexScreener | DataSource::Hyperliquid => {
-            separator == '/' && !symbol.contains('/')
+        DataSource::DexScreener => separator == '/' && !symbol.contains('/'),
+        // A swap's id says so after the pair: `BTC-USDT-SWAP`.
+        DataSource::Okx if separator == '-' && part.eq_ignore_ascii_case("SWAP") => true,
+        // A spot pair is `PURR/USDC`; a perpetual is its asset alone.
+        DataSource::Hyperliquid => {
+            separator == '/' && !symbol.contains('/') && is_money(&part.to_ascii_uppercase())
         }
         // These write a hyphen inside a symbol before a share class or a warrant (`BRK-B`,
         // `NOVO-B.CO`), a currency (`BTC-USD`) or more of a name (`BAJAJ-AUTO.NS`). What is a
@@ -127,12 +147,6 @@ fn continuation(source: DataSource, symbol: &str, rest: &str) -> usize {
                 && (is_class
                     || is_quote(&part.to_ascii_uppercase())
                     || (!part.contains('=') && is_asset(part)))
-        }
-        // OKX writes a perpetual `BTC-USDT-SWAP`.
-        DataSource::Okx if symbol.contains('-') => {
-            separator == '-'
-                && !symbol.to_ascii_uppercase().ends_with("-SWAP")
-                && part.eq_ignore_ascii_case("SWAP")
         }
         _ => {
             !symbol.contains(separator)

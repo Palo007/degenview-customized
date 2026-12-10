@@ -346,6 +346,10 @@ fn two_assets_names_are_a_pair_and_not_a_division() {
         "BIQUOTE:USD/INR",
         "JUP/SOL",
         "BTC/SOL",
+        "KRAKEN:JITOSOL/SOL",
+        "OKSOL/SOL",
+        "MEXC:AIINU/USD1",
+        "SPCX/USD1",
     ] {
         assert!(detect(pair, DataSource::Yahoo).is_none(), "{pair}");
     }
