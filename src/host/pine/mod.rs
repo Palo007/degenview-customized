@@ -1279,6 +1279,11 @@ mod tests {
             Some((DataSource::Coinbase, "BTC-USD".to_owned()))
         );
         assert_eq!(resolve_symbol("NOPE:ETHUSDT"), None);
+        // As a script copied from TradingView writes it.
+        assert_eq!(
+            resolve_symbol("COINBASE:BTCUSD"),
+            Some(VenueSymbol::new(DataSource::Coinbase, "BTC-USD"))
+        );
     }
 
     #[test]

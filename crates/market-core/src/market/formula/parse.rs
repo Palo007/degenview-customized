@@ -344,9 +344,7 @@ impl<'a> Reader<'a> {
         } else {
             symbol
         };
-        // TradingView's formulas join a pair's parts on every exchange.
-        let symbol = grammar::of(source).joined_pair(&symbol).unwrap_or(symbol);
-        self.leg(source, &symbol)
+        self.leg(source, &venue::pair_from_tradingview(source, symbol))
     }
 
     /// The leg of `symbol` on `source`, the same one for every spelling of a market.
