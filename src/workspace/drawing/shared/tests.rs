@@ -511,3 +511,52 @@ fn a_group_is_shared_as_one_as_far_as_its_furthest_member() {
     assert_eq!(reaches(&workspace, chart), [None, None]);
     assert!(stored(&workspace).is_empty());
 }
+
+#[test]
+fn a_pane_drawing_in_a_group_is_not_shared_with_it() {
+    use crate::model::drawings::pane::PaneRef;
+    let (mut workspace, chart) = sharing(Reach::Global, &[]);
+    share_new_ones(&mut workspace, None);
+    workspace.follow_shared_drawings();
+    let own = draw(&mut workspace, chart, 300);
+    let pane = draw(&mut workspace, chart, 400);
+    let drawing = workspace
+        .charts
+        .iter()
+        .find(|c| c.id == chart)
+        .unwrap()
+        .drawings
+        .iter()
+        .find(|d| d.id() == pane)
+        .unwrap()
+        .clone()
+        .in_pane(Some(PaneRef {
+            instance: 4,
+            script: "rsi".into(),
+        }));
+    workspace.apply_drawing_commands(
+        chart,
+        vec![
+            DrawingCommand::Replace { id: pane, drawing },
+            DrawingCommand::Group {
+                items: vec![Item::Drawing(own), Item::Drawing(pane)],
+                id: 7,
+                name: "A".to_owned(),
+            },
+        ],
+    );
+    workspace.share_drawings(chart, &[own], Some(Reach::Global));
+    let rows: Vec<(bool, Option<Reach>)> = workspace
+        .charts
+        .iter()
+        .find(|c| c.id == chart)
+        .unwrap()
+        .drawings
+        .iter()
+        .map(|d| (d.pane().is_some(), d.filing().and_then(|f| f.reach)))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.contains(&(true, None)), "{rows:?}");
+    assert!(rows.contains(&(false, Some(Reach::Global))), "{rows:?}");
+    assert_eq!(stored(&workspace).len(), 1);
+}

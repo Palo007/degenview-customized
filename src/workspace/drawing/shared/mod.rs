@@ -107,6 +107,10 @@ impl ChartWorkspace {
             let Some(filing) = drawing.filing() else {
                 continue;
             };
+            // A drawing in an indicator pane is never shared, even when its group is.
+            if drawing.pane().is_some() {
+                continue;
+            }
             let id = drawing.id();
             let asked = ids.contains(&id) || group_of(drawing).is_some_and(|g| groups.contains(&g));
             if !asked || filing.reach == reach {
@@ -162,9 +166,7 @@ impl ChartWorkspace {
         if changes.is_empty() {
             return;
         }
-        let SharedChanges {
-            put, remove, ..
-        } = changes;
+        let SharedChanges { put, remove, .. } = changes;
         // What belongs to the unsaved layout stays in the tab.
         let (unsaved, stored): (Vec<_>, Vec<_>) = put
             .into_iter()
