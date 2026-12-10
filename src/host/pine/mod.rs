@@ -505,11 +505,11 @@ fn construct(symbol: &str, candles: Vec<Kline>, now_ms: i64) -> Vec<Kline> {
     ticker::apply(&modifier, &candles, market_ms)
 }
 
-/// `SOURCE:SYMBOL` is that source's (every provider's prefix and the US exchanges', as the
-/// watchlists and the symbol picker read them), a bare `TOTAL` or `BTC.D` is a crypto market-cap
-/// index, and any other bare symbol is Binance's, the chart's default source
-/// (`market::venue::resolve`). TradingView's `BINANCE:BTCUSDT.P` is Binance's perpetual: Binance
-/// Futures `BTCUSDT`.
+/// The market a symbol of a script names: `SOURCE:SYMBOL` is that source's (every provider's
+/// prefix and the US exchanges', as the watchlists and the symbol picker read them: Alpaca's with
+/// keys saved, else Yahoo Finance's), and a bare symbol is read by `market::venue::bare` (a
+/// crypto market cap, a well-known US share, else Binance's, the chart's default source).
+/// TradingView's `BINANCE:BTCUSDT.P` is Binance's perpetual: Binance Futures `BTCUSDT`.
 fn resolve_symbol(symbol: &str) -> Option<(DataSource, String)> {
     let (source, rest) = venue::resolve(symbol, api_keys::stock_source_looked_up())?;
     if source == DataSource::Binance
