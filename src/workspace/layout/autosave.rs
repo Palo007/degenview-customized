@@ -112,7 +112,7 @@ impl ChartWorkspace {
         self.cancel_script_dialog();
         self.layout.autosave.due = None;
         let enabled = self.autosave_enabled();
-        if !(self.is_dirty() || (enabled && self.drawings_dirty())) || !enabled {
+        if !enabled || !self.is_dirty() {
             return true;
         }
         if self.save_active(true) {
@@ -144,6 +144,7 @@ mod tests {
                 appearance: crate::model::ChartAppearance::default(),
                 card: None,
                 overlays: Default::default(),
+                studies: None,
             }],
             columns: vec![vec![1]],
             sync: Default::default(),

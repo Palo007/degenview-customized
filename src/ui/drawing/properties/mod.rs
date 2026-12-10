@@ -313,7 +313,7 @@ impl DrawingProperties {
             .show(
                 ctx,
                 &mut state,
-                |ui, tab| this.borrow_mut().page(ui, tab),
+                |ui, tab| kit::sheet::per_window(ui, |ui| this.borrow_mut().page(ui, tab)),
                 |ui| {
                     if has_style {
                         this.borrow_mut().template_footer(ui, templates);
