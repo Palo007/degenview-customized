@@ -210,12 +210,17 @@ fn shift_on_a_drawing_selects_on_a_click_and_measures_on_a_drag() {
     rig.release(at + vec2(80.0, 30.0));
     rig.modifiers = Modifiers::NONE;
     assert_eq!(rig.drawings, before);
-    // Let go, it stays up; the click below takes it off with the selection.
-    // A click adds it to the selection, and takes it out again.
-    shift_click(&mut rig, at);
+    // The finished measurement stays up; a click takes it off first.
+    ctrl_click(&mut rig, at);
+    assert!(ends(&rig).is_none());
+    rig.selected.clear();
+    rig.settle();
+    let at = rig.body(id);
+    // Ctrl/Cmd builds the selection (the fork's way): a click adds it, and takes it out again.
+    ctrl_click(&mut rig, at);
     assert_eq!(rig.selected, vec![id]);
     assert!(ends(&rig).is_none());
-    shift_click(&mut rig, at);
+    ctrl_click(&mut rig, at);
     assert!(rig.selected.is_empty());
     // So does one that also takes a finished measurement off.
     shift_drag(&mut rig, TO, AWAY);

@@ -90,7 +90,12 @@ fn a_run_lists_only_its_own_tools_and_they_answer() {
         ["draft_echo", "draft_fail", "draft_wait"]
     );
     let listed = rpc(&url, Some(&token), "tools/list", json!({})).json();
-    let echo = &listed["result"]["tools"][0];
+    let echo = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == json!("draft_echo"))
+        .unwrap();
     assert_eq!(echo["description"], json!("The draft_echo tool."));
     assert_eq!(echo["inputSchema"]["type"], json!("object"));
 
