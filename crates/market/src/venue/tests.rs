@@ -11,8 +11,8 @@ use crate::ports::fakes::Rig;
 use crate::ports::http::Pace;
 use crate::venues::Venues;
 use DataSource::{
-    Alpaca, Binance, BinanceUsdm, Biquote, Bitget, Bitstamp, Bitvavo, Bybit, CoinGecko, CoinMarketCap,
-    Coinbase, CryptoCap, DexScreener, Gate, Hyperliquid, Kalshi, Kraken, KuCoin, Mexc, Oanda, Okx,
+Alpaca, Binance, BinanceUsdm, Biquote, Bitget, Bitstamp, Bitvavo, Bybit, CoinGecko, CoinMarketCap,
+    Coinbase, CryptoCap, DexScreener, Formula, Gate, Hyperliquid, Kalshi, Kraken, KuCoin, Mexc, Oanda, Okx,
     Polymarket, Tiingo, TradingView, Yahoo,
 };
 use degenview_market_core::exchange::{Exchange, ExchangeMarket, Market};
@@ -48,7 +48,7 @@ fn every_source_has_the_venue_that_names_it() {
 }
 
 #[test]
-fn a_time_range_of_candles_is_asked_of_eighteen_venues() {
+fn a_time_range_of_candles_is_asked_of_nineteen_venues() {
     assert_eq!(
         having(|venue| venue.candles().serves_ranges()),
         [
@@ -69,7 +69,8 @@ fn a_time_range_of_candles_is_asked_of_eighteen_venues() {
             Oanda,
             Yahoo,
             Tiingo,
-            Biquote
+            Biquote,
+            Formula
         ]
     );
 }
@@ -196,6 +197,8 @@ fn each_venue_carries_as_many_markets_a_request_as_its_api_takes() {
     assert_eq!(batch(Binance, Market::Perpetual), Some(usize::MAX));
     // Biquote is listed after the fork's own sources.
     assert_eq!(batch(Biquote, Market::Spot), Some(50));
+    // A formula asks every leg itself: one call for any number of markets.
+    assert_eq!(batch(Formula, Market::Spot), Some(usize::MAX));
 }
 
 #[test]

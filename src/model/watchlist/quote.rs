@@ -40,7 +40,8 @@ impl ChangeBasis {
             | DataSource::Oanda
             | DataSource::Tiingo
             | DataSource::CryptoCap => Self::Rolling24h,
-            DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo | DataSource::Biquote => {
+            // Its price is the newest day's close against the one before it.
+            DataSource::Alpaca | DataSource::TradingView | DataSource::Yahoo | DataSource::Biquote | DataSource::Formula => {
                 Self::PreviousClose
             }
             DataSource::Polymarket | DataSource::Kalshi | DataSource::CoinMarketCap => Self::Window,
@@ -259,6 +260,8 @@ pub fn refresh_interval_secs(source: DataSource) -> u64 {
         | DataSource::Bitstamp
         | DataSource::DexScreener
         | DataSource::Hyperliquid => 10,
+        // A request for every leg.
+        DataSource::Formula => 10,
         // One request or socket per symbol: asked politely.
         DataSource::TradingView | DataSource::Yahoo => 20,
         DataSource::CoinGecko | DataSource::Polymarket | DataSource::Kalshi => 30,
@@ -306,7 +309,7 @@ pub fn maximum_age_secs(source: DataSource) -> i64 {
         | DataSource::Oanda
         | DataSource::Tiingo
         | DataSource::Biquote => 45,
-        DataSource::DexScreener | DataSource::Hyperliquid => 60,
+        DataSource::DexScreener | DataSource::Hyperliquid | DataSource::Formula => 60,
         DataSource::TradingView | DataSource::Yahoo => 75,
         // Coinbase is refreshed from REST every 30 seconds when the socket has been quiet.
         DataSource::Coinbase => 90,

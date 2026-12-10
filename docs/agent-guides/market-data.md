@@ -154,8 +154,17 @@ watchlists.
   provider left alone for the back-off). A search that does not fit (Binance's two lists, Alpaca's
   company names) matches on its own and says what it looked for and keeps in the same `Found`.
 - `VENUE:SYMBOL` text (`BINANCE:BTCUSDT`, `NASDAQ:AAPL`) is read only by `degenview_market_core::market::venue`
-  (watchlist slugs plus `US_EXCHANGES`, which are Alpaca's with keys saved, else Yahoo Finance's: the caller says which, `us_stocks`, `api_keys::stock_source`); the watchlist import and the picker both use
-  it. A new provider's slug is `DataSource::watchlist_slug`; do not add a second prefix table.
+  (watchlist slugs plus `US_EXCHANGES`, and `TSX`/`TSXV`, which are Yahoo's `.TO`/`.V`); the watchlist import, the picker and Pine scripts all use
+  it. An exchange names a listing, not a provider: each caller passes who serves US stocks
+  (`api_keys::stock_source`, or `stock_source_looked_up` where it may wait: Alpaca with keys saved,
+  else Yahoo Finance, whose share classes take a hyphen, `venue::us_ticker`). The TradingView import
+  passes Alpaca and falls back to Yahoo itself, so it can say a key was missing. A new provider's slug is `DataSource::watchlist_slug`; do not add a second
+  prefix table. Where a symbol is written as text and the venue may be left out (a script's
+  `request.security("TOTAL", …)`, a script alert's key), `venue::resolve` is the one reading:
+  `PREFIX:REST` is `REST` on the provider the prefix names (`None` for a prefix nothing serves, never
+  guessed), a bare ticker of the crypto market caps (`TOTAL`, `BTC.D`) is that index on `CRYPTOCAP`, and
+  any other bare text is a Binance symbol as written. A formula is that formula's market
+  ([Formula symbols](../formula-symbols.md)).
 
 ## Crypto market caps
 

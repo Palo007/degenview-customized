@@ -111,6 +111,7 @@ pub fn icon_base_symbol(item: &WatchlistInstrument) -> String {
         DataSource::TradingView => symbol.rsplit(':').next().unwrap_or(symbol).to_uppercase(),
         DataSource::Yahoo => symbol.to_uppercase(),
         DataSource::CoinMarketCap => "CMC".to_owned(),
+        source @ DataSource::Formula => source.display_symbol(symbol),
     }
 }
 

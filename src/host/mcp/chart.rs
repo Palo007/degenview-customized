@@ -258,6 +258,7 @@ pub fn source_slug(source: DataSource) -> &'static str {
         DataSource::CoinMarketCap => "coinmarketcap",
         DataSource::TradingView => "tradingview",
         DataSource::Yahoo => "yahoo",
+        DataSource::Formula => "formula",
     }
 }
 

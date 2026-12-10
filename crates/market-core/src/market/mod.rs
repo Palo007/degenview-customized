@@ -10,6 +10,7 @@ pub mod currency;
 pub mod derivative;
 pub mod emblem;
 pub mod feed;
+pub mod formula;
 pub mod grammar;
 pub mod history;
 pub mod index;

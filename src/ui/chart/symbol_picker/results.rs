@@ -261,7 +261,9 @@ impl SymbolPicker {
             | Scope::Futures
             | Scope::Predictions => {}
         }
-        if self.scope.venues().is_empty() {
+        if let Some(reason) = lookup.formula_error() {
+            widgets::no_results(ui, tr!("Not a formula yet"), &reason);
+        } else if self.scope.venues().is_empty() {
             widgets::no_results(
                 ui,
                 "No data sources on",

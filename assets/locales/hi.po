@@ -23057,3 +23057,49 @@ msgstr "99,000 बार"
 
 msgid "500 bars"
 msgstr "500 बार"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "A formula can hold at most {count} market."
+msgid_plural "A formula can hold at most {count} markets."
+msgstr[0] "फ़ॉर्मूले में ज़्यादा से ज़्यादा {count} मार्केट हो सकता है।"
+msgstr[1] "फ़ॉर्मूले में ज़्यादा से ज़्यादा {count} मार्केट हो सकते हैं।"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "A formula can't hold another formula."
+msgstr "एक फ़ॉर्मूले के अंदर दूसरा फ़ॉर्मूला नहीं हो सकता।"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "A formula needs at least one market."
+msgstr "फ़ॉर्मूले में कम से कम एक मार्केट होना चाहिए।"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "Check the formula at “{text}”."
+msgstr "“{text}” के पास फ़ॉर्मूला जाँचें।"
+
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Formula"
+msgstr "फ़ॉर्मूला"
+
+#: src/model/watchlist/text.rs
+msgid "Not a formula like BINANCE:BTCUSDT/BINANCE:ETHUSDT"
+msgstr "यह BINANCE:BTCUSDT/BINANCE:ETHUSDT जैसा फ़ॉर्मूला नहीं है"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Not a formula yet"
+msgstr "अभी फ़ॉर्मूला पूरा नहीं है"
+
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Spread"
+msgstr "स्प्रेड"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "The formula is not finished."
+msgstr "फ़ॉर्मूला अधूरा है।"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "{prefix} isn't supported."
+msgstr "{prefix} समर्थित नहीं है।"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "{venue} has no candles to calculate with."
+msgstr "{venue} के पास गणना के लिए कैंडल नहीं हैं।"

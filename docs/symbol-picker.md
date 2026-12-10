@@ -308,6 +308,11 @@ The portfolio asset picker (`AssetPickerState::sources`) and the Pine Studio mar
 same way. When a tab has no source left, the list says "No data sources on" instead of searching.
 Only the pickers change: charts, watchlists, alerts and quotes already on a switched-off source keep
 working, and the Alpaca and CoinMarketCap key pages are untouched.
+## Formulas
+
+Text that is a formula (`BTCUSDT/ETHUSDT`; [Formula symbols](formula-symbols.md)) asks no provider:
+the list holds the one market it names, or says why it cannot be read ("Not a formula yet"). Read on
+the tabs that list markets, not on Watchlists, Options, Predictions or Dashboards.
 
 ## Verified and not
 

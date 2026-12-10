@@ -22945,3 +22945,49 @@ msgstr "Introduce el puerto del proxy."
 #: src/ui/settings/network/mod.rs
 msgid "This proxy server cannot be used, so connections go directly."
 msgstr "Este servidor proxy no se puede usar, así que se conecta directamente."
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "A formula can hold at most {count} market."
+msgid_plural "A formula can hold at most {count} markets."
+msgstr[0] "Una fórmula admite como máximo {count} mercado."
+msgstr[1] "Una fórmula admite como máximo {count} mercados."
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "A formula can't hold another formula."
+msgstr "Una fórmula no puede contener otra fórmula."
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "A formula needs at least one market."
+msgstr "Una fórmula necesita al menos un mercado."
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "Check the formula at “{text}”."
+msgstr "Revisa la fórmula en «{text}»."
+
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Formula"
+msgstr "Fórmula"
+
+#: src/model/watchlist/text.rs
+msgid "Not a formula like BINANCE:BTCUSDT/BINANCE:ETHUSDT"
+msgstr "No es una fórmula como BINANCE:BTCUSDT/BINANCE:ETHUSDT"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Not a formula yet"
+msgstr "Aún no es una fórmula"
+
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Spread"
+msgstr "Diferencial"
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "The formula is not finished."
+msgstr "La fórmula no está terminada."
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "{prefix} isn't supported."
+msgstr "{prefix} no es compatible."
+
+#: src/ui/chart/symbol_picker/lookup.rs
+msgid "{venue} has no candles to calculate with."
+msgstr "{venue} no tiene velas con las que calcular."

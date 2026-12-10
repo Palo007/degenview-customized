@@ -530,6 +530,7 @@ mod tests {
             (DataSource::BinanceUsdm, None),
             (DataSource::Tiingo, Some(1)),
             (DataSource::Biquote, None),
+            (DataSource::Formula, Some(0)),
         ];
         assert_eq!(expected.map(|(source, _)| source), DataSource::ALL);
         for (source, held) in expected {
