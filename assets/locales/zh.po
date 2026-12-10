@@ -22793,3 +22793,6 @@ msgstr "提醒价位必须大于零。"
 msgid "A percentage alert needs a price above zero."
 msgstr "百分比提醒需要大于零的价格。"
 
+#: src/trading/paper/backend.rs
+msgid "Formulas have no tradable price, so paper trading skips them."
+msgstr "公式没有可交易的价格，模拟交易会跳过它们。"
