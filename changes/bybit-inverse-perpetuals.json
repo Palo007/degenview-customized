@@ -1,13 +1,14 @@
 [
   {
     "kind": "new",
-    "rank": 7,
+    "rank": 4,
     "text": {
-      "en": "Bybit inverse perpetuals (coin-margined) can be charted too, written BTCUSD.P, with every timeframe, live candles, watchlist prices and an order book. Volume is shown in the base coin, like the other markets.",
-      "de": "Auch Bybit-Inverse-Perpetuals (in Coin abgesichert) lassen sich im Chart anzeigen, geschrieben BTCUSD.P, mit allen Zeitrahmen, Live-Kerzen, Watchlist-Kursen und Orderbuch. Das Volumen wird wie bei den anderen Märkten in der Basiswährung angezeigt.",
-      "es": "Los perpetuos inversos de Bybit (margen en la propia moneda) también se pueden graficar, escritos BTCUSD.P, con todos los marcos temporales, velas en vivo, precios en las listas de seguimiento y libro de órdenes. El volumen se muestra en la moneda base, como en los demás mercados.",
-      "ru": "Теперь можно открывать и инверсные бессрочные контракты Bybit (маржа в монете), записываются как BTCUSD.P: со всеми таймфреймами, живыми свечами, ценами в списках наблюдения и стаканом. Объём показывается в базовой монете, как на других рынках.",
-      "zh": "现在也可以查看 Bybit 反向永续合约（币本位）图表，写作 BTCUSD.P，支持所有时间周期、实时 K 线、自选列表价格和订单簿。成交量与其他市场一样以基础币种显示。"
+      "en": "Bybit's inverse (coin-margined) perpetuals, such as BTCUSD.P, can be found in search and imported from TradingView, with live candles, watchlist prices and an order book.",
+      "de": "Die inversen (Coin-besicherten) Perpetuals von Bybit, etwa BTCUSD.P, sind in der Suche zu finden und lassen sich aus TradingView importieren, mit Live-Kerzen, Watchlist-Kursen und Orderbuch.",
+      "es": "Los perpetuos inversos (con margen en la moneda) de Bybit, como BTCUSD.P, aparecen en la búsqueda y se pueden importar desde TradingView, con velas en vivo, precios en la lista de seguimiento y libro de órdenes.",
+      "hi": "Bybit के इनवर्स (कॉइन-मार्जिन वाले) पर्पेचुअल, जैसे BTCUSD.P, अब खोज में मिलते हैं और TradingView से इंपोर्ट किए जा सकते हैं, लाइव कैंडल, वॉचलिस्ट भाव और ऑर्डर बुक के साथ।",
+      "ru": "Инверсные (с обеспечением в монете) бессрочные контракты Bybit, например BTCUSD.P, находятся в поиске и импортируются из TradingView, с живыми свечами, ценами в списке наблюдения и стаканом.",
+      "zh": "Bybit 的反向（币本位）永续合约（如 BTCUSD.P）现在可以搜索到，也可从 TradingView 导入，支持实时 K 线、自选列表价格和订单簿。"
     }
   }
 ]

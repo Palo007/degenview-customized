@@ -9,32 +9,47 @@ use degenview_market_core::exchange::Market;
 use degenview_market_core::{DataSource, Listing};
 use serde_json::Value;
 
-/// What v5 calls `market`, in a REST `category` and in the path of a public socket.
-pub(crate) fn category(market: Market) -> &'static str {
-    match market {
-        Market::Spot => "spot",
-        Market::Perpetual => "linear",
+/// How v5 divides its markets: what a REST request names as `category` and what a public socket has
+/// in its path. A perpetual is linear or inverse, each with its own list, tickers and socket.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Category {
+    Spot,
+    /// Margined and counted in the asset: `BTCUSDT`.
+    Linear,
+    /// Margined in the coin and counted in contracts of one US dollar: `BTCUSD`. Its sizes and
+    /// volumes are dollars, and its turnover is the coin.
+    Inverse,
+}
+
+impl Category {
+    /// The category of `pair`, Bybit's name for a market of `market`. An inverse perpetual is the
+    /// one quoted in `USD`; linear ones are quoted in USDT or USDC.
+    pub fn of(market: Market, pair: &str) -> Self {
+        match market {
+            Market::Spot => Self::Spot,
+            Market::Perpetual if DataSource::Bybit.quote_asset(pair).as_deref() == Some("USD") => {
+                Self::Inverse
+            }
+            Market::Perpetual => Self::Linear,
+        }
+    }
+
+    /// The categories that make up `market`.
+    pub fn all(market: Market) -> &'static [Self] {
+        match market {
+            Market::Spot => &[Self::Spot],
+            Market::Perpetual => &[Self::Linear, Self::Inverse],
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Spot => "spot",
+            Self::Linear => "linear",
+            Self::Inverse => "inverse",
+        }
     }
 }
-
-/// Whether `pair` (a Bybit symbol without the `.P`) on `market` is an inverse perpetual: coin
-/// margined, quoted in USD (`BTCUSD`), where the linear ones are quoted in USDT or USDC. Contract
-/// sizes there are dollars, and the candle and ticker turnover is the base coin.
-pub(crate) fn is_inverse(market: Market, pair: &str) -> bool {
-    market == Market::Perpetual && pair.to_uppercase().ends_with("USD")
-}
-
-/// `category` for the one market `pair` names: a perpetual quoted in USD is `inverse`.
-pub(crate) fn category_of(market: Market, pair: &str) -> &'static str {
-    if is_inverse(market, pair) {
-        INVERSE
-    } else {
-        category(market)
-    }
-}
-
-/// Bybit's category of its coin margined perpetuals.
-pub(crate) const INVERSE: &str = "inverse";
 
 /// The listing of one of Bybit's markets: whose failures a request for it reports.
 pub(crate) fn listing(market: Market) -> Listing {
@@ -89,13 +104,15 @@ mod tests {
     use crate::ports::http;
 
     #[test]
-    fn a_perpetual_quoted_in_usd_is_inverse_and_the_rest_keep_their_category() {
-        assert_eq!(category_of(Market::Perpetual, "BTCUSD"), "inverse");
-        assert_eq!(category_of(Market::Perpetual, "ethusd"), "inverse");
-        assert_eq!(category_of(Market::Perpetual, "BTCUSDT"), "linear");
-        assert_eq!(category_of(Market::Perpetual, "BTCPERP"), "linear");
-        assert_eq!(category_of(Market::Spot, "BTCUSDT"), "spot");
-        assert_eq!(category_of(Market::Spot, "BTCUSD"), "spot");
+    fn a_perpetual_quoted_in_usd_is_inverse_and_the_same_spot_pair_is_not() {
+        let of = |market, pair| Category::of(market, pair);
+        for pair in ["BTCUSD", "ETHUSD", "HYPEUSD"] {
+            assert_eq!(of(Market::Perpetual, pair), Category::Inverse, "{pair}");
+            assert_eq!(of(Market::Spot, pair), Category::Spot, "{pair}");
+        }
+        for pair in ["BTCUSDT", "BTCUSDC", "BTCBUSD", "BTCTUSD"] {
+            assert_eq!(of(Market::Perpetual, pair), Category::Linear, "{pair}");
+        }
     }
 
     #[test]
