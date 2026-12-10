@@ -1386,3 +1386,144 @@ fn a_slow_click_on_a_row_that_is_not_selected_only_selects_it() {
     rig.click(name);
     assert!(rig.state.renaming.is_none());
 }
+
+// MARK: Renaming, dropping and filtering, as the fork's tests had them
+
+fn key_event(key: egui::Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// A rig on `rows` with the name of row `index` being typed.
+fn typing_in(rows: Vec<Row>, index: usize) -> Rig {
+    let mut rig = Rig::with(rows);
+    let row = rig.rows[index].clone();
+    start_renaming(&mut rig.state, &row);
+    for _ in 0..3 {
+        rig.frame(Vec::new());
+    }
+    rig
+}
+
+#[test]
+fn enter_keeps_a_typed_name_and_the_text_it_replaced_is_selected() {
+    let mut rig = typing_in(three(), 3);
+    // The field opens with the name selected, so typing replaces it.
+    rig.frame(vec![Event::Text("Entry".to_owned())]);
+    rig.frame(vec![key_event(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Rename(Key::Drawing(9), "Entry".to_owned())]
+    );
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn escape_drops_a_typed_name() {
+    let mut rig = typing_in(three(), 3);
+    rig.frame(vec![Event::Text("Entry".to_owned())]);
+    rig.frame(vec![key_event(egui::Key::Escape)]);
+    rig.frame(Vec::new());
+    assert!(
+        rig.actions
+            .iter()
+            .all(|action| !matches!(action, TreeAction::Rename(..))),
+        "{:?}",
+        rig.actions
+    );
+    assert!(rig.state.renaming.is_none());
+}
+
+#[test]
+fn leaving_a_name_as_it_was_asks_for_what_it_had() {
+    let mut rig = typing_in(three(), 3);
+    rig.frame(vec![key_event(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Rename(Key::Drawing(9), "Nine".to_owned())]
+    );
+}
+
+#[test]
+fn emptying_a_name_asks_for_the_default_back() {
+    let mut rig = typing_in(three(), 3);
+    rig.state.renaming.as_mut().unwrap().text.clear();
+    rig.frame(vec![key_event(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Rename(Key::Drawing(9), String::new())]
+    );
+}
+
+#[test]
+fn a_group_is_renamed_the_same_way() {
+    let mut rig = grouped_rig();
+    let group = rig.rows[2].clone();
+    start_renaming(&mut rig.state, &group);
+    for _ in 0..3 {
+        rig.frame(Vec::new());
+    }
+    rig.frame(vec![Event::Text("Plan".to_owned())]);
+    rig.frame(vec![key_event(egui::Key::Enter)]);
+    rig.frame(Vec::new());
+    assert_eq!(
+        rig.actions,
+        [TreeAction::Rename(Key::Group(10), "Plan".to_owned())]
+    );
+}
+
+#[test]
+fn a_rename_of_a_row_that_is_gone_ends_instead_of_holding_the_keyboard() {
+    let mut rig = typing_in(three(), 3);
+    assert!(rig.state.renaming.is_some());
+    rig.rows.retain(|row| row.key != Key::Drawing(9));
+    rig.frame(Vec::new());
+    assert!(rig.state.renaming.is_none());
+    assert!(rig.actions.is_empty(), "{:?}", rig.actions);
+}
+
+#[test]
+fn a_drop_back_where_the_row_was_is_nothing() {
+    let mut rig = Rig::with(three());
+    let own = rig.on(Key::Drawing(8), 0.5);
+    rig.drag(own, own + vec2(2.0, 0.0));
+    assert!(rig.drops().is_empty(), "{:?}", rig.actions);
+    rig.drag(own, rig.on(Key::Drawing(8), 0.2));
+    assert!(rig.drops().is_empty(), "{:?}", rig.actions);
+    assert_eq!(rig.state.dragging, None);
+}
+
+#[test]
+fn a_group_is_dragged_with_its_members_and_never_onto_its_own_rows() {
+    let mut rig = grouped_rig();
+    let (from, to) = (rig.on(Key::Group(10), 0.5), rig.on(Key::Drawing(2), 0.9));
+    rig.drag(from, to);
+    assert_eq!(rig.drops().len(), 1, "{:?}", rig.actions);
+    assert!(matches!(
+        rig.drops()[0],
+        TreeAction::Move { items, .. } if items == &[Item::Group(10)]
+    ));
+
+    let mut rig = grouped_rig();
+    let (from, inside) = (rig.on(Key::Group(10), 0.5), rig.on(Key::Drawing(4), 0.5));
+    rig.drag(from, inside);
+    assert!(rig.drops().is_empty(), "{:?}", rig.actions);
+}
+
+#[test]
+fn a_filter_lists_what_is_in_a_folded_group_anyway() {
+    let mut rig = Rig::with(grouped_rows());
+    assert!(!rig.drawn(Key::Drawing(4)), "a group starts folded");
+    rig.state.filter = "line".to_owned();
+    probe::clear();
+    let rig = rig.settled();
+    assert!(rig.drawn(Key::Drawing(4)));
+}
