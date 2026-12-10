@@ -495,21 +495,26 @@ fn capitalized(word: &str) -> String {
     })
 }
 
+/// A US stock ticker: Alpaca lists no other. A listing abroad (`RY.TO`, `DCAM.PA`) is Yahoo's, and
+/// the fork's Yahoo reader keeps any ticker as written.
 fn stock(symbol: &str) -> Result<WatchlistInstrument, String> {
     let upper = symbol.to_uppercase();
-    // 1-5 letters, optionally followed by `.` or `-` and one letter (BRK.B).
-    let (head, class) = match upper.split_once(['.', '-']) {
-        Some((head, class)) => (head, Some(class)),
-        None => (upper.as_str(), None),
-    };
-    let valid = (1..=5).contains(&head.len())
-        && head.chars().all(|c| c.is_ascii_uppercase())
-        && class
-            .is_none_or(|class| class.len() == 1 && class.chars().all(|c| c.is_ascii_uppercase()));
-    if !valid {
+    if !is_us_ticker(&upper) {
         return Err("Not a US stock ticker".to_owned());
     }
     Ok(item(DataSource::Alpaca, &upper, &upper, &upper))
+}
+
+/// 1-5 letters, optionally followed by `.` or `-` and one letter (BRK.B).
+fn is_us_ticker(upper: &str) -> bool {
+    let (head, class) = match upper.split_once(['.', '-']) {
+        Some((head, class)) => (head, Some(class)),
+        None => (upper, None),
+    };
+    (1..=5).contains(&head.len())
+        && head.chars().all(|c| c.is_ascii_uppercase())
+        && class
+            .is_none_or(|class| class.len() == 1 && class.chars().all(|c| c.is_ascii_uppercase()))
 }
 
 /// `^GSPC`: one of the indices Yahoo charts here.
@@ -657,6 +662,28 @@ mod tests {
         };
         assert_eq!(gold.name, "Gold");
         assert_eq!(line_for(gold), "YAHOO:GC=F");
+    }
+
+    #[test]
+    fn a_yahoo_listing_abroad_imports_and_exports_as_yahoo_writes_it() {
+        let text = "YAHOO:ry.to\nYAHOO:DCAM.PA\nYAHOO:AP-UN.TO\nYAHOO:3USL.MI\n\
+                    TSX:ENB\ntsx:bbd.b\nTSXV:DEF";
+        let expected = "YAHOO:RY.TO\nYAHOO:DCAM.PA\nYAHOO:AP-UN.TO\nYAHOO:3USL.MI\n\
+                        YAHOO:ENB.TO\nYAHOO:BBD-B.TO\nYAHOO:DEF.V";
+        let mut list = Watchlist::new("L");
+        let report = import_into(&mut list, &parse(text)).unwrap();
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(export(&list), expected);
+        let mut copy = Watchlist::new("Copy");
+        import_into(&mut copy, &parse(&export(&list))).unwrap();
+        assert_eq!(export(&copy), expected);
+        // The MCP tools and alerts read a symbol the same way.
+        assert_eq!(
+            validate_market(DataSource::Yahoo, "ry.to").map(|id| id.symbol),
+            Ok("RY.TO".to_owned())
+        );
+        // Alpaca lists none of them.
+        assert!(validate_market(DataSource::Alpaca, "RY.TO").is_err());
     }
 
     #[test]
