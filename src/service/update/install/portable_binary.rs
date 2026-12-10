@@ -253,15 +253,15 @@ const FORWARDED_ENV: &[&str] = &[
 ];
 
 /// What environment the relaunched process gets.
-#[cfg_attr(not(windows), allow(dead_code))]
 enum Environment {
     /// Only these variables (Windows): started clean, so nothing it was not meant to see is passed.
+    #[cfg(any(windows, test))]
     Only(Vec<(OsString, OsString)>),
     /// Everything this process has (Linux). A child's environment is not visible to other users, it
     /// is the user's own session, and it must carry `DISPLAY`/`WAYLAND_DISPLAY`/`XDG_RUNTIME_DIR`/
     /// `DBUS_SESSION_BUS_ADDRESS` (the Secret Service) or the new process would start broken; an
     /// allowlist of those would be the riskier choice. Nothing is put on the command line.
-    #[cfg(unix)]
+    #[cfg(any(unix, test))]
     Inherit,
 }
 
@@ -270,10 +270,11 @@ fn relaunch_command(exe: &Path, pid: u32, environment: Environment) -> std::proc
     let mut command = std::process::Command::new(exe);
     command.arg(RELAUNCH_FLAG).arg(pid.to_string());
     match environment {
+        #[cfg(any(windows, test))]
         Environment::Only(variables) => {
             command.env_clear().envs(variables);
         }
-        #[cfg(unix)]
+        #[cfg(any(unix, test))]
         Environment::Inherit => {}
     }
     command
