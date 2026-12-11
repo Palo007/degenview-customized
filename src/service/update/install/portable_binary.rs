@@ -261,7 +261,7 @@ enum Environment {
     /// is the user's own session, and it must carry `DISPLAY`/`WAYLAND_DISPLAY`/`XDG_RUNTIME_DIR`/
     /// `DBUS_SESSION_BUS_ADDRESS` (the Secret Service) or the new process would start broken; an
     /// allowlist of those would be the riskier choice. Nothing is put on the command line.
-    #[cfg(any(unix, test))]
+    #[cfg(unix)]
     Inherit,
 }
 
@@ -274,7 +274,7 @@ fn relaunch_command(exe: &Path, pid: u32, environment: Environment) -> std::proc
         Environment::Only(variables) => {
             command.env_clear().envs(variables);
         }
-        #[cfg(any(unix, test))]
+        #[cfg(unix)]
         Environment::Inherit => {}
     }
     command

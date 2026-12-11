@@ -604,7 +604,7 @@ fn live_bybit_serves_its_inverse_perpetuals_beside_the_linear_ones() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     let mut seen = std::collections::BTreeSet::new();
     while seen.len() < 2 {
-        seen.extend(feed.inbox.drain().into_iter().map(|(name, _)| name));
+        seen.extend(feed.inbox.drain().into_iter().map(|(name, _, _)| name));
         assert!(
             std::time::Instant::now() < deadline,
             "only {seen:?} in 60 s"
@@ -1777,7 +1777,6 @@ fn live_biquote_searches_charts_and_quotes_every_kind_of_market() {
         assert!(quote.previous_day_price.is_some(), "{id}");
     }
 }
-
 
 /// Watches the join of the history and the listing for `DEGENVIEW_JOIN_MINUTES` (default 12)
 /// minutes: every minute each index is charted at five minutes, and the step from the last closed

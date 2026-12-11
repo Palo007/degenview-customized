@@ -20,6 +20,7 @@ Written 2026-12-10 for main `5dc7c672f` (branch main, tests: 11735 pass, 1 known
 | Backup of main before the sync | `backup/main-before-origin-sync` (`e737233eb`) |
 | Earlier ports | step 1+2 on 2026-12-02 (fx, TradingView import, portfolio overhaul, Pine fixes); step 3 on 2026-12-03 (`ebfd7955`); fork-restore `f398bfa8` |
 | Waves | 1 (data fixes, store write lock, hours per market, Bitget, Hyperliquid, Pine fixes), 2 (paging, Yahoo client, biquote, time axis by calendar, Pine host caches, array.slice), 3a (header, values line, legend, bar snap, linked crosshair), 3b (delayed marks, drawings, groups, shared drawings, Volume Candles, egui 0.37, Win11 corners, Graphics page) |
+| rc50 sync, step 1 (branch `port/rc50-sync`) | Bitvavo and Hyperliquid page edge `3f7d0c45d`; Bybit TradingView `.P` split `e19bc32bb` `645958df3` `097a4a24b`; Bybit inverse perpetuals `8182bf14e` (N17 B: replaces fork `085d49723`, volume in US dollars, bybit folder is upstream's); picker preview from the first candle `20bfc3fd5` (`last_utc_day_line` kept but unused until `MarketHours::ExchangeDays` is ported); warning fixes `8123c5f8b` and the code part of `32c29ea3c` (CI step and its doc line left out) |
 | NOT in main | upstream rc.47, rc.48, rc.49 (tags exist in upstream; review is the next job) |
 | Fundamentals | F3 to F7b are in main through upstream (crate degenview-fundamentals =0.1.1). Branch `port/origin-fund` is superseded |
 
@@ -208,6 +209,7 @@ From CLAUDE.local.md (fork wins) and docs/plans/origin-sync/fork-only/. Never dr
 
 | Feature | Kind | Source | Proof |
 |---|---|---|---|
+| Bybit inverse perpetuals (`BTCUSD.P`): now upstream's code, volume in US dollars (owner N17 B, 2026-12-11; was fork `085d49723`, volume in the coin) | Origin, owner choice | origin | `crates/market/src/bybit` |
 | Magnet preview: crosshair sits on the snapped point before the click | Fork look | both | `src/ui/drawing/layer/mod.rs` |
 | Magnet in indicator panes snaps to the script values | Fork look | both | `src/ui/drawing/layer/snap.rs` |
 | Crosshair, tags and ring over compared market panes | Fork look | both | `src/ui/chart/card/crosshair.rs` |

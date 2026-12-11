@@ -160,7 +160,7 @@ pub fn keyless_stock_name(symbol: &TvSymbol) -> Option<(DataSource, String)> {
     }
     let name = venue::us_ticker(DataSource::Yahoo, symbol.ticker());
     Some((DataSource::Yahoo, name))
-    }
+}
 
 /// Whether the market `source` names for a TradingView symbol of its own exchange is the same as
 /// TradingView's. Not the crypto market caps: TradingView's `CRYPTOCAP:TOTAL`, `TOTAL2`, `TOTAL3`
