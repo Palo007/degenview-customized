@@ -371,7 +371,7 @@ mod tests {
         let mut bar_state = state(true, true);
         assert_eq!(
             history_button(&items(&bar_state).0).label.as_deref(),
-            Some("500 bars")
+            Some("5,000 bars")
         );
         bar_state.market.history.bars = 20_000;
         assert_eq!(

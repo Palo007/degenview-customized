@@ -22,13 +22,15 @@ pub const PYRAMIDING: &str = "pyramiding";
 pub const FILL_ON_STANDARD_OHLC: &str = "fill_on_standard_ohlc";
 /// How many bars the preview loads (an Int); absent is [`DEFAULT_BARS`].
 pub const BARS: &str = "bars";
-pub const DEFAULT_BARS: usize = 500;
+pub const DEFAULT_BARS: usize = 5_000;
+/// The fewest bars a From date loads, warm-up included (the fork's old default).
+pub const MIN_FROM_BARS: usize = 500;
 /// Bars before a `From` date that the indicators warm up on.
 pub const WARM_UP_BARS: usize = 300;
 /// The most bars the preview loads: a chart's full series, origin's longest history range.
 pub const MAX_BARS: usize = degenview_market_core::market::history::FULL_CANDLES;
 /// The Bars counts the Pine Studio bar offers (origin's history ranges). Properties takes any other.
-pub const BAR_CHOICES: [usize; 4] = [DEFAULT_BARS, 5_000, 20_000, MAX_BARS];
+pub const BAR_CHOICES: [usize; 4] = [MIN_FROM_BARS, DEFAULT_BARS, 20_000, MAX_BARS];
 /// `YYYY-MM-DD`, UTC; an empty text is no limit.
 pub const FROM: &str = "from";
 /// `YYYY-MM-DD`, UTC, exclusive.
@@ -110,14 +112,14 @@ impl History {
     }
 
     /// How many bars of `bar_ms` to load at `now_ms`: back to `From` plus the warm-up when it is
-    /// set, else Bars; at least the default and at most [`MAX_BARS`].
+    /// set, else Bars; at least [`MIN_FROM_BARS`] and at most [`MAX_BARS`].
     pub fn wanted(self, now_ms: i64, bar_ms: i64) -> usize {
         match self.from {
             Some(from) => {
                 let span = (now_ms - from).max(0) / bar_ms.max(1);
                 (usize::try_from(span).unwrap_or(MAX_BARS))
                     .saturating_add(WARM_UP_BARS)
-                    .clamp(DEFAULT_BARS, MAX_BARS)
+                    .clamp(MIN_FROM_BARS, MAX_BARS)
             }
             None => self.bars,
         }
@@ -217,8 +219,8 @@ mod tests {
         let day = 86_400_000;
         let mut v = InputValues::new();
         assert_eq!(History::of(&v).wanted(0, day), DEFAULT_BARS);
-        v.insert(BARS.into(), InputValue::Int(5_000));
-        assert_eq!(History::of(&v).wanted(0, day), 5_000);
+        v.insert(BARS.into(), InputValue::Int(500));
+        assert_eq!(History::of(&v).wanted(0, day), 500);
         v.insert(BARS.into(), InputValue::Int(1_000_000));
         assert_eq!(History::of(&v).wanted(0, day), MAX_BARS);
         v.insert(BARS.into(), InputValue::Int(0));
@@ -234,7 +236,7 @@ mod tests {
             History::of(&v).wanted(from + 1_000_000 * day, day),
             MAX_BARS
         );
-        assert_eq!(History::of(&v).wanted(from - day, day), DEFAULT_BARS);
+        assert_eq!(History::of(&v).wanted(from - day, day), MIN_FROM_BARS);
     }
 
     #[test]

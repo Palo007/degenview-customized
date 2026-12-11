@@ -1184,8 +1184,9 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   Performance (`drawer/performance.rs`) is the All / Long / Short table plus a whole-run panel.
   Properties (`drawer/properties.rs`) is a synthetic input list shown with `inputs::cards`; edits save as
   typed and go to `PreviewState::set_property_values`. Ids and conversion: `pine_studio::properties`.
-  The **Bars** property (`properties::BARS`, default 500, max 20,000 = `STRATEGY_BARS_MAX`) sets how many bars the
-  preview loads; a **From** date loads history back to that day plus `WARM_UP_BARS` (300) bars
+  The **Bars** property (`properties::BARS`, default 5,000 = `DEFAULT_BARS`, max 99,000 = `MAX_BARS`) sets how many bars the
+  preview loads; the Pine Studio bar's clock button picks 500, 5,000, 20,000 or 99,000 (`BAR_CHOICES`). A
+  **From** date loads history back to that day plus `WARM_UP_BARS` (300) bars, at least `MIN_FROM_BARS` (500)
   (`properties::History::wanted`). Providers cap it: Kraken gives 720 bars, Gate.io about 8,900.
   Performance also lists max consecutive wins and losses (`SideMetrics::max_consecutive_wins/losses`), and
   `drawer/properties.rs::range_caption` prints "Testing on ..." (the evaluated bar range from `report.times`,

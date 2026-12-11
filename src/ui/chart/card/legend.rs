@@ -402,8 +402,13 @@ mod tip_tests {
             "\nStopped on bar 10 of 300 (Nov 14, 2023)."
         );
         let tip = failed_bar_tip(&failed(99, 3_000), utc);
-        assert!(tip.contains("Stopped on bar 100 of 3000"), "{tip}");
-        assert!(tip.contains("Set its Bars property to 3000"), "{tip}");
+        assert_eq!(
+            tip, "\nStopped on bar 100 of 3000 (Nov 14, 2023).",
+            "within the default 5,000 bars"
+        );
+        let tip = failed_bar_tip(&failed(99, 8_000), utc);
+        assert!(tip.contains("Stopped on bar 100 of 8000"), "{tip}");
+        assert!(tip.contains("Set its Bars property to 8000"), "{tip}");
         let tip = failed_bar_tip(&failed(99, 30_000), utc);
         assert!(tip.contains("Set its Bars property to 30000"), "{tip}");
         // Past the Bars maximum (99,000) only a From date reaches back far enough.
