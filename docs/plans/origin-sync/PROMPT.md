@@ -16,6 +16,8 @@ Decide, feature by feature, what to take from upstream, what to keep from the fo
 - **Equivalent means converge:** if the same feature exists in both and, after evaluation, they are *equivalent in look and behaviour*, replace the fork's custom code with upstream's, so that future merges are easy. Example: "time axis past the newest bar" (fork: `time-axis-future`; upstream: `d23ec14` and related commits).
 - If you are not sure they are equivalent, they are **not** equivalent. Fork stays. Put the item in the "ask the owner" list.
 
+- **Lean to origin when it covers a fork feature (owner decision 2026-12-11):** long term, the owner wants to align with origin. When origin ships a feature the fork built for itself, do not stop at "not proven equal, keep fork". Check parity point by point (data, units, look, behaviour, tests). If not full parity, tell the owner in plain words what he loses and what he gains with origin's version, with a pick. The owner then decides. Never replace the fork code before that answer.
+
 ## Scope
 Evaluate **Group A (partly in fork)** and **Group B (not found in fork)** in the appendix. Group B holds real new features, but some may be fork features built with other code. Check before you call one new.
 Skip iCloud sync (Mac only) unless a change also touches shared code. Report skipped items in one line.
