@@ -184,15 +184,15 @@ pub fn same_site(a: &str, b: &str) -> bool {
 }
 
 fn agent(url: &str) -> ureq::Agent {
-    crate::service::net::config_builder_for(url)
-        .timeout_global(Some(TIMEOUT))
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .http_status_as_error(false)
-        .https_only(true)
-        .user_agent("DegenView")
-        .build()
-        .into()
+    crate::service::net::agent::for_url(url, |config| {
+        config
+            .timeout_global(Some(TIMEOUT))
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .http_status_as_error(false)
+            .https_only(true)
+            .user_agent("DegenView")
+    })
 }
 
 /// The body of `url` (at most `limit` bytes), following one redirect to the same site.
