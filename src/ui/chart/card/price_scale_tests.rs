@@ -64,6 +64,12 @@ fn every_mode_hands_back_the_real_price_under_the_pointer() {
 #[test]
 fn an_inverted_axis_mirrors_the_heights_and_hands_back_the_same_prices_in_every_mode() {
     let (mut card, candles) = (ChartCard::default(), series(300));
+    // Margins swap ends when the axis is inverted; equal ones leave the same prices in view.
+    card.appearance_mut().canvas.margins = crate::model::chart::canvas::ChartMargins {
+        top: 10,
+        bottom: 10,
+        right: 0,
+    };
     for mode in PriceScaleMode::ALL {
         card.set_price_inverted(false);
         let upright = view(&card, &candles, mode).scale;

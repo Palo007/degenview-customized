@@ -1253,6 +1253,8 @@ mod indicator_pick_tests;
 #[cfg(test)]
 mod indicator_tags_tests;
 #[cfg(test)]
+mod invert_scale_tests;
+#[cfg(test)]
 mod market_pane_tests;
 #[cfg(test)]
 mod news_tests;
