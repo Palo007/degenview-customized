@@ -44,5 +44,3 @@ The owner chose upstream's version on 2026-12-07. The fork code for that feature
 
 ## Not in the plan
 8964354b7 (fullscreen macOS-only): fork keeps F11 on Windows. iCloud engine (15 commits, Mac only).
-
-Step 9c: done (branch `port/rc50-sync`): formula safeguards, then `a9c515b9c` (formula request charging, up stays up below zero).
