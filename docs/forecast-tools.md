@@ -101,6 +101,8 @@ The formulas are TradingView's published ones ("How to use long and short positi
   click, the stop half that on the other side, the right edge a fifth of the plot's width on
   (**inferred**: TradingView does not say how it sizes one). The target and the stop share the right edge, which
   is the drawing's width (`Geometry::constrain` keeps the stop's time under the target's).
+- Levels do not cross: target and stop stop a tick from the entry, and the entry a tick inside them
+  (measured on TradingView, 2026-12-11).
 
 Stats show while the position is selected (**doc**: "always show stats" off means so); "Always show
 stats" and "Compact stats" are settings, and so are the account (default 1,000), lot (1), risk (25 %
