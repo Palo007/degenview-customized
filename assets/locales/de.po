@@ -23074,3 +23074,11 @@ msgstr "CoinMarketCap-Charts haben keinen handelbaren Preis, daher lässt Paper-
 #: src/trading/paper/backend.rs
 msgid "Crypto market caps have no tradable price, so paper trading skips them."
 msgstr "Krypto-Marktkapitalisierungen haben keinen handelbaren Preis, daher lässt Paper-Trading sie aus."
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Invert scale"
+msgstr "Skala umkehren"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Prices grow downward instead of upward."
+msgstr "Die Preise wachsen nach unten statt nach oben."

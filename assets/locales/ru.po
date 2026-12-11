@@ -24715,3 +24715,11 @@ msgid ""
 msgstr ""
 "У графиков CoinMarketCap нет торгуемой цены, поэтому демо-торговля их "
 "пропускает."
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Invert scale"
+msgstr "Инвертировать шкалу"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Prices grow downward instead of upward."
+msgstr "Цены растут вниз, а не вверх."

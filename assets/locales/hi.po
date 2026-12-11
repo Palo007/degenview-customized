@@ -23123,3 +23123,11 @@ msgstr "CoinMarketCap चार्ट की कोई ट्रेड करन
 #: src/trading/paper/backend.rs
 msgid "Crypto market caps have no tradable price, so paper trading skips them."
 msgstr "क्रिप्टो मार्केट कैप की कोई ट्रेड करने योग्य कीमत नहीं होती, इसलिए पेपर ट्रेडिंग उन्हें छोड़ देती है।"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Invert scale"
+msgstr "स्केल उलटें"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Prices grow downward instead of upward."
+msgstr "कीमतें ऊपर की जगह नीचे की ओर बढ़ती हैं।"

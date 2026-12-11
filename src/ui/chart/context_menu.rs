@@ -147,6 +147,7 @@ fn hint_label(hint: Hint) -> String {
     match hint {
         Hint::Paste => shortcut::PASTE.label(),
         Hint::ResetChartView => shortcut::RESET_CHART_VIEW.label(),
+        Hint::InvertScale => shortcut::SCALE_INVERT.label(),
         Hint::GoToDate => shortcut::GO_TO_DATE.label(),
         Hint::CreateAlert => shortcut::CREATE_ALERT.label(),
         Hint::SellAtCursor => shortcut::SELL_AT_CURSOR.label(),

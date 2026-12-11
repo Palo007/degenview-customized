@@ -22804,3 +22804,11 @@ msgstr "CoinMarketCap 图表没有可交易的价格，模拟交易会跳过它�
 #: src/trading/paper/backend.rs
 msgid "Crypto market caps have no tradable price, so paper trading skips them."
 msgstr "加密市值没有可交易的价格，模拟交易会跳过它们。"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Invert scale"
+msgstr "反转刻度"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Prices grow downward instead of upward."
+msgstr "价格向下增长，而不是向上。"

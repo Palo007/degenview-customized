@@ -38,7 +38,7 @@ pub(super) fn appearance_page(
     }
 
     ui.add_space(16.0);
-    let scale = price_axis(ui, c.card, c.scale_mode).map(ChartSettingsAction::SetScaleMode);
+    let scale = price_axis(ui, c.card, c.scale_mode, c.scale_inverted);
     let session = c.session.and_then(|mode| {
         ui.add_space(16.0);
         session_row(ui, mode).map(ChartSettingsAction::SetSession)
@@ -130,7 +130,8 @@ pub(super) fn price_axis(
     ui: &mut Ui,
     card: &mut ChartCard,
     mode: PriceScaleMode,
-) -> Option<PriceScaleMode> {
+    inverted: bool,
+) -> Option<ChartSettingsAction> {
     let appearance = card.appearance();
     let (decimals, small) = (appearance.axis_decimals, appearance.axis_small_prices);
     card::section_title(
@@ -158,7 +159,21 @@ pub(super) fn price_axis(
                 .position(|candidate| *candidate == mode)
                 .unwrap_or_default();
             if let Some(index) = kit::menu_picker_fitted(ui, 150.0, &labels, selected, true) {
-                picked = Some(PriceScaleMode::ALL[index]);
+                picked = Some(ChartSettingsAction::SetScaleMode(
+                    PriceScaleMode::ALL[index],
+                ));
+            }
+        },
+    );
+    card::card(
+        ui,
+        Icon::PriceScale,
+        tr!("Invert scale"),
+        Some(tr!("Prices grow downward instead of upward.")),
+        |ui| {
+            let mut on = inverted;
+            if card::switch(ui, &mut on) {
+                picked = Some(ChartSettingsAction::SetScaleInverted(on));
             }
         },
     );

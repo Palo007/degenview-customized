@@ -8836,6 +8836,11 @@ msgstr ""
 msgid "Inventory"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/appearance.rs
+msgid "Invert scale"
+msgstr ""
+
 #: src/pine_studio/drawer/intro.rs
 msgid "It appears here as a control, grouped as you set."
 msgstr ""
@@ -13611,6 +13616,10 @@ msgid_plural ""
 "leaves them out before then. DegenView tries again later."
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Prices grow downward instead of upward."
+msgstr ""
 
 #: src/ui/portfolio/empty.rs
 msgid "Prices stream in for every asset you hold."

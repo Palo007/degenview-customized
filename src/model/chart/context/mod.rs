@@ -212,6 +212,8 @@ pub struct Facts {
     pub explain_range: bool,
     /// The chart's price-scale mode, which the price-axis menu marks.
     pub scale_mode: PriceScaleMode,
+    /// Whether the price axis is flipped, which the price-axis menu marks.
+    pub scale_inverted: bool,
     /// Whether the chart's last-price tag carries the countdown to the bar's close.
     pub bar_countdown: bool,
     /// Whether the chart has bars that close on a clock (see `countdown::eligible`); the menu
@@ -252,6 +254,7 @@ impl Default for Facts {
             stats_open: false,
             explain_range: false,
             scale_mode: PriceScaleMode::Regular,
+            scale_inverted: false,
             bar_countdown: true,
             bar_countdown_eligible: true,
             templates: Vec::new(),
@@ -272,6 +275,7 @@ impl Default for Facts {
 pub enum Hint {
     Paste,
     ResetChartView,
+    InvertScale,
     GoToDate,
     CreateAlert,
     SellAtCursor,
@@ -308,6 +312,8 @@ pub enum Command {
     OpenSettings,
     ResetPriceScale,
     SetScaleMode(PriceScaleMode),
+    /// Turn the price scale over (prices grow downward), or back.
+    ToggleInvertedScale,
     ToggleBarCountdown,
     /// Show the stock's financials window.
     OpenFinancials,
@@ -1145,6 +1151,11 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
                     .checked(facts.scale_mode == mode)
             })
             .collect(),
+        vec![
+            Item::new(Command::ToggleInvertedScale, tr!("Invert scale"))
+                .hint(Hint::InvertScale)
+                .checked(facts.scale_inverted),
+        ],
         vec![
             Item::new(Command::ToggleBarCountdown, tr!("Countdown to bar close"))
                 .checked(facts.bar_countdown)

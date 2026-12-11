@@ -43,6 +43,7 @@ fn draw_in(
                     indicators,
                     card,
                     scale_mode: PriceScaleMode::Regular,
+                    scale_inverted: false,
                     session: None,
                     store: &store,
                     events_errors: &[],
@@ -137,6 +138,7 @@ fn the_compare_page_lists_every_market_however_many_and_says_what_is_wrong_with_
                     indicators: &mut indicators,
                     card: &mut card,
                     scale_mode: PriceScaleMode::Percent,
+                    scale_inverted: false,
                     session: None,
                     store: &store,
                     events_errors: &[],
@@ -344,6 +346,7 @@ fn appearance_text(source: DataSource) -> String {
                     indicators: &mut indicators,
                     card: &mut card,
                     scale_mode: PriceScaleMode::Regular,
+                    scale_inverted: false,
                     session: None,
                     store: &store,
                     events_errors: &[],
@@ -369,11 +372,11 @@ fn the_price_axis_section_names_the_scale_and_says_what_each_mode_reads() {
         let ctx = egui::Context::default();
         let mut card = ChartCard::default();
         let mut text = String::new();
-        let mut picked = Some(PriceScaleMode::Regular);
+        let mut picked = Some(ChartSettingsAction::SetScaleMode(PriceScaleMode::Regular));
         for _ in 0..2 {
             text.clear();
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                picked = price_axis(ui, &mut card, mode);
+                picked = price_axis(ui, &mut card, mode, false);
             });
             for clipped in &output.shapes {
                 shape_text(&clipped.shape, &mut text);
@@ -382,6 +385,7 @@ fn the_price_axis_section_names_the_scale_and_says_what_each_mode_reads() {
         }
         assert!(text.contains("Scale"), "{mode:?}: {text}");
         assert!(text.contains(scale_hint(mode)), "{mode:?}: {text}");
+        assert!(text.contains("Invert scale"), "{mode:?}: {text}");
         assert_eq!(picked, None, "drawing the section picks nothing");
     }
 }
@@ -457,6 +461,7 @@ fn gallery_of_the_scripts_page() {
                         indicators: &mut indicators,
                         card: &mut card,
                         scale_mode: PriceScaleMode::Regular,
+                        scale_inverted: false,
                         session: None,
                         store: &store,
                         events_errors: &[],
@@ -575,6 +580,7 @@ fn gallery_of_the_compare_page() {
                         indicators: &mut indicators,
                         card: &mut card,
                         scale_mode: mode,
+                        scale_inverted: false,
                         session: None,
                         store: &store,
                         events_errors: &[],
@@ -632,6 +638,7 @@ fn every_page_draws_in_the_pseudo_locale() {
                                 indicators: &mut indicators,
                                 card: &mut card,
                                 scale_mode: PriceScaleMode::Regular,
+                                scale_inverted: false,
                                 store: &store,
                                 events_errors: &[],
                                 session: None,
@@ -689,6 +696,7 @@ fn escape_in_a_number_field_leaves_the_field_before_the_sheet() {
                     indicators: &mut indicators,
                     card: &mut card,
                     scale_mode: PriceScaleMode::Regular,
+                    scale_inverted: false,
                     store: &store,
                     events_errors: &[],
                     session: None,
@@ -773,6 +781,7 @@ fn gallery_of_the_session_row() {
                     indicators: &mut indicators,
                     card: &mut card,
                     scale_mode: PriceScaleMode::Regular,
+                    scale_inverted: false,
                     session: Some(SessionMode::Extended),
                     store: &store,
                     events_errors: &[],

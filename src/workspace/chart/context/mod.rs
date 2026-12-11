@@ -454,6 +454,7 @@ impl ChartWorkspace {
             stats_open: self.context.stats_chart == Some(chart.id),
             explain_range: chart.is_market() && self.copilot.can_run(),
             scale_mode: chart.scale_mode,
+            scale_inverted: chart.chart.price_inverted(),
             bar_countdown: appearance.canvas.bar_countdown,
             status: appearance.canvas,
             bar_countdown_eligible: chart::countdown::eligible(
@@ -786,6 +787,7 @@ impl ChartWorkspace {
             }
             Command::ResetPriceScale => self.charts[index].chart.reset_price_scale(),
             Command::SetScaleMode(mode) => self.set_scale_mode(chart_id, mode),
+            Command::ToggleInvertedScale => self.toggle_price_inverted(chart_id),
             Command::ToggleBarCountdown => {
                 let canvas = &mut self.charts[index].chart.appearance_mut().canvas;
                 canvas.bar_countdown = !canvas.bar_countdown;
