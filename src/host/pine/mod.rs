@@ -1282,7 +1282,7 @@ mod tests {
         // As a script copied from TradingView writes it.
         assert_eq!(
             resolve_symbol("COINBASE:BTCUSD"),
-            Some(VenueSymbol::new(DataSource::Coinbase, "BTC-USD"))
+            Some((DataSource::Coinbase, "BTC-USD".to_owned()))
         );
     }
 
