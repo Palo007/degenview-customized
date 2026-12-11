@@ -49,11 +49,13 @@ Upstream adds grid presets, resizable columns, duplicate/remove chart and a grid
 - A: keep the picker tabs as they are; port only the data, no new tabs or rows.
 - B: take the tabs.
 - Pick: **B**. New data, nothing the fork shows today is removed except funds leaving Stocks. Needs the crypto cap core and the Yahoo chain first.
+- **Owner answer (2026-12-11): B.**
 
 **N8. Invert scale and volume colours** (4200d0d2c, 2bf15ba6f, e28839638, 29cd15be6, 6b46f8bb2). Upstream redoes Alt+I and puts volume colours in the Volume Bars row (58 files). Fork has Alt+I and its own Volume dialog (MA length, up/down colours, defaults; `src/ui/chart/volume_dialog.rs`).
 - A: keep the fork; port only the colour-picker whole-pixel snap and the inverted-scale drawing fixes.
 - B: take upstream UI; the Volume dialog goes.
 - Pick: **A**. Fork-only dialog, nothing proven equal.
+- **Owner answer (2026-12-11): C. Keep the fork Volume dialog and Defaults; take upstream's Alt+I extras, the volume colour rows, colour-picker snap and the UI helpers (card_below, color_sub_row) on top. Loss report: [n8-volume-parity.md](../origin-sync-rc50/n8-volume-parity.md).**
 
 **N9. Date and time formats** (1a1f599dd f96fa9f35 871f4f889 ba89e2117 c04383502 d95ef35d0). 18 TradingView date formats, weekday switch, one app-wide date/clock setting (Hindi AM/PM). Crosshair, time tags and axis follow the choice. The time axis itself is already upstream (Q1 B).
 - A: skip.

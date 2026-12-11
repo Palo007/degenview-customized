@@ -279,12 +279,12 @@ mod tests {
 
     #[test]
     fn only_alpaca_sip_bars_may_be_late() {
-        assert!(DataSource::Alpaca.bars_are_real_time(Timeframe::HOUR_1));
-        assert!(!DataSource::Alpaca.bars_are_real_time(Timeframe::DAY_1));
-        assert!(DataSource::Binance.bars_are_real_time(Timeframe::DAY_1));
-        assert!(!DataSource::Tiingo.bars_are_real_time(Timeframe::HOUR_1));
+        assert!(DataSource::Alpaca.bars_are_real_time("AAPL", Timeframe::HOUR_1));
+        assert!(!DataSource::Alpaca.bars_are_real_time("AAPL", Timeframe::DAY_1));
+        assert!(DataSource::Binance.bars_are_real_time("AAPL", Timeframe::DAY_1));
+        assert!(!DataSource::Tiingo.bars_are_real_time("AAPL", Timeframe::HOUR_1));
         // A cap's windows are kept too.
-        assert!(!DataSource::CryptoCap.bars_are_real_time(Timeframe::HOUR_1));
+        assert!(!DataSource::CryptoCap.bars_are_real_time("AAPL", Timeframe::HOUR_1));
     }
 
     /// At 06:00 New York `^VIX` is being calculated and a stock is not; its candles settle twenty

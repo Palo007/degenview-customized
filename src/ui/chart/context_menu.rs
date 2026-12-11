@@ -858,6 +858,7 @@ mod tests {
         let context = ChartContext {
             chart_id: 1,
             symbol: "BTCUSDT".to_owned(),
+            title: "BTCUSDT".to_owned(),
             source: degenview_market_core::DataSource::Binance,
             time_ms: None,
             price: None,
@@ -910,6 +911,7 @@ mod tests {
         let context = ChartContext {
             chart_id: 1,
             symbol: "BTCUSDT".to_owned(),
+            title: "BTCUSDT".to_owned(),
             source: degenview_market_core::DataSource::Binance,
             time_ms: Some(1_700_000_000_000),
             price: Some(118_151.0),

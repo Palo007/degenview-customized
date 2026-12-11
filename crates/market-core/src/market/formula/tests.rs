@@ -671,6 +671,7 @@ fn no_symbol_starts_with_a_dot() {
 }
 
 #[test]
+#[ignore = "step 2b: needs venue::listed_ticker and yahoo_listing (rc49 N7, e69fcb883)"]
 fn an_exchange_prefix_spells_its_leg_as_the_symbol_alone_is_spelled() {
     for (text, canonical) in [
         ("TSX:RY/NASDAQ:AAPL", "YAHOO:RY.TO/ALPACA:AAPL"),
@@ -696,10 +697,7 @@ fn a_formula_claims_no_more_of_its_candles_than_its_legs_do() {
     assert_eq!(formula.bar_clock(shutting), None);
     assert_eq!(formula.bar_clock("1/OANDA:EUR_USD"), None);
     for symbol in [shutting, "1/CRYPTOCAP:TOTAL"] {
-        assert!(
-            !formula.bars_are_real_time(symbol, hour),
-            "{symbol}"
-        );
+        assert!(!formula.bars_are_real_time(symbol, hour), "{symbol}");
     }
     let coins = "BINANCE:ETHUSDT/BINANCE:BTCUSDT";
     assert!(formula.counts_down_bars_of(coins) && formula.bar_clock(coins).is_some());

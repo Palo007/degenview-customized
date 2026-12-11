@@ -40,7 +40,16 @@ pub fn detect(text: &str, us_stocks: DataSource) -> Option<Result<Formula, Formu
 /// `BTC/USDT`, `kraken:btc/usd`, `SOL/BNB`, `eth-usd`, `BTC/USDT.P`: one pair or its perpetual
 /// written with a separator, which every venue reads as one market.
 fn is_pair_spelling(text: &str) -> bool {
-    let name = text.split_once(':').map_or(text, |(_, name)| name).trim();
+    // A pair after a venue is one market only where the venue starts the text: what stands before
+    // it is arithmetic.
+    let name = match text.split_once(':') {
+        Some((venue, _)) if !venue.chars().all(|c| c.is_alphanumeric() || c == '_') => {
+            return false;
+        }
+        Some((_, name)) => name,
+        None => text,
+    }
+    .trim();
     let Some((base, quote)) = name.split_once(['/', '-']) else {
         return false;
     };
@@ -63,14 +72,6 @@ fn is_pair_spelling(text: &str) -> bool {
 /// An asset's own name (`SOL`, `XAG`, `JITOSOL`): a word that is no number, index or share, and
 /// not already a pair, priced in money (`BTCUSDT`, `EURUSD`) or in a coin (`SOLBTC`).
 fn is_asset(word: &str) -> bool {
-    let upper = word.to_uppercase();
-    let priced = || {
-        (2..upper.len()).any(|at| {
-            upper
-                .get(at..)
-                .is_some_and(|quote| quote.len() >= 3 && is_quote(quote))
-        })
-    };
     number(word).is_none()
         && crypto_cap::find(word).is_none()
         && well_known::company(word).is_none()
@@ -112,7 +113,9 @@ fn continuation(source: DataSource, symbol: &str, rest: &str) -> usize {
         // A coin's id is hyphenated any number of times.
         DataSource::CoinGecko => separator == '-',
         // A pool may be written `chain/address`.
-        DataSource::DexScreener => separator == '/' && !symbol.contains('/'),
+        DataSource::DexScreener | DataSource::Hyperliquid => {
+            separator == '/' && !symbol.contains('/')
+        }
         // These write a hyphen inside a symbol before a share class or a warrant (`BRK-B`,
         // `NOVO-B.CO`), a currency (`BTC-USD`) or more of a name (`BAJAJ-AUTO.NS`). What is a
         // market of its own (`-MSFT`, `-100`, `-GC=F`) is the next operand.
@@ -124,6 +127,12 @@ fn continuation(source: DataSource, symbol: &str, rest: &str) -> usize {
                 && (is_class
                     || is_quote(&part.to_ascii_uppercase())
                     || (!part.contains('=') && is_asset(part)))
+        }
+        // OKX writes a perpetual `BTC-USDT-SWAP`.
+        DataSource::Okx if symbol.contains('-') => {
+            separator == '-'
+                && !symbol.to_ascii_uppercase().ends_with("-SWAP")
+                && part.eq_ignore_ascii_case("SWAP")
         }
         _ => {
             !symbol.contains(separator)
@@ -269,6 +278,10 @@ impl<'a> Reader<'a> {
             return Err(self.syntax());
         }
         let word = self.rest()[..length].to_owned();
+        // Filed as Yahoo Finance's `-X`, a symbol that starts with a dot could not be read back.
+        if word.starts_with('.') {
+            return Err(self.syntax());
+        }
         self.at += length;
         if let Some(number) = number(&word) {
             return Ok(Node::Number(number));
@@ -304,7 +317,7 @@ impl<'a> Reader<'a> {
         }
         let caret = usize::from(self.rest().starts_with('^'));
         let mut length = caret + word_len(&self.rest()[caret..]);
-        if length == caret {
+        if length == caret || self.rest().starts_with('.') {
             return Err(self.syntax());
         }
         // A builder dex's market names its dex: `xyz:SP500`.

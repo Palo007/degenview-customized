@@ -436,7 +436,8 @@ impl DataSource {
     /// weekends and between sessions, outside an exchange's day.
     fn closing_rank(self, symbol: &str) -> u8 {
         let grid = self.market_grid(symbol);
-        if grid.is_us_session() || grid == Grid::WeekdayUtc {
+        // TODO step 2b: origin also ranks Grid::WeekdayUtc (European listings, yahoo_listing) here.
+        if grid.is_us_session() {
             3
         } else if self.contract(symbol).is_some() {
             2
@@ -546,7 +547,8 @@ impl DataSource {
     /// calculated in the session.
     pub fn has_extended_hours(self, symbol: &str) -> bool {
         // A formula keeps a leg's hours, and has no price of its own outside them.
-        self != Self::Formula && self.grid() == Grid::UsEquities
+        self != Self::Formula
+            && self.grid() == Grid::UsEquities
             && self.index(symbol).is_none()
             && self.contract(symbol).is_none()
             && !self.is_other_market(symbol)
