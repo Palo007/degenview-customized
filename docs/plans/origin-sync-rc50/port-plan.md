@@ -22,3 +22,5 @@ Base: port/rc49-sync (or main once it is merged). One branch per step: port/rc50
 - If N20 is B (skip formula), steps 9 to 11 drop; the script pair row (67ed9c10a 39e34bacc) needs a small rewrite without formula/parse.rs.
 - Step 8 DoH changes net/ws.rs and the host settings struct: run the sync tests (src/sync/tests/apply.rs).
 - Locales: regenerate messages.pot after each step; hi.po first.
+
+| N8 C (PARTIAL 2026-12-11 on port/rc50-sync) | n/a | Part 1 DONE 38bb5e0b1 (card_below, color_sub_row, picker snap; from e28839638 29cd15be6 6b46f8bb2). Part 2 PARTIAL 28854d67a (Pine marker side, columns, scale_inverted alias; from 4200d0d2c). LEFT: Appearance switch, price-axis context-menu row, invert_scale_tests, part 3 volume colour rows (remove allow(dead_code) on color_sub_row), 4c6e75513 533e314a3 (still not ticked), step 7 session docs/name_beside | Fork Volume dialog stays | clippy + lib tests green for parts 1 and 2 |
