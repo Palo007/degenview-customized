@@ -181,6 +181,13 @@ impl PreviewState {
         self.properties_dirty_at = Some(Instant::now());
     }
 
+    /// Sets the Bars Property to `bars`, as the bar's history menu picks it. The other Properties,
+    /// the From date among them, stay as they are.
+    pub(in crate::pine_studio) fn set_bars(&mut self, bars: usize) {
+        let values = crate::pine_studio::properties::with_bars(&self.property_values, bars);
+        self.set_property_values(values);
+    }
+
     /// The Properties overrides now in force, as the backtest tool's defaults.
     pub(in crate::pine_studio) fn strategy_properties(
         &self,

@@ -22807,3 +22807,18 @@ msgstr "Desde qué punto se mide la variación de un mercado cripto o forex. Tra
 msgctxt "replay button"
 msgid "Start"
 msgstr "Iniciar"
+
+msgid "How much history the script runs over"
+msgstr "Cuánto historial recorre el script"
+
+msgid "5,000 bars"
+msgstr "5000 barras"
+
+msgid "20,000 bars"
+msgstr "20.000 barras"
+
+msgid "99,000 bars"
+msgstr "99.000 barras"
+
+msgid "500 bars"
+msgstr "500 barras"

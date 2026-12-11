@@ -24510,3 +24510,18 @@ msgstr "От чего отсчитывается изменение крипто
 msgctxt "replay button"
 msgid "Start"
 msgstr "Старт"
+
+msgid "How much history the script runs over"
+msgstr "Сколько истории обрабатывает скрипт"
+
+msgid "5,000 bars"
+msgstr "5 000 баров"
+
+msgid "20,000 bars"
+msgstr "20 000 баров"
+
+msgid "99,000 bars"
+msgstr "99 000 баров"
+
+msgid "500 bars"
+msgstr "500 баров"

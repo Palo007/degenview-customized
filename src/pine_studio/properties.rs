@@ -25,7 +25,10 @@ pub const BARS: &str = "bars";
 pub const DEFAULT_BARS: usize = 500;
 /// Bars before a `From` date that the indicators warm up on.
 pub const WARM_UP_BARS: usize = 300;
-pub use degenview_market_core::market::history::STRATEGY_BARS_MAX as MAX_BARS;
+/// The most bars the preview loads: a chart's full series, origin's longest history range.
+pub const MAX_BARS: usize = degenview_market_core::market::history::FULL_CANDLES;
+/// The Bars counts the Pine Studio bar offers (origin's history ranges). Properties takes any other.
+pub const BAR_CHOICES: [usize; 4] = [DEFAULT_BARS, 5_000, 20_000, MAX_BARS];
 /// `YYYY-MM-DD`, UTC; an empty text is no limit.
 pub const FROM: &str = "from";
 /// `YYYY-MM-DD`, UTC, exclusive.
@@ -119,6 +122,17 @@ impl History {
             None => self.bars,
         }
     }
+}
+
+/// `values` with Bars set to `bars`; the default is no override, so it is removed. From is kept.
+pub fn with_bars(values: &InputValues, bars: usize) -> InputValues {
+    let mut v = values.clone();
+    if bars == DEFAULT_BARS {
+        v.remove(BARS);
+    } else {
+        v.insert(BARS.into(), InputValue::Int(bars.min(MAX_BARS) as i64));
+    }
+    v
 }
 
 /// The saved values for some overrides: the inverse of [`to_properties`].
@@ -221,6 +235,19 @@ mod tests {
             MAX_BARS
         );
         assert_eq!(History::of(&v).wanted(from - day, day), DEFAULT_BARS);
+    }
+
+    #[test]
+    fn a_bar_choice_sets_bars_keeps_the_from_date_and_the_default_is_no_override() {
+        let mut v = InputValues::new();
+        v.insert(FROM.into(), InputValue::String("2024-01-01".into()));
+        let longer = with_bars(&v, 20_000);
+        assert_eq!(History::of(&longer).bars, 20_000);
+        assert_eq!(longer.get(FROM), v.get(FROM), "From keeps working");
+        let back = with_bars(&longer, DEFAULT_BARS);
+        assert_eq!(back, v, "the default is no override");
+        assert_eq!(History::of(&with_bars(&v, MAX_BARS)).bars, 99_000);
+        assert_eq!(BAR_CHOICES, [500, 5_000, 20_000, 99_000]);
     }
 
     #[test]

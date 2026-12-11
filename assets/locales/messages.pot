@@ -24402,3 +24402,18 @@ msgstr ""
 msgctxt "window button"
 msgid "Minimize"
 msgstr ""
+
+msgid "How much history the script runs over"
+msgstr ""
+
+msgid "5,000 bars"
+msgstr ""
+
+msgid "20,000 bars"
+msgstr ""
+
+msgid "99,000 bars"
+msgstr ""
+
+msgid "500 bars"
+msgstr ""

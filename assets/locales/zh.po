@@ -22602,3 +22602,18 @@ msgstr "加密货币或外汇市场的涨跌幅从何时起算。TradingView 从
 msgctxt "replay button"
 msgid "Start"
 msgstr "开始"
+
+msgid "How much history the script runs over"
+msgstr "脚本运行所覆盖的历史长度"
+
+msgid "5,000 bars"
+msgstr "5,000 根K线"
+
+msgid "20,000 bars"
+msgstr "20,000 根K线"
+
+msgid "99,000 bars"
+msgstr "99,000 根K线"
+
+msgid "500 bars"
+msgstr "500 根K线"

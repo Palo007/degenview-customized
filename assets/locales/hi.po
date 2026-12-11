@@ -22920,3 +22920,18 @@ msgstr "क्षेत्र"
 msgctxt "window button"
 msgid "Minimize"
 msgstr "मिनिमाइज़ करें"
+
+msgid "How much history the script runs over"
+msgstr "स्क्रिप्ट कितने इतिहास पर चलती है"
+
+msgid "5,000 bars"
+msgstr "5,000 बार"
+
+msgid "20,000 bars"
+msgstr "20,000 बार"
+
+msgid "99,000 bars"
+msgstr "99,000 बार"
+
+msgid "500 bars"
+msgstr "500 बार"

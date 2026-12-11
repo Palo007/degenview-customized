@@ -231,6 +231,8 @@ pub(super) struct Summary {
     pub price: Option<String>,
     pub timeframe: Timeframe,
     pub listing: Listing,
+    /// The history the Properties ask for: the bar's history button names it.
+    pub history: crate::pine_studio::properties::History,
 }
 
 impl PreviewState {
@@ -253,6 +255,7 @@ impl PreviewState {
             }),
             timeframe: self.timeframe,
             listing: InstrumentId::new(self.market.source, self.market.ticker.as_str()).listing(),
+            history: self.history(),
         }
     }
 }

@@ -405,7 +405,10 @@ mod tip_tests {
         assert!(tip.contains("Stopped on bar 100 of 3000"), "{tip}");
         assert!(tip.contains("Set its Bars property to 3000"), "{tip}");
         let tip = failed_bar_tip(&failed(99, 30_000), utc);
-        assert!(tip.contains("Set its From date to Sep 13, 2020"), "{tip}");
+        assert!(tip.contains("Set its Bars property to 30000"), "{tip}");
+        // Past the Bars maximum (99,000) only a From date reaches back far enough.
+        let tip = failed_bar_tip(&failed(99, 300_000), utc);
+        assert!(tip.contains("Set its From date to"), "{tip}");
         let tip = failed_bar_tip(
             &FailedBar {
                 open_time_ms: None,

@@ -1,24 +1,28 @@
 //! The Pine Studio's bar, on the shared flat bar (`ui::kit::bar`) so it is as tall and looks like
-//! the chart's toolbar. Left to right: the market and timeframe (with the favorite timeframes)
-//! the script is tried on (the preview chart's own controls, which used to sit over it) and the
+//! the chart's toolbar. Left to right: the market, timeframe (with the favorite timeframes) and
+//! history (the Bars Property, with origin's ranges as choices) the script is tried on (the preview chart's own controls, which used to sit over it) and the
 //! script button, which opens the script picker. Its right end is empty: the panels and the
 //! preview chart's place are on the editor's rail (`rail`).
 
 use super::PineStudio;
 use super::library;
 use super::preview;
-use crate::i18n::tr;
+use super::properties::{BAR_CHOICES, History};
+use crate::i18n::{tr, tr_n};
 use crate::ui::icons::Icon;
-use crate::ui::kit::BOLD;
 use crate::ui::kit::bar::{self, Button, Item};
+use crate::ui::kit::time_text::date_text;
 use crate::ui::kit::timeframe_picker::{self, TimeframePick};
+use crate::ui::kit::{self, BOLD};
 use crate::ui::shortcut;
 use degenview_market_core::Timeframe;
-use eframe::egui::Ui;
+use eframe::egui::{RectAlign, Response, Ui};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BarAction {
     Timeframe(TimeframePick),
+    /// A Bars count picked in the history menu.
+    Bars(usize),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,6 +30,7 @@ enum BarMenu {
     Market,
     Scripts,
     Timeframe,
+    History,
 }
 
 type BarItem = Item<BarAction, BarMenu>;
@@ -45,7 +50,7 @@ struct BarState {
 }
 
 fn items(state: &BarState) -> (Vec<BarItem>, Vec<BarItem>) {
-    // The market and timeframe act on the preview chart: there has to be one on screen.
+    // The market, timeframe and history act on the preview chart: there has to be one on screen.
     let script_open = state.script_name.is_some();
     let preview_shown = script_open && state.chart_visible;
 
@@ -71,6 +76,14 @@ fn items(state: &BarState) -> (Vec<BarItem>, Vec<BarItem>) {
             .map(|button| Item::Button(button.enabled(preview_shown))),
     );
     left.push(Item::Separator);
+    let history = BarButton::new("range", tr!("How much history the script runs over"))
+        .icon(Icon::Clock)
+        .label(history_label(state.market.history))
+        .enabled(preview_shown)
+        .chevron()
+        .with_menu(BarMenu::History);
+    left.push(Item::Button(history));
+    left.push(Item::Separator);
     let mut scripts = BarButton::new(
         "scripts",
         shortcut::OPEN_SCRIPT_PICKER.hint(tr!("Open a script")),
@@ -83,6 +96,42 @@ fn items(state: &BarState) -> (Vec<BarItem>, Vec<BarItem>) {
     scripts.keep_label = true;
     left.push(Item::Button(scripts));
     (left, Vec::new())
+}
+
+/// A Bars count as the history menu names it: origin's ranges by their own text.
+fn bars_label(bars: usize) -> String {
+    match bars {
+        500 => tr!("500 bars").to_owned(),
+        5_000 => tr!("5,000 bars").to_owned(),
+        20_000 => tr!("20,000 bars").to_owned(),
+        99_000 => tr!("99,000 bars").to_owned(),
+        _ => tr_n!(bars, "{count} bar", "{count} bars"),
+    }
+}
+
+/// The history button's label: the From date when one is set (it wins over Bars), else Bars.
+fn history_label(history: History) -> String {
+    match history.from {
+        Some(from) => format!("{} {}", tr!("From"), date_text(from)),
+        None => bars_label(history.bars),
+    }
+}
+
+/// The pull-down of the Bars choices; the one picked this frame. None is marked while a From date
+/// sets the history.
+fn history_menu(ui: &Ui, response: &Response, current: History) -> Option<usize> {
+    let labels = BAR_CHOICES.map(bars_label);
+    let mut picked = None;
+    kit::fitted_menu(ui, response, RectAlign::BOTTOM_START, &labels, |ui| {
+        for (bars, label) in BAR_CHOICES.into_iter().zip(&labels) {
+            let marked = current.from.is_none() && current.bars == bars;
+            if kit::menu_item_marked(ui, Icon::Check, label, marked) {
+                picked = Some(bars);
+                ui.close();
+            }
+        }
+    });
+    picked
 }
 
 impl PineStudio {
@@ -131,10 +180,16 @@ impl PineStudio {
                         actions.push(BarAction::Timeframe(pick));
                     }
                 }
+                BarMenu::History => {
+                    if let Some(bars) = history_menu(ui, response, state.market.history) {
+                        actions.push(BarAction::Bars(bars));
+                    }
+                }
             },
         );
         for action in actions {
             match action {
+                BarAction::Bars(bars) => self.preview.set_bars(bars),
                 BarAction::Timeframe(TimeframePick::Chart(timeframe)) => {
                     self.preview.select_timeframe(timeframe);
                 }
@@ -186,6 +241,10 @@ mod tests {
                 price: Some("64,210.50  +1.20%".to_owned()),
                 timeframe: Timeframe::DAY_1,
                 listing: DataSource::Binance.into(),
+                history: History {
+                    bars: crate::pine_studio::properties::DEFAULT_BARS,
+                    from: None,
+                },
             },
             pinned: Vec::new(),
             favorites: Vec::new(),
@@ -210,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn the_market_and_timeframe_act_only_on_a_preview_chart_that_is_shown() {
+    fn the_market_timeframe_and_history_act_only_on_a_preview_chart_that_is_shown() {
         for (open, visible, enabled) in [
             (true, true, true),
             (true, false, false),
@@ -219,9 +278,14 @@ mod tests {
             let (left, _) = items(&state(open, visible));
             let preview_controls: Vec<_> = buttons(&left)
                 .into_iter()
-                .filter(|button| matches!(button.menu, Some(BarMenu::Market | BarMenu::Timeframe)))
+                .filter(|button| {
+                    matches!(
+                        button.menu,
+                        Some(BarMenu::Market | BarMenu::Timeframe | BarMenu::History)
+                    )
+                })
                 .collect();
-            assert_eq!(preview_controls.len(), 2, "the market and the timeframe");
+            assert_eq!(preview_controls.len(), 3, "market, timeframe and history");
             for button in preview_controls {
                 assert_eq!(button.enabled, enabled, "{:?}", button.label);
             }
@@ -293,6 +357,87 @@ mod tests {
                 )))
             );
         }
+    }
+
+    fn history_button(left: &[BarItem]) -> &BarButton {
+        buttons(left)
+            .into_iter()
+            .find(|b| b.menu == Some(BarMenu::History))
+            .expect("a history button")
+    }
+
+    #[test]
+    fn the_history_button_names_the_bars_or_the_from_date_that_wins_over_them() {
+        let mut bar_state = state(true, true);
+        assert_eq!(
+            history_button(&items(&bar_state).0).label.as_deref(),
+            Some("500 bars")
+        );
+        bar_state.market.history.bars = 20_000;
+        assert_eq!(
+            history_button(&items(&bar_state).0).label.as_deref(),
+            Some("20,000 bars")
+        );
+        bar_state.market.history.bars = 1_234;
+        assert_eq!(
+            history_button(&items(&bar_state).0).label.as_deref(),
+            Some("1234 bars"),
+            "a count set in Properties"
+        );
+        bar_state.market.history.from = crate::pine_studio::ai::backtest::parse_date("2024-01-02");
+        let label = history_button(&items(&bar_state).0).label.clone();
+        assert!(label.as_deref().is_some_and(|l| l.starts_with("From ")), "{label:?}");
+    }
+
+    /// Opens the history button's menu with the pointer and picks its second row.
+    #[test]
+    fn the_history_menu_opens_under_its_button_and_picks_a_bars_count() {
+        use crate::ui::render_tests::Screen;
+        let mut screen = Screen::new(vec2(960.0, 160.0));
+        let bar_state = state(true, true);
+        let (left, right) = items(&bar_state);
+        let mut anchor = Rect::NOTHING;
+        let mut picked = None;
+        let mut frame = |screen: &mut Screen, anchor: &mut Rect, events| {
+            screen.run(events, |ui| {
+                let strip = Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, HEIGHT));
+                let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(strip));
+                bar::show(&mut ui, &left, &right, |ui, menu, response, _| {
+                    if menu == BarMenu::History {
+                        *anchor = response.rect;
+                        picked = history_menu(ui, response, bar_state.market.history).or(picked);
+                    }
+                });
+            })
+        };
+        let click = |at| {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            [
+                vec![egui::Event::PointerMoved(at)],
+                vec![button(true)],
+                vec![button(false)],
+            ]
+        };
+
+        frame(&mut screen, &mut anchor, Vec::new());
+        for events in click(anchor.center()) {
+            frame(&mut screen, &mut anchor, events);
+        }
+        frame(&mut screen, &mut anchor, Vec::new());
+        frame(&mut screen, &mut anchor, Vec::new());
+        assert!(egui::Popup::is_any_open(&screen.ctx));
+
+        // The menu's gap and margin, then half of its second row.
+        let second = pos2(anchor.left() + 40.0, anchor.bottom() + 4.0 + 5.0 + 36.0);
+        for events in click(second) {
+            frame(&mut screen, &mut anchor, events);
+        }
+        assert_eq!(picked, Some(5_000));
     }
 
     #[test]

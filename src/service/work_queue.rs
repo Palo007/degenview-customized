@@ -321,6 +321,10 @@ pub static UPDATES: WorkQueue = WorkQueue::new(1);
 /// borrow a general worker.
 pub static SNAPSHOTS: WorkQueue = WorkQueue::new(2);
 
+/// Pine scripts run on workers of their own: a run over a long history may take as long as its
+/// deadline allows, and must not hold up the candles of other charts.
+pub static SCRIPTS: WorkQueue = WorkQueue::new(4);
+
 /// The Screenshot Studio's preview pictures are rasterized on a worker of their own: a picture takes
 /// a moment of CPU and must be redrawn as the user drags, so it never waits behind a save panel, a
 /// Keychain prompt or an upload holding both of [`SNAPSHOTS`]. (Tests that gate a snapshot job to
