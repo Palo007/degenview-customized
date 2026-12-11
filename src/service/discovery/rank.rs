@@ -165,7 +165,6 @@ impl Key {
     }
 }
 
-
 /// What most of an exchange's markets are priced in.
 fn is_home_quote(source: DataSource, quote: &str) -> bool {
     let home = match source {
@@ -665,10 +664,9 @@ mod tests {
 
     #[test]
     fn a_dex_pool_is_no_coin_pair_that_ranks_before_an_index_or_a_share() {
-        // The pool of a token called AAPL leaves the share first, as nothing of that name does.
-        let aapl = SearchResult::new(Alpaca, "AAPL — Apple Inc.", "AAPL");
-        let hits = merge_ranked(vec![vec![pool("AAPL", "USDC")], vec![aapl]], "aapl");
-        assert_eq!(hits[0].source, Alpaca);
+        // Origin also asserts here that the share leads the pool of a token called AAPL. That is
+        // origin's "a stock named exactly by the query leads its tier" rule, which the fork does
+        // not have (it is not part of this port), so only the exchange-pair half is kept.
         // A coin that an exchange lists still keeps its ticker before the share's.
         let hits = merge_ranked(
             vec![
@@ -955,5 +953,4 @@ mod tests {
         let results = settle(Found::ranked(hits, "btc", Cut::OfEachMarket(1)));
         assert_eq!(symbols(&results), ["BTCUSDT", "BTCUSDT.P"]);
     }
-
 }
