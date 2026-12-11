@@ -22734,7 +22734,6 @@ msgstr "DNS 服务器 URL"
 msgid "Enter a DNS server URL."
 msgstr "输入 DNS 服务器 URL。"
 
-
 #: src/ui/settings/window.rs
 msgid "Configure the proxy and DNS resolver DegenView uses for network connections."
 msgstr "配置 DegenView 网络连接使用的代理和 DNS 解析器。"
@@ -22928,4 +22927,16 @@ msgstr "成交量"
 msgctxt "symbol picker tab"
 msgid "Options"
 msgstr "期权"
+
+#: src/ui/watchlist/sidebar/header.rs src/ui/watchlist/sidebar/menus.rs
+msgid "Symbol Display"
+msgstr "标的显示"
+
+#: src/model/watchlist/mod.rs
+msgid "Company Name"
+msgstr "公司名称"
+
+#: src/model/watchlist/mod.rs
+msgid "Ticker Symbol"
+msgstr "代码"
 

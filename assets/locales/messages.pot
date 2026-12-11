@@ -4008,6 +4008,10 @@ msgstr ""
 msgid "Compact stats"
 msgstr ""
 
+#: src/model/watchlist/mod.rs
+msgid "Company Name"
+msgstr ""
+
 #: src/ui/fundamentals/summary/mod.rs
 msgid ""
 "Company filings come from the SEC, which asks for your email address first."
@@ -17309,6 +17313,11 @@ msgstr ""
 msgid "Symbol"
 msgstr ""
 
+#: src/ui/watchlist/sidebar/header.rs
+#: src/ui/watchlist/sidebar/menus.rs
+msgid "Symbol Display"
+msgstr ""
+
 #: src/model/tab/title.rs
 msgid "Symbol only"
 msgstr ""
@@ -19320,6 +19329,10 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid "Tick View, and Trade only if you want to place orders from DegenView."
+msgstr ""
+
+#: src/model/watchlist/mod.rs
+msgid "Ticker Symbol"
 msgstr ""
 
 #: src/ui/portfolio/asset_picker.rs
@@ -24627,6 +24640,11 @@ msgstr ""
 #: src/ui/replay/bar.rs
 msgctxt "replay button"
 msgid "Start"
+msgstr ""
+
+#: src/ui/pine/settings_popover.rs
+msgctxt "script inputs"
+msgid "Compact"
 msgstr ""
 
 #: src/pine_studio/ai/review_view.rs

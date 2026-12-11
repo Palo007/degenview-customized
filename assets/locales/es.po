@@ -22939,7 +22939,6 @@ msgstr "URL del servidor DNS"
 msgid "Enter a DNS server URL."
 msgstr "Introduce una URL de servidor DNS."
 
-
 #: src/ui/settings/window.rs
 msgid "Configure the proxy and DNS resolver DegenView uses for network connections."
 msgstr "Configura el proxy y el resolvedor DNS que DegenView usa para las conexiones de red."
@@ -23135,4 +23134,16 @@ msgstr "Volumen"
 msgctxt "symbol picker tab"
 msgid "Options"
 msgstr "Opciones"
+
+#: src/ui/watchlist/sidebar/header.rs src/ui/watchlist/sidebar/menus.rs
+msgid "Symbol Display"
+msgstr "Visualización de símbolos"
+
+#: src/model/watchlist/mod.rs
+msgid "Company Name"
+msgstr "Nombre de empresa"
+
+#: src/model/watchlist/mod.rs
+msgid "Ticker Symbol"
+msgstr "Símbolo ticker"
 
