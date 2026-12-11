@@ -3852,6 +3852,11 @@ msgstr ""
 msgid "Code block: lines {first}–{last}"
 msgstr ""
 
+#: src/trading/paper/backend.rs
+msgid ""
+"CoinMarketCap charts have no tradable price, so paper trading skips them."
+msgstr ""
+
 #: src/model/labels.rs
 msgid "CoinMarketCap website data (unofficial)"
 msgstr ""
@@ -4974,6 +4979,10 @@ msgid ""
 "CoinMarketCap’s data. Recent values agree closely and older ones can differ "
 "by a few percent, so levels, and drawings placed on them, can land a little "
 "differently."
+msgstr ""
+
+#: src/trading/paper/backend.rs
+msgid "Crypto market caps have no tradable price, so paper trading skips them."
 msgstr ""
 
 #: src/ui/chart/symbol_picker/dashboards.rs

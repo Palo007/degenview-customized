@@ -24704,3 +24704,14 @@ msgstr "Процентному оповещению нужна цена боль
 #: src/trading/paper/backend.rs
 msgid "Formulas have no tradable price, so paper trading skips them."
 msgstr "У формул нет торгуемой цены, поэтому демо-торговля их пропускает."
+
+#: src/trading/paper/backend.rs
+msgid "Crypto market caps have no tradable price, so paper trading skips them."
+msgstr "У капитализации крипторынка нет торгуемой цены, поэтому демо-торговля её пропускает."
+
+#: src/trading/paper/backend.rs
+msgid ""
+"CoinMarketCap charts have no tradable price, so paper trading skips them."
+msgstr ""
+"У графиков CoinMarketCap нет торгуемой цены, поэтому демо-торговля их "
+"пропускает."

@@ -533,13 +533,10 @@ impl DataSource {
         !self.is_line_chart()
     }
 
-    /// Whether paper trading can fill orders on a chart of this source: not a CoinMarketCap
-    /// index (no tradable price) and not a futures perpetual (no margin or funding model).
+    /// Whether paper trading can fill orders on a chart of this source: not a market with no tradable
+    /// price (a CoinMarketCap index, a crypto market cap, a formula) and not a futures perpetual (no margin or funding model).
     pub fn supports_paper_trading(self) -> bool {
-        !matches!(
-            self,
-            Self::CoinMarketCap | Self::CryptoCap | Self::BinanceUsdm
-        )
+        self.has_tradable_price() && !matches!(self, Self::BinanceUsdm)
     }
 
     /// The market's name as its exchange writes it: `BTCUSDT` on Binance, `BTC-USD` on Coinbase,

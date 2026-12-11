@@ -23115,3 +23115,11 @@ msgstr "प्रतिशत अलर्ट के लिए कीमत श�
 #: src/trading/paper/backend.rs
 msgid "Formulas have no tradable price, so paper trading skips them."
 msgstr "फ़ॉर्मूलों की कोई ट्रेड करने योग्य कीमत नहीं होती, इसलिए पेपर ट्रेडिंग उन्हें छोड़ देती है।"
+
+#: src/trading/paper/backend.rs
+msgid "CoinMarketCap charts have no tradable price, so paper trading skips them."
+msgstr "CoinMarketCap चार्ट की कोई ट्रेड करने योग्य कीमत नहीं होती, इसलिए पेपर ट्रेडिंग उन्हें छोड़ देती है।"
+
+#: src/trading/paper/backend.rs
+msgid "Crypto market caps have no tradable price, so paper trading skips them."
+msgstr "क्रिप्टो मार्केट कैप की कोई ट्रेड करने योग्य कीमत नहीं होती, इसलिए पेपर ट्रेडिंग उन्हें छोड़ देती है।"

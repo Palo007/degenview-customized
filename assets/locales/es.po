@@ -23003,3 +23003,11 @@ msgstr "Una alerta porcentual necesita un precio mayor que cero."
 #: src/trading/paper/backend.rs
 msgid "Formulas have no tradable price, so paper trading skips them."
 msgstr "Las fórmulas no tienen un precio operable, así que el trading simulado las omite."
+
+#: src/trading/paper/backend.rs
+msgid "CoinMarketCap charts have no tradable price, so paper trading skips them."
+msgstr "Los gráficos de CoinMarketCap no tienen un precio operable, así que el trading simulado los omite."
+
+#: src/trading/paper/backend.rs
+msgid "Crypto market caps have no tradable price, so paper trading skips them."
+msgstr "Las capitalizaciones del mercado cripto no tienen un precio operable, así que el trading simulado las omite."

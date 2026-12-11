@@ -23066,3 +23066,11 @@ msgstr "Ein Prozentalarm braucht einen Kurs über null."
 #: src/trading/paper/backend.rs
 msgid "Formulas have no tradable price, so paper trading skips them."
 msgstr "Formeln haben keinen handelbaren Preis, daher lässt Paper-Trading sie aus."
+
+#: src/trading/paper/backend.rs
+msgid "CoinMarketCap charts have no tradable price, so paper trading skips them."
+msgstr "CoinMarketCap-Charts haben keinen handelbaren Preis, daher lässt Paper-Trading sie aus."
+
+#: src/trading/paper/backend.rs
+msgid "Crypto market caps have no tradable price, so paper trading skips them."
+msgstr "Krypto-Marktkapitalisierungen haben keinen handelbaren Preis, daher lässt Paper-Trading sie aus."
