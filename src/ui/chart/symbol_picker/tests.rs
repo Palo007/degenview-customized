@@ -620,7 +620,7 @@ fn a_missing_alpaca_key_is_a_card_with_a_settings_button_not_a_hint() {
         .picker
         .notice(&listing, &lookup)
         .expect("stocks cannot be searched");
-    assert_eq!(notice.title, "Stocks need an Alpaca key");
+    assert_eq!(notice.title, "Get deeper stock history with Alpaca");
     assert_eq!(notice.settings, Some(SettingsPage::Alpaca));
     // Another failure of the stock search has nothing to set up.
     let mut listing = rig.picker.listing(&ctx);
@@ -746,7 +746,7 @@ fn a_closed_alpaca_offer_stays_closed_but_still_explains_an_alpaca_search() {
 #[test]
 fn clicking_the_close_button_puts_the_alpaca_offer_away() {
     let mut rig = Rig::new(1100.0, "eth");
-    let title = "Stocks need an Alpaca key";
+    let title = "Get deeper stock history with Alpaca";
     assert!(texts(&mut rig).iter().any(|text| text == title));
     let close = rig
         .screen

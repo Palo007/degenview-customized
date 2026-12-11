@@ -1006,7 +1006,7 @@ msgid ""
 msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
-msgid "Add your free Alpaca API keys to search and chart US stocks."
+msgid "Stocks already work through Yahoo Finance. Free Alpaca API keys add years of intraday history and an official data feed."
 msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
@@ -16794,7 +16794,7 @@ msgid "Stocks could not be searched"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/notice.rs
-msgid "Stocks need an Alpaca key"
+msgid "Get deeper stock history with Alpaca"
 msgstr ""
 
 #: src/ui/drawing/layer/forecast_shapes.rs

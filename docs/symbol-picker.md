@@ -278,7 +278,7 @@ Binance Futures rows (USDⓈ-M perpetuals, key `BINANCEUSDM:BTCUSDT`) read "Perp
 for its rate-limit slot instead of running beside its candle requests; the rest run on search workers
 of their own, so a busy chart never delays the list. It keeps every
 answer under `(query, provider)` so switching tabs or venues re-reads instead of re-asking, and
-reports a failing provider without hiding the others. Stocks need an Alpaca key: a missing key
+reports a failing provider without hiding the others. Stocks work without keys through Yahoo; Alpaca adds deeper history ("Get deeper stock history with Alpaca"): a missing key
 (`ErrorKind::MissingKey`) shows a card pinned to the bottom of the list with an Open Settings
 button (`Output::OpenAlpacaSettings`); any other Alpaca failure shows its message without the button.
 On a broad search, where stocks still come from Yahoo Finance, the card only advertises Alpaca and has

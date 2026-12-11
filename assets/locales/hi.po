@@ -953,8 +953,8 @@ msgid "Add your email under Settings ▸ SEC EDGAR to load earnings and filings.
 msgstr "आय रिपोर्ट और फ़ाइलिंग लोड करने के लिए सेटिंग ▸ SEC EDGAR में अपना ईमेल जोड़ें।"
 
 #: src/ui/chart/symbol_picker/notice.rs
-msgid "Add your free Alpaca API keys to search and chart US stocks."
-msgstr "अमेरिकी स्टॉक खोजने और चार्ट करने के लिए अपनी मुफ़्त Alpaca API कुंजियाँ जोड़ें।"
+msgid "Stocks already work through Yahoo Finance. Free Alpaca API keys add years of intraday history and an official data feed."
+msgstr "स्टॉक पहले से Yahoo Finance के ज़रिए काम करते हैं। मुफ़्त Alpaca API कुंजियों से कई साल का इंट्राडे इतिहास और आधिकारिक डेटा फ़ीड मिलता है।"
 
 #: src/ui/chart/symbol_picker/notice.rs
 msgid "Add your free Tiingo API key to search and chart forex, metals and index CFDs."
@@ -15761,8 +15761,8 @@ msgid "Stocks could not be searched"
 msgstr "स्टॉक खोजे नहीं जा सके"
 
 #: src/ui/chart/symbol_picker/notice.rs
-msgid "Stocks need an Alpaca key"
-msgstr "स्टॉक के लिए Alpaca कुंजी चाहिए"
+msgid "Get deeper stock history with Alpaca"
+msgstr "Alpaca से स्टॉक का लंबा इतिहास पाएँ"
 
 #: src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/drawing/properties/coordinates.rs

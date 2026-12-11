@@ -89,3 +89,7 @@ Steps 1-14 are on branch port/rc49-sync (6dc7ac04c): builds, 11935 tests pass, c
 
 **N16. Left out, need a choice:** 500-bar backtest range (6437e6ffd b818d25bd a46b2be93 e93828b02; fork has its own Bars/From history length) and middle-click removes an indicator (000abea6c e4619ed10 fbf9f0e7c; clashes with fork indicator pick code).
 - A: skip both. B: port both. Pick: **A** for backtest range, **B** for middle-click.
+
+### Owner answers (2026-12-11)
+
+N12 **B** (take upstream: axis sized by prices, countdown may reach over the plot). N13 **B**. N14 **B**. N15 **B**. N16 backtest range **B** (take upstream 5k/20k/99k, fit with the fork Bars/From control). N16 middle-click removes an indicator **B**. Owner looked at each item in the running app before answering.
