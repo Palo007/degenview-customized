@@ -688,6 +688,7 @@ impl ChartCard {
                         width_for: &width_for_index,
                         y_for,
                         price_y: &price_y,
+                        inverted: scale.inverted,
                     },
                     order.behind(pine.behind_chart),
                 )

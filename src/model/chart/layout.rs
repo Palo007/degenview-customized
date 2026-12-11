@@ -93,7 +93,11 @@ pub struct ChartConfig {
     #[serde(default)]
     pub scale_mode: crate::model::chart::price_scale::PriceScaleMode,
     /// The price axis is flipped: a change is a change to the layout.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(
+        default,
+        skip_serializing_if = "std::ops::Not::not",
+        alias = "scale_inverted"
+    )]
     pub price_inverted: bool,
     /// Regular or Extended hours: a change is a change to the layout.
     #[serde(default)]

@@ -37,7 +37,7 @@ pub struct PersistedChart {
     /// so a layout that never inverted is byte-for-byte what an older build writes and syncs; an
     /// older build ignores the key when it is there (and loses it on its next save), and old rows
     /// decode as off.
-    #[serde(default, skip_serializing_if = "is_off")]
+    #[serde(default, skip_serializing_if = "is_off", alias = "scale_inverted")]
     pub price_inverted: bool,
     pub y_zoom: f64,
     pub indicators: IndicatorConfig,
@@ -295,6 +295,19 @@ mod tests {
         // New build, older row: no key reads as upright.
         let mut old = json.clone();
         old.as_object_mut().unwrap().remove("price_inverted");
+        // A row an upstream build saved calls the flag `scale_inverted`.
+        let mut upstream = serde_json::to_value(&saved).unwrap();
+        let flag = upstream
+            .as_object_mut()
+            .unwrap()
+            .remove("price_inverted")
+            .unwrap();
+        upstream["scale_inverted"] = flag;
+        assert!(
+            serde_json::from_value::<PersistedChart>(upstream)
+                .unwrap()
+                .price_inverted
+        );
         let upright: PersistedChart = serde_json::from_value(old).unwrap();
         assert!(!upright.price_inverted);
         // Older build, new row: it ignores the key. Modelled by a row type that lacks the field
