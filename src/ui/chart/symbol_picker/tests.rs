@@ -677,7 +677,7 @@ fn a_stock_opens_its_chain_and_return_takes_the_strike_at_the_money() {
 fn the_stocks_open_at_their_top_after_a_chain_scrolled_down() {
     let mut rig = Rig::new(1100.0, "");
     rig.picker.set_scope(Scope::Options);
-    rig.picker.open_chain("NVDA");
+    rig.picker.open_chain(DataSource::Yahoo, "NVDA");
     rig.settle();
     // Down to the last of the forty, from the one at the money.
     for _ in 0..36 {
