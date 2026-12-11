@@ -76,6 +76,10 @@ impl DataSource {
     /// shortly after a close to the next open. Its candles cover the regular session only, so
     /// asking for them as often as inside it spends the account's requests on the same answer.
     pub fn bars_are_settled(self, symbol: &str, now_ms: i64) -> bool {
+        let (held, name) = self.hours_market(symbol);
+        if held != self {
+            return held.bars_are_settled(&name, now_ms);
+        }
         let grid = self.market_grid(symbol);
         if grid == Grid::WeekdayUtc {
             // A European fund: the exchange's hours, not New York's.
