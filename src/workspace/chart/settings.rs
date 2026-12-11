@@ -25,6 +25,7 @@ impl ChartWorkspace {
             ctx,
             &InstrumentId::new(chart.source, &chart.symbol),
         );
+        let scale_inverted = chart.chart.price_inverted();
         let session = chart.session_choice(chart.timeframe_in(self.shared_timeframe));
         let outcome = settings::show(
             ctx,
@@ -37,6 +38,7 @@ impl ChartWorkspace {
                 indicators: &mut chart.indicators,
                 card: &mut chart.chart,
                 scale_mode: chart.scale_mode,
+                scale_inverted,
                 session,
                 store: &self.store,
                 events_errors: &events_errors,
@@ -74,6 +76,14 @@ impl ChartWorkspace {
                 self.remove_pine_instance_from(chart_id, id);
             }
             Some(ChartSettingsAction::SetScaleMode(mode)) => self.set_scale_mode(chart_id, mode),
+            Some(ChartSettingsAction::SetScaleInverted(on)) => {
+                // The flag is the chart's own; flip only when the sheet's switch disagrees.
+                if let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id)
+                    && chart.chart.price_inverted() != on
+                {
+                    self.toggle_price_inverted(chart_id);
+                }
+            }
             Some(ChartSettingsAction::SetSession(mode)) => {
                 self.set_session(chart_id, mode, ctx);
             }

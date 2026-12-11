@@ -128,7 +128,7 @@ pub fn candles_result(
             first_open: first.open,
             last_close: last.close,
             change_percent: (first.open != 0.0)
-                .then(|| ((last.close / first.open - 1.0) * 10_000.0).round() / 100.0),
+                .then(|| ((last.close - first.open) / first.open.abs() * 10_000.0).round() / 100.0),
         }
     });
     let mut notes = Vec::new();
@@ -345,18 +345,21 @@ pub(super) fn bar_at(candles: &[Kline], time_ms: i64) -> Option<&Kline> {
 pub fn resolve_anchor(
     spec: &AnchorSpec,
     candles: &[Kline],
+    below_zero: bool,
     name: &str,
 ) -> Result<Anchor, McpError> {
-    resolve_anchor_in(spec, candles, name, false)
+    resolve_anchor_in(spec, candles, name, false, below_zero)
 }
 
 /// [`resolve_anchor`] for a drawing in a script pane (`in_pane`): the price is the indicator's
-/// value, any finite number, and `price_from` (which reads the price bars) is refused.
+/// value, any finite number, and `price_from` (which reads the price bars) is refused. A price of
+/// zero or less is taken in a pane and on a market that goes below zero (`below_zero`).
 pub fn resolve_anchor_in(
     spec: &AnchorSpec,
     candles: &[Kline],
     name: &str,
     in_pane: bool,
+    below_zero: bool,
 ) -> Result<Anchor, McpError> {
     let bar = bar_at(candles, spec.time_ms);
     let price = match spec.price {
@@ -390,7 +393,7 @@ pub fn resolve_anchor_in(
             }
         }
     };
-    if !price.is_finite() || (price <= 0.0 && !in_pane) {
+    if !price.is_finite() || (price <= 0.0 && !(in_pane || below_zero)) {
         return Err(invalid(format!(
             "Point {name}: the price is not above zero"
         )));
@@ -530,10 +533,11 @@ pub fn next_free_id(drawings: &[Drawing], counter: u64) -> u64 {
 pub fn plan_add(
     existing: &[Drawing],
     candles: &[Kline],
+    below_zero: bool,
     first_id: u64,
     specs: &[NewDrawing],
 ) -> Result<Vec<Drawing>, McpError> {
-    plan_add_in(existing, candles, first_id, specs, None)
+    plan_add_in(existing, candles, below_zero, first_id, specs, None)
 }
 
 /// [`plan_add`], filing every drawing in the folder called `folder`: the chart's folder of that
@@ -542,17 +546,19 @@ pub fn plan_add(
 pub fn plan_add_in(
     existing: &[Drawing],
     candles: &[Kline],
+    below_zero: bool,
     first_id: u64,
     specs: &[NewDrawing],
     folder: Option<&str>,
 ) -> Result<Vec<Drawing>, McpError> {
-    plan_add_panes(existing, candles, first_id, specs, folder, &[])
+    plan_add_panes(existing, candles, below_zero, first_id, specs, folder, &[])
 }
 
 /// [`plan_add_in`] with the chart's script panes, for the specs that name one.
 pub fn plan_add_panes(
     existing: &[Drawing],
     candles: &[Kline],
+    below_zero: bool,
     first_id: u64,
     specs: &[NewDrawing],
     folder: Option<&str>,
@@ -618,7 +624,8 @@ pub fn plan_add_panes(
                     _ => "b".to_owned(),
                 };
                 points.push(
-                    resolve_anchor_in(point, candles, &name, target.is_some()).map_err(label)?,
+                    resolve_anchor_in(point, candles, &name, target.is_some(), below_zero)
+                        .map_err(label)?,
                 );
             }
             if !spec.tool.accepts(points.len()) {
@@ -667,6 +674,7 @@ fn unknown_pane(id: u64, panes: &[PaneTarget]) -> String {
 pub fn plan_edit(
     existing: &[Drawing],
     candles: &[Kline],
+    below_zero: bool,
     edit: &DrawingEdit,
 ) -> Result<Option<DrawingCommand>, McpError> {
     let current = existing
@@ -712,6 +720,7 @@ pub fn plan_edit(
                 candles,
                 &format!("points[{index}]"),
                 current.pane().is_some(),
+                below_zero,
             )?);
         }
         check_extent(tool, &points)?;
@@ -726,10 +735,14 @@ pub fn plan_edit(
     } else if edit.a.is_some() || edit.b.is_some() {
         let (a, b) = (
             edit.a
-                .map(|spec| resolve_anchor_in(&spec, candles, "a", current.pane().is_some()))
+                .map(|spec| {
+                    resolve_anchor_in(&spec, candles, "a", current.pane().is_some(), below_zero)
+                })
                 .transpose()?,
             edit.b
-                .map(|spec| resolve_anchor_in(&spec, candles, "b", current.pane().is_some()))
+                .map(|spec| {
+                    resolve_anchor_in(&spec, candles, "b", current.pane().is_some(), below_zero)
+                })
                 .transpose()?,
         );
         if b.is_some() && tool.points() < 2 {
@@ -743,12 +756,10 @@ pub fn plan_edit(
                 next.anchors().len()
             )));
         }
-        let mut points = next.anchors_mut();
-        if let (Some(a), Some(slot)) = (a, points.get_mut(0)) {
-            **slot = a;
-        }
-        if let (Some(b), Some(slot)) = (b, points.get_mut(1)) {
-            **slot = b;
+        for (index, anchor) in [a, b].into_iter().enumerate() {
+            if let Some(anchor) = anchor {
+                next.set_anchor(index, anchor);
+            }
         }
         check_extent(tool, &next.anchors())?;
     }
@@ -1058,7 +1069,7 @@ mod tests {
             .into_iter()
             .filter(|tool| tool.points() > 2)
         {
-            let planned = plan_add(&[], &data, 1, &[multi(tool, tool.points())])
+            let planned = plan_add(&[], &data, false, 1, &[multi(tool, tool.points())])
                 .unwrap_or_else(|e| panic!("{tool:?}: {e:?}"));
             let drawing = &planned[0];
             assert_eq!(drawing.tool(), Some(tool.tool()), "{tool:?}");
@@ -1113,11 +1124,11 @@ mod tests {
         let data = bars(10);
         let mut short = multi(McpDrawingTool::ElliottImpulse, 6);
         short.more.pop();
-        let error = plan_add(&[], &data, 1, &[short]).unwrap_err();
+        let error = plan_add(&[], &data, false, 1, &[short]).unwrap_err();
         assert!(matches!(error, McpError::InvalidArgument(_)), "{error:?}");
         let mut flat = multi(McpDrawingTool::Pitchfork, 3);
         flat.more.clear();
-        assert!(plan_add(&[], &data, 1, &[flat]).is_err());
+        assert!(plan_add(&[], &data, false, 1, &[flat]).is_err());
     }
 
     #[test]
@@ -1137,7 +1148,8 @@ mod tests {
         coded.patch.text_color = Some([0, 0, 255, 255]);
         let mut channel = multi(McpDrawingTool::ParallelChannel, 3);
         channel.patch.color = Some([10, 20, 30, 255]);
-        let planned = plan_add(&[], &data, 1, &[label, tinted, wave, coded, channel]).unwrap();
+        let planned =
+            plan_add(&[], &data, false, 1, &[label, tinted, wave, coded, channel]).unwrap();
         // A text drawing's colour is its text's.
         assert_eq!(planned[0].style().unwrap().text.color, [0, 200, 0, 255]);
         assert_eq!(planned[0].style().unwrap().stroke.color, [0, 200, 0, 255]);
@@ -1166,7 +1178,7 @@ mod tests {
         let mut restyle = edit(planned[2].id());
         restyle.patch.degree = Some(crate::model::pattern::elliott::Degree::Primary);
         let Some(DrawingCommand::Replace { drawing, .. }) =
-            plan_edit(&existing, &data, &restyle).unwrap()
+            plan_edit(&existing, &data, false, &restyle).unwrap()
         else {
             panic!("a replacement");
         };
@@ -1180,7 +1192,7 @@ mod tests {
             price: value(90.0),
         });
         assert!(matches!(
-            plan_edit(&existing, &data, &moved),
+            plan_edit(&existing, &data, false, &moved),
             Err(McpError::InvalidArgument(_))
         ));
     }
@@ -1189,17 +1201,19 @@ mod tests {
     fn a_time_inside_the_candles_snaps_to_its_bar_and_outside_is_kept() {
         let data = bars(5);
         let at = |time_ms, price| AnchorSpec { time_ms, price };
-        let inside = resolve_anchor(&at(T0 + DAY + 5_000, value(101.5)), &data, "a").unwrap();
+        let inside =
+            resolve_anchor(&at(T0 + DAY + 5_000, value(101.5)), &data, false, "a").unwrap();
         assert_eq!((inside.time_ms, inside.price), (T0 + DAY, 101.5));
-        let on_open = resolve_anchor(&at(T0 + 2 * DAY, value(5.0)), &data, "a").unwrap();
+        let on_open = resolve_anchor(&at(T0 + 2 * DAY, value(5.0)), &data, false, "a").unwrap();
         assert_eq!(on_open.time_ms, T0 + 2 * DAY);
         // Inside the newest bar, which is still open.
-        let newest = resolve_anchor(&at(T0 + 4 * DAY + 1000, value(5.0)), &data, "a").unwrap();
+        let newest =
+            resolve_anchor(&at(T0 + 4 * DAY + 1000, value(5.0)), &data, false, "a").unwrap();
         assert_eq!(newest.time_ms, T0 + 4 * DAY);
         // Past the end and before the start: kept as given.
-        let future = resolve_anchor(&at(T0 + 9 * DAY + 7, value(5.0)), &data, "a").unwrap();
+        let future = resolve_anchor(&at(T0 + 9 * DAY + 7, value(5.0)), &data, false, "a").unwrap();
         assert_eq!(future.time_ms, T0 + 9 * DAY + 7);
-        let past = resolve_anchor(&at(T0 - 3 * DAY + 7, value(5.0)), &data, "a").unwrap();
+        let past = resolve_anchor(&at(T0 - 3 * DAY + 7, value(5.0)), &data, false, "a").unwrap();
         assert_eq!(past.time_ms, T0 - 3 * DAY + 7);
     }
 
@@ -1216,7 +1230,7 @@ mod tests {
             (PriceField::Low, 100.0),
             (PriceField::Close, 103.0),
         ] {
-            let anchor = resolve_anchor(&at(T0 + 2 * DAY + 123, field), &data, "a").unwrap();
+            let anchor = resolve_anchor(&at(T0 + 2 * DAY + 123, field), &data, false, "a").unwrap();
             assert_eq!(
                 (anchor.time_ms, anchor.price),
                 (T0 + 2 * DAY, expected),
@@ -1224,13 +1238,13 @@ mod tests {
             );
         }
         for time in [T0 - DAY, T0 + 9 * DAY] {
-            let error = resolve_anchor(&at(time, PriceField::High), &data, "b").unwrap_err();
+            let error = resolve_anchor(&at(time, PriceField::High), &data, false, "b").unwrap_err();
             assert!(
                 matches!(&error, McpError::InvalidArgument(m) if m.contains("Point b") && m.contains("2025-10-20T00:00:00Z")),
                 "{error:?}"
             );
         }
-        let error = resolve_anchor(&at(T0, PriceField::High), &[], "a").unwrap_err();
+        let error = resolve_anchor(&at(T0, PriceField::High), &[], false, "a").unwrap_err();
         assert!(matches!(&error, McpError::InvalidArgument(m) if m.contains("no candles")));
     }
 
@@ -1243,7 +1257,7 @@ mod tests {
             McpDrawingTool::FixedRangeVolumeProfile,
         );
         profile.patch.dash = Some(LineDash::Dotted);
-        let planned = plan_add(&[], &data, 1, &[profile]).unwrap();
+        let planned = plan_add(&[], &data, false, 1, &[profile]).unwrap();
         let options = planned[0].style().unwrap().profile;
         assert_eq!(options.poc_dash, LineDash::Dotted);
         assert_eq!(options.value_area_dash, LineDash::Dotted);
@@ -1258,10 +1272,10 @@ mod tests {
             McpDrawingTool::FixedRangeVolumeProfile,
         );
         profile.patch.extend_right = Some(true);
-        let planned = plan_add(&[], &data, 1, &[profile.clone()]).unwrap();
+        let planned = plan_add(&[], &data, false, 1, &[profile.clone()]).unwrap();
         assert!(planned[0].style().unwrap().extend_right);
         profile.patch.extend_left = Some(true);
-        assert!(plan_add(&[], &data, 1, &[profile]).is_err());
+        assert!(plan_add(&[], &data, false, 1, &[profile]).is_err());
     }
 
     #[test]
@@ -1283,7 +1297,7 @@ mod tests {
         );
         zone.patch.color = Some([41, 98, 255, 255]);
         zone.patch.text = Some("Supply".into());
-        let planned = plan_add(&[], &data, 7, &[line, zone]).unwrap();
+        let planned = plan_add(&[], &data, false, 7, &[line, zone]).unwrap();
         assert_eq!(planned.iter().map(Drawing::id).collect::<Vec<_>>(), [7, 8]);
         let Some(crate::model::Geometry::TrendLine { a, b }) = planned[0].geometry() else {
             panic!("trend line expected: {:?}", planned[0]);
@@ -1324,13 +1338,13 @@ mod tests {
         };
         let mut tinted = base();
         tinted.patch.color = Some([10, 20, 30, 255]);
-        let planned = plan_add(&[], &data, 1, &[tinted]).unwrap();
+        let planned = plan_add(&[], &data, false, 1, &[tinted]).unwrap();
         let style = planned[0].style().unwrap();
         assert!(style.fill.enabled);
         assert_eq!(&style.fill.color[..3], &[10, 20, 30]);
         let mut filled = base();
         filled.patch.fill_color = Some([200, 0, 0, 51]);
-        let planned = plan_add(&[], &data, 1, &[filled]).unwrap();
+        let planned = plan_add(&[], &data, false, 1, &[filled]).unwrap();
         assert_eq!(planned[0].style().unwrap().fill.color, [200, 0, 0, 51]);
     }
 
@@ -1373,7 +1387,7 @@ mod tests {
             ("price_from outside", outside),
             ("text on a line", line_with_text),
         ] {
-            let error = plan_add(&[], &data, 1, &[good(), bad]).unwrap_err();
+            let error = plan_add(&[], &data, false, 1, &[good(), bad]).unwrap_err();
             assert!(
                 matches!(&error, McpError::InvalidArgument(m) if m.starts_with("Drawing 2")),
                 "{why}: {error:?}"
@@ -1409,22 +1423,23 @@ mod tests {
         );
         let two = vec![one.clone(), one.clone()];
         // The last id still fits one drawing; two would need an id past it.
-        assert!(plan_add(&[], &data, u64::MAX - 1, std::slice::from_ref(&one)).is_ok());
+        assert!(plan_add(&[], &data, false, u64::MAX - 1, std::slice::from_ref(&one)).is_ok());
         assert!(matches!(
-            plan_add(&[], &data, u64::MAX - 1, &two),
+            plan_add(&[], &data, false, u64::MAX - 1, &two),
             Err(McpError::ResourceLimit(_))
         ));
         assert!(matches!(
-            plan_add(&[], &data, u64::MAX, std::slice::from_ref(&one)),
+            plan_add(&[], &data, false, u64::MAX, std::slice::from_ref(&one)),
             Err(McpError::ResourceLimit(_))
         ));
         // A stored drawing holding the highest id leaves the counter at the saturated maximum.
-        let top = plan_add(&[], &data, u64::MAX - 1, std::slice::from_ref(&one)).unwrap();
+        let top = plan_add(&[], &data, false, u64::MAX - 1, std::slice::from_ref(&one)).unwrap();
         assert_eq!(next_free_id(&top, 1), u64::MAX);
         assert!(matches!(
             plan_add(
                 &top,
                 &data,
+                false,
                 next_free_id(&top, 1),
                 std::slice::from_ref(&one)
             ),
@@ -1440,14 +1455,14 @@ mod tests {
             (T0 + DAY, value(101.0)),
             McpDrawingTool::TrendLine,
         );
-        let full: Vec<Drawing> = plan_add(&[], &data, 1, &vec![one.clone(); 25]).unwrap();
+        let full: Vec<Drawing> = plan_add(&[], &data, false, 1, &vec![one.clone(); 25]).unwrap();
         let mut held = Vec::new();
         for _ in 0..MAX_DRAWINGS_PER_CHART / 25 {
             held.extend(full.clone());
         }
         assert_eq!(counted(&held), MAX_DRAWINGS_PER_CHART);
         assert!(matches!(
-            plan_add(&held, &data, 1, std::slice::from_ref(&one)),
+            plan_add(&held, &data, false, 1, std::slice::from_ref(&one)),
             Err(McpError::ResourceLimit(_))
         ));
         // A ruler is not a drawing.
@@ -1512,7 +1527,7 @@ mod tests {
         change.patch.extend_right = Some(true);
         change.hidden = Some(true);
         let Some(DrawingCommand::Replace { id, drawing }) =
-            plan_edit(&existing, &data, &change).unwrap()
+            plan_edit(&existing, &data, false, &change).unwrap()
         else {
             panic!("a replacement was expected");
         };
@@ -1535,7 +1550,7 @@ mod tests {
             },
             ..edit(3)
         };
-        assert_eq!(plan_edit(&existing, &data, &same).unwrap(), None);
+        assert_eq!(plan_edit(&existing, &data, false, &same).unwrap(), None);
     }
 
     #[test]
@@ -1575,19 +1590,19 @@ mod tests {
             ..edit(id)
         };
         assert!(matches!(
-            plan_edit(&existing, &data, &recolour(3)),
+            plan_edit(&existing, &data, false, &recolour(3)),
             Err(McpError::Conflict(_))
         ));
         assert!(matches!(
-            plan_edit(&existing, &data, &recolour(4)),
+            plan_edit(&existing, &data, false, &recolour(4)),
             Err(McpError::Unsupported(_))
         ));
         assert!(matches!(
-            plan_edit(&existing, &data, &recolour(99)),
+            plan_edit(&existing, &data, false, &recolour(99)),
             Err(McpError::NotFound(_))
         ));
         assert!(matches!(
-            plan_edit(&existing, &data, &recolour(0)),
+            plan_edit(&existing, &data, false, &recolour(0)),
             Err(McpError::NotFound(_))
         ));
         // A line cannot take a fill, and a rectangle cannot collapse to a sliver.
@@ -1600,12 +1615,13 @@ mod tests {
             ..edit(3)
         };
         assert!(matches!(
-            plan_edit(&existing, &data, &fill),
+            plan_edit(&existing, &data, false, &fill),
             Err(McpError::InvalidArgument(_))
         ));
         let zone = plan_add(
             &[],
             &data,
+            false,
             5,
             &[spec(
                 (T0, value(100.0)),
@@ -1622,7 +1638,7 @@ mod tests {
             ..edit(5)
         };
         assert!(matches!(
-            plan_edit(&zone, &data, &flatten),
+            plan_edit(&zone, &data, false, &flatten),
             Err(McpError::InvalidArgument(_))
         ));
     }
@@ -1842,5 +1858,20 @@ mod tests {
                 "{name} editable over MCP"
             );
         }
+    }
+
+    #[test]
+    fn a_drawing_goes_below_zero_only_where_the_market_does() {
+        let spread = AnchorSpec {
+            time_ms: T0,
+            price: PriceSpec::Value(-2.5),
+        };
+        let anchor = resolve_anchor(&spread, &[], true, "a").unwrap();
+        assert_eq!(anchor.price, -2.5);
+        let error = resolve_anchor(&spread, &[], false, "a").unwrap_err();
+        assert!(
+            matches!(&error, McpError::InvalidArgument(text) if text.contains("not above zero")),
+            "{error:?}"
+        );
     }
 }

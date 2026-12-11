@@ -16,8 +16,6 @@ use crate::host::portfolio::card::CardRuntime;
 use crate::model::chart::countdown::{Countdown, CountdownInput};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::overlay::OverlayList;
-use crate::model::pine::bundled;
-use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{IndicatorConfig, SessionMode};
@@ -46,9 +44,30 @@ pub(super) const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 const SLOW_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
 const SLOW_RETRY_INTERVAL: Duration = Duration::from_secs(45);
 
-/// Whether `source` gives few requests, so that a failure is not asked again at once.
-pub(super) fn is_rationed(source: DataSource) -> bool {
-    service::is_paced(source) || source.metered_poll(None).is_some()
+/// Whether a market costs requests its provider gives few of, so that a failure is not asked
+/// again at once.
+pub(super) fn is_rationed(source: DataSource, symbol: &str) -> bool {
+    rationed_poll(source, symbol, None, SLOW_REFRESH_INTERVAL).is_some()
+}
+
+/// How long the rationed requests of one refresh take to earn, `paced` being what a request to a
+/// provider that spaces them is given; `None` where none is rationed. A formula spends one on each
+/// of its markets.
+pub(super) fn rationed_poll(
+    source: DataSource,
+    symbol: &str,
+    since_push: Option<Duration>,
+    paced: Duration,
+) -> Option<Duration> {
+    source
+        .request_sources(symbol)
+        .into_iter()
+        .filter_map(|source| {
+            source
+                .metered_poll(since_push)
+                .or_else(|| service::is_paced(source).then_some(paced))
+        })
+        .reduce(|total, next| total + next)
 }
 
 /// A replay that leaves a chart fewer bars than this has it fetch older ones.
@@ -152,22 +171,6 @@ impl Fetched {
     }
 }
 
-/// A layout saved while RSI was the bundled Pine indicator holds it as a script instance. It is
-/// the native RSI again: the instance is taken out of `instances` and `Some(hidden)` says whether
-/// its eye was off.
-fn take_bundled_rsi(instances: &mut Vec<PineInstance>) -> Option<bool> {
-    let script_id = format!("{}rsi", bundled::SCRIPT_ID_PREFIX);
-    let mut found = None;
-    instances.retain(|instance| {
-        let is_rsi = instance.script_id.as_deref() == Some(script_id.as_str());
-        if is_rsi {
-            found = Some(found.unwrap_or(false) || !instance.visible);
-        }
-        !is_rsi
-    });
-    found
-}
-
 impl Chart {
     pub(super) fn new(
         id: u64,
@@ -265,22 +268,27 @@ impl Chart {
             | DataSource::Kraken
             | DataSource::Bybit
             | DataSource::Bitget
+            | DataSource::KuCoin
             | DataSource::Gate
             | DataSource::Mexc
             | DataSource::Bitvavo
+            | DataSource::Bitstamp
             | DataSource::CoinGecko
             | DataSource::Alpaca
             | DataSource::Oanda
             | DataSource::Tiingo
             | DataSource::TradingView
             | DataSource::Yahoo
-            | DataSource::Biquote => self.source.display_symbol(&self.symbol),
+            | DataSource::Biquote
+            | DataSource::CryptoCap => self.source.display_symbol(&self.symbol),
             DataSource::Hyperliquid if !self.source.is_opaque(&self.symbol) => {
                 self.source.display_symbol(&self.symbol)
             }
             DataSource::DexScreener | DataSource::Hyperliquid => {
                 self.source.base_asset(&self.display_title())
             }
+            // With its venues, so that it reads as the same formula again.
+            DataSource::Formula => self.symbol.clone(),
             DataSource::Polymarket | DataSource::Kalshi | DataSource::CoinMarketCap => {
                 String::new()
             }
@@ -439,8 +447,7 @@ impl Chart {
         timeframe: Timeframe,
         ctx: &egui::Context,
     ) -> Self {
-        let mut instances = saved.instances();
-        let bundled_rsi = take_bundled_rsi(&mut instances);
+        let (indicators, instances) = saved.opened_studies();
         let scale_mode = saved.price_scale_mode();
         let session = saved.session;
         let mut chart = Self::blank(saved.id, saved.symbol, saved.source);
@@ -461,16 +468,7 @@ impl Chart {
         chart.chart.set_legend_collapsed(saved.legend_collapsed);
         chart.chart.set_visible_candles(saved.candle_count as usize);
         chart.chart.restore_viewport(saved.viewport);
-        chart.indicators = saved.indicators;
-        if let Some(hidden) = bundled_rsi {
-            chart.indicators.show_rsi = true;
-            chart.indicators.hide_rsi = hidden;
-        }
-        if !chart.source.takes_indicators() {
-            // A layout saved before these charts stopped taking indicators.
-            chart.indicators = IndicatorConfig::default();
-            chart.chart.set_pine_instances(Vec::new());
-        }
+        chart.indicators = indicators;
         chart.set_stored_drawings(saved.drawings);
         chart
     }
@@ -490,7 +488,7 @@ impl Chart {
 
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
-        service::work_queue::submit_for(source, move || {
+        service::work_queue::submit_for_market(source, &self.symbol, move || {
             if !current
                 .upgrade()
                 .is_some_and(|state| state.load(Ordering::Acquire) == generation)
@@ -527,7 +525,7 @@ impl Chart {
             // A failed fetch is asked again as soon as any other, open market or not; where
             // requests are rationed it is left alone rather than spending them on retries.
             // TradingView and Yahoo answer slowly and refuse bursts: they too wait out an error.
-            let waits = is_rationed(self.source)
+            let waits = is_rationed(self.source, &self.symbol)
                 || matches!(self.source, DataSource::TradingView | DataSource::Yahoo);
             return if waits {
                 cadence.max(SLOW_RETRY_INTERVAL)
@@ -555,15 +553,14 @@ impl Chart {
     /// How often the source is asked for candles while it answers.
     fn refresh_cadence(&self) -> Duration {
         let since_push = self.live.map(|mark| mark.age());
-        match self.source.metered_poll(since_push) {
-            Some(poll) => poll,
-            None if service::is_paced(self.source)
-                || matches!(self.source, DataSource::TradingView | DataSource::Yahoo) =>
-            {
+        let slow = matches!(self.source, DataSource::TradingView | DataSource::Yahoo);
+        rationed_poll(self.source, &self.symbol, since_push, SLOW_REFRESH_INTERVAL).unwrap_or(
+            if slow {
                 SLOW_REFRESH_INTERVAL
-            }
-            None => REFRESH_INTERVAL,
-        }
+            } else {
+                REFRESH_INTERVAL
+            },
+        )
     }
 
     /// Whether the source reported that the chart's market trades round the clock.
@@ -641,10 +638,13 @@ impl Chart {
         // A market with closing hours trades a part of the clock, so it needs that much less:
         // US equities six and a half hours of five days in seven, currencies five days in seven.
         let (trading, clock) = match self.source.market_grid(&self.symbol) {
-            Grid::UsEquities if timeframe.is_intraday() => (13 * 5, 48 * 7),
+            Grid::UsEquities | Grid::Toronto if timeframe.is_intraday() => (13 * 5, 48 * 7),
             // `^VIX` trades thirteen hours of its five days.
             Grid::CboeFull if timeframe.is_intraday() => (13 * 5, 24 * 7),
             Grid::Utc => (1, 1),
+            grid if grid.is_forex_day() && timeframe.is_intraday() => {
+                (grid.open_week_ms() / 60_000, 7 * 24 * 60)
+            }
             _ => (5, 7),
         };
         let needed = usize::try_from(gap.saturating_mul(trading) / clock).unwrap_or(usize::MAX);
@@ -714,7 +714,7 @@ impl Chart {
         let (source, symbol, mode) = (self.source, self.symbol.clone(), self.session);
         let repaint = ctx.clone();
         let asked = symbol.clone();
-        service::work_queue::submit_for(source, move || {
+        service::work_queue::submit_for_market(source, &symbol, move || {
             let page = service::fetch_candles_session(
                 &degenview_market::venue::candles::CandleRequest::between(
                     &degenview_market_core::VenueSymbol::new(source, &asked),

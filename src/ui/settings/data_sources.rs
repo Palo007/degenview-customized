@@ -19,9 +19,11 @@ pub const GROUPS: [(&str, &[DataSource]); 5] = [
             DataSource::Kraken,
             DataSource::Bybit,
             DataSource::Bitget,
+            DataSource::KuCoin,
             DataSource::Gate,
             DataSource::Mexc,
             DataSource::Bitvavo,
+            DataSource::Bitstamp,
             DataSource::Hyperliquid,
         ],
     ),
@@ -44,6 +46,7 @@ pub const GROUPS: [(&str, &[DataSource]); 5] = [
             DataSource::CoinGecko,
             DataSource::DexScreener,
             DataSource::CoinMarketCap,
+            DataSource::CryptoCap,
             DataSource::Biquote,
         ],
     ),
@@ -111,8 +114,14 @@ mod tests {
             .iter()
             .flat_map(|(_, sources)| sources.iter().copied())
             .collect();
-        assert_eq!(listed.len(), DataSource::ALL.len());
-        for source in DataSource::ALL {
+        // A formula is made of other sources, so it has no switch of its own.
+        let provided = || {
+            DataSource::ALL
+                .into_iter()
+                .filter(|s| *s != DataSource::Formula)
+        };
+        assert_eq!(listed.len(), provided().count());
+        for source in provided() {
             assert_eq!(
                 listed.iter().filter(|listed| **listed == source).count(),
                 1,

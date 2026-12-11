@@ -3,7 +3,6 @@
 
 use super::overlays::{SessionTag, on_color};
 use super::*;
-use crate::i18n::tr_c;
 use crate::model::chart::kind::LineDash;
 use crate::model::indicators::VolumeSettings;
 use crate::ui::chart::series::snap_column;
@@ -487,11 +486,6 @@ impl ChartCard {
         } else {
             (y - half - pitch, y + half)
         };
-        let tag = Rect::from_min_max(
-            Pos2::new(plot.right() + 3.0, top),
-            Pos2::new(rect.right() - 3.0, bottom),
-        );
-        painter.rect_filled(tag, 3.0, color);
         let ink = on_color(color);
         let rows = [
             Some((scale.tag_label(self.price_format(), last.close), y)),
@@ -505,14 +499,24 @@ impl ChartCard {
                 (
                     price_text::PriceText::new(painter, &text, style.price_font(), ink),
                     row_y,
+                    text,
                 )
             })
             .collect();
-        let width = laid_out
+        let lines: Vec<&str> = laid_out.iter().map(|(_, _, line)| line.as_str()).collect();
+        let tag = price_text::axis_tag(
+            painter,
+            (plot.right(), rect.right()),
+            (top, bottom),
+            &lines,
+            &style.price_font(),
+        );
+        painter.rect_filled(tag, 3.0, color);
+        let shown = laid_out
             .iter()
-            .fold(0.0f32, |widest, (text, _)| widest.max(text.size().x));
-        let left = tag.center().x - width / 2.0;
-        for (text, row_y) in &laid_out {
+            .fold(0.0f32, |widest, (text, _, _)| widest.max(text.size().x));
+        let left = tag.center().x - shown / 2.0;
+        for (text, row_y, _) in &laid_out {
             text.paint(painter, Align2::LEFT_CENTER, Pos2::new(left, *row_y));
         }
         if self.session_tag(last.open_time) == Some("Overnight") {
@@ -521,7 +525,10 @@ impl ChartCard {
                 painter.layout_no_wrap("Overnight".to_owned(), style.price_font(), Color32::WHITE);
             let size = galley.size() + Vec2::new(8.0, 0.0);
             let pill = Rect::from_min_size(
-                Pos2::new(plot.right() - size.x - 3.0, tag.center().y - half),
+                Pos2::new(
+                    plot.right().min(tag.left() - 3.0) - size.x - 3.0,
+                    tag.center().y - half,
+                ),
                 Vec2::new(size.x, 2.0 * half),
             );
             painter.rect_filled(pill, 3.0, canvas::ExtendedTint::overnight_tag());
@@ -531,13 +538,17 @@ impl ChartCard {
                 Color32::WHITE,
             );
         }
-        Some(TagBand { top, bottom })
+        Some(TagBand {
+            top,
+            bottom,
+            left: tag.left(),
+        })
     }
 
-    /// The "D" beside the last price's tag, on the line at `y`: the price is published late.
+    /// The "D" beside the last price's `tag`, on the line at `y`: the price is published late.
     pub(super) fn paint_delay_chip(
         painter: &egui::Painter,
-        plot: Rect,
+        tag: TagBand,
         y: f32,
         style: &CanvasStyle,
     ) {
@@ -549,14 +560,14 @@ impl ChartCard {
             ink,
         );
         let chip = Rect::from_min_max(
-            Pos2::new(plot.right() - letter.size().x - 7.0, y - half),
-            Pos2::new(plot.right() + 1.0, y + half),
+            Pos2::new(tag.left - letter.size().x - 10.0, y - half),
+            Pos2::new(tag.left - 2.0, y + half),
         );
         painter.rect_filled(chip, 3.0, theme::ORANGE);
         painter.galley(chip.center() - letter.size() / 2.0, letter, ink);
     }
 
-    /// The dotted line of a pre or post market price, in the session's colour. Returns the tag
+    /// The dotted line of an extended-hours price, in the session's colour. Returns the tag
     /// it wants on the axis, which is placed with the others ([`Self::paint_overlay_tags`]).
     pub(super) fn draw_extended_line(
         &self,
@@ -584,10 +595,7 @@ impl ChartCard {
             y,
             color,
             price: scale.tag_label(self.price_format(), extended.price),
-            name: match extended.session {
-                ExtendedSession::Pre => tr_c!("pre-market price tag", "Pre"),
-                ExtendedSession::Post => tr_c!("post-market price tag", "Post"),
-            },
+            name: crate::model::labels::extended_tag(extended.session),
         })
     }
 

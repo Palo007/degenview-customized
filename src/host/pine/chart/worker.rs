@@ -8,7 +8,7 @@ use crate::pine::runtime::execution::ExecutionController;
 use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Diagnostic, Limits};
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_market_core::Kline;
+use degenview_market_core::{Kline, Timeframe};
 use eframe::egui;
 use std::collections::HashMap;
 use std::sync::{
@@ -45,8 +45,8 @@ pub(super) struct WorkerConfig {
     pub(super) symbol: SymbolInfo,
     /// The length of the chart's bars, when their times cannot say (price-based charts).
     pub(super) bar_seconds: Option<f64>,
-    /// The length of the timeframe the chart is set to.
-    pub(super) timeframe_seconds: Option<f64>,
+    /// The timeframe the chart is set to.
+    pub(super) timeframe: Option<Timeframe>,
     /// Strategy property overrides applied to the controller.
     pub(super) strategy: StrategyProperties,
     /// Keeps the `request.*` series the run reads.
@@ -116,7 +116,7 @@ impl PineWorker {
         let sender = self.result_sender.clone();
         let repaint = self.repaint.clone();
         let cancellation = Arc::clone(&self.cancellation);
-        crate::service::work_queue::submit(move || {
+        crate::service::work_queue::SCRIPTS.submit(move || {
             loop {
                 let (request, engine) = {
                     let Ok(mut state) = state.lock() else {
@@ -151,8 +151,8 @@ impl PineWorker {
                                 .with_theme(config.theme)
                                 .with_logs()
                                 .with_strategy(config.strategy);
-                            let controller = match config.timeframe_seconds {
-                                Some(seconds) => controller.with_timeframe_seconds(seconds),
+                            let controller = match config.timeframe {
+                                Some(timeframe) => controller.with_timeframe(timeframe),
                                 None => controller,
                             };
                             WorkerEngine::Ready(Box::new(match config.bar_seconds {

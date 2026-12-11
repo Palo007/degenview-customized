@@ -131,6 +131,7 @@ impl ChartCard {
         let projection = view.projection(
             regions.plot,
             bars,
+            bars,
             self.appearance.price_format(),
             calendar,
             ui.ctx(),
@@ -233,6 +234,7 @@ impl ChartCard {
                 let projection = view.projection(
                     plot,
                     bars,
+                    bars,
                     self.appearance.price_format(),
                     calendar,
                     ui.ctx(),
@@ -255,6 +257,7 @@ impl ChartCard {
         if let Some(band) = &self.explain.band {
             let projection = view.projection(
                 plot,
+                bars,
                 bars,
                 self.appearance.price_format(),
                 calendar,

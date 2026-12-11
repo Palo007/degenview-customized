@@ -404,13 +404,18 @@ impl<'a> TimeAxis<'a> {
     fn date_of(&self, open: i64) -> i64 {
         let mut day = open.saturating_add(STAMP_TO_DATE_MS).div_euclid(DAY_MS);
         match self.calendar.map(|calendar| calendar.grid) {
-            Some(Grid::UsEquities | Grid::CboeFull) => {
-                while !session::is_trading_day(day) {
+            Some(grid @ (Grid::UsEquities | Grid::Toronto | Grid::CboeFull)) => {
+                while !grid.exchanges().is_trading_day(day) {
                     day += 1;
                 }
             }
-            Some(Grid::Forex) => {
+            Some(Grid::Forex | Grid::Globex | Grid::Grains) => {
                 while !forex::is_trading_day(day) {
+                    day += 1;
+                }
+            }
+            Some(Grid::WeekdayUtc) => {
+                while !session::is_weekday(day) {
                     day += 1;
                 }
             }
@@ -450,9 +455,11 @@ impl<'a> TimeAxis<'a> {
                 until: Grid::Utc.next_bucket_start_ms(timeframe, date),
                 dated: true,
                 opens: match self.calendar.map(|calendar| calendar.grid) {
-                    Some(Grid::UsEquities | Grid::CboeFull) => session::open_ms(day),
-                    Some(Grid::Forex) => forex::day_open_ms(day),
-                    Some(Grid::Utc) | None => from,
+                    Some(Grid::UsEquities | Grid::Toronto | Grid::CboeFull) => {
+                        session::open_ms(day)
+                    }
+                    Some(Grid::Forex | Grid::Globex | Grid::Grains) => forex::day_open_ms(day),
+                    Some(Grid::Utc | Grid::WeekdayUtc) | None => from,
                 },
             });
         }
@@ -493,7 +500,7 @@ impl<'a> TimeAxis<'a> {
         let period = self.period_of(slot)?;
         let currency = self
             .calendar
-            .is_some_and(|calendar| calendar.grid == Grid::Forex);
+            .is_some_and(|calendar| calendar.grid.is_forex_day());
         Some(if currency && self.dated() {
             let opens = |midnight: i64| forex::day_open_ms(midnight.div_euclid(DAY_MS));
             BarPeriod {

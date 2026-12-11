@@ -68,7 +68,7 @@ pub struct ToolSidebarInput {
     pub can_link: bool,
     /// Charts that cannot take part in linking, by title.
     pub unlinkable: Vec<String>,
-    /// The tools and cursors starred in the menus, in the order they were starred.
+    /// The tools and cursors starred in the menus, in the user's order.
     pub favorites: Arc<Vec<Favorite>>,
 }
 

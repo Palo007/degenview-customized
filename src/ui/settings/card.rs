@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 /// Width kept for a card's control when its text wraps.
-const CONTROL_RESERVE: f32 = 130.0;
+pub const CONTROL_RESERVE: f32 = 130.0;
 /// The least room the words of a card may be left beside its control: below it the control moves
 /// under them.
 const MIN_TEXT_ROOM: f32 = 120.0;
@@ -57,6 +57,22 @@ pub fn card_reserving<R>(
     hint: Option<&str>,
     reserve: f32,
     control: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    card_below(ui, icon, title, hint, reserve, control, None::<fn(&mut Ui)>)
+}
+
+/// [`card_reserving`] with rows of its own under the text and the control, in the same card:
+/// settings that only matter while the control is on. `below` draws them across the card's full
+/// width, each under a [`crate::ui::kit::divider`]; it is `None` when there is nothing to show,
+/// and the card is then the one [`card_reserving`] draws.
+pub fn card_below<R>(
+    ui: &mut Ui,
+    icon: Icon,
+    title: &str,
+    hint: Option<&str>,
+    reserve: f32,
+    control: impl FnOnce(&mut Ui) -> R,
+    below: Option<impl FnOnce(&mut Ui)>,
 ) -> R {
     let width = ui.available_width();
     let mut result = None;
@@ -125,10 +141,63 @@ pub fn card_reserving<R>(
             },
         );
     }
+    if let Some(below) = below {
+        inner.add_space(12.0);
+        inner.spacing_mut().item_spacing.y = 0.0;
+        below(inner);
+    }
     let hovered = ui.rect_contains_pointer(prepared.content_ui.min_rect().expand(12.0));
     prepared.frame = crate::ui::kit::card_frame(hovered);
     prepared.end(ui);
     result.expect("the control ran")
+}
+
+/// The height of a [`sub_row`] with no hint, and of its text and control with one.
+const SUB_ROW_HEIGHT: f32 = 40.0;
+const SUB_ROW_TEXT_HEIGHT: f32 = 30.0;
+/// A card's badge and the gap after it: where its words start.
+const BADGE_AND_GAP: f32 = 30.0 + 14.0;
+
+/// A row under a card's text, for [`card_below`]: a hairline across, the words where the card's
+/// own start and the control at the right edge under the card's.
+pub fn sub_row(ui: &mut Ui, title: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) {
+    crate::ui::kit::divider(ui);
+    let height = match hint {
+        Some(_) => {
+            ui.add_space(10.0);
+            SUB_ROW_TEXT_HEIGHT
+        }
+        None => SUB_ROW_HEIGHT,
+    };
+    let row = vec2(ui.available_width(), height);
+    ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
+        // Under the card's title and hint, not under its badge.
+        ui.add_space(BADGE_AND_GAP);
+        let title =
+            crate::ui::kit::text(title, 11.5, crate::ui::kit::REGULAR, theme::text_primary());
+        match hint {
+            Some(hint) => {
+                ui.vertical(|ui| {
+                    ui.set_max_width(row.x - BADGE_AND_GAP - CONTROL_RESERVE);
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.label(title);
+                    ui.add(
+                        egui::Label::new(crate::ui::kit::text(
+                            hint,
+                            10.5,
+                            crate::ui::kit::REGULAR,
+                            theme::text_secondary(),
+                        ))
+                        .wrap(),
+                    );
+                });
+            }
+            None => {
+                ui.label(title);
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), control);
+    });
 }
 
 /// A macOS-style switch: a 36×20 capsule with a sliding knob. Returns whether it was toggled.

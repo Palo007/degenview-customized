@@ -17,7 +17,6 @@ use crate::pine::outputs::rebase::BarMap;
 use crate::pine::outputs::style_overrides::{StyleOverrides, StyleRow, style_rows};
 use crate::pine::strategy::properties::StrategyProperties;
 use crate::pine::syntax::token::{Diagnostic, DiagnosticCategory};
-use crate::pine::time::bucket::seconds_of;
 use degenview_market_core::{Kline, Timeframe};
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
@@ -224,7 +223,7 @@ impl Declared {
 
 /// One instance's last run, cached so the chart does not recompile every frame.
 struct Run {
-    source: String,
+    source: Arc<str>,
     inputs: HashMap<String, StoredInput>,
     /// The series the run was started for: its output is of these bars.
     series: Series,
@@ -368,7 +367,7 @@ pub struct ChartRuns {
     /// What hidden instances declared when they last ran, with the source they ran: a hidden
     /// script has no run, but its settings still list its plots (and a colour input its line
     /// width).
-    hidden: HashMap<u64, (String, Declared)>,
+    hidden: HashMap<u64, (Arc<str>, Declared)>,
     /// Counts the runs this chart started, so each gets an epoch of its own: an instance id is
     /// reused once its script is removed, a run is never.
     epochs: u64,
@@ -697,11 +696,11 @@ impl ChartRuns {
         let worker = PineWorker::new(
             WorkerConfig {
                 theme: chart.theme,
-                source: instance.source.clone(),
+                source: instance.source.to_string(),
                 inputs: instance.input_values(),
                 symbol: chart.series.symbol.clone(),
                 bar_seconds: chart.series.bar_seconds,
-                timeframe_seconds: chart.series.timeframe.map(seconds_of),
+                timeframe: chart.series.timeframe,
                 strategy: chart.strategy.clone(),
                 series: held_series.clone(),
             },

@@ -426,8 +426,15 @@
     algorithm, silent on others).
 - Drawing functions are exactly `drawings::{LINE,LABEL,BOX,LINEFILL,TABLE,POLYLINE}_MEMBERS` and
   `CHART_POINT_NAMES` (`handles` takes no `set_*`/`get_*`): misspelt members are compile errors;
-  editor offers these names. Drawings store bar indexes and `time_anchored`; `set_xloc` re-reads
-  coordinates and flips it. Label `yloc` stored with its price, ignored (may be `na`) above/below the
+  editor offers these names. A drawing keeps its x as the script wrote it: a bar index, or with
+  `time_anchored` a Unix ms time, which the getters return. Only `drawings::place_by_time`, as a
+  run's output is read, turns times into bar indexes: the first bar opening at or after the time,
+  past the data on `market::bucket::Calendar` (measured on TradingView; its viewport-dependent
+  choice of the earlier bar for a time in a gap far ahead on an intraday stock chart is not
+  copied). The calendar is `Session::calendar`: the chart's configured `Timeframe` (a length alone
+  would make a `30D` chart monthly), and none on a price-based chart, whose bars keep times of their
+  own (`SymbolInfo::bar_grid`). Coordinate setters and `set_xloc` store `na`; a `chart.point`'s `time` and `index` never
+  stand in for each other. Label `yloc` stored with its price, ignored (may be `na`) above/below the
   bar; `PineLayer::label_y` resolves it against the candle, price scale unaffected.
 - One table per position (`drawings::table::place_table`, measured on TradingView 2026-12-03):
   `table.new` and a `table.set_position` that moves a table delete the script's other table there,
@@ -797,6 +804,23 @@
     through `Session::through_site`.
   - Not covered: `Session::output` still builds the whole output after every update, and a
     collection the script grows with the chart is copied by the first tick write to it.
+
+### Symbols a script names
+
+`request.security("<symbol>", …)` and a script alert's key read their symbol with
+`degenview_market_core::market::venue::resolve`, whose prefixes are the ones the watchlist import
+and the symbol picker read, so a script can name every market they list: `BINANCE:ETHUSDT`, a pair
+joined as TradingView writes it where the venue writes it apart (`COINBASE:BTCUSD`,
+`venue::pair_from_tradingview`), `NASDAQ:AAPL` (the US
+exchanges are Alpaca's with keys saved, else Yahoo Finance's, which needs none), `CRYPTOCAP:TOTAL3`, and bare symbols as `venue::bare` reads them, the same inside a formula:
+`TOTAL` or `BTC.D` for the crypto market caps, a `^` index on Yahoo, a well-known US share or fund
+(`market::well_known`: `AAPL`, `SPY`, as TradingView reads them, `DIA` the fund and not the coin),
+and any other is Binance's, as written; a prefix nothing serves resolves to nothing and the script gets
+PINE4022 (`unserved_symbol_message`). There is no table of prefixes of Pine's own: add a provider's
+slug in `DataSource::watchlist_slug` and scripts have it.
+
+Known gap, unchanged: inside a `request.security` expression `syminfo.*` still describes the chart's
+symbol, not the requested one.
 
 ### request.security slices
 
@@ -1177,8 +1201,9 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   Performance (`drawer/performance.rs`) is the All / Long / Short table plus a whole-run panel.
   Properties (`drawer/properties.rs`) is a synthetic input list shown with `inputs::cards`; edits save as
   typed and go to `PreviewState::set_property_values`. Ids and conversion: `pine_studio::properties`.
-  The **Bars** property (`properties::BARS`, default 500, max 20,000 = `STRATEGY_BARS_MAX`) sets how many bars the
-  preview loads; a **From** date loads history back to that day plus `WARM_UP_BARS` (300) bars
+  The **Bars** property (`properties::BARS`, default 5,000 = `DEFAULT_BARS`, max 99,000 = `MAX_BARS`) sets how many bars the
+  preview loads; the Pine Studio bar's clock button picks 500, 5,000, 20,000 or 99,000 (`BAR_CHOICES`). A
+  **From** date loads history back to that day plus `WARM_UP_BARS` (300) bars, at least `MIN_FROM_BARS` (500)
   (`properties::History::wanted`). Providers cap it: Kraken gives 720 bars, Gate.io about 8,900.
   Performance also lists max consecutive wins and losses (`SideMetrics::max_consecutive_wins/losses`), and
   `drawer/properties.rs::range_caption` prints "Testing on ..." (the evaluated bar range from `report.times`,

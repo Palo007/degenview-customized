@@ -5,6 +5,7 @@ use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::viewport::SavedViewport;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::overlay::OverlayList;
+use crate::model::pine::bundled;
 use crate::model::pine::instance::PineInstance;
 use crate::model::portfolio::card::PortfolioCard;
 use crate::model::{ChartAppearance, IndicatorConfig, SessionMode};
@@ -36,7 +37,7 @@ pub struct PersistedChart {
     /// so a layout that never inverted is byte-for-byte what an older build writes and syncs; an
     /// older build ignores the key when it is there (and loses it on its next save), and old rows
     /// decode as off.
-    #[serde(default, skip_serializing_if = "is_off")]
+    #[serde(default, skip_serializing_if = "is_off", alias = "scale_inverted")]
     pub price_inverted: bool,
     pub y_zoom: f64,
     pub indicators: IndicatorConfig,
@@ -92,9 +93,30 @@ impl PersistedChart {
             .unwrap_or_else(|| PriceScaleMode::from_log_flag(self.log_scale))
     }
 
-    /// The chart's scripts.
-    pub fn instances(&self) -> Vec<PineInstance> {
-        self.pine_instances.clone()
+    /// The indicators and scripts a chart opened from this row holds, with what older builds
+    /// wrote brought up to date: none on a source that takes none, and a layout saved while RSI
+    /// was the bundled Pine indicator opens with the native RSI again (the instance is taken out
+    /// of the scripts, and its eye is kept as `hide_rsi`).
+    pub fn opened_studies(&self) -> (IndicatorConfig, Vec<PineInstance>) {
+        if !self.source.takes_indicators() {
+            return (IndicatorConfig::default(), Vec::new());
+        }
+        let mut indicators = self.indicators;
+        let mut scripts = self.pine_instances.clone();
+        let script_id = format!("{}rsi", bundled::SCRIPT_ID_PREFIX);
+        let mut found = None;
+        scripts.retain(|instance| {
+            let is_rsi = instance.script_id.as_deref() == Some(script_id.as_str());
+            if is_rsi {
+                found = Some(found.unwrap_or(false) || !instance.visible);
+            }
+            !is_rsi
+        });
+        if let Some(hidden) = found {
+            indicators.show_rsi = true;
+            indicators.hide_rsi = hidden;
+        }
+        (indicators, scripts)
     }
 }
 
@@ -273,6 +295,19 @@ mod tests {
         // New build, older row: no key reads as upright.
         let mut old = json.clone();
         old.as_object_mut().unwrap().remove("price_inverted");
+        // A row an upstream build saved calls the flag `scale_inverted`.
+        let mut upstream = serde_json::to_value(&saved).unwrap();
+        let flag = upstream
+            .as_object_mut()
+            .unwrap()
+            .remove("price_inverted")
+            .unwrap();
+        upstream["scale_inverted"] = flag;
+        assert!(
+            serde_json::from_value::<PersistedChart>(upstream)
+                .unwrap()
+                .price_inverted
+        );
         let upright: PersistedChart = serde_json::from_value(old).unwrap();
         assert!(!upright.price_inverted);
         // Older build, new row: it ignores the key. Modelled by a row type that lacks the field

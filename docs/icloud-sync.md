@@ -218,6 +218,7 @@ stays safe. (Read from the code; it has not been tried between two real builds.)
 | A new field on an existing tool **without** the marker | The older build decodes the drawing, ignores the field and re-saves it without it, and the stripped copy syncs back over the newer one. Not allowed: see the rule below. |
 | A new kind of paper journal note (`order_retired`, `position_retired`: [currency checks](architecture/runtime.md)) | The paper account holding it does not decode there, so the record is kept in the inbox as `invalid` and the mirror stays as it was until the app is updated. A downgrade on the same Mac cannot read paper trading at all. |
 | A market on a venue the older build lacks, in a watchlist, price alert, portfolio or paper account | The record from iCloud is kept in the inbox as `invalid` and applied after an update. A **downgrade on the same Mac** cannot read that whole table (`documents_strict`): for watchlists, none of the lists, and nothing is overwritten. Every venue added has this effect. |
+| A currency the older build lacks (`cad`) on a portfolio or a transaction | The same as a venue it lacks: the record is kept in the inbox as `invalid`, and a downgrade on the same Mac cannot read portfolios. |
 | A new record kind (as pictures were), or a higher `SCHEMA_VERSION` | Kept in the inbox, applied by the first launch that reads it (see above). |
 | A news note (`Geometry::News`, from `degenview_add_news_notes`) | The first build to carry it is a release candidate: older builds keep each note as `Unreadable` like any new tool, and never strip or re-save it. Its optional `label` (where the pill was dragged) is part of that same unreleased variant, so no shipped build can drop it. |
 | A new tool, magnet or cursor value in `drawing.prefs` (and the values-tooltip switch) | That one option falls back to its default; the others are kept. (A save writes only the options changed, so what this build cannot read stays stored.) An older build that re-saves the setting leaves out the `cursor` it does not know, and that copy syncs back. |
@@ -240,6 +241,12 @@ A chart's compared markets (`overlays` in the layout's chart rows, [chart overla
 are the same: no marker, dropped by an older build that re-saves the layout, which makes a "conflict
 from" copy. The field is left out of a row while it is empty, so a layout that compares nothing is
 unchanged for older builds.
+
+A watchlist's extended hours column and its sort are not entries of `display.columns` or
+`display.sort`, which an older build decodes strictly (it would refuse every list). They are
+`display.shows_extended_hours` and `display.extended_hours_ascending`, written only while in use; an
+older build skips them and turns the column off when it re-saves that list. A new watchlist column or
+sort key has to be stored the same way.
 
 A chart's own timeframe (`timeframe` in a chart row, `sync.timeframe` false) is also dropped by an
 older build. The newer build that wrote it restores it, in what the app reads, from its local

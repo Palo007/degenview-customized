@@ -12,7 +12,7 @@ use crate::host::pine::declaration::Declarations;
 use crate::i18n::{tr, tr_c};
 use crate::model::chart;
 use crate::model::chart::canvas::{PaneSpec, Window};
-use crate::model::chart::countdown::{self, Countdown};
+use crate::model::chart::countdown::Countdown;
 use crate::model::chart::kind::{ChartStyle, ChartType, DataClass};
 use crate::model::chart::look::Palette;
 use crate::model::chart::pane::PaneKey;
@@ -40,7 +40,6 @@ use crate::ui::chart::scale_menu;
 use crate::ui::chart::series::{self, SeriesFrame};
 use crate::ui::drawing::layer::{DrawingFrame, DrawingLayer, Projection, Surfaces, TextMeasure};
 use crate::ui::drawing::render::TimeIndex;
-use crate::ui::icons::{self, Icon};
 use crate::ui::paper::chart_trading::{self, PaperCardState};
 use crate::ui::pine::chart_render::{self, HoverTarget, PineLayer};
 use crate::ui::pine::geometry::{OverlayExtent, VisibleBars, overlay_extent, overlay_future_bars};
@@ -100,7 +99,7 @@ fn visible_price_move(
         return None;
     }
     let amount = last.close - first.close;
-    let percent = amount / first.close * 100.0;
+    let percent = amount / first.close.abs() * 100.0;
     (amount.is_finite() && percent.is_finite()).then_some((amount, percent))
 }
 
@@ -327,6 +326,8 @@ pub struct ChartCard {
     /// The symbol last drawn, which the clock of its bars is told by (`DataSource::bar_clock`) where
     /// the card shares its time scale with others before a frame draws.
     bar_symbol: String,
+    /// Whether the market last drawn is written in units (`DataSource::quoted_in_units`).
+    quoted_in_units: bool,
     appearance: ChartAppearance,
     /// Where the plot area was drawn at the last frame, in window points: what a snapshot is the
     /// size of, and what Select portion maps a selection from.
@@ -426,7 +427,11 @@ pub struct ChartCard {
     /// The interactive inputs of a script just added, asked for with clicks on the chart.
     input_pick: Option<script_inputs::InputPick>,
     /// The steps of the selected script's interactive inputs, compiled once per (instance, source).
-    input_handles_cache: Option<(u64, String, Vec<crate::pine::inputs::pick::Step>)>,
+    input_handles_cache: Option<(
+        u64,
+        std::sync::Arc<str>,
+        Vec<crate::pine::inputs::pick::Step>,
+    )>,
     /// The bars a price-based chart type constructed from the candles, kept until the candles or
     /// the construction change. Restyling never rebuilds it.
     constructed: Option<Arc<ConstructedSeries>>,
@@ -446,7 +451,7 @@ pub struct ChartCard {
     /// The time the forming bar has left, which the workspace works out each frame from the
     /// chart's data and the clock. The card draws it and never looks at either.
     countdown: Option<Countdown>,
-    /// The pre or post market price of a stock, which the workspace reads from the quote book.
+    /// The extended-hours price of a stock, which the workspace reads from the quote book.
     /// Drawn as a second price tag; not part of a replayed chart.
     extended: Option<ExtendedQuote>,
     /// What a stock is listed as (company, exchange), which the workspace reads from its listing
@@ -544,6 +549,9 @@ pub struct ChartCard {
     legend_toggle: Option<Rect>,
     /// The menu a row asked for: an indicator's, or the status line's.
     indicator_menu: Option<(Option<IndicatorKey>, Pos2)>,
+    /// This frame's middle click that no drawing was under: it removes the indicator under it,
+    /// as selecting it and pressing Delete would.
+    indicator_click: Option<Pos2>,
     configuring: Option<u64>,
     /// The highest instance id this card has given out.
     last_instance_id: u64,
@@ -587,6 +595,7 @@ impl Default for ChartCard {
         Self {
             quoted_decimals: None,
             bar_symbol: String::new(),
+            quoted_in_units: false,
             appearance: ChartAppearance::default(),
             body_rect: Rect::ZERO,
             pine_sessions: None,
@@ -686,6 +695,7 @@ impl Default for ChartCard {
             #[cfg(test)]
             legend_toggle: None,
             indicator_menu: None,
+            indicator_click: None,
             configuring: None,
             last_instance_id: 0,
             marked: None,
@@ -708,11 +718,13 @@ impl ChartCard {
     }
 
     /// How this chart prints its market's prices: the places the person pinned, else the places
-    /// the market is quoted in, else by the price's size.
+    /// the market is quoted in, else by the price's size; in units where the market is a sum of
+    /// trillions.
     pub fn price_format(&self) -> PriceFormat {
         let pinned = self.appearance.price_format();
         PriceFormat {
             decimals: pinned.decimals.or(self.quoted_decimals),
+            in_units: self.quoted_in_units,
             ..pinned
         }
     }
@@ -774,7 +786,7 @@ impl ChartCard {
         self.countdown = countdown;
     }
 
-    /// The pre or post market price to show beside the chart's own, or `None` inside the regular
+    /// The extended-hours price to show beside the chart's own, or `None` inside the regular
     /// session and for a market without one.
     pub fn set_extended_quote(&mut self, extended: Option<ExtendedQuote>) {
         self.extended = extended;
@@ -800,7 +812,9 @@ impl ChartCard {
         let Some(full) = self.header_context(source) else {
             return Vec::new();
         };
-        let timeframe = self.timeframe.map(|timeframe| timeframe.label().to_string());
+        let timeframe = self
+            .timeframe
+            .map(|timeframe| timeframe.label().to_string());
         match timeframe {
             Some(timeframe) if timeframe != full => vec![full, timeframe],
             _ => vec![full],
@@ -1071,11 +1085,7 @@ impl ChartCard {
     fn leading_line(&self) -> Option<(&SeriesLine, &Kline)> {
         self.series
             .iter()
-            .filter_map(|line| {
-                self.series_points(line)
-                    .last()
-                    .map(|candle| (line, candle))
-            })
+            .filter_map(|line| self.series_points(line).last().map(|candle| (line, candle)))
             .max_by(|a, b| a.1.close.total_cmp(&b.1.close))
     }
 
@@ -1195,6 +1205,7 @@ mod events_tests;
 mod explain_range;
 mod frame;
 mod header;
+pub(in crate::ui) mod header_buttons;
 mod indicator_pick;
 mod indicator_tags;
 mod legend;
@@ -1207,8 +1218,8 @@ mod overlays;
 mod paint;
 mod pane_divider;
 mod pane_scale;
-mod plus_button;
 mod plot_map;
+mod plus_button;
 mod points;
 mod price_scale;
 mod script_inputs;
@@ -1241,6 +1252,8 @@ mod elliott_gallery_tests;
 mod indicator_pick_tests;
 #[cfg(test)]
 mod indicator_tags_tests;
+#[cfg(test)]
+mod invert_scale_tests;
 #[cfg(test)]
 mod market_pane_tests;
 #[cfg(test)]

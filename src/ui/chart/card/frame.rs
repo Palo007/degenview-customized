@@ -14,11 +14,12 @@ use super::overlays::{OverlayFrame, OwnAxis};
 use super::scripts::shows_values;
 use super::*;
 use crate::i18n::tr;
-use crate::model::{BuiltIn, IndicatorKey};
 use crate::model::chart::canvas::PaneHeights;
 use crate::model::chart::pane::PaneKey;
 use crate::model::indicators::LatestReadings;
+use crate::model::labels;
 use crate::model::overlay::{AxisSide, OverlayId};
+use crate::model::{BuiltIn, IndicatorKey};
 use crate::ui::chart::indicator_action::Kind;
 use crate::ui::chart::legend as legend_ui;
 use crate::ui::chart::time_tag;
@@ -64,7 +65,7 @@ pub(super) struct FrameData<'a> {
     /// The time the forming bar has left, resolved once for the frame (a snapshot's is the one
     /// it was taken with). `None` when there is nothing to promise.
     pub countdown: Option<Countdown>,
-    /// The pre or post market price (a snapshot's is the one it was taken with).
+    /// The extended-hours price (a snapshot's is the one it was taken with).
     pub extended: Option<ExtendedQuote>,
     /// How late the market is published, for the "D" beside its price.
     pub delay: Option<std::time::Duration>,
@@ -231,6 +232,9 @@ pub(super) trait Overlays {
 
     /// The indicator the pointer is on, once the frame knows (for the click that follows).
     fn indicator_hit(&mut self, _hit: Option<Kind>) {}
+
+    /// The indicator under this frame's middle click.
+    fn indicator_removal(&mut self, _hit: Option<Kind>) {}
 
     /// Last, over the whole plot: alert lines, trading markers, the navigation pill. `tables` are
     /// where the scripts' tables stand on the plot.
@@ -425,26 +429,6 @@ impl ChartCard {
             };
             let measure = |text: &str| measure_as(text, false);
             let mut widest = 0.0f32;
-            // The countdown's width comes from what the chart could show, not from what it shows
-            // now, so the axis keeps its width as the digits change and as the countdown comes
-            // and goes with the connection.
-            if let Some(timeframe) = self
-                .timeframe
-                .filter(|_| style.bar_countdown && countdown::eligible(chart_type, data.source, data.symbol))
-            {
-                for text in countdown::widest_texts(timeframe) {
-                    widest = widest.max(
-                        price_text::PriceText::new(
-                            painter,
-                            &text,
-                            style.price_font(),
-                            style.text_color,
-                        )
-                        .size()
-                        .x,
-                    );
-                }
-            }
             if let Some(view) = self.view(
                 framing,
                 bars,
@@ -458,13 +442,11 @@ impl ChartCard {
                 for (price, bold) in prices.iter().zip(&bold) {
                     widest = widest.max(measure_as(&scale.tick_label(format, *price, step), *bold));
                 }
-                // The tags: the range's ends bound the crosshair's price, and the last closes
-                // sit in the range or off it, but are written in full wherever they are.
-                let tagged = [scale.minimum, scale.maximum]
-                    .into_iter()
-                    .chain(bars.last().map(|bar| bar.close))
-                    .chain(candles.last().map(|bar| bar.close));
-                for price in tagged {
+                // The tags that stay: the last closes, in the range or off it, written in full
+                // wherever they are. What follows the pointer takes the room it needs when it
+                // is drawn (`price_text::axis_tag`).
+                let tagged = bars.last().into_iter().chain(candles.last());
+                for price in tagged.map(|bar| bar.close) {
                     widest = widest.max(measure(&scale.tag_label(format, price)));
                 }
                 // And the last values of the lines compared on this scale, which read as a price
@@ -491,7 +473,9 @@ impl ChartCard {
                     }
                     for (id, pine) in &pane_outputs {
                         for tag in indicator_tags::plot_tags(pine, self.indicator_name(*id)) {
-                            widest = widest.max(measure(&super::scripts::pane_format(pine).text(Some(tag.value))));
+                            widest = widest.max(measure(
+                                &super::scripts::pane_format(pine).text(Some(tag.value)),
+                            ));
                         }
                     }
                     let (prices, rsi) = indicator_tags::builtin_tags(&builtin_readings);
@@ -516,20 +500,6 @@ impl ChartCard {
                         pane_view,
                     ) {
                         widest = widest.max(measure_as(&label, bold));
-                    }
-                    // The crosshair's tag has more places than a tick, and is longest at an end of
-                    // the range. Only widths matter, so the provisional plot serves.
-                    if let Some(scale) = readable_pane_scale(
-                        pine,
-                        view.visible,
-                        &bars[view.start..view.end],
-                        provisional,
-                        *pane_rect,
-                        view.slot_width,
-                    ) {
-                        for value in [scale.minimum, scale.maximum] {
-                            widest = widest.max(measure(&pane_tag_label(pine, &scale, value)));
-                        }
                     }
                 }
             }
@@ -718,6 +688,7 @@ impl ChartCard {
                         width_for: &width_for_index,
                         y_for,
                         price_y: &price_y,
+                        inverted: scale.inverted,
                     },
                     order.behind(pine.behind_chart),
                 )
@@ -752,9 +723,9 @@ impl ChartCard {
                 Some(timeframe) => tr!(
                     "{timeframe} · {source}",
                     timeframe = timeframe.label(),
-                    source = data.source.chart_feed_label(timeframe)
+                    source = labels::chart_feed(data.source, data.symbol, timeframe)
                 ),
-                None => data.source.display_name().to_owned(),
+                None => data.source.name_beside(data.symbol).to_owned(),
             };
             if decor.replay_active {
                 subtitle = tr!("{subtitle} · Replay", subtitle = subtitle);
@@ -868,8 +839,10 @@ impl ChartCard {
         }
 
         let format = self.price_format();
-        let mut projection = view.projection(plot, bars, format, calendar, painter.ctx());
-        let mut surface_projection = view.projection(plot, bars, format, calendar, painter.ctx());
+        let mut projection =
+            view.projection(plot, bars, data.candles, format, calendar, painter.ctx());
+        let mut surface_projection =
+            view.projection(plot, bars, data.candles, format, calendar, painter.ctx());
         // The header covers the plot's top and the values line stands under it, both painted
         // over the drawings.
         if style.ohlc_readout && main_visible && !bars.is_empty() {
@@ -921,8 +894,8 @@ impl ChartCard {
         let session_tag = self.draw_extended_line(&main_painter, plot, scale, data.extended);
         // The band of a late market's price, which its "D" stands beside.
         let delayed_tag = last_price_tag.filter(|_| data.delay.is_some());
-        if let (Some(_), Some(last)) = (delayed_tag, candles.last()) {
-            Self::paint_delay_chip(&main_painter, plot, scale.y(last.close), style);
+        if let (Some(tag), Some(last)) = (delayed_tag, candles.last()) {
+            Self::paint_delay_chip(&main_painter, tag, scale.y(last.close), style);
         }
         self.paint_overlay_tags(
             &main_painter,
@@ -1139,12 +1112,13 @@ impl ChartCard {
         let time_text = |time_ms| time_tag::text(time_ms, self.timeframe);
         layer.paint_tags(&main_painter, &surfaces, style, &time_text);
 
-        let hit = self.paint_indicator_picks(
+        let (hit, removal) = self.paint_indicator_picks(
             &main_painter,
             &IndicatorPicks {
                 picking: overlays.indicator_picking(drawing, layout) && !layer.is_over_drawing(),
                 selected: overlays.indicator_selected(),
                 pointer,
+                removal_click: self.indicator_click,
                 plot,
                 x_for: &x_for,
                 x_for_index: &x_for_index,
@@ -1162,6 +1136,7 @@ impl ChartCard {
             layout,
         );
         overlays.indicator_hit(hit);
+        overlays.indicator_removal(removal);
 
         if let Some(target) = &tooltip {
             overlays.pine_tooltip(target);
@@ -1423,6 +1398,8 @@ struct IndicatorPicks<'a> {
     picking: bool,
     selected: Option<Kind>,
     pointer: Option<Pos2>,
+    /// A middle click no drawing took: the indicator under it is removed.
+    removal_click: Option<Pos2>,
     plot: Rect,
     x_for: &'a dyn Fn(usize) -> f32,
     x_for_index: &'a dyn Fn(i64) -> f32,
@@ -1441,19 +1418,23 @@ struct IndicatorPicks<'a> {
 impl ChartCard {
     /// Finds the indicator under the pointer and draws the hovered and the selected one. Only
     /// what the pointer is over, and what is selected, has its shapes measured. Returns the one
-    /// under the pointer, if the pointer may pick one.
+    /// under the pointer, if the pointer may pick one, and the one under a middle click.
     fn paint_indicator_picks(
         &self,
         painter: &egui::Painter,
         picks: &IndicatorPicks,
         layout: &FrameLayout,
-    ) -> Option<Kind> {
-        if !picks.picking && picks.selected.is_none() {
-            return None;
+    ) -> (Option<Kind>, Option<Kind>) {
+        if !picks.picking && picks.selected.is_none() && picks.removal_click.is_none() {
+            return (None, None);
         }
         let pointer = picks.pointer.filter(|_| picks.picking);
         let wanted = |kind: Kind, region: Rect| {
-            picks.selected == Some(kind) || pointer.is_some_and(|point| region.contains(point))
+            picks.selected == Some(kind)
+                || pointer.is_some_and(|point| region.contains(point))
+                || picks
+                    .removal_click
+                    .is_some_and(|point| region.contains(point))
         };
         let mut targets: Vec<Target> = Vec::new();
         let plot = picks.plot;
@@ -1516,7 +1497,11 @@ impl ChartCard {
                 indicator_pick::paint_selected(painter, &target.shapes);
             }
         }
-        hit
+        // The same pick as a left click, at the place the middle button came up.
+        let removal = picks
+            .removal_click
+            .and_then(|point| indicator_pick::pick(&targets, point));
+        (hit, removal)
     }
 
     /// The built-in indicators' plots on the price chart.

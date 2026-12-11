@@ -268,7 +268,9 @@ impl ChartCard {
     pub fn set_pine_source(&mut self, source: Option<String>) {
         match source {
             Some(source) => match self.instances.first_mut() {
-                Some(instance) if instance.id == PREVIEW_INSTANCE => instance.source = source,
+                Some(instance) if instance.id == PREVIEW_INSTANCE => {
+                    instance.source = source.into()
+                }
                 _ => {
                     let mut instance =
                         PineInstance::new(PREVIEW_INSTANCE, None, "Preview", &source);
@@ -614,6 +616,7 @@ pub(super) fn pane_shapes(
         plot,
         margins: plot.y_range(),
         price_y: &y_for,
+        inverted: false,
         slot_width,
         x_for_index,
         width_for,
@@ -735,6 +738,7 @@ pub(super) fn pane_tag_label(pine: &VisualOutput, scale: &PriceScale, value: f64
             let format = PriceFormat {
                 decimals: Some(places),
                 small: SmallPrices::Decimals,
+                in_units: false,
             };
             scale.tag_label(format, value)
         }
@@ -811,6 +815,7 @@ pub(super) fn draw_script_pane(
         y_for: &y_for,
         // What hangs off a bar stands at that bar's price, read on the pane's own scale.
         price_y: &y_for,
+        inverted: false,
     };
     let clipped = painter.with_clip_rect(plot.expand2(Vec2::new(0.0, 0.0)));
     layer.draw_background(&clipped);

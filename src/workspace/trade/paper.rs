@@ -33,7 +33,7 @@ impl ChartWorkspace {
             }
             // Bars that may be minutes old cannot price an order: those charts are priced from
             // the market's real-time snapshot instead.
-            let quote = if chart.source.bars_are_real_time(timeframe) {
+            let quote = if chart.source.bars_are_real_time(&chart.symbol, timeframe) {
                 chart.candles.last().and_then(|candle| {
                     paper_quote(
                         instrument.key,
@@ -309,13 +309,17 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
-    fn coinmarketcap_index_cards_are_not_paper_markets() {
+    fn coinmarketcap_index_cards_and_crypto_market_caps_are_not_paper_markets() {
         assert!(!ChartWorkspace::supports_paper_trading(
             DataSource::CoinMarketCap
         ));
         assert!(!ChartWorkspace::supports_paper_trading(
             DataSource::BinanceUsdm
         ));
+        assert!(!ChartWorkspace::supports_paper_trading(
+            DataSource::CryptoCap
+        ));
+        assert!(!ChartWorkspace::supports_paper_trading(DataSource::Formula));
         assert!(ChartWorkspace::supports_paper_trading(DataSource::Binance));
         assert!(ChartWorkspace::supports_paper_trading(DataSource::Alpaca));
         assert!(ChartWorkspace::supports_paper_trading(

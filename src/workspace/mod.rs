@@ -22,6 +22,7 @@ use crate::ui::chart::settings::{self as chart_settings, ChartSettingsState};
 use crate::ui::chart::symbol_picker::SymbolPicker;
 use crate::ui::paper::chart_trading::PaperOverlayAction;
 use crate::ui::pine::settings_popover::PineSettingsPopover;
+use crate::ui::watchlist::sidebar::WatchlistSidebarState;
 use crate::ui::{self, CrosshairInfo, replay::bar, workspace::tool_sidebar};
 use alerts::AlertUi;
 use chart::context::ContextState;
@@ -116,7 +117,7 @@ pub enum WorkspaceAction {
     OpenWebhookSettings,
     /// Open Settings on the SEC EDGAR page (the watchlist's "Set up SEC EDGAR").
     OpenSecSettings,
-    /// Open Settings on the Alpaca page (the symbol picker's "Stocks need an Alpaca key" notice).
+    /// Open Settings on the Alpaca page (the symbol picker's "Get deeper stock history with Alpaca" notice).
     OpenAlpacaSettings,
     /// Open Settings on the Oanda page (the symbol picker's "Set up Oanda to search forex" notice).
     OpenOandaSettings,
@@ -158,9 +159,16 @@ pub struct PersistedWorkspace {
     pub id: u64,
     pub timeframe: Timeframe,
     pub watchlist_visible: bool,
+    /// Tabs saved before this preference was persisted showed the detail card.
+    #[serde(default = "WatchlistSidebarState::default_shows_detail")]
+    pub watchlist_shows_detail: bool,
     pub charts: Vec<PersistedChart>,
     pub columns: Vec<ChartColumn>,
     pub focused: Option<u64>,
+    /// The id the tab's next chart or column gets. Saved because a removed chart's id is gone from
+    /// `charts` but not from what refers to it. Rows from before this field have 0.
+    #[serde(default)]
+    pub next_id: u64,
     /// Which parts of horizontal navigation the charts share. Rows from before linked charts
     /// have none and open linked, the default.
     #[serde(default)]
@@ -536,9 +544,11 @@ impl ChartWorkspace {
             id,
             timeframe,
             watchlist_visible,
+            watchlist_shows_detail,
             charts,
             columns,
             focused,
+            next_id,
             sync,
             active_view,
             custom_title,
@@ -569,6 +579,9 @@ impl ChartWorkspace {
             store,
         );
         workspace.watchlist_pane.set_visible(watchlist_visible);
+        workspace
+            .watchlist_pane
+            .set_shows_detail(watchlist_shows_detail);
         workspace.sync = sync;
         workspace.focused = focused;
         workspace.custom_title = custom_title.filter(|title| !title.trim().is_empty());
@@ -583,13 +596,17 @@ impl ChartWorkspace {
             .into_iter()
             .map(|saved| Chart::restored(saved, timeframe, ctx))
             .collect();
-        workspace.next_id = workspace
-            .charts
-            .iter()
-            .map(|chart| chart.id)
-            .max()
-            .map_or(1, |max| max + 1);
         let chart_ids: Vec<u64> = workspace.charts.iter().map(|chart| chart.id).collect();
+        // A row from before the counter was saved has only its charts to go by, and the script
+        // alerts still bound to one that was removed.
+        let alerted: Vec<u64> = lock(&workspace.store)
+            .pine_subscriptions()
+            .iter()
+            .filter(|alert| alert.workspace_id == Some(id))
+            .map(|alert| alert.chart_id)
+            .collect();
+        workspace.reserve_ids(next_id.checked_sub(1));
+        workspace.reserve_ids(chart_ids.iter().copied().chain(alerted));
         workspace.columns =
             ChartColumn::resolved(Some(&columns), &chart_ids, &mut workspace.next_id);
         if workspace
@@ -1239,6 +1256,7 @@ mod tests {
             id: 7,
             timeframe: Timeframe::HOUR_1,
             watchlist_visible: false,
+            watchlist_shows_detail: false,
             charts: vec![
                 PersistedChart {
                     timeframe: None,
@@ -1314,6 +1332,7 @@ mod tests {
             ],
             columns: vec![ChartColumn::new(10, vec![1]), ChartColumn::new(11, vec![2])],
             focused: Some(2),
+            next_id: 5,
             sync: ChartSyncSettings {
                 timeframe: true,
                 relinked: false,

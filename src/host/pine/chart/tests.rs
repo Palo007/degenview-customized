@@ -577,7 +577,7 @@ fn a_finished_run_is_exact_and_carries_what_it_was_handed() {
     assert_eq!(*done.strategy, StrategyProperties::NONE);
     // A new source is not finished until its own result is in.
     let other = format!("{PLAIN}// again\n");
-    instances[0].source = other.clone();
+    instances[0].source = other.as_str().into();
     runs.update(&ctx, &frame(&bars, &symbol), &instances);
     assert!(runs.finished(1).is_none());
     settle(&mut runs, &frame(&bars, &symbol), &instances, 1);
@@ -665,10 +665,11 @@ fn a_restarted_run_keeps_the_series_until_it_has_run() {
         "OKX:ETH-USDT",
     );
 
-    // Another timeframe: a new run, which this script asks nothing for.
+    // Another timeframe: a new run, which this script asks nothing for. Started without bars
+    // to run over, since its worker releases the series as soon as it has run.
     let chart = frame_in(&bars, &symbol(), Timeframe::HOUR_1);
-    runs.update(&ctx, &chart, &instances);
-    assert_eq!(cache.live(), 1, "not released before the new run has asked");
+    runs.start(&ctx, &chart, &instances[0]);
+    assert_eq!(cache.live(), 1, "not released before the new run has run");
     wait_until("the replaced run's series was never released", || {
         runs.update(&ctx, &chart, &instances);
         cache.live() == 0

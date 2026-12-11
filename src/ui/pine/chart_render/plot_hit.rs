@@ -295,6 +295,7 @@ mod tests {
             y_for: &y,
             margins: region().y_range(),
             price_y: &y,
+            inverted: false,
         };
         let shapes = layer.plot_shapes();
         assert_eq!(shapes.paths.len(), 2);
@@ -348,6 +349,7 @@ mod tests {
             y_for: &y,
             margins: region().y_range(),
             price_y: &y,
+            inverted: false,
         };
         let shapes = layer.plot_shapes();
         assert!(shapes.hit(Pos2::new(50.0, 91.0), LINE_REACH));
@@ -389,6 +391,7 @@ mod tests {
             y_for: &y,
             margins: region().y_range(),
             price_y: &y,
+            inverted: false,
         };
         let shapes = layer.plot_shapes();
         assert_eq!(shapes.paths.len(), 1);

@@ -214,6 +214,14 @@ impl ChartWorkspace {
         }
     }
 
+    /// Moves the counter past `used`. It only ever goes up: a script alert, or an automation
+    /// client, goes on naming a chart that was removed, and must not find another one there.
+    pub(in crate::workspace) fn reserve_ids(&mut self, used: impl IntoIterator<Item = u64>) {
+        for id in used {
+            self.next_id = self.next_id.max(id.saturating_add(1));
+        }
+    }
+
     pub(in crate::workspace) fn fresh_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -779,6 +787,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(8);
         let result = SearchResult {
+            etf: false,
             symbol: "MCADE/USDC".into(),
             full_symbol: "7pWfX2LongPairAddress".into(),
             source: DataSource::DexScreener,
@@ -804,6 +813,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(8);
         let hit = |symbol: &str, id: &str| SearchResult {
+            etf: false,
             symbol: symbol.into(),
             full_symbol: id.into(),
             source: DataSource::Hyperliquid,

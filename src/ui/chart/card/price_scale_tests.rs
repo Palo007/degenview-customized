@@ -64,6 +64,12 @@ fn every_mode_hands_back_the_real_price_under_the_pointer() {
 #[test]
 fn an_inverted_axis_mirrors_the_heights_and_hands_back_the_same_prices_in_every_mode() {
     let (mut card, candles) = (ChartCard::default(), series(300));
+    // Margins swap ends when the axis is inverted; equal ones leave the same prices in view.
+    card.appearance_mut().canvas.margins = crate::model::chart::canvas::ChartMargins {
+        top: 10,
+        bottom: 10,
+        right: 0,
+    };
     for mode in PriceScaleMode::ALL {
         card.set_price_inverted(false);
         let upright = view(&card, &candles, mode).scale;
@@ -731,7 +737,7 @@ fn a_click_on_the_axis_or_the_plot_hands_a_menu_the_real_price_in_every_mode() {
     for mode in PriceScaleMode::ALL {
         let view = view(&card, &candles, mode);
         let format = card.appearance.price_format();
-        let projection = view.projection(plot(), &candles, format, None, &ctx);
+        let projection = view.projection(plot(), &candles, &candles, format, None, &ctx);
         // 123.4 sits at some height; a click there is a price, never "+x%" or an index.
         let at = Pos2::new(plot().right() + 20.0, view.scale.y(123.4));
         let axis = request(at, Spot::PriceAxis, &projection, &view.scale, &[]);

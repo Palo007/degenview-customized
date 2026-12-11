@@ -66,16 +66,29 @@ impl OpenScripts {
     }
 }
 
+/// The scripts, newest first. With `name`, only those whose name contains it (case-insensitive,
+/// surrounding space ignored), the ones named exactly that first: an agent given a script by name
+/// finds its `script_id` in one call and sees at once when two scripts share the name (a synced
+/// conflict copy keeps it). `total` counts the matches.
 #[cfg_attr(not(test), allow(dead_code))]
-pub fn list_scripts(store: &mut ScriptStore) -> Result<PineScriptsResult, McpError> {
-    list_scripts_with(store, &OpenScripts::default())
+pub fn list_scripts(
+    store: &mut ScriptStore,
+    name: Option<&str>,
+) -> Result<PineScriptsResult, McpError> {
+    list_scripts_with(store, &OpenScripts::default(), name)
 }
 
 pub fn list_scripts_with(
     store: &mut ScriptStore,
     open: &OpenScripts,
+    name: Option<&str>,
 ) -> Result<PineScriptsResult, McpError> {
-    let scripts = store.all_scripts().map_err(store_error)?;
+    let mut scripts = store.all_scripts().map_err(store_error)?;
+    if let Some(wanted) = name.map(|name| name.trim().to_lowercase()) {
+        scripts.retain(|script| script.name.to_lowercase().contains(&wanted));
+        // `sort_by_key` is stable: the order stays newest first within each group.
+        scripts.sort_by_key(|script| script.name.to_lowercase() != wanted);
+    }
     let total = scripts.len();
     let infos = scripts
         .iter()

@@ -30,9 +30,9 @@ No account. No subscription.
 
 ### Markets
 
-- **Crypto** from Binance, Coinbase, OKX, Kraken, Bybit, Bitget, Gate.io, MEXC, Bitvavo, Hyperliquid, CoinGecko and on-chain DEX pairs, searchable side by side.
+- **Crypto** from Binance, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Hyperliquid, CoinGecko and on-chain DEX pairs, searchable side by side.
 - **Forex, metals, indices and more** from [biquote](https://biquote.io), with no key: indicative prices with a short chart history.
-- **Binance and Bybit perpetual futures** (USDⓈ-M and linear) next to spot, written `BTCUSDT.P`, with their own history, live candles and order book.
+- **Binance and Bybit perpetual futures** (USDⓈ-M, linear and inverse) next to spot, written `BTCUSDT.P`, with their own history, live candles and order book.
 - **US stocks and ETFs** through Alpaca. A free key is all you need.
 - **Forex, metals and index CFDs** through Oanda, in charts, symbol search and watchlists. Needs your Oanda account ID and access token, of a live or a practice account.
 - **Prediction markets** from Polymarket and Kalshi, charted as probabilities.
@@ -81,7 +81,7 @@ Write TradingView-style Pine Script v6 and run it locally. Nothing is uploaded.
 
 Let an AI assistant or automation tool work with DegenView through the [Model Context Protocol](https://modelcontextprotocol.io).
 
-- **Read** charts, candles, indicator values, quotes, watchlists and portfolios.
+- **Read** charts, candles, indicator values, quotes, company fundamentals, watchlists and portfolios.
 - **Change** charts, timeframes, indicators, drawings and watchlists.
 - **Vibe-code from your own AI tool**: write Pine scripts, check them and put them on a chart.
 - **Manage** price alerts and paper trades.

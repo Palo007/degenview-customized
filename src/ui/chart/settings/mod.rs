@@ -86,7 +86,7 @@ impl Tab {
                 Self::Appearance,
                 Self::Canvas,
             ]
-        } else if source.is_stock(symbol) {
+        } else if source.is_us_stock(symbol) {
             &Self::ALL
         } else {
             &[
@@ -153,6 +153,8 @@ pub struct ChartSettingsContext<'a> {
     pub card: &'a mut ChartCard,
     /// The chart's price-scale mode, which is not part of its appearance.
     pub scale_mode: PriceScaleMode,
+    /// Whether the price axis is flipped (prices grow downward); a view setting like the mode.
+    pub scale_inverted: bool,
     /// The chart's Regular or Extended hours, which are not part of its appearance either.
     /// `None` hides the Session row: the chart holds no extended-hours windows, or the timeframe
     /// is a day or longer.
@@ -181,6 +183,8 @@ pub enum ChartSettingsAction {
     ApplyToAll(crate::model::chart::template::ApplyScope),
     /// Read the price axis in this mode.
     SetScaleMode(PriceScaleMode),
+    /// Turn the price axis over (prices grow downward), or back.
+    SetScaleInverted(bool),
     /// Show the chart's Regular or Extended hours.
     SetSession(crate::model::SessionMode),
     /// Change a compared market.
@@ -301,7 +305,7 @@ fn rule(ui: &mut Ui) {
 fn header(ui: &mut Ui, c: &ChartSettingsContext) {
     let subtitle = tr!(
         "{market} · Changes apply as you make them",
-        market = c.source.display_name()
+        market = c.source.name_beside(c.symbol)
     );
     sheet::header_with(ui, c.title, &subtitle, |ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(46.0), Sense::hover());

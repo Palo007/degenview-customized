@@ -147,6 +147,7 @@ fn hint_label(hint: Hint) -> String {
     match hint {
         Hint::Paste => shortcut::PASTE.label(),
         Hint::ResetChartView => shortcut::RESET_CHART_VIEW.label(),
+        Hint::InvertScale => shortcut::SCALE_INVERT.label(),
         Hint::GoToDate => shortcut::GO_TO_DATE.label(),
         Hint::CreateAlert => shortcut::CREATE_ALERT.label(),
         Hint::SellAtCursor => shortcut::SELL_AT_CURSOR.label(),
@@ -858,6 +859,7 @@ mod tests {
         let context = ChartContext {
             chart_id: 1,
             symbol: "BTCUSDT".to_owned(),
+            title: "BTCUSDT".to_owned(),
             source: degenview_market_core::DataSource::Binance,
             time_ms: None,
             price: None,
@@ -910,6 +912,7 @@ mod tests {
         let context = ChartContext {
             chart_id: 1,
             symbol: "BTCUSDT".to_owned(),
+            title: "BTCUSDT".to_owned(),
             source: degenview_market_core::DataSource::Binance,
             time_ms: Some(1_700_000_000_000),
             price: Some(118_151.0),

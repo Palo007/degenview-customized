@@ -53,7 +53,7 @@ measurement](drawing-tools.md) leaves the axes and panes to be dragged.
 | Input | Result |
 | --- | --- |
 | Drag the plot | Pan. Follows the pointer exactly (`PanGesture`: measured from the press, no rounding, no dead zone, no jump on release). |
-| Shift + drag empty plot, cursor in hand | [Measures](drawing-tools.md#measuring-with-shift) instead of panning; over a drawing it still pans. |
+| Shift + drag, cursor in hand | On empty plot or an unselected drawing [measures](drawing-tools.md#measuring-with-shift) instead of panning; on a selected drawing [drags it held](drawing-tools.md#shift-on-lines-and-channels). |
 | … vertical part | Once the drag strays 4 pt vertically the price range goes with it and autoscale turns off; the distance already travelled counts, so the chart never lags. A drag that stays horizontal leaves autoscale on. |
 | Drag a script or market pane | Pans through time; a pane zoomed vertically also moves up and down with the drag. |
 | Wheel or drag a script or market pane's axis | Zooms that pane's vertical range (`PaneZoom`); double-click the axis to fit it again. The zoom is saved with the chart (`pane_zoom` in the script's pane layout, or in the compared market's `pane` on the overlay, sent when the gesture ends). Reset view refits every pane. |
@@ -257,6 +257,7 @@ page was cut by the request, so a bar is never split across two pages.
 | Coinbase | Yes, every timeframe (daily or hourly pages of 290, folded). Not verified live. 1m to 4h (for Pine's requests, not the chart) were fetched live once: no gaps, bars on UTC boundaries. |
 | MEXC | Yes, in windows: its `/klines` ignores an `endTime` alone, so an older page is a `startTime` + `endTime` window of up to 500 candles, up to 20,000 base candles a request. One-minute candles reach back about a month, 5- to 30-minute ones at least 320 days, hours and up years. Its oldest days, weeks and months (before about 2018-12) are cut at UTC+8 midnight and are left out, so daily history starts where it is on the grid. Bucket opens match Binance's (`live_sources_cut_the_same_buckets`). |
 | Bitvavo | Yes, every timeframe (pages of 1,440 with an `end`, the moment by which a candle has closed, spaced 100 ms, at most 20,000 base candles a request). Back to the market's first candle (2019). |
+| Bitstamp | Yes, every timeframe (pages of 1,000 with an `end`, the latest second a candle may open at, at most 20,000 base candles a request). Back to the market's first candle (BTC/USD: 2011). |
 | Hyperliquid | Yes, back to the newest ~5,000 candles of the interval, which is all it keeps. |
 | Gate.io | Yes, to a limit: it refuses a request that reaches 10,000 points back in the interval asked for, so a chart holds the newest 8,900 candles of an interval (a week of 1m, a month of 5m, a year of 1h, 24 years of 1D), then an older page is empty. Pages of 1,000 with a `to` cursor, folded. Bucket opens match Binance's (`live_sources_cut_the_same_buckets`). |
 | Bybit | Yes, every timeframe (`kline` pages of 1,000 with an `end` cursor, folded, at most 60 pages = 60,000 base candles). Bucket opens match Binance's (`live_sources_cut_the_same_buckets`). Weeks and months reach back only to the 2021 listing. |

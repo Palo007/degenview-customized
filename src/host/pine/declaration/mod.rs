@@ -145,5 +145,4 @@ mod tests {
         assert!(removed.upgrade().is_none());
         assert_eq!(Arc::strong_count(&kept), 2);
     }
-
 }

@@ -84,6 +84,7 @@ fn persisted_session_round_trips() {
             id: 2,
             timeframe: Timeframe::HOUR_1,
             watchlist_visible: true,
+            watchlist_shows_detail: true,
             charts: vec![PersistedChart {
                 timeframe: None,
                 id: 1,
@@ -109,6 +110,7 @@ fn persisted_session_round_trips() {
             }],
             columns: vec![ChartColumn::new(10, vec![1])],
             focused: Some(1),
+            next_id: 3,
             sync: Default::default(),
             active_view: Some(9),
             custom_title: None,

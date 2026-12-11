@@ -21,7 +21,8 @@ pub const FULL_CANDLES: usize = MAX_CANDLES - PAGE;
 /// days (sessions, last week's high, the crossovers of the last five days), and over the 500 candles
 /// a chart first loads it draws less than it does there.
 pub const SCRIPT_DEPTH: usize = 5_000;
-/// The most bars a Pine Studio strategy preview loads (and a `request.security` series covers):
+/// The most bars a `request.security` series covers (the Pine Studio preview itself loads up to
+/// [`FULL_CANDLES`], its Bars maximum):
 /// 20 pages of 1,000 on Binance and Bybit, within what OKX (36,000), MEXC (20,000) and Bybit
 /// (60,000) reach in one request. Gate.io (8,900) and Kraken (720) stop at their own reach.
 pub const STRATEGY_BARS_MAX: usize = 20_000;

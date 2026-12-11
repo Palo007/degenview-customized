@@ -163,10 +163,17 @@ impl AlpacaCredentialsStore {
     }
 
     pub fn shared() -> &'static Self {
-        static STORE: OnceLock<AlpacaCredentialsStore> = OnceLock::new();
-        STORE.get_or_init(|| Self::with_backend(default_backend()))
+        ALPACA_STORE.get_or_init(|| Self::with_backend(default_backend()))
+    }
+
+    /// The shared store if something has already made it: never makes it, never waits for one
+    /// being made (making it opens the Keychain, which a frame must not wait on).
+    pub fn shared_if_made() -> Option<&'static Self> {
+        ALPACA_STORE.get()
     }
 }
+
+static ALPACA_STORE: OnceLock<AlpacaCredentialsStore> = OnceLock::new();
 
 // MARK: Oanda
 
@@ -558,6 +565,31 @@ pub fn key_stamp(source: DataSource) -> Option<KeyStamp> {
 /// never the secret, so it never prompts; it can block on the Keychain, so never from a frame.
 pub fn sample_key(source: DataSource) -> Option<KeyStamp> {
     Some(holder(source)?.sample())
+}
+
+/// The source a stock shortcut (a popular row, a starter tile, a typed US exchange) opens on: Alpaca once its keys are
+/// known to be saved, else Yahoo, which needs none. Atomics only and never makes the store, so a
+/// frame may ask; a key the app has not looked at yet counts as not saved.
+pub fn stock_source() -> DataSource {
+    // The store is not made here: a first frame that made it would wait on the Keychain.
+    if AlpacaCredentialsStore::shared_if_made()
+        .is_some_and(|store| store.stamp().configured == Some(true))
+    {
+        DataSource::Alpaca
+    } else {
+        DataSource::Yahoo
+    }
+}
+
+/// [`stock_source`] for a caller that may wait: looks for the keys if nothing has yet, so a
+/// script that names a US exchange right after launch is not sent past saved keys. Not from a
+/// frame.
+pub fn stock_source_looked_up() -> DataSource {
+    if alpaca_configured() {
+        DataSource::Alpaca
+    } else {
+        DataSource::Yahoo
+    }
 }
 
 /// Whether Alpaca credentials are saved, for anything that only needs to know (a chart picker,

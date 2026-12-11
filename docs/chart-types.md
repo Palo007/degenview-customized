@@ -158,7 +158,8 @@ is claimed for any type.**
 * **Renko.** A brick forms when price travels a full box past the last brick's close (same
   direction) or past its open (reversal, i.e. two boxes from the close). A candle can run several
   bricks. Size: traditional amount, ATR(n) of the whole series as of the newest candle, or a
-  percentage of the newest close. Source: close, or the candle's path. Wicks reach the extremes of
+  percentage of the newest close (every percentage size, never finer than a ten-thousandth of the
+  series' whole range: a spread can stand near zero today and far from it yesterday). Source: close, or the candle's path. Wicks reach the extremes of
   the candles since the previous brick. The first brick is measured from the first price read.
 * **Line Break.** Continue when a close passes the last line's end; reverse when it passes the
   whole run of the last *n* lines (three by default), opening the reversal line at the last line's
@@ -272,6 +273,8 @@ claims identity:
 * **Pagination / warm-up:** constructions run over everything loaded (Heikin Ashi recursion, ATR
   box size, Kagi/Line Break/P&F state). Older history changes the earliest bars slightly, as on
   TradingView; the chart never starts a construction at the visible left edge.
+* **Position and forecast drawings** judge whether the price reached a level on the market's
+  candles, never the constructed bars ([Forecasting, volume and measurement tools](forecast-tools.md)).
 * **Drawings** keep their time/price anchors and are never rewritten by a type change. On a
   price-based chart they sit where the constructed bars around that time are (anchors outside the
   bars extrapolate at the bars' average spacing); price-only levels are unaffected. Switching back

@@ -2,26 +2,28 @@
 //! request, signed with the user's keys.
 //!
 //! While the regular session is shut a second round asks the consolidated tape 15 minutes late
-//! (`feed=delayed_sip`, served on every plan) for the pre or post market price and the official
-//! closes it moves from. IEX holds almost no extended-hours trade and its daily close is its own.
+//! (`feed=delayed_sip`, served on every plan) for the pre market, post market or night price and
+//! the official closes it moves from. IEX holds almost no extended-hours trade and its daily close is its own.
 //! Its answers are held for half a minute: the tape is late anyway, and the account's limit of
 //! requests a minute is shared with the charts.
 
 use super::wire::MARKET_STATUSES;
 use super::{Alpaca, BARS_URL};
-use crate::error::ProviderError;
+use crate::error::{ProviderError, Scope};
 use crate::ports::http::{Request, Retry};
-use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
+use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{json, number};
 use degenview_market_core::DataSource;
 use degenview_market_core::calendar::parse_iso8601;
 use degenview_market_core::exchange::Market;
 use degenview_market_core::lock::lock;
+use degenview_market_core::market::option;
 use degenview_market_core::market::quote::{
     ExtendedQuote, ExtendedSession, SourceQuote, VolumeKind,
 };
 use degenview_market_core::market::session;
 use serde_json::Value;
+use std::borrow::Borrow;
 use std::collections::HashMap;
 
 impl QuoteSource for Alpaca {
@@ -30,6 +32,45 @@ impl QuoteSource for Alpaca {
     }
 
     fn fetch_quotes(&self, _: Market, requests: &[QuoteRequest]) -> Result<Fetched, ProviderError> {
+        // Contracts have an endpoint of their own: one named to the stocks' refuses the round.
+        let (contracts, shares): (Vec<&QuoteRequest>, Vec<&QuoteRequest>) = requests
+            .iter()
+            .partition(|request| option::parse(request.symbol.as_str()).is_some());
+        if shares.is_empty() {
+            return Ok(Fetched::from_quotes(self.option_quotes(&contracts)?));
+        }
+        if contracts.is_empty() {
+            return Ok(Fetched::from_quotes(self.share_quotes(&shares)?));
+        }
+        // Both: what one endpoint refuses does not cost the other's prices. A symbol it does not
+        // know fails the call, so that the caller can tell which one it is.
+        let mut outcome = Outcome::default();
+        let answers = [
+            (&contracts, self.option_quotes(&contracts)),
+            (&shares, self.share_quotes(&shares)),
+        ];
+        for (asked, answer) in answers {
+            match answer {
+                Ok(quotes) => outcome.quotes.extend(quotes),
+                Err(failure) if failure.kind.scope() == Scope::Symbol => return Err(failure),
+                Err(failure) => {
+                    let symbols = asked
+                        .iter()
+                        .map(|request| request.symbol.as_str().to_owned())
+                        .collect();
+                    outcome.absorb(Outcome::failing(symbols, failure));
+                }
+            }
+        }
+        Ok(outcome.into())
+    }
+}
+
+impl Alpaca {
+    fn share_quotes(
+        &self,
+        requests: &[&QuoteRequest],
+    ) -> Result<HashMap<String, SourceQuote>, ProviderError> {
         let (key, secret) = self.keys()?;
         let symbols = requests
             .iter()
@@ -57,7 +98,7 @@ impl QuoteSource for Alpaca {
                 }
             }
         }
-        Ok(Fetched::from_quotes(quotes))
+        Ok(quotes)
     }
 }
 
@@ -83,7 +124,7 @@ impl Alpaca {
     /// [`EXTENDED_KEPT_MS`] passes without an answer.
     fn extended_quotes(
         &self,
-        requests: &[QuoteRequest],
+        requests: &[&QuoteRequest],
         now_ms: i64,
         ask: impl FnOnce() -> Result<String, ProviderError>,
     ) -> HashMap<String, ExtendedQuote> {
@@ -96,7 +137,7 @@ impl Alpaca {
                 .is_some_and(|held| now_ms - held.asked_ms < EXTENDED_HOLD_MS)
         });
         if !young {
-            let answer = ask().and_then(|body| parse_extended(&body, requests));
+            let answer = ask().and_then(|body| parse_extended(&body, requests, now_ms));
             for symbol in symbols() {
                 let held = held.entry(symbol.to_owned()).or_insert(HeldExtended {
                     asked_ms: now_ms,
@@ -120,31 +161,33 @@ impl Alpaca {
     }
 }
 
-/// The pre or post market price of each symbol of a consolidated snapshot, where its latest trade
-/// is one.
-fn parse_extended(
+/// The extended-hours price of each symbol of a consolidated snapshot, where its latest trade is
+/// one.
+fn parse_extended<R: Borrow<QuoteRequest>>(
     body: &str,
-    requests: &[QuoteRequest],
+    requests: &[R],
+    now_ms: i64,
 ) -> Result<HashMap<String, ExtendedQuote>, ProviderError> {
     let value = json(DataSource::Alpaca, body)?;
     let mut extended = HashMap::new();
     for request in requests {
-        let symbol = request.symbol.as_str();
-        if let Some(quote) = value.get(symbol).and_then(extended_quote) {
+        let symbol = request.borrow().symbol.as_str();
+        let snapshot = value.get(symbol);
+        if let Some(quote) = snapshot.and_then(|snapshot| extended_quote(snapshot, now_ms)) {
             extended.insert(symbol.to_owned(), quote);
         }
     }
     Ok(extended)
 }
 
-/// The latest trade of a snapshot as an extended-hours price: one made before the open or from the
-/// close on, with no session that traded since. A pre-market price moves from the daily bar before
-/// its day, a post-market one from its own day's.
-fn extended_quote(snapshot: &Value) -> Option<ExtendedQuote> {
+/// The latest trade of a snapshot as an extended-hours price, while it holds at `now_ms`. A
+/// post-market price moves from its own day's bar; a night or pre-market one from the newest bar
+/// before the day it leads into, whether or not the tape has begun that day's bar.
+fn extended_quote(snapshot: &Value, now_ms: i64) -> Option<ExtendedQuote> {
     let timestamp_ms = time(snapshot.pointer("/latestTrade"))?;
     let price = number(snapshot.pointer("/latestTrade/p")).filter(|price| *price > 0.0)?;
     let session = session::extended_session(timestamp_ms)?;
-    let day = session::local_day(timestamp_ms);
+    let date = session::trade_date(timestamp_ms);
     // Newest first; a daily bar is stamped at New York midnight.
     let bars: Vec<(i64, f64)> = ["/dailyBar", "/prevDailyBar"]
         .into_iter()
@@ -153,31 +196,27 @@ fn extended_quote(snapshot: &Value) -> Option<ExtendedQuote> {
             Some((session::local_day(time(Some(bar))?), number(bar.get("c"))?))
         })
         .collect();
-    let newest = bars.first()?.0;
-    let regular = match session {
-        ExtendedSession::Pre if newest >= day => return None,
-        ExtendedSession::Post if newest > day => return None,
-        ExtendedSession::Pre => 0,
-        // The day's own bar, or the trade's session has not been counted yet.
-        ExtendedSession::Post if newest == day => 0,
-        ExtendedSession::Post => return None,
-    };
+    let regular = bars.iter().position(|&(day, _)| match session {
+        ExtendedSession::Post => day == date,
+        ExtendedSession::Pre | ExtendedSession::Overnight => day < date,
+    })?;
     let (regular_day, regular_close) = *bars.get(regular).filter(|(_, close)| *close > 0.0)?;
-    Some(ExtendedQuote {
+    let quote = ExtendedQuote {
         session,
         price,
         timestamp_ms,
         regular_close,
         previous_close: bars.get(regular + 1).map(|(_, close)| *close),
         regular_close_ms: session::close_ms(regular_day),
-    })
+    };
+    quote.holds_at(now_ms).then_some(quote)
 }
 
 /// `/v2/stocks/snapshots`: the latest trade, and the close of the session before its day as the
 /// day-change reference. The daily bar stands in while a symbol has no trade yet.
-fn parse(
+fn parse<R: Borrow<QuoteRequest>>(
     body: &str,
-    requests: &[QuoteRequest],
+    requests: &[R],
 ) -> Result<HashMap<String, SourceQuote>, ProviderError> {
     let value = json(DataSource::Alpaca, body)?;
     let snapshots = value.as_object().ok_or_else(|| {
@@ -185,6 +224,7 @@ fn parse(
     })?;
     let mut quotes = HashMap::new();
     for request in requests {
+        let request = request.borrow();
         let Some(snapshot) = snapshots.get(request.symbol.as_str()) else {
             continue;
         };
@@ -210,6 +250,7 @@ fn parse(
                 timestamp_ms: trade_ms,
                 extended: None,
                 market_closed: false,
+                trade_time_unknown: false,
             },
         );
     }
@@ -224,7 +265,7 @@ fn time(entry: Option<&Value>) -> Option<i64> {
 /// The close of the newest session before the New York day of `price_ms`. A snapshot's
 /// `dailyBar` is the newest session that has one, which is not today's before the open: which of
 /// the two bars precedes the price is told by their days, not by their names.
-fn close_before(snapshot: &Value, price_ms: i64) -> Option<f64> {
+pub(super) fn close_before(snapshot: &Value, price_ms: i64) -> Option<f64> {
     let day = session::local_day(price_ms);
     let bar = ["/dailyBar", "/prevDailyBar"]
         .into_iter()
@@ -400,18 +441,22 @@ mod extended_tests {
         vec![QuoteRequest::plain(DataSource::Alpaca, "AAPL")]
     }
 
-    fn extended(trade: &str, daily: &str, previous: &str) -> Option<ExtendedQuote> {
+    /// The answer to a snapshot of `trade`, read `now`.
+    fn extended(trade: &str, daily: &str, previous: &str, now: &str) -> Option<ExtendedQuote> {
         let body = format!(
             r#"{{"AAPL":{{"latestTrade":{{"p":10,"t":"{trade}"}},
                 "dailyBar":{{"c":9,"t":"{daily}"}},
                 "prevDailyBar":{{"c":8,"t":"{previous}"}}}}}}"#
         );
-        parse_extended(&body, &aapl()).unwrap().remove("AAPL")
+        parse_extended(&body, &aapl(), parse_iso8601(now).unwrap())
+            .unwrap()
+            .remove("AAPL")
     }
 
     #[test]
     fn a_pre_market_trade_moves_from_the_last_regular_close() {
-        let quote = parse_extended(PRE, &aapl()).unwrap()["AAPL"];
+        let now = parse_iso8601("2026-12-01T10:38:00Z").unwrap();
+        let quote = parse_extended(PRE, &aapl(), now).unwrap()["AAPL"];
         assert_eq!(quote.session, ExtendedSession::Pre);
         assert_eq!((quote.price, quote.regular_close), (352.455, 354.0));
         assert_eq!(quote.previous_close, Some(358.54));
@@ -431,6 +476,7 @@ mod extended_tests {
             "2026-11-30T22:00:00Z",
             "2026-11-30T05:00:00Z",
             "2026-11-27T05:00:00Z",
+            "2026-11-30T22:15:00Z",
         )
         .unwrap();
         assert_eq!(quote.session, ExtendedSession::Post);
@@ -441,16 +487,77 @@ mod extended_tests {
     }
 
     #[test]
-    fn a_trade_of_the_session_or_an_older_one_than_a_session_is_no_extended_price() {
+    fn a_night_trade_moves_from_the_close_before_the_day_it_leads_into() {
+        // 22:00 New York on Monday the 30th, then 02:00 on Tuesday, before the tape has a bar of
+        // the 1st and after.
+        let monday = ["2026-11-30T05:00:00Z", "2026-11-27T05:00:00Z"];
+        let rolled = ["2026-12-01T05:00:00Z", "2026-11-30T05:00:00Z"];
+        for trade in ["2026-12-01T03:00:00Z", "2026-12-01T07:00:00Z"] {
+            for (days, closes) in [(monday, (9.0, Some(8.0))), (rolled, (8.0, None))] {
+                let quote = extended(trade, days[0], days[1], "2026-12-01T07:15:00Z").unwrap();
+                assert_eq!(quote.session, ExtendedSession::Overnight);
+                assert_eq!((quote.regular_close, quote.previous_close), closes);
+                assert_eq!(
+                    Some(quote.regular_close_ms),
+                    parse_iso8601("2026-11-30T21:00:00Z")
+                );
+            }
+        }
+        // Sunday night leads into Monday and moves from Friday.
+        let quote = extended(
+            "2026-12-07T02:30:00Z",
+            "2026-12-04T05:00:00Z",
+            "2026-12-03T05:00:00Z",
+            "2026-12-07T02:45:00Z",
+        )
+        .unwrap();
+        assert_eq!(quote.session, ExtendedSession::Overnight);
+        assert_eq!(quote.regular_close, 9.0);
+    }
+
+    #[test]
+    fn a_post_market_price_outlasts_the_start_of_the_next_days_bar() {
+        // 19:59 New York on the 30th, read at 20:14.
+        let quote = extended(
+            "2026-12-01T00:59:00Z",
+            "2026-12-01T05:00:00Z",
+            "2026-11-30T05:00:00Z",
+            "2026-12-01T01:14:00Z",
+        )
+        .unwrap();
+        assert_eq!(quote.session, ExtendedSession::Post);
+        assert_eq!(quote.regular_close, 8.0);
+    }
+
+    #[test]
+    fn a_trade_of_the_session_or_from_before_the_last_open_is_no_extended_price() {
         let days = ["2026-11-30T05:00:00Z", "2026-11-27T05:00:00Z"];
+        let evening = "2026-11-30T23:00:00Z";
         // 11:00 New York, in the session.
-        assert_eq!(extended("2026-11-30T16:00:00Z", days[0], days[1]), None);
-        // A pre-market trade of a day whose session has its bar already.
-        assert_eq!(extended("2026-11-30T10:00:00Z", days[0], days[1]), None);
-        // A post-market trade of a day before the newest bar's.
-        assert_eq!(extended("2026-11-27T23:00:00Z", days[0], days[1]), None);
+        assert_eq!(
+            extended("2026-11-30T16:00:00Z", days[0], days[1], evening),
+            None
+        );
+        // A pre-market trade of a day whose session has opened since.
+        assert_eq!(
+            extended("2026-11-30T10:00:00Z", days[0], days[1], evening),
+            None
+        );
+        // A post-market trade of the Friday before, a session ago.
+        assert_eq!(
+            extended("2026-11-27T20:00:00Z", days[0], days[1], evening),
+            None
+        );
         // A post-market trade whose own session has no bar yet.
-        assert_eq!(extended("2026-12-01T22:00:00Z", days[0], days[1]), None);
+        assert_eq!(
+            extended(
+                "2026-12-01T22:00:00Z",
+                days[0],
+                days[1],
+                "2026-12-01T22:15:00Z"
+            ),
+            None
+        );
     }
 
     fn fetch_at(rig: &Rig) -> (HashMap<String, SourceQuote>, Vec<String>) {
@@ -578,5 +685,38 @@ mod extended_tests {
         let (quotes, urls) = fetch_at(&open);
         assert_eq!(urls.len(), 1);
         assert_eq!(quotes["AAPL"].extended, None);
+    }
+
+    #[test]
+    fn a_round_of_both_keeps_the_shares_when_the_contracts_are_refused() {
+        let rig = Rig::new();
+        rig.credentials.save_alpaca("key-id", "secret");
+        rig.http.on(
+            "/v2/stocks/snapshots?",
+            r#"{"AAPL":{"latestTrade":{"p":190.5,"t":"2026-11-13T20:00:00Z"}}}"#,
+        );
+        // Nothing answers the options endpoint.
+        let requests = [
+            QuoteRequest::plain(DataSource::Alpaca, "AAPL261218C00200000"),
+            QuoteRequest::plain(DataSource::Alpaca, "AAPL"),
+        ];
+        let outcome = Alpaca::new(&rig.context())
+            .fetch_quotes(Market::Spot, &requests)
+            .expect("a round")
+            .outcome;
+        assert_eq!(outcome.quotes["AAPL"].price, 190.5);
+        assert_eq!(outcome.failed.len(), 1);
+        assert_eq!(outcome.failed[0].0, ["AAPL261218C00200000"]);
+        let asked = rig.http.urls();
+        assert!(
+            asked[0].starts_with(
+                "https://data.alpaca.markets/v1beta1/options/snapshots?symbols=AAPL261218C00200000&"
+            ),
+            "{asked:?}"
+        );
+        assert!(
+            asked[1].contains("/v2/stocks/snapshots?symbols=AAPL&"),
+            "{asked:?}"
+        );
     }
 }

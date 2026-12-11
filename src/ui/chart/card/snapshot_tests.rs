@@ -2115,6 +2115,7 @@ fn a_text_label_added_over_mcp_is_painted_by_the_card_in_its_colour() {
     harness.drawings = crate::mcp::chart::data::plan_add(
         &[],
         &harness.candles,
+        false,
         1,
         &[label("#ef4444", 222.0), label("#22c55e", 240.0)],
     )

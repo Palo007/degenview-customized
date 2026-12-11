@@ -142,13 +142,15 @@ impl ChartCard {
     /// Acts on the pointer and keys for the indicator plots, after the frame has found the one
     /// under the pointer (`hit`). A click picks it (and clears the drawing selection), a click
     /// elsewhere or Esc lets go, a double click asks for its settings and Delete or Backspace
-    /// asks for its removal, unless a text field or a dialog has the keyboard.
+    /// asks for its removal, unless a text field or a dialog has the keyboard. A middle click on
+    /// one (`middle`, found where the button came up) does what selecting it and pressing
+    /// Delete does: the legend's removal, one undo step.
     pub(super) fn handle_indicator_input(
         &mut self,
         ui: &egui::Ui,
         response: &Response,
         drawing: &mut DrawingFrame,
-        hit: Option<Kind>,
+        (hit, middle): (Option<Kind>, Option<Kind>),
         on_overlay_card: bool,
         config: &crate::model::IndicatorConfig,
     ) -> Option<Action> {
@@ -205,6 +207,15 @@ impl ChartCard {
         if escape && self.selected_indicator.is_some() && !drawing.escape_consumed {
             // The workspace owns the selection and lets go of it on this same Esc.
             self.selected_indicator = None;
+        }
+        if !on_overlay_card
+            && action.is_none()
+            && let Some(kind) = middle
+        {
+            if self.selected_indicator == Some(kind) {
+                self.selected_indicator = None;
+            }
+            action = Some(removal(kind));
         }
         if delete
             && !typing

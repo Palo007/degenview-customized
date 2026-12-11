@@ -21,11 +21,13 @@ use crate::pine::runtime::support::{
 };
 use crate::pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 use crate::pine::time::bucket::timeframe_of;
+use crate::service::keychain::api_keys;
 use crate::store::scripts::registry::LibraryRegistry;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::retry::while_transient;
 use degenview_market_core::market::bucket::{FoldPlan, Grid};
 use degenview_market_core::market::history::STRATEGY_BARS_MAX;
+use degenview_market_core::market::venue;
 use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe, VenueSymbol};
 pub use security_cache::SeriesHold;
 use security_cache::{Reach, SeriesCache, is_finer};
@@ -57,7 +59,8 @@ impl KlineSecurityDataProvider {
     /// or fetched. A ticker construction is applied to the whole of it.
     fn serve(&self, key: &SecurityKey, chart: Option<ChartSpan>) -> Option<Vec<Kline>> {
         let (plain, _) = ticker::split(&key.symbol);
-        let settle_ms = resolve_symbol(plain).and_then(|(source, symbol)| source.settle_delay_ms(&symbol));
+        let settle_ms =
+            resolve_symbol(plain).and_then(|(source, symbol)| source.settle_delay_ms(&symbol));
         let reach = |held: &[Kline]| Self::reach(key, chart, held, fetch_older);
         let candles = SECURITY_CACHE
             .held_by(&self.hold)
@@ -502,19 +505,20 @@ fn construct(symbol: &str, candles: Vec<Kline>, now_ms: i64) -> Vec<Kline> {
     ticker::apply(&modifier, &candles, market_ms)
 }
 
-/// `SOURCE:SYMBOL` resolves to that source; a bare symbol defaults to Binance, the chart's default
-/// source. TradingView's `BINANCE:BTCUSDT.P` is Binance's perpetual: Binance Futures `BTCUSDT`.
+/// The market a symbol of a script names: `SOURCE:SYMBOL` is that source's (every provider's
+/// prefix and the US exchanges', as the watchlists and the symbol picker read them: Alpaca's with
+/// keys saved, else Yahoo Finance's), and a bare symbol is read by `market::venue::bare` (a
+/// crypto market cap, a well-known US share, else Binance's, the chart's default source).
+/// TradingView's `BINANCE:BTCUSDT.P` is Binance's perpetual: Binance Futures `BTCUSDT`.
 fn resolve_symbol(symbol: &str) -> Option<(DataSource, String)> {
-    if let Some((prefix, rest)) = symbol.split_once(':') {
-        let source = source_for_slug(prefix)?;
-        if source == DataSource::Binance
-            && let Some(stem) = perpetual_stem(rest)
-        {
-            return Some((DataSource::BinanceUsdm, stem.to_owned()));
-        }
-        return Some((source, rest.to_owned()));
+    let (source, rest) = venue::resolve(symbol, api_keys::stock_source_looked_up())?;
+    if source == DataSource::Binance
+        && symbol.contains(':')
+        && let Some(stem) = perpetual_stem(&rest)
+    {
+        return Some((DataSource::BinanceUsdm, stem.to_owned()));
     }
-    Some((DataSource::Binance, symbol.to_owned()))
+    Some((source, rest))
 }
 
 /// `BTCUSDT` of `BTCUSDT.P` (any case), when something precedes the `.P`.
@@ -524,33 +528,6 @@ fn perpetual_stem(rest: &str) -> Option<&str> {
         .then(|| &rest[..split])
 }
 
-fn source_for_slug(slug: &str) -> Option<DataSource> {
-    match slug.to_ascii_uppercase().as_str() {
-        "BINANCE" => Some(DataSource::Binance),
-        "BINANCEUSDM" => Some(DataSource::BinanceUsdm),
-        "COINBASE" => Some(DataSource::Coinbase),
-        "OKX" => Some(DataSource::Okx),
-        "KRAKEN" => Some(DataSource::Kraken),
-        "BYBIT" => Some(DataSource::Bybit),
-        "BITGET" => Some(DataSource::Bitget),
-        "GATEIO" => Some(DataSource::Gate),
-        "MEXC" => Some(DataSource::Mexc),
-        "BITVAVO" => Some(DataSource::Bitvavo),
-        "HYPERLIQUID" => Some(DataSource::Hyperliquid),
-        "COINGECKO" => Some(DataSource::CoinGecko),
-        "DEXSCREENER" => Some(DataSource::DexScreener),
-        "ALPACA" => Some(DataSource::Alpaca),
-        "OANDA" => Some(DataSource::Oanda),
-        "TRADINGVIEW" => Some(DataSource::TradingView),
-        "YAHOO" => Some(DataSource::Yahoo),
-        "TIINGO" => Some(DataSource::Tiingo),
-        "BIQUOTE" => Some(DataSource::Biquote),
-        "POLYMARKET" => Some(DataSource::Polymarket),
-        "KALSHI" => Some(DataSource::Kalshi),
-        "CMC" => Some(DataSource::CoinMarketCap),
-        _ => None,
-    }
-}
 
 /// Compiles `source` and runs it once over every bar (historical phase) with the user's input
 /// overrides (by input id; anything absent runs at its default). Returns the chart output and the
@@ -666,7 +643,15 @@ pub fn run_strategy(
     inputs: &HashMap<String, InputValue>,
     properties: &crate::pine::strategy::properties::StrategyProperties,
 ) -> (VisualOutput, Option<Diagnostic>) {
-    run_script_with(source, bars, symbol, inputs, None, Some(properties), SeriesHold::default())
+    run_script_with(
+        source,
+        bars,
+        symbol,
+        inputs,
+        None,
+        Some(properties),
+        SeriesHold::default(),
+    )
 }
 
 #[cfg(test)]
@@ -990,9 +975,15 @@ mod tests {
         let Reach::Series(made) = reach else {
             panic!("no series: {reach:?}");
         };
-        let at = made.iter().position(|c| c.open_time == 1_000 * HOUR).unwrap();
+        let at = made
+            .iter()
+            .position(|c| c.open_time == 1_000 * HOUR)
+            .unwrap();
         assert_eq!(made[at].volume, held(0, HOUR, 1)[0].volume);
-        assert!(made.windows(2).all(|w| w[1].open_time - w[0].open_time == HOUR));
+        assert!(
+            made.windows(2)
+                .all(|w| w[1].open_time - w[0].open_time == HOUR)
+        );
         assert_eq!(made.last(), hourly.last());
     }
 
@@ -1288,6 +1279,11 @@ mod tests {
             Some((DataSource::Coinbase, "BTC-USD".to_owned()))
         );
         assert_eq!(resolve_symbol("NOPE:ETHUSDT"), None);
+        // As a script copied from TradingView writes it.
+        assert_eq!(
+            resolve_symbol("COINBASE:BTCUSD"),
+            Some((DataSource::Coinbase, "BTC-USD".to_owned()))
+        );
     }
 
     #[test]
@@ -1308,6 +1304,42 @@ mod tests {
         assert_eq!(
             resolve_symbol("BYBIT:BTCUSDT.P"),
             Some((DataSource::Bybit, "BTCUSDT.P".to_owned()))
+        );
+    }
+
+    #[test]
+    fn security_symbols_name_the_crypto_market_caps_and_every_exchange_the_picker_reads() {
+        for (symbol, expected) in [
+            ("CRYPTOCAP:TOTAL3", "TOTAL3"),
+            ("cryptocap:TOTAL", "TOTAL"),
+            ("TOTAL", "TOTAL"),
+            ("btc.d", "BTC.D"),
+        ] {
+            let (source, rest) = resolve_symbol(symbol).expect(symbol);
+            assert_eq!(source, DataSource::CryptoCap, "{symbol}");
+            assert_eq!(
+                source.display_symbol(&rest),
+                expected,
+                "{symbol}: the venue names the market"
+            );
+        }
+        // The US exchanges are Alpaca's with keys saved, else Yahoo's, as in a watchlist.
+        assert_eq!(
+            venue::resolve("NASDAQ:AAPL", DataSource::Alpaca),
+            Some((DataSource::Alpaca, "AAPL".to_owned()))
+        );
+        assert_eq!(
+            venue::resolve("NASDAQ:AAPL", DataSource::Yahoo),
+            Some((DataSource::Yahoo, "AAPL".to_owned()))
+        );
+        assert_eq!(
+            resolve_symbol("KUCOIN:BTC-USDT"),
+            Some((DataSource::KuCoin, "BTC-USDT".to_owned()))
+        );
+        assert_eq!(resolve_symbol("POLONIEX:BTCUSDT"), None);
+        assert_eq!(
+            resolve_symbol("TOTALX"),
+            Some((DataSource::Binance, "TOTALX".to_owned()))
         );
     }
 }

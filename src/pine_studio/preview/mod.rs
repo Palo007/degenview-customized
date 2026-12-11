@@ -58,8 +58,8 @@ impl PreviewMarket {
         }
     }
 
-    /// Exchanges, aggregators, DEX pairs and stocks; not prediction markets (no candles a
-    /// script runs on) or the CoinMarketCap indices.
+    /// Exchanges, aggregators, DEX pairs, stocks and the crypto market caps; not prediction
+    /// markets (no candles a script runs on) or the CoinMarketCap indices.
     pub fn is_supported(source: DataSource) -> bool {
         matches!(
             source,
@@ -69,16 +69,19 @@ impl PreviewMarket {
                 | DataSource::Kraken
                 | DataSource::Bybit
                 | DataSource::Bitget
+                | DataSource::KuCoin
                 | DataSource::Gate
                 | DataSource::Mexc
                 | DataSource::Bitvavo
                 | DataSource::BinanceUsdm
+                | DataSource::Bitstamp
                 | DataSource::Hyperliquid
                 | DataSource::CoinGecko
                 | DataSource::DexScreener
                 | DataSource::Alpaca
                 | DataSource::TradingView
                 | DataSource::Yahoo
+                | DataSource::CryptoCap
         )
     }
 
@@ -228,6 +231,8 @@ pub(super) struct Summary {
     pub price: Option<String>,
     pub timeframe: Timeframe,
     pub listing: Listing,
+    /// The history the Properties ask for: the bar's history button names it.
+    pub history: crate::pine_studio::properties::History,
 }
 
 impl PreviewState {
@@ -250,6 +255,7 @@ impl PreviewState {
             }),
             timeframe: self.timeframe,
             listing: InstrumentId::new(self.market.source, self.market.ticker.as_str()).listing(),
+            history: self.history(),
         }
     }
 }

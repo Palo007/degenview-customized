@@ -49,11 +49,13 @@ Upstream adds grid presets, resizable columns, duplicate/remove chart and a grid
 - A: keep the picker tabs as they are; port only the data, no new tabs or rows.
 - B: take the tabs.
 - Pick: **B**. New data, nothing the fork shows today is removed except funds leaving Stocks. Needs the crypto cap core and the Yahoo chain first.
+- **Owner answer (2026-12-11): B.**
 
 **N8. Invert scale and volume colours** (4200d0d2c, 2bf15ba6f, e28839638, 29cd15be6, 6b46f8bb2). Upstream redoes Alt+I and puts volume colours in the Volume Bars row (58 files). Fork has Alt+I and its own Volume dialog (MA length, up/down colours, defaults; `src/ui/chart/volume_dialog.rs`).
 - A: keep the fork; port only the colour-picker whole-pixel snap and the inverted-scale drawing fixes.
 - B: take upstream UI; the Volume dialog goes.
 - Pick: **A**. Fork-only dialog, nothing proven equal.
+- **Owner answer (2026-12-11): C. Keep the fork Volume dialog and Defaults; take upstream's Alt+I extras, the volume colour rows, colour-picker snap and the UI helpers (card_below, color_sub_row) on top. Loss report: [n8-volume-parity.md](../origin-sync-rc50/n8-volume-parity.md).**
 
 **N9. Date and time formats** (1a1f599dd f96fa9f35 871f4f889 ba89e2117 c04383502 d95ef35d0). 18 TradingView date formats, weekday switch, one app-wide date/clock setting (Hindi AM/PM). Crosshair, time tags and axis follow the choice. The time axis itself is already upstream (Q1 B).
 - A: skip.
@@ -69,3 +71,27 @@ Upstream adds grid presets, resizable columns, duplicate/remove chart and a grid
 - A: keep today's logos.
 - B: take round.
 - Pick: **B**. Small, matches TradingView; first I check how main draws them.
+
+
+## New questions after the steps 1-14 port (2026-12-10)
+
+Steps 1-14 are on branch port/rc49-sync (6dc7ac04c): builds, 11935 tests pass, clippy clean, reviewed. NOT merged into main, because these items change how a fork feature looks or works.
+
+**N12. Countdown on the price axis.** Upstream sizes the axis by its prices only; a long countdown tag ("23:59:59") now reaches left over the plot instead of making the axis wider.
+- A: keep fork (axis grows to fit the countdown). B: take upstream. Pick: **A**.
+
+**N13. Forecast position tool.** Upstream adds a shaded progress box and a dashed line from entry to the current price; P&L text shows only after a bar traded the entry price (fork: "Open P&L" as soon as bars exist after the anchor).
+- A: keep fork. B: take upstream (closer to TradingView). Pick: **B**.
+
+**N14. Manual layout, autosave off: a drawing now marks the layout "(unsaved)"** and asks before another layout opens (fork: drawings alone never did).
+- A: keep fork. B: take upstream. Pick: **B** (no lost drawings).
+
+**N15. Symbol picker Alpaca note.** Fork: "Stocks need an Alpaca key". Upstream: "Get deeper stock history with Alpaca" (stocks now work without keys via Yahoo).
+- A: keep fork text. B: take upstream text. Pick: **B** (fork text is no longer true).
+
+**N16. Left out, need a choice:** 500-bar backtest range (6437e6ffd b818d25bd a46b2be93 e93828b02; fork has its own Bars/From history length) and middle-click removes an indicator (000abea6c e4619ed10 fbf9f0e7c; clashes with fork indicator pick code).
+- A: skip both. B: port both. Pick: **A** for backtest range, **B** for middle-click.
+
+### Owner answers (2026-12-11)
+
+N12 **B** (take upstream: axis sized by prices, countdown may reach over the plot). N13 **B**. N14 **B**. N15 **B**. N16 backtest range **B** (take upstream 5k/20k/99k, fit with the fork Bars/From control). N16 middle-click removes an indicator **B**. Owner looked at each item in the running app before answering.

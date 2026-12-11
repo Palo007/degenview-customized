@@ -580,7 +580,7 @@ fn trading_choices(
             if index > 0 {
                 kit::divider(ui);
             }
-            switch_row(ui, label, value);
+            kit::switch_row(ui, label, value);
         }
     });
     muted(
@@ -747,36 +747,6 @@ fn value_row(
         label,
         theme::text_primary(),
     );
-}
-
-/// A setting with its switch at the right edge. A long label wraps and the row grows.
-fn switch_row(ui: &mut egui::Ui, label: &str, value: &mut bool) {
-    let width = ui.available_width();
-    let words = ui.allocate_ui_with_layout(
-        vec2(width - 32.0 - 16.0, ROW_HEIGHT),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.set_min_height(ROW_HEIGHT);
-            ui.add(
-                egui::Label::new(kit::text(
-                    label,
-                    kit::size::BODY,
-                    kit::REGULAR,
-                    theme::text_primary(),
-                ))
-                .wrap(),
-            );
-        },
-    );
-    let slot = egui::Rect::from_center_size(
-        egui::pos2(
-            words.response.rect.left() + width - 16.0,
-            words.response.rect.center().y,
-        ),
-        vec2(32.0, 18.0),
-    );
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(slot));
-    kit::switch(&mut child, value, label);
 }
 
 /// One numbered line of the setup steps; a long one wraps under itself.

@@ -757,7 +757,13 @@ mod tests {
         let mut seen = candle(0, 9.0);
         seen.volume = 0.0;
         let base = workspace.shared_timeframe;
-        workspace.extend_live(DataSource::Biquote.into(), base, "BTCUSD", SessionMode::Regular, &seen);
+        workspace.extend_live(
+            DataSource::Biquote.into(),
+            base,
+            "BTCUSD",
+            SessionMode::Regular,
+            &seen,
+        );
 
         let chart = &workspace.charts[0];
         assert_eq!(chart.candles.len(), 1);

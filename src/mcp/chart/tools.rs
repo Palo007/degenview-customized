@@ -97,7 +97,7 @@ pub struct AddChartParams {
     /// The provider's own symbol: `BTCUSDT` (binance), `BTC-USD` (coinbase), `bitcoin`
     /// (coingecko), `chain/address` (dexscreener), `AAPL` (alpaca),
     /// `NASDAQ:AAPL` (tradingview), `^GSPC` (yahoo).
-    #[schemars(length(min = 1, max = 128))]
+    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
 }
 
@@ -635,7 +635,7 @@ impl DegenViewMcp {
                 points
                     .iter()
                     .enumerate()
-                    .map(|(index, point)| point.check_in(&format!("points[{index}]"), true))
+                    .map(|(index, point)| point.check(&format!("points[{index}]")))
                     .collect::<Result<Vec<_>, _>>()
             })
             .transpose()
@@ -643,13 +643,13 @@ impl DegenViewMcp {
         let a = params
             .a
             .as_ref()
-            .map(|point| point.check_in("a", true))
+            .map(|point| point.check("a"))
             .transpose()
             .map_err(|error| failure(&error))?;
         let b = params
             .b
             .as_ref()
-            .map(|point| point.check_in("b", true))
+            .map(|point| point.check("b"))
             .transpose()
             .map_err(|error| failure(&error))?;
         if a.is_none()

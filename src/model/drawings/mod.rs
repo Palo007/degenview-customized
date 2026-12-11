@@ -739,6 +739,14 @@ impl Geometry {
             (Self::Signpost { .. }, 1) => (false, true),
             // A position's stop is under its target: only its price is its own.
             (Self::Position { .. }, 2) => (false, true),
+            // A time cycle's baseline is one price: the end of its first cycle is only a time.
+            (
+                Self::Cycle {
+                    kind: CycleKind::TimeCycles,
+                    ..
+                },
+                1,
+            ) => (true, false),
             // What a VWAP or a profile reads is the bar, not the price the handle was left at.
             (Self::Vwap { .. } | Self::AnchoredProfile { .. } | Self::FixedProfile { .. }, _) => {
                 (true, false)
@@ -755,8 +763,8 @@ impl Geometry {
     }
 
     /// `self`, just edited from `original`, brought back to what its tool can be: a horizontal
-    /// line keeps its time and a vertical one its price (the handle slid along the line), and a
-    /// flat channel's level edge keeps its time at the middle of the sloped one.
+    /// line keeps its time and a vertical one its price (the handle slid along the line), and
+    /// the parts that follow other anchors are lined up again.
     pub fn constrain(&mut self, original: &Self) {
         match (&mut *self, original) {
             (Self::HorizontalLine { at }, Self::HorizontalLine { at: before }) => {
@@ -765,11 +773,29 @@ impl Geometry {
             (Self::VerticalLine { at }, Self::VerticalLine { at: before }) => {
                 at.price = before.price;
             }
-            (Self::FlatChannel { a, b, c }, _) => {
+            _ => {}
+        }
+        self.align_followers();
+    }
+
+    /// Puts each time (or price) that follows other anchors back where they are: a flat
+    /// channel's level edge in the middle of the sloped one, a signpost's plate on its anchor's
+    /// bar, a position's stop under its target and a time cycle's end at its start's price.
+    /// Handles are drawn at these.
+    fn align_followers(&mut self) {
+        match self {
+            Self::FlatChannel { a, b, c } => {
                 c.time_ms = a.time_ms / 2 + b.time_ms / 2 + (a.time_ms % 2 + b.time_ms % 2) / 2;
             }
-            (Self::Signpost { anchor, label }, _) => label.time_ms = anchor.time_ms,
-            (Self::Position { target, stop, .. }, _) => stop.time_ms = target.time_ms,
+            Self::Signpost { anchor, label } => label.time_ms = anchor.time_ms,
+            Self::Position { target, stop, .. } => stop.time_ms = target.time_ms,
+            // Both ends of a time cycle are on its baseline, at the first one's price, as in
+            // TradingView: the second handle slides along it and the arcs always rise from it.
+            Self::Cycle {
+                kind: CycleKind::TimeCycles,
+                a,
+                b,
+            } => b.price = a.price,
             _ => {}
         }
     }
@@ -1010,11 +1036,15 @@ impl Geometry {
                     points: (0..kind.points()).map(at).collect(),
                 }
             }
-            Tool::CyclicLines | Tool::TimeCycles | Tool::SineLine => Self::Cycle {
-                kind: CycleKind::of_tool(tool)?,
-                a: first,
-                b: last,
-            },
+            Tool::CyclicLines | Tool::TimeCycles | Tool::SineLine => {
+                let mut cycle = Self::Cycle {
+                    kind: CycleKind::of_tool(tool)?,
+                    a: first,
+                    b: last,
+                };
+                cycle.align_followers();
+                cycle
+            }
             // The layer sizes a position from the view; this is its entry alone.
             Tool::LongPosition => Self::default_position(Side::Long, last),
             Tool::ShortPosition => Self::default_position(Side::Short, last),
@@ -1246,11 +1276,13 @@ impl Geometry {
             }
             // A cycle's period is the distance in time between its anchors.
             (tool, [a, b]) if CycleKind::of_tool(tool).is_some() && a.time_ms != b.time_ms => {
-                Self::Cycle {
+                let mut cycle = Self::Cycle {
                     kind: CycleKind::of_tool(tool)?,
                     a: *a,
                     b: *b,
-                }
+                };
+                cycle.align_followers();
+                cycle
             }
             (tool, [p1, p2, p3]) if p1 != p2 && PitchforkVariant::of_tool(tool).is_some() => {
                 Self::Pitchfork {
@@ -1848,6 +1880,18 @@ impl Drawing {
         }
     }
 
+    /// Moves anchor `index` to `anchor`, keeping the drawing what its tool can be (see
+    /// [`Geometry::constrain`]). An index the drawing does not have changes nothing.
+    pub fn set_anchor(&mut self, index: usize, anchor: Anchor) {
+        let before = self.geometry().cloned();
+        if let Some(slot) = self.anchors_mut().into_iter().nth(index) {
+            *slot = anchor;
+        }
+        if let (Some(geometry), Some(before)) = (self.geometry_mut(), before) {
+            geometry.constrain(&before);
+        }
+    }
+
     /// The geometry of a shape drawing.
     pub fn geometry(&self) -> Option<&Geometry> {
         match self {
@@ -1930,7 +1974,6 @@ pub enum DrawingCommand {
 /// Applies a batch of commands to a chart's drawings. Returns whether anything other than the
 /// transient ruler changed, which is what makes the batch one undo step: a batch that only
 /// adds a ruler, replaces a drawing with itself or names one that is gone is no edit at all.
-#[cfg(test)]
 pub fn apply_commands(drawings: &mut Vec<Drawing>, commands: Vec<DrawingCommand>) -> bool {
     apply_commands_at(drawings, commands, None)
 }
@@ -2193,6 +2236,10 @@ pub mod lenient {
             .ok()
             .filter(drawing_is_sane)
             .map(|mut drawing| {
+                // Rows saved with a follower left behind are lined up again.
+                if let Some(geometry) = drawing.geometry_mut() {
+                    geometry.align_followers();
+                }
                 // A damaged or crafted row does not bring in a name the app would not type.
                 if let Some(filing) = drawing.filing_mut() {
                     filing.sanitize();
@@ -2684,6 +2731,31 @@ mod tests {
     }
 
     #[test]
+    fn a_time_cycles_end_follows_its_start_in_price() {
+        let (start, end) = (anchor(1_000, 100.0), anchor(5_000, 108.0));
+        let cycle = Geometry::from_anchors(Tool::TimeCycles, &[start, end]).unwrap();
+        // Built on one baseline, and its end is read for its time only.
+        assert_eq!(cycle.anchors()[1], anchor(5_000, 100.0));
+        assert_eq!(cycle.reads(0), (true, true));
+        assert_eq!(cycle.reads(1), (true, false));
+        // Dragging the end up or down changes only when it is.
+        let mut dragged = cycle.clone();
+        dragged.anchors_mut()[1].price = 140.0;
+        dragged.anchors_mut()[1].time_ms = 7_000;
+        dragged.constrain(&cycle);
+        assert_eq!(dragged.anchors()[1], anchor(7_000, 100.0));
+        // Dragging the start moves the baseline, and the end with it.
+        let mut lifted = cycle.clone();
+        lifted.anchors_mut()[0].price = 90.0;
+        lifted.constrain(&cycle);
+        assert_eq!(lifted.anchors()[1].price, 90.0);
+        // The other cycles keep both prices: a sine's extremes are two heights.
+        let sine = Geometry::from_anchors(Tool::SineLine, &[start, end]).unwrap();
+        assert_eq!(sine.anchors()[1], end);
+        assert_eq!(sine.reads(1), (true, true));
+    }
+
+    #[test]
     fn a_position_from_its_entry_alone_has_a_target_a_stop_and_a_width() {
         use crate::model::forecast::position::Side;
         let entry = anchor(0, 100.0);
@@ -2806,7 +2878,12 @@ mod tests {
             let drawing = Drawing::build(tool, 7, &anchors[..count], tool.default_style())
                 .unwrap_or_else(|| panic!("{tool:?}"));
             assert_eq!(drawing.tool(), Some(tool));
-            assert_eq!(drawing.anchors(), anchors[..count]);
+            let mut placed = anchors[..count].to_vec();
+            if tool == Tool::TimeCycles {
+                // Its end stands on its start's baseline.
+                placed[1].price = placed[0].price;
+            }
+            assert_eq!(drawing.anchors(), placed);
             let written = serde_json::to_value(&drawing).unwrap();
             let geometry = &written["Shape"]["geometry"];
             let key = geometry
@@ -2962,6 +3039,20 @@ mod tests {
             };
             assert_eq!(*made, variant);
         }
+    }
+
+    #[test]
+    fn a_stored_position_with_its_stop_left_behind_is_lined_up_on_load() {
+        let mut stored = Drawing::sample(
+            Tool::LongPosition,
+            1,
+            &[anchor(0, 100.0), anchor(9_000, 110.0), anchor(9_000, 95.0)],
+            Tool::LongPosition.default_style(),
+        )
+        .unwrap();
+        stored.anchors_mut()[2].time_ms = 20_000;
+        let read = lenient::read(serde_json::to_value(&stored).unwrap());
+        assert_eq!(read.anchors()[2], anchor(9_000, 95.0));
     }
 
     #[test]

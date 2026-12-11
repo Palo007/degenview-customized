@@ -240,9 +240,11 @@ pub fn source_slug(source: DataSource) -> &'static str {
         DataSource::Kraken => "kraken",
         DataSource::Bybit => "bybit",
         DataSource::Bitget => "bitget",
+        DataSource::KuCoin => "kucoin",
         DataSource::Gate => "gateio",
         DataSource::Mexc => "mexc",
         DataSource::Bitvavo => "bitvavo",
+        DataSource::Bitstamp => "bitstamp",
         DataSource::Hyperliquid => "hyperliquid",
         DataSource::CoinGecko => "coingecko",
         DataSource::DexScreener => "dexscreener",
@@ -250,11 +252,13 @@ pub fn source_slug(source: DataSource) -> &'static str {
         DataSource::Oanda => "oanda",
         DataSource::Tiingo => "tiingo",
         DataSource::Biquote => "biquote",
+        DataSource::CryptoCap => "cryptocap",
         DataSource::Polymarket => "polymarket",
         DataSource::Kalshi => "kalshi",
         DataSource::CoinMarketCap => "coinmarketcap",
         DataSource::TradingView => "tradingview",
         DataSource::Yahoo => "yahoo",
+        DataSource::Formula => "formula",
     }
 }
 
@@ -648,9 +652,11 @@ pub fn add_drawings(
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
     let first_id = data::next_free_id(data.drawings, data.next_drawing_id);
+    let below_zero = data.instrument.source.takes_values_below_zero();
     let drawings = data::plan_add_panes(
         data.drawings,
         data.candles,
+        below_zero,
         first_id,
         specs,
         folder,
@@ -692,7 +698,8 @@ pub fn edit_drawing(
     let data = workspace
         .chart_data(chart_id)
         .ok_or_else(|| no_chart(workspace, chart_id))?;
-    let command = data::plan_edit(data.drawings, data.candles, edit)?;
+    let below_zero = data.instrument.source.takes_values_below_zero();
+    let command = data::plan_edit(data.drawings, data.candles, below_zero, edit)?;
     let status = if command.is_some() {
         DrawingsStatus::Updated
     } else {

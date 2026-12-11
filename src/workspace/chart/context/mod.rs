@@ -150,6 +150,7 @@ impl ChartWorkspace {
         let context = ChartContext {
             chart_id,
             symbol: chart.symbol.clone(),
+            title: chart.display_title(),
             source: chart.source,
             time_ms: request.time_ms,
             price: request.price,
@@ -453,6 +454,7 @@ impl ChartWorkspace {
             stats_open: self.context.stats_chart == Some(chart.id),
             explain_range: chart.is_market() && self.copilot.can_run(),
             scale_mode: chart.scale_mode,
+            scale_inverted: chart.chart.price_inverted(),
             bar_countdown: appearance.canvas.bar_countdown,
             status: appearance.canvas,
             bar_countdown_eligible: chart::countdown::eligible(
@@ -785,6 +787,7 @@ impl ChartWorkspace {
             }
             Command::ResetPriceScale => self.charts[index].chart.reset_price_scale(),
             Command::SetScaleMode(mode) => self.set_scale_mode(chart_id, mode),
+            Command::ToggleInvertedScale => self.toggle_price_inverted(chart_id),
             Command::ToggleBarCountdown => {
                 let canvas = &mut self.charts[index].chart.appearance_mut().canvas;
                 canvas.bar_countdown = !canvas.bar_countdown;
@@ -1380,7 +1383,8 @@ impl ChartWorkspace {
         let pane_at = hover
             .as_ref()
             .map(|(_, anchor, pane)| (*anchor, pane.as_ref()));
-        let (drawings, skipped) = match clip.placed(log, first_own_id, pane_map, position, pane_at) {
+        let (drawings, skipped) = match clip.placed(log, first_own_id, pane_map, position, pane_at)
+        {
             Ok(placed) => (placed.drawings, placed.skipped),
             Err(error) => {
                 self.say(error.to_string(), true);
@@ -1688,7 +1692,7 @@ impl ChartWorkspace {
         };
         let chart = &self.charts[index];
         let timeframe = chart.timeframe_in(self.shared_timeframe);
-        let title = format!("{} {}", chart.symbol, timeframe.label());
+        let title = format!("{} {}", chart.display_title(), timeframe.label());
         let price = chart.chart.price_format();
         let feed = chart.chart.table_feed();
         let action = table_view::show(ui, &mut self.context.table, &title, feed.as_deref(), price);
@@ -1707,7 +1711,11 @@ impl ChartWorkspace {
             return;
         };
         let timeframe = self.charts[index].timeframe_in(self.shared_timeframe);
-        let title = format!("{} {}", self.charts[index].symbol, timeframe.label());
+        let title = format!(
+            "{} {}",
+            self.charts[index].display_title(),
+            timeframe.label()
+        );
         let hours = session_stats::MarketHours::for_market(
             self.charts[index].source,
             &self.charts[index].symbol,
@@ -1744,10 +1752,12 @@ impl ChartWorkspace {
             self.context.tree.now = crate::model::drawings::unix_now();
         }
         let chart = &self.charts[index];
-        let title = format!("{} · {}", chart.symbol, chart.source.display_name());
+        let venue = chart.source.name_beside(&chart.symbol);
+        let name = chart.display_title();
+        let title = format!("{name} · {venue}");
         let inputs = chart::object_tree::Inputs {
-            title: &chart.symbol,
-            source: chart.source.display_name(),
+            title: &name,
+            source: venue,
             indicators: &chart.indicators,
             scripts: chart.chart.pine_instances(),
             overlays: &chart.overlays,
@@ -1799,7 +1809,6 @@ impl ChartWorkspace {
                 }
             } else if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == cut.chart) {
                 layout::remove_parked(chart.drawings.parked_mut(), &cut.market, &cut.ids);
-                self.layout.drawings_edited();
             }
         }
     }
@@ -2040,7 +2049,6 @@ impl ChartWorkspace {
             for id in gone {
                 self.tools.deselect(id);
             }
-            self.layout.drawings_edited();
         }
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             for indicator in BuiltIn::ALL {

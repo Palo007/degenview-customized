@@ -267,7 +267,7 @@ impl ChartCard {
         if let Some(view) = &view {
             let format = self.price_format();
             let calendar = self.bar_calendar(data.chart_type, (data.symbol, data.source));
-            let projection = view.projection(plot, bars, format, calendar, ui.ctx());
+            let projection = view.projection(plot, bars, data.candles, format, calendar, ui.ctx());
             let allowed = !picking
                 && !replay.selecting
                 && !held
@@ -308,6 +308,7 @@ impl ChartCard {
                         view.projection(
                             plot,
                             bars,
+                            data.candles,
                             self.price_format(),
                             self.bar_calendar(data.chart_type, (data.symbol, data.source)),
                             ui.ctx(),
@@ -320,6 +321,12 @@ impl ChartCard {
                 );
             }
         }
+        let caps = drawing.cursor.caps();
+        self.indicator_click = (response.middle_clicked()
+            && (caps.edits_drawings || caps.erases)
+            && !(replay.selecting || held || picking || moving || drawing.middle_claimed))
+            .then(|| crate::ui::kit::click::position(ui, response, egui::PointerButton::Middle))
+            .flatten();
         drawing.escape_consumed |=
             self.handle_zoom(ui, response, view.as_ref(), &regions, bars.len(), zooming);
         let explaining = self.explain_is_live(layout.main_visible, replay.selecting);
@@ -347,6 +354,7 @@ impl ChartCard {
                 &view.projection(
                     plot,
                     bars,
+                    data.candles,
                     self.price_format(),
                     self.bar_calendar(data.chart_type, (data.symbol, data.source)),
                     ui.ctx(),
@@ -587,6 +595,7 @@ impl ChartCard {
         };
         let _ = loading;
         self.quoted_decimals = source.quoted_decimals(symbol);
+        self.quoted_in_units = source.quoted_in_units(symbol);
         if self.bar_symbol != symbol {
             symbol.clone_into(&mut self.bar_symbol);
         }
@@ -651,7 +660,7 @@ impl ChartCard {
             tr!(
                 "{title} {source} chart",
                 title = self.display_title(symbol, source),
-                source = source.display_name()
+                source = source.name_beside(symbol)
             ),
         );
         let rect = response.rect;
@@ -748,7 +757,7 @@ impl ChartCard {
         }
         let format = self.price_format();
         let calendar = self.bar_calendar(chart_type, (symbol, source));
-        let projection = view.projection(plot, bars, format, calendar, ui.ctx());
+        let projection = view.projection(plot, bars, candles, format, calendar, ui.ctx());
         pointer.context = self.context_request(
             &response,
             &regions,
@@ -788,6 +797,7 @@ impl ChartCard {
             overlay_action: None,
             on_overlay_card: false,
             indicator_hit: None,
+            indicator_removal: None,
             input_click: None,
             input_cancelled: false,
             input_handles,
@@ -829,6 +839,7 @@ impl ChartCard {
             overlay_action,
             on_overlay_card,
             indicator_hit,
+            indicator_removal,
             input_click,
             input_cancelled,
             input_move,
@@ -850,7 +861,7 @@ impl ChartCard {
             ui,
             &response,
             drawing,
-            indicator_hit,
+            (indicator_hit, indicator_removal),
             on_overlay_card,
             &data.indicators.drawn_on(self.timeframe),
         );
@@ -861,8 +872,7 @@ impl ChartCard {
         pointer.on_overlay_card = on_overlay_card;
         self.apply_legend(ui.ctx(), legend, &mut pointer);
         self.layer = layer;
-        let hovered =
-            self.crosshair_bar(crosshair, chart_id, (symbol, source), plot, &view, bars);
+        let hovered = self.crosshair_bar(crosshair, chart_id, (symbol, source), plot, &view, bars);
         self.bar_change
             .set(self.header_change(&data, &layout, hovered));
         // The "+" button: only while nothing else owns the pointer. Registered here, after the

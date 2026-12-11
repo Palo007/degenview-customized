@@ -11,6 +11,7 @@ mod button;
 mod card;
 mod chat;
 pub use chat::attach::{self, Tray, thumbnail};
+pub mod click;
 pub mod color_picker;
 pub mod column_chart;
 pub use color_picker::{StrokeEdit, StrokeLook, stroke_well};
@@ -54,12 +55,14 @@ mod text;
 mod ticker_icon;
 pub mod time_text;
 pub mod timeframe_picker;
+pub mod window_text;
 
 pub use autosave::Autosave;
 pub use button::{
-    FooterButton, cta_button, destructive_button, destructive_sheet_button, footer_button,
-    hover_button, large_button, large_prominent_button, neutral_button, open_button, push_button,
-    push_button_width, sheet_button, sheet_button_focusable, sheet_button_width, tinted_button,
+    FooterButton, child_button_id, cta_button, destructive_button, destructive_sheet_button,
+    footer_button, hover_button, large_button, large_prominent_button, neutral_button, open_button,
+    push_button, push_button_width, sheet_button, sheet_button_focusable, sheet_button_width,
+    tinted_button,
 };
 pub use card::{CARD_RADIUS, card_frame, divider, paint_card_badge, paint_well, panel_divider};
 #[cfg(test)]
@@ -79,7 +82,7 @@ pub use field::{
 };
 pub use form::{
     Segment, StepDirection, color_well, paint_switch, segmented, segmented_filling, segments,
-    segments_width, stepper, stepper_arrows, switch,
+    segments_width, stepper, stepper_arrows, switch, switch_row,
 };
 pub use menu::{
     HEADING_INSET, MenuRow, context_popup, fitted_context_menu, fitted_context_menu_min,
@@ -110,6 +113,6 @@ pub use text::{
     galley_rows, galley_words, paragraph, size, text,
 };
 pub use ticker_icon::{
-    cached_logo, chart_icon, chart_icon_with_label, monogram_on, monogram_with, round_image,
-    source_badge, ticker_icon,
+    cached_logo, chart_icon, chart_icon_with_label, fits_a_circle, monogram_on, monogram_with,
+    round_image, source_badge, ticker_icon,
 };

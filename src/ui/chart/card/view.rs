@@ -46,7 +46,7 @@ pub(super) struct Framing<'a> {
     /// The free slots past the newest bar. The viewport's offset counts from them, so a
     /// snapshot framed against a view's slots keeps them whatever it leaves out.
     pub(super) reserved: usize,
-    /// A pre or post market price, which has to fit while the newest bar is on screen: an
+    /// An extended-hours price, which has to fit while the newest bar is on screen: an
     /// earnings move is the one most worth seeing, and the furthest from the candles.
     pub(super) extended: Option<f64>,
 }
@@ -191,7 +191,8 @@ impl View {
     pub(super) fn projection<'a>(
         &'a self,
         plot: Rect,
-        candles: &'a [Kline],
+        bars: &'a [Kline],
+        market: &'a [Kline],
         format: PriceFormat,
         calendar: Option<Calendar>,
         ctx: &egui::Context,
@@ -204,7 +205,8 @@ impl View {
             format,
             scale: self.scale.clone(),
             values: None,
-            times: TimeIndex::new(candles, calendar),
+            times: TimeIndex::new(bars, calendar),
+            market,
             start: self.start,
             slot_width: self.slot_width,
             lead: self.lead,
@@ -325,20 +327,39 @@ impl ChartCard {
         let logarithmic = mode.is_logarithmic() && chart::price_scale::can_draw_logarithmic(low);
         let height = (plot.height() - top_inset).max(1.0);
         let slot_width = self.slot_width(framing, plot);
-        let room = marker_room(framing.extent.markers.iter().copied(), slot_width).max(label_room(
-            framing.extent.labels.iter().copied(),
-            slot_width,
-        ));
-        let (minimum, maximum) = chart::canvas::price_range(
-            low,
-            high,
-            self.appearance.canvas.margins,
-            (
-                f64::from(room.above / height),
-                f64::from(room.below / height),
-            ),
-            logarithmic,
+        // `price_range` reads its margins and room in prices: above is the high side. The
+        // margins and a label's style are of the screen, so an inverted scale, with the high
+        // prices at the bottom, swaps them. A marker hangs off its bar toward higher or lower
+        // prices, which is already a price.
+        let inverted = self.price_inverted;
+        let screen = |above: f32, below: f32| {
+            let (above, below) = (f64::from(above / height), f64::from(below / height));
+            if inverted {
+                (below, above)
+            } else {
+                (above, below)
+            }
+        };
+        let markers = marker_room(framing.extent.markers.iter().copied(), slot_width);
+        let labels = label_room(framing.extent.labels.iter().copied(), slot_width);
+        let labels = screen(labels.above, labels.below);
+        let room = (
+            f64::from(markers.above / height).max(labels.0),
+            f64::from(markers.below / height).max(labels.1),
         );
+        let margins = {
+            let margins = self.appearance.canvas.margins;
+            if inverted {
+                chart::canvas::ChartMargins {
+                    top: margins.bottom,
+                    bottom: margins.top,
+                    ..margins
+                }
+            } else {
+                margins
+            }
+        };
+        let (minimum, maximum) = chart::canvas::price_range(low, high, margins, room, logarithmic);
         let PriceRange { minimum, maximum } = framing
             .viewport
             .vertical
@@ -354,7 +375,7 @@ impl ChartCard {
                 height,
                 logarithmic,
                 mode,
-                inverted: self.price_inverted,
+                inverted,
                 // Percent and Indexed measure from the first bar shown, so a pan moves the
                 // reference and the axis follows; the map itself does not change.
                 reference,
@@ -492,4 +513,3 @@ impl ChartCard {
         self.viewport.vertical.reset();
     }
 }
-

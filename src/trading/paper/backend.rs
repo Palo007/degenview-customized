@@ -146,6 +146,17 @@ fn instrument(market: &MarketRef) -> Result<PaperInstrument, Unavailable> {
     };
     let source = DataSource::from_watchlist_slug(&market.source)
         .ok_or_else(|| not_here(tr!("Paper trading has no price for this chart.")))?;
+    if !source.has_tradable_price() {
+        return Err(not_here(match source {
+            DataSource::CryptoCap => {
+                tr!("Crypto market caps have no tradable price, so paper trading skips them.")
+            }
+            DataSource::Formula => {
+                tr!("Formulas have no tradable price, so paper trading skips them.")
+            }
+            _ => tr!("CoinMarketCap charts have no tradable price, so paper trading skips them."),
+        }));
+    }
     if !source.supports_paper_trading() {
         return Err(not_here(
             "This market has no tradable price here, so paper trading skips it.",

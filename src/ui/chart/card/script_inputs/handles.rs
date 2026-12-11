@@ -127,12 +127,12 @@ pub(in crate::ui::chart::card) fn show(
     let slots = view.slots(plot);
     let bar_at = |x: f32| {
         overlay::candle_at(x, &slots, view.start, view.end)
-        .or_else(|| {
-            (x >= plot.right() - 0.5)
-                .then(|| view.end.checked_sub(1))
-                .flatten()
-        })
-        .map(|index| data.bar_open_time(index))
+            .or_else(|| {
+                (x >= plot.right() - 0.5)
+                    .then(|| view.end.checked_sub(1))
+                    .flatten()
+            })
+            .map(|index| data.bar_open_time(index))
     };
     let price_at = |y: f32| {
         let price = view.scale.price(y);

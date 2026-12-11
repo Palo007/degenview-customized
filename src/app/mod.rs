@@ -240,6 +240,7 @@ impl DegenViewApp {
         if let Ok(store) = store.lock() {
             degenview_market_core::DataSource::set_disabled(&store.disabled_sources());
         }
+        crate::ui::kit::window_text::install(&creation.egui_ctx);
         egui_extras::install_image_loaders(&creation.egui_ctx);
         crate::service::annotation::asset_host::install(
             &creation.egui_ctx,
@@ -486,6 +487,9 @@ impl DegenViewApp {
             .unwrap_or_default();
         let fundamentals =
             crate::host::fundamentals::FundamentalsHost::start(&creation.egui_ctx, &sec_contact);
+        if let Some(fundamentals) = &fundamentals {
+            mcp.attach_fundamentals(fundamentals);
+        }
         Self {
             tabs,
             store,
