@@ -103,7 +103,9 @@ impl DegenViewApp {
         }
         self.sync.set_unsaved_scripts(unsaved);
         for report in self.sync.tick() {
-            if (report.tables.contains("watchlist") || report.settings.contains("watchlist.flags"))
+            if (report.tables.contains("watchlist")
+                || report.settings.contains("watchlist.flags")
+                || report.settings.contains("watchlist.symbolDisplay"))
                 && let Ok(mut watchlist) = self.watchlist.lock()
             {
                 watchlist.reload();

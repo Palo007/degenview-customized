@@ -61,8 +61,6 @@ fn menu_widths_fit_their_rows() {
                 "No Section",
                 "Show Symbol Subtitle",
                 "Show 1M Chart",
-                "Company Name",
-                "Ticker Symbol",
                 "Descending",
                 "Clear Flag",
                 "New Watchlist\u{2026}",
