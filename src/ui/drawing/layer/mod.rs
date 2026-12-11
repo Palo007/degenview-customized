@@ -134,6 +134,8 @@ pub struct DrawingFrame<'a> {
     /// The held tool is to be put down, back to the crosshair: a drawing was committed with
     /// `keep_drawing` off, or the chart was right-clicked.
     pub put_down: bool,
+    /// A middle click was the drawings': one was under it, so nothing beneath answers it.
+    pub middle_claimed: bool,
     /// The user asked to edit this drawing's properties (double-click or Enter).
     pub open_properties: Option<u64>,
     /// A style was copied from a drawing (menu).
@@ -226,6 +228,7 @@ impl<'a> DrawingFrame<'a> {
             select: None,
             escape_consumed: false,
             put_down: false,
+            middle_claimed: false,
             open_properties: None,
             style_copied: None,
             copy_requested: false,
@@ -1101,8 +1104,7 @@ impl DrawingLayer {
         }
         if !frame.is_inert()
             && response.middle_clicked()
-            && let Some(point) = response
-                .interact_pointer_pos()
+            && let Some(point) = crate::ui::kit::click::position(ui, response, PointerButton::Middle)
                 .or(pointer)
                 .filter(|point| plot.contains(*point))
         {
@@ -1829,13 +1831,14 @@ impl DrawingLayer {
     /// are not targets. Not while a drag or an Eraser sweep holds the drawings.
     fn middle_click(&mut self, point: Pos2, frame: &mut DrawingFrame, proj: &Projection) {
         if self.sweep.is_some() || matches!(self.gesture, Some(Gesture::Edit(_))) {
+            frame.middle_claimed = true;
             return;
         }
-        let Some(hit) = self
+        let hit = self
             .selected_handle(frame, point, proj)
-            .or_else(|| self.topmost(frame, point, proj, false))
-            .filter(|hit| !hit.locked)
-        else {
+            .or_else(|| self.topmost(frame, point, proj, false));
+        frame.middle_claimed = hit.is_some();
+        let Some(hit) = hit.filter(|hit| !hit.locked) else {
             return;
         };
         let ids = if frame.is_selected(hit.id) {

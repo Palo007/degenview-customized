@@ -233,6 +233,9 @@ pub(super) trait Overlays {
     /// The indicator the pointer is on, once the frame knows (for the click that follows).
     fn indicator_hit(&mut self, _hit: Option<Kind>) {}
 
+    /// The indicator under this frame's middle click.
+    fn indicator_removal(&mut self, _hit: Option<Kind>) {}
+
     /// Last, over the whole plot: alert lines, trading markers, the navigation pill. `tables` are
     /// where the scripts' tables stand on the plot.
     fn finish(
@@ -1108,12 +1111,13 @@ impl ChartCard {
         let time_text = |time_ms| time_tag::text(time_ms, self.timeframe);
         layer.paint_tags(&main_painter, &surfaces, style, &time_text);
 
-        let hit = self.paint_indicator_picks(
+        let (hit, removal) = self.paint_indicator_picks(
             &main_painter,
             &IndicatorPicks {
                 picking: overlays.indicator_picking(drawing, layout) && !layer.is_over_drawing(),
                 selected: overlays.indicator_selected(),
                 pointer,
+                removal_click: self.indicator_click,
                 plot,
                 x_for: &x_for,
                 x_for_index: &x_for_index,
@@ -1131,6 +1135,7 @@ impl ChartCard {
             layout,
         );
         overlays.indicator_hit(hit);
+        overlays.indicator_removal(removal);
 
         if let Some(target) = &tooltip {
             overlays.pine_tooltip(target);
@@ -1392,6 +1397,8 @@ struct IndicatorPicks<'a> {
     picking: bool,
     selected: Option<Kind>,
     pointer: Option<Pos2>,
+    /// A middle click no drawing took: the indicator under it is removed.
+    removal_click: Option<Pos2>,
     plot: Rect,
     x_for: &'a dyn Fn(usize) -> f32,
     x_for_index: &'a dyn Fn(i64) -> f32,
@@ -1410,19 +1417,21 @@ struct IndicatorPicks<'a> {
 impl ChartCard {
     /// Finds the indicator under the pointer and draws the hovered and the selected one. Only
     /// what the pointer is over, and what is selected, has its shapes measured. Returns the one
-    /// under the pointer, if the pointer may pick one.
+    /// under the pointer, if the pointer may pick one, and the one under a middle click.
     fn paint_indicator_picks(
         &self,
         painter: &egui::Painter,
         picks: &IndicatorPicks,
         layout: &FrameLayout,
-    ) -> Option<Kind> {
-        if !picks.picking && picks.selected.is_none() {
-            return None;
+    ) -> (Option<Kind>, Option<Kind>) {
+        if !picks.picking && picks.selected.is_none() && picks.removal_click.is_none() {
+            return (None, None);
         }
         let pointer = picks.pointer.filter(|_| picks.picking);
         let wanted = |kind: Kind, region: Rect| {
-            picks.selected == Some(kind) || pointer.is_some_and(|point| region.contains(point))
+            picks.selected == Some(kind)
+                || pointer.is_some_and(|point| region.contains(point))
+                || picks.removal_click.is_some_and(|point| region.contains(point))
         };
         let mut targets: Vec<Target> = Vec::new();
         let plot = picks.plot;
@@ -1485,7 +1494,11 @@ impl ChartCard {
                 indicator_pick::paint_selected(painter, &target.shapes);
             }
         }
-        hit
+        // The same pick as a left click, at the place the middle button came up.
+        let removal = picks
+            .removal_click
+            .and_then(|point| indicator_pick::pick(&targets, point));
+        (hit, removal)
     }
 
     /// The built-in indicators' plots on the price chart.

@@ -545,6 +545,9 @@ pub struct ChartCard {
     legend_toggle: Option<Rect>,
     /// The menu a row asked for: an indicator's, or the status line's.
     indicator_menu: Option<(Option<IndicatorKey>, Pos2)>,
+    /// This frame's middle click that no drawing was under: it removes the indicator under it,
+    /// as selecting it and pressing Delete would.
+    indicator_click: Option<Pos2>,
     configuring: Option<u64>,
     /// The highest instance id this card has given out.
     last_instance_id: u64,
@@ -688,6 +691,7 @@ impl Default for ChartCard {
             #[cfg(test)]
             legend_toggle: None,
             indicator_menu: None,
+            indicator_click: None,
             configuring: None,
             last_instance_id: 0,
             marked: None,

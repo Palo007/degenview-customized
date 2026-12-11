@@ -35,6 +35,8 @@ pub(super) struct LiveOverlays<'a> {
     pub on_overlay_card: bool,
     /// The indicator under the pointer this frame, when it may pick one.
     pub indicator_hit: Option<crate::ui::chart::indicator_action::Kind>,
+    /// The indicator under this frame's middle click: it is removed.
+    pub indicator_removal: Option<crate::ui::chart::indicator_action::Kind>,
     /// A click on the plot while an input pick is under way.
     pub input_click: Option<script_inputs::PickClick>,
     /// Cancel was clicked on the input pick's note bar.
@@ -162,6 +164,10 @@ impl Overlays for LiveOverlays<'_> {
 
     fn indicator_hit(&mut self, hit: Option<crate::ui::chart::indicator_action::Kind>) {
         self.indicator_hit = hit;
+    }
+
+    fn indicator_removal(&mut self, hit: Option<crate::ui::chart::indicator_action::Kind>) {
+        self.indicator_removal = hit;
     }
 
     fn pine_tooltip(&mut self, target: &HoverTarget) {

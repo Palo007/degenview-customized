@@ -321,6 +321,12 @@ impl ChartCard {
                 );
             }
         }
+        let caps = drawing.cursor.caps();
+        self.indicator_click = (response.middle_clicked()
+            && (caps.edits_drawings || caps.erases)
+            && !(replay.selecting || held || picking || moving || drawing.middle_claimed))
+            .then(|| crate::ui::kit::click::position(ui, response, egui::PointerButton::Middle))
+            .flatten();
         drawing.escape_consumed |=
             self.handle_zoom(ui, response, view.as_ref(), &regions, bars.len(), zooming);
         let explaining = self.explain_is_live(layout.main_visible, replay.selecting);
@@ -791,6 +797,7 @@ impl ChartCard {
             overlay_action: None,
             on_overlay_card: false,
             indicator_hit: None,
+            indicator_removal: None,
             input_click: None,
             input_cancelled: false,
             input_handles,
@@ -832,6 +839,7 @@ impl ChartCard {
             overlay_action,
             on_overlay_card,
             indicator_hit,
+            indicator_removal,
             input_click,
             input_cancelled,
             input_move,
@@ -853,7 +861,7 @@ impl ChartCard {
             ui,
             &response,
             drawing,
-            indicator_hit,
+            (indicator_hit, indicator_removal),
             on_overlay_card,
             &data.indicators.drawn_on(self.timeframe),
         );

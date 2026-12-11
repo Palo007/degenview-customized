@@ -252,8 +252,13 @@ drawing that is part of the selection it removes the whole selection, by the sam
 inside of a filled shape: only its lines, handles and the surfaces that are the drawing itself (text
 boxes, tables, measurers). Under Demonstration nothing is removed. Read from TradingView's code and
 probed on its web chart (2026-12-09): the single, selected, locked and filled cases. **Different
-here:** there a selection holding a locked drawing is left whole, without a question; and its middle
-click also removes indicators, which this one does not.
+here:** there a selection holding a locked drawing is left whole, without a question.
+
+A middle click no drawing is under takes off the indicator under it, built-in, script or compared
+market, on the price chart or in its own pane. It finds the indicator with the same pick a left
+click uses (`ui/chart/card/indicator_pick.rs`, the one painted on top wins), read where the button
+came up, and removes it as selecting it and pressing Delete does: the legend's removal, one undo
+step.
 
 Selection hit-tests the real geometry: strokes, arrow glyphs, curves, and the interior of filled
 shapes. A selected drawing's handles win over everything beneath them. Shift-click builds a

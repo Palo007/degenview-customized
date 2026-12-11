@@ -180,6 +180,52 @@ fn a_double_click_asks_for_the_scripts_settings() {
     );
 }
 
+fn middle_click(harness: &mut Harness, at: Pos2) -> ChartPointer {
+    harness.pointer = Some(at);
+    harness.held_button = egui::PointerButton::Middle;
+    let pointer = press_and_release(harness);
+    harness.held_button = egui::PointerButton::Primary;
+    pointer
+}
+
+#[test]
+fn a_middle_click_removes_the_indicator_under_the_pointer() {
+    let (mut harness, id) = with_line();
+    let at = find(&mut harness, |kind| kind == Kind::Script(id));
+    let action = middle_click(&mut harness, at).overlay_action;
+    assert_eq!(action, Some(Action::RemoveScript(id)));
+    assert_eq!(harness.card.selected_indicator(), None);
+}
+
+#[test]
+fn a_middle_click_removes_a_built_in_through_the_same_action_as_delete() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    harness.indicators.show_ema = true;
+    let at = find(&mut harness, |kind| kind == Kind::BuiltIn(BuiltIn::Ema));
+    let action = middle_click(&mut harness, at).overlay_action;
+    assert_eq!(action, Some(Action::Remove(BuiltIn::Ema)));
+}
+
+#[test]
+fn a_middle_click_takes_off_the_selected_indicator_and_its_selection() {
+    let (mut harness, id) = with_line();
+    let at = find(&mut harness, |kind| kind == Kind::Script(id));
+    harness.pointer = Some(at);
+    press_and_release(&mut harness);
+    assert_eq!(harness.card.selected_indicator(), Some(Kind::Script(id)));
+    let action = middle_click(&mut harness, at).overlay_action;
+    assert_eq!(action, Some(Action::RemoveScript(id)));
+    assert_eq!(harness.card.selected_indicator(), None);
+}
+
+#[test]
+fn a_middle_click_away_from_every_indicator_removes_nothing() {
+    let (mut harness, _) = with_line();
+    settled(&mut harness);
+    let action = middle_click(&mut harness, Pos2::new(430.0, 24.0)).overlay_action;
+    assert_eq!(action, None);
+}
+
 #[test]
 fn delete_removes_the_selected_indicator_through_the_legends_action() {
     let (mut harness, id) = with_line();
