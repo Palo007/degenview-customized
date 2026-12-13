@@ -106,7 +106,8 @@ pub use props::{
 pub use settings_dialog::{DialogAction, DialogState, RenameState, SettingsDialog};
 pub use star::{paint_star, star_button};
 pub use tab_bar::{
-    TabItem, tab_bar, tab_bar_regular, tab_bar_slim, tab_bar_underline, tab_bar_underline_width,
+    TabItem, tab_bar, tab_bar_regular, tab_bar_slim, tab_bar_tight,
+    tab_bar_underline, tab_bar_underline_width,
 };
 pub use text::{
     BOLD, MEDIUM, REGULAR, SEMIBOLD, centered_paragraph, digits, galley, galley_fitted, galley_on,

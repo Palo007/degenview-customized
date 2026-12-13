@@ -4953,6 +4953,10 @@ msgid "Crossed below"
 msgstr ""
 
 #: src/ui/alert/center.rs
+msgid "Crosses a level"
+msgstr ""
+
+#: src/ui/alert/center.rs
 msgid "Crosses above"
 msgstr ""
 
@@ -4971,6 +4975,10 @@ msgstr ""
 #: src/model/drawings/tool.rs
 #: src/ui/chart/settings/canvas.rs
 msgid "Crosshair"
+msgstr ""
+
+#: src/model/alert/draft/mod.rs
+msgid "Crossing"
 msgstr ""
 
 #: src/model/drawings/tool.rs
@@ -12013,6 +12021,10 @@ msgstr ""
 
 #: src/model/alert/draft/mod.rs
 msgid "Notify me when the price climbs by a percentage from now."
+msgstr ""
+
+#: src/model/alert/draft/mod.rs
+msgid "Notify me when the price crosses a level in either direction."
 msgstr ""
 
 #: src/model/alert/draft/mod.rs
@@ -23677,6 +23689,10 @@ msgid "{symbol} crosses below {price}"
 msgstr ""
 
 #: src/host/mcp/confirmation.rs
+msgid "{symbol} crosses {price}"
+msgstr ""
+
+#: src/host/mcp/confirmation.rs
 msgid "{symbol} falls by {price}"
 msgstr ""
 
@@ -23734,6 +23750,10 @@ msgstr ""
 
 #: src/model/alert/draft/mod.rs
 msgid "{ticker} crosses below {price}"
+msgstr ""
+
+#: src/model/alert/draft/mod.rs
+msgid "{ticker} crosses {price}"
 msgstr ""
 
 #: src/model/alert/draft/mod.rs
@@ -24640,11 +24660,6 @@ msgstr ""
 #: src/ui/replay/bar.rs
 msgctxt "replay button"
 msgid "Start"
-msgstr ""
-
-#: src/ui/pine/settings_popover.rs
-msgctxt "script inputs"
-msgid "Compact"
 msgstr ""
 
 #: src/pine_studio/ai/review_view.rs

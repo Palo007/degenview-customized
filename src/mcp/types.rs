@@ -51,7 +51,7 @@ wire_words! {
     IndicatorStatus { Added, Updated, AlreadyApplied, Removed, NotApplied }
     /// When a price alert fires.
     AlertConditionKind {
-        CrossesAbove, CrossesBelow, CrossesLineAbove, CrossesLineBelow, RisesBy, FallsBy,
+        CrossesAbove, CrossesBelow, Crosses, CrossesLineAbove, CrossesLineBelow, RisesBy, FallsBy,
         Unsupported
     }
     /// Whether a price alert fires once or every time.
@@ -242,8 +242,9 @@ pub struct AlertInfo {
     pub instrument: String,
     pub source: String,
     pub symbol: String,
-    /// `crosses_above`, `crosses_below`, `crosses_line_above`, `crosses_line_below` (a sloped
-    /// drawing line; no target price), `rises_by`, `falls_by`, or `unsupported`.
+    /// `crosses` (either direction), `crosses_above`, `crosses_below`, `crosses_line_above`,
+    /// `crosses_line_below` (a sloped drawing line; no target price), `rises_by`, `falls_by`, or
+    /// `unsupported`.
     pub condition: AlertConditionKind,
     /// The price that triggers it, as a decimal string in `currency`.
     pub target_price: Option<String>,

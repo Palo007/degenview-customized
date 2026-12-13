@@ -104,11 +104,15 @@ struct Hold {
 /// The pill itself shows a bell and the level, never the word.
 fn caption(line: &AlertLine, format: PriceFormat) -> String {
     let price = format.format(line.price);
-    let direction = match (line.percent, line.above) {
-        (false, true) => "↗",
-        (false, false) => "↘",
-        (true, true) => "↑",
-        (true, false) => "↓",
+    let direction = if line.crossing {
+        "↕"
+    } else {
+        match (line.percent, line.above) {
+            (false, true) => "↗",
+            (false, false) => "↘",
+            (true, true) => "↑",
+            (true, false) => "↓",
+        }
     };
     if line.paused {
         tr!(
@@ -128,6 +132,9 @@ fn caption(line: &AlertLine, format: PriceFormat) -> String {
 /// The arrow of what the alert waits for: slanted for a price that is crossed above or below,
 /// straight up or down for a rise or fall by a percentage.
 fn direction_icon(line: &AlertLine) -> Icon {
+    if line.crossing {
+        return Icon::ArrowLeftRight;
+    }
     match (line.percent, line.above) {
         (false, true) => Icon::ArrowUpRight,
         (false, false) => Icon::ArrowDownRight,
@@ -673,6 +680,7 @@ mod tests {
             price: 110.0,
             paused: false,
             above,
+            crossing: false,
             percent: false,
             editable: true,
         }
@@ -694,6 +702,7 @@ mod tests {
             price: 118_150.99,
             paused: false,
             above: true,
+            crossing: false,
             percent: false,
             editable: true,
         };
@@ -704,6 +713,9 @@ mod tests {
             caption(&line, PriceFormat::AUTO),
             "Alert ↘ 118,151 · paused"
         );
+        line.crossing = true;
+        line.paused = false;
+        assert_eq!(caption(&line, PriceFormat::AUTO), "Alert ↕ 118,151");
     }
 
     #[test]
@@ -719,6 +731,13 @@ mod tests {
         assert_eq!(of(false, false), Icon::ArrowDownRight);
         assert_eq!(of(true, true), Icon::ArrowUp);
         assert_eq!(of(false, true), Icon::ArrowDown);
+        assert_eq!(
+            direction_icon(&AlertLine {
+                crossing: true,
+                ..line(true)
+            }),
+            Icon::ArrowLeftRight
+        );
     }
 
     #[test]
@@ -1196,6 +1215,7 @@ mod tests {
             price,
             paused,
             above,
+            crossing: false,
             percent,
             editable: true,
         })
