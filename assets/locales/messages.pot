@@ -310,6 +310,10 @@ msgstr ""
 msgid "A SOCKS5 proxy; it looks up host names itself."
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "A UUID, 36 characters with dashes"
+msgstr ""
+
 #: src/ui/chart/settings/style.rs
 msgid "A bar closes once its high-to-low span reaches this."
 msgstr ""
@@ -5852,6 +5856,10 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid "Do not tick Transfer. DegenView never moves funds and does not need it."
+msgstr ""
+
+#: src/ui/settings/broker_words.rs
+msgid "Do not tick Withdraw. DegenView never moves funds and does not need it."
 msgstr ""
 
 #: src/ui/fundamentals/financials/filings.rs
@@ -12892,6 +12900,10 @@ msgstr ""
 msgid "Partial: the script ran out of time during bar {bars}."
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "Passphrase"
+msgstr ""
+
 #: src/ui/settings/network/mod.rs
 msgid "Password"
 msgstr ""
@@ -18426,6 +18438,10 @@ msgstr ""
 msgid "The number of the line the caret is on."
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "The one you chose when you created the key"
+msgstr ""
+
 #: src/ui/market_flow/book/mod.rs
 msgid ""
 "The order book follows the focused chart when it is a Binance, Bybit or "
@@ -19358,6 +19374,11 @@ msgid "Three quarters by"
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
+
+#: src/ui/settings/broker_words.rs
+msgid "Tick Read. Tick Trade only if you want to place orders from DegenView."
+msgstr ""
+
 msgid "Tick View, and Trade only if you want to place orders from DegenView."
 msgstr ""
 
