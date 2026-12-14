@@ -248,6 +248,10 @@ msgstr ""
 msgid "500 bars"
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "56 characters, ending in a letter or digit"
+msgstr ""
+
 #: src/pine_studio/drawer/simulation.rs
 msgid "5th percentile"
 msgstr ""
@@ -4432,6 +4436,10 @@ msgstr ""
 msgid "Copy style"
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "Copy the API key and the private key (shown once) into the fields below."
+msgstr ""
+
 #: src/ui/settings/api_keys.rs
 msgid "Copy the account ID and the token here. Oanda only shows the token once."
 msgstr ""
@@ -6883,6 +6891,12 @@ msgstr ""
 
 #: src/ui/watchlist/rows.rs
 msgid "Expand section"
+msgstr ""
+
+#: src/trading/broker/backend.rs
+msgid ""
+"Experimental: real orders on your {broker} account. Not yet checked with a "
+"real key."
 msgstr ""
 
 #: src/model/broker/ticket.rs
@@ -16501,6 +16515,10 @@ msgstr ""
 msgid "Shown once the bars say whether the price reached the target in time."
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "Shown once, when the key is created: 88 characters ending in =="
+msgstr ""
+
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Shown when the market has any."
 msgstr ""
@@ -24164,6 +24182,11 @@ msgstr ""
 #: src/model/labels.rs
 msgctxt "badge beside a delayed price"
 msgid "D"
+msgstr ""
+
+#: src/ui/settings/brokers.rs
+msgctxt "badge on a broker not yet checked with a real key"
+msgid "Experimental"
 msgstr ""
 
 #: src/pine_studio/debug/panel/bar_break.rs
