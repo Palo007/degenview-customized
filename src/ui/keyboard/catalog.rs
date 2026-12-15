@@ -76,6 +76,7 @@ pub const GROUPS: &[Group] = &[
             chord("Show or hide the Co-pilot", shortcut::TOGGLE_COPILOT),
             typed("Change timeframe", "Type a number or a comma"),
             chord("Reset chart view", shortcut::RESET_CHART_VIEW),
+            chord("Scroll to the most recent bar", shortcut::SCROLL_TO_LATEST),
             chord(
                 "Maximize the chart, or restore the grid",
                 shortcut::MAXIMIZE_CHART,

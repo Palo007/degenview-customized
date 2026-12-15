@@ -637,6 +637,12 @@ pub fn snapshot(action: crate::model::chart::snapshot::SnapshotAction) -> Option
     }
 }
 
+/// Scrolls the focused chart to its most recent bar, keeping the zoom. TradingView's Alt+Shift+→.
+pub const SCROLL_TO_LATEST: Shortcut = Shortcut::new(
+    &[Chord::new(Key::ArrowRight).alt().shift()],
+    &[Chord::new(Key::ArrowRight).alt().shift()],
+);
+
 /// Switches the focused chart's price scale to Percent, or back to Regular when it already is.
 /// TradingView's Alt+P.
 pub const SCALE_PERCENT: Shortcut =
@@ -739,12 +745,13 @@ pub(crate) mod tests {
 
     /// Every shortcut, by a name for the failure messages. The shortcuts sheet's tests check it
     /// lists each of them.
-    pub(crate) const ALL: [(&str, Shortcut); 81] = [
+    pub(crate) const ALL: [(&str, Shortcut); 82] = [
         ("show shortcuts", SHOW_SHORTCUTS),
         ("replay step back", REPLAY_STEP_BACK),
         ("replay step forward", REPLAY_STEP_FORWARD),
         ("replay play pause", REPLAY_PLAY_PAUSE),
         ("reset chart view", RESET_CHART_VIEW),
+        ("scroll to latest", SCROLL_TO_LATEST),
         ("maximize chart", MAXIMIZE_CHART),
         ("watchlist add", WATCHLIST_ADD),
         ("watchlist toggle", WATCHLIST_TOGGLE),
@@ -923,6 +930,8 @@ pub(crate) mod tests {
         assert_eq!(FIND_PREVIOUS.label_for(false), "Shift+F3");
         assert_eq!(DUPLICATE_LINE_DOWN.label_for(true), "⌥⇧↓");
         assert_eq!(DUPLICATE_LINE_DOWN.label_for(false), "Alt+Shift+↓");
+        assert_eq!(SCROLL_TO_LATEST.label_for(true), "⌥⇧→");
+        assert_eq!(SCROLL_TO_LATEST.label_for(false), "Alt+Shift+→");
         assert_eq!(COMPLETE.label_for(true), "⌃Space");
         assert_eq!(COMPLETE.label_for(false), "Ctrl+Space");
         assert_eq!(NEXT_TAB.label_for(true), "⌃Tab");

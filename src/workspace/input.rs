@@ -87,6 +87,14 @@ impl ChartWorkspace {
         if reach && ui.input_mut(|input| shortcut::BUY_AT_CURSOR.consume(input)) {
             self.request_order_at_cursor(crate::model::paper::PaperOrderSide::Buy);
         }
+        // Alt+Shift+→ scrolls the focused chart to its most recent bar.
+        if reach
+            && ui.input_mut(|input| shortcut::SCROLL_TO_LATEST.consume(input))
+            && let Some(chart_id) = self.resolved_focused_id()
+            && let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id)
+        {
+            chart.chart.scroll_to_latest_for_user();
+        }
         self.handle_navigation_keys(ui);
         // Alt (Option) and a letter arm a line tool, like the strip's tile does. Option+letter
         // types a character on a Mac, so a text field keeps it.
