@@ -133,7 +133,7 @@ fn caption(line: &AlertLine, format: PriceFormat) -> String {
 /// straight up or down for a rise or fall by a percentage.
 fn direction_icon(line: &AlertLine) -> Icon {
     if line.crossing {
-        return Icon::ArrowLeftRight;
+        return Icon::ArrowUpDown;
     }
     match (line.percent, line.above) {
         (false, true) => Icon::ArrowUpRight,
@@ -736,7 +736,7 @@ mod tests {
                 crossing: true,
                 ..line(true)
             }),
-            Icon::ArrowLeftRight
+            Icon::ArrowUpDown
         );
     }
 

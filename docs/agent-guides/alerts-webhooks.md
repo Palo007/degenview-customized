@@ -67,6 +67,15 @@
   summary + Cancel/Create footer. Neutral controls only (`kit::sheet_button`, gray badges). "Add in
   Settings" is an outcome (`OpenWebhookSettings`) the host acts on; the sheet stays open. Pictures:
   `cargo test --lib gallery_of_the_script_alert -- --ignored` with `DEGENVIEW_GALLERY_DIR` set.
+- **What a crossing is lives in `AlertCondition::crossed_level`** (`crossed` for a fixed
+  target), for every condition; the engine never inlines the comparison, and a sloped line is
+  judged in its own frame (`judging_at`). `Crosses` fires either way through its level, has no side to wait
+  on (`is_armed_at` is always true) and stays armed after firing, so a rebound fires at once.
+  `crosses_above()` names a side only for the one-sided conditions: check `crossing()` first
+  anywhere a direction is shown or edited.
+- A condition tag a build does not know decodes as `Unsupported` and keeps every field it came
+  with (`rest`), so an older build that saves or syncs the alert back does not strip its level.
+  A new condition is still a format change: ship it in a release candidate first.
 
 - Script alerts close time-based bars when the next arrives or after the feed's
   `DataSource::settle_delay_ms` (30 s for streamed exchanges, minutes for late feeds, never
