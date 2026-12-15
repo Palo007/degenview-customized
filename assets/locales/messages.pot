@@ -710,6 +710,10 @@ msgstr ""
 msgid "Account name"
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "Account region"
+msgstr ""
+
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Account size"
 msgstr ""
@@ -6748,6 +6752,10 @@ msgstr ""
 msgid "Euro"
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "European Economic Area (my.okx.com)"
+msgstr ""
+
 #: src/pine_studio/debug/panel/lists.rs
 msgid "Evaluate Pine expressions"
 msgstr ""
@@ -7821,6 +7829,10 @@ msgid ""
 "Gives every chart in this workspace this chart's type, colors and canvas. "
 "Symbols, timeframes, indicators, scripts, alerts and drawings stay as they "
 "are."
+msgstr ""
+
+#: src/ui/settings/broker_words.rs
+msgid "Global (okx.com)"
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -19986,6 +19998,10 @@ msgstr ""
 msgid "Undo ({shortcut})"
 msgstr ""
 
+#: src/ui/settings/broker_words.rs
+msgid "United States and Australia (app.okx.com)"
+msgstr ""
+
 #: src/model/broker/ticket.rs
 #: src/ui/settings/window.rs
 msgid "Unknown"
@@ -20481,6 +20497,10 @@ msgstr ""
 msgid "Vertical scales remain independent."
 msgstr ""
 
+#: src/ui/chart/symbol_picker/mod.rs
+msgid "Vietnam indices"
+msgstr ""
+
 #: src/pine_studio/menu_bar/mod.rs
 msgid "View"
 msgstr ""
@@ -20963,6 +20983,10 @@ msgstr ""
 msgid ""
 "Where Copy link, Open in new tab and Tweet image upload a snapshot. Turn one "
 "on to share; only one is used at a time."
+msgstr ""
+
+#: src/ui/settings/broker_words.rs
+msgid "Where the account was registered"
 msgstr ""
 
 #: src/ui/chart/settings/style.rs
