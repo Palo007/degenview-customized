@@ -285,7 +285,7 @@ are one query, and Binance, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.i
 (`merge_ranked`). A query is normalised to letters and digits, so `btc/usd`, `BTC-USD` and `BTC USD`
 are one query, and Binance, Binance Futures, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io and MEXC match it against their own lists the same way
 (`BTC-USDT` finds Binance's `BTCUSDT`, Coinbase's `BTC-USDT` and OKX's `BTC-USDT`; Kraken's legacy `XBT`
-is read as `BTC`, so `xbtusd` finds its `BTC/USD` and ranks it as `btcusd` does). Tiers:
+is read as `BTC`, so `xbtusd` finds its `BTC/USD` and ranks it as `btcusd` does, and `XNO` as its `NANO`). Tiers:
 
 0. the exact market, or the asset in a dollar quote (USD, USDT, USDC, USDS, FDUSD, BUSD, TUSD, USDP,
    DAI) on every exchange, or in the exchange's own main quote (EUR on Bitvavo, so its `BTC-EUR`
