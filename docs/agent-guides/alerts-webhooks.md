@@ -7,6 +7,14 @@
 - `AlertHost` owns in-app price alerts: loads persistence, drains `alert_command`, exposes the
   evaluated snapshot. The embedded login-item alert agent (`host/alert/runtime.rs`) runs the same
   host while the app is closed; exactly one process owns evaluation (a file lock).
+- **The agent outlives an update.** It is a separate login-item process: replacing the bundle
+  (the updater's swap, a dragged-in `.app`, Homebrew) leaves the old one running from a bundle that
+  has moved or is gone, and from there it cannot reach the shared Keychain access group
+  (`secretUnavailable`) or post notifications. Both processes write `AlertRuntimeHealth::build`
+  (`build_info::BUILD_ID`); when the app sees a fresh `Agent` heartbeat from another build
+  (empty = written before the field) it restarts the login item once per run
+  (`AlertRegistration::decide`, `host::alert::runtime::agent_is_stale`): unregister + register on
+  a worker thread, then the usual start-up grace. A service that is not `Enabled` is never touched.
 - iCloud Sync: only an alert's definition syncs; remote changes arrive as `alert_command`s, never
   table writes. An alert synced from another Mac is *muted* here (`price_alert_local`,
   `AlertEngine::set_muted`): defined, not polled or evaluated, so one Mac notifies. Keep runtime
