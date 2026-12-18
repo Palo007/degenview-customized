@@ -148,7 +148,6 @@ pub(super) fn faces_for(region: Region) -> Vec<Face> {
 fn faces(locale: Locale) -> Vec<Face> {
     match locale.tag() {
         "zh" => faces_for(Region::Simplified),
-        "zh-Hant" => faces_for(Region::Traditional),
         _ => Vec::new(),
     }
 }
