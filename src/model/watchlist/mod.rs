@@ -562,7 +562,6 @@ impl WatchlistInstrument {
         }
     }
 
-
     /// A copy under a new identity, for duplicated lists.
     pub fn copy(&self) -> Self {
         Self {
