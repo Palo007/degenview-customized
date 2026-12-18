@@ -1050,14 +1050,13 @@ mod tests {
         let title_of =
             |row: &WatchlistInstrument| title_with(row, ticker, coin_symbol).into_owned();
 
-        // Stock from search, text import, and chart star (with resolved company name).
+        // Stock from search, text import, and chart star.
         let stock =
             WatchlistInstrument::from_market(DataSource::Alpaca, "AAPL — Apple Inc.", "aapl");
         assert_eq!(title_of(&stock), "AAPL");
         assert_eq!(subtitle(&stock, ticker), DataSource::Alpaca.display_name());
 
-        let mut starred = WatchlistInstrument::from_market(DataSource::Alpaca, "AAPL", "AAPL");
-        starred.resolved_name = Some("Apple Inc.".to_owned());
+        let starred = WatchlistInstrument::from_market(DataSource::Alpaca, "AAPL", "AAPL");
         assert_eq!(title_of(&starred), "AAPL");
         assert_eq!(
             subtitle(&starred, ticker),
@@ -1130,7 +1129,7 @@ mod tests {
             ),
             "All",
         );
-        assert_eq!(title_of(&card), card.shown_name());
+        assert_eq!(title_of(&card), card.name);
         assert_eq!(subtitle(&card, ticker), "All");
     }
 
