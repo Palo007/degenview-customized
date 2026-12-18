@@ -36,6 +36,7 @@ Written 2026-12-10 for main `5dc7c672f` (branch main, tests: 11735 pass, 1 known
 | rc50 sync, step 9a (branch `port/rc50-sync`) | Formula symbols (a spread or ratio of markets, as TradingView) cherry-picked -x: 13c94d19b 92c7b11f8 37c6705e1 d99de9d19 0c0500f23 5c98c11df a4b9e69db 2c57b6d3c 494fd6fb5 8e9938797 e00126530 643514c3f 93b651507 (12 of 14 picked; `e69fcb883` Toronto/European listed_ticker skipped, moves to step 2b with yahoo_listing, rc49 N7; its test `an_exchange_prefix_spells_its_leg...` is #[ignore]d). Fixes: `closing_rank` drops origin's `Grid::WeekdayUtc` (fork lacks it, TODO step 2b); `bars_are_real_time` takes (symbol, timeframe); parse.rs got the dot-start, pair-after-venue-prefix, Hyperliquid `A/B` and OKX `-SWAP` rules the picks needed; settings page test skips Formula (no switch). Gates: clippy clean, market-core 479 ok 1 ignored, market 826 ok, degenview lib 12000 ok. |
 | rc50 sync, step 2b and 3 (branch `port/rc50-sync`) | Toronto `ccf635bf1` (hand merge), Yahoo listings outside the US `7c63d05be`, formula exchange prefixes `e69fcb883`, Toronto class logos `f47253f1b`, Portfolio in Canadian dollars `89ca74aa1` `7f4486883`; range now up to rc.50 = upstream `fb8facb36`. `dc7b8ade7` (test) skipped: it asserts Yahoo refuses `SAP.ST` and `.TO`, the fork accepts any Yahoo ticker (protected extra R1 A). Logo lookup: fork's single CDN kept, with upstream's share-class and suffix reader `is_stock_ticker`. `bars_are_settled` keeps the fork's signature (no SessionMode) plus the leg delegation. | Fork Yahoo extras kept (any ticker, typed ticker, extended hours) | market-core, market and degenview lib tests; clippy clean |
 | rc55 sync, batch 1 (on main directly, owner decision 2026-12-18) | Cherry-picked -x from upstream rc.51 to rc.55: magnet flips on the first point with Ctrl `df64b6259`; centered text on lines not struck through `12fd5e096` (first form only: it cuts the line for centre/middle text); owned_ttf_parser 0.25.3 `82f2f533e`; position levels stay on their sides `f887a6c3e` (test moved into `layer/tests/mod.rs`, fork has no `pointer_tests.rs`; doc keeps only the "levels do not cross" line); right-aligned line labels `8114be986` `8f8956027` (`painted()` helper moved to `line_tests.rs`, paints through fork `Surfaces`); Polymarket `/v2/prices-history` `b9d7391b6`; Pine byte order mark `c10c2d0c3` (`COMPILER_VERSION` now `pine-local-12`); Kraken NANO/XNO `7f2b66128` `444fff8b7`; restart a stale alert agent after an update `8e5ae0302` (macOS login item; doc line on custom data left out); live History re-read `cf909a0c8`; watchlist import sheet scrolls `4573f3241` (tests get the fork `keyboard` field). REVERTED: broker DoH `25326da5e` `576755d16` (needs `degenview-brokers` 0.9 `Network::resolve`; fork pins 0.4.0). SKIPPED: `9b91c962f` (6 px text gap; fork keeps `TEXT_GAP` 4); `10bdbb186` `09bdddc6b` `824a0f6ae` (text-cut rewrite: clashes with fork header room for notes in `draw.rs` and needs origin label plates). Locales: fork side kept, no pl.po. Gates: clippy clean; tests see the commit. Owner check: centered text on a trend line, right-aligned ray label, Ctrl while placing a drawing with magnet on, drag a long position target across the entry, a Polymarket chart, watchlist import of a long list. |
+| rc55 sync, batch 2 (on main directly, owner decision 2026-12-18) | Cherry-picked -x: watchlist ticker-only display c16e0befa 3812f5221; price alert Crossing 46adb9419 69f41ed4b; Fear & Greed MCP tool 659a8213b; scroll to most recent bar + Alt+Shift+Right 35d6d1d6f; Han/kana/Hangul fallback 255994fe6. Adapted: line alerts keep their two tabs and the regular tab bar (Crossing is for price levels only); crossing rule shared as `crossed_level` so line alerts judge in their own frame; Unsupported keeps `rest` plus the fork `line` field; Skipped: Polish and zh-Hant (picked, then reverted: the catalog test needs every fork string translated, about 340 pl and 190 zh-Hant missing; owner said skip languages unless very low effort); 8e17ef90a (typed Way, needs upstream alert sounds; MCP crossing and two-sided drag lost), Vietcap 4ccfcf1c1 + dong 9054acc46 e56ac2454 e31b6b94e (37 files), Tadawul dda66265a (15 files, touches protected Yahoo 1h) (owner 2026-12-18: skip both, not needed), 49dbd0bb8 2e43b5af4 (text for features the fork lacks). Owner checks: watchlist menu Symbol Display, a Crossing alert on a price level, a line alert sheet still shows 2 tabs, scroll button after panning left, Alt+Shift+Right, Chinese text in an English UI. |
 | NOT in main | upstream rc.47, rc.48, rc.49 (tags exist in upstream; review is the next job) |
 | Fundamentals | F3 to F7b are in main through upstream (crate degenview-fundamentals =0.1.1). Branch `port/origin-fund` is superseded |
 
@@ -68,6 +69,7 @@ Source: fork-only / origin / both (see section 1). "Where" is the menu, key or p
 | Chart types (candles, bars, line, area, Heikin Ashi, price-based types) | Chart type menu | both | `src/model/chart` |
 | Price scale modes: Regular, Percent, Log, Indexed; invert scale | Scale menu / alt+key | both | `src/ui/chart/scale_menu.rs` |
 | Compare overlays (markets drawn on the chart) | Compare button | both | `src/ui/chart/card` |
+| Scroll to the most recent bar button + Alt+Shift+Right | Chart foot, keyboard | both (origin 35d6d1d6f) | `src/ui/chart/buttons.rs` |
 | Zoom to a rectangle, Zoom out history | Zoom tool | both | `src/model/chart/viewport` |
 | Go to date | Alt+G / date button | fork-only | `src/workspace/go_to_date` |
 | Bar countdown (TradingView 24/7 and stocks; not Yahoo) | Chart settings, default off | both | `src/model/chart/countdown/mod.rs` |
@@ -171,6 +173,7 @@ Source: fork-only / origin / both (see section 1). "Where" is the menu, key or p
 | Feature | Where in app | Source | Proof |
 |---|---|---|---|
 | Price alerts, line alerts, script alerts | Alerts pane | fork-only | `src/workspace/alerts_pane.rs` |
+| Price alert Crossing (either direction), price levels only | Alert sheet | both (origin 46adb9419) | `src/model/alert/mod.rs` `crossed_level` |
 | Windows notifications, sound, in-app banner | Settings, Notifications | both | `src/service/notify.rs` |
 | Webhook delivery | Alert dialog | both | `src/service/webhook` |
 
@@ -191,6 +194,7 @@ Source: fork-only / origin / both (see section 1). "Where" is the menu, key or p
 |---|---|---|---|
 | Watchlist with quotes, move to top/bottom, hidden with Space | Watchlist panel | both | `src/workspace/watchlist.rs` |
 | Watchlist quote streaming | Watchlist | both | `src/service/watchlist_quotes` |
+| Ticker-only symbol display per list | Watchlist menu, Symbol Display | both (origin c16e0befa) | `src/ui/watchlist/rows.rs` `title` |
 
 ### AI / MCP
 
@@ -199,6 +203,7 @@ Source: fork-only / origin / both (see section 1). "Where" is the menu, key or p
 | AI assistant in Pine Studio (own API key or Claude Code CLI) | Pine Studio | both | `src/service/llm` |
 | Chart co-pilot docked pane | Right of chart | fork-only | `src/workspace/copilot.rs` |
 | Local MCP server (chart, indicator, alert, paper, pine, portfolio tools) | Settings, MCP | both | `src/mcp/tools.rs` |
+| Fear & Greed Index MCP tool | MCP `degenview_get_fear_greed` | both (origin 659a8213b) | `src/mcp/tools.rs` |
 
 ### Settings
 
@@ -224,7 +229,8 @@ Source: fork-only / origin / both (see section 1). "Where" is the menu, key or p
 
 | Feature | Where in app | Source | Proof |
 |---|---|---|---|
-| Interface languages (en, de, es, ru, zh) | Settings | both | `src/i18n` |
+| Interface languages (en, de, es, hi, ru, zh) | Settings | both | `src/i18n` |
+| Han, kana and Hangul drawn in every interface language | everywhere | both (origin 255994fe6) | `src/ui/theme/han_fallback.rs` |
 
 ## 4. Protected list: fork features that must survive every merge
 
