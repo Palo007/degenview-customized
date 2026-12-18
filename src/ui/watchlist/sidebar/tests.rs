@@ -133,6 +133,7 @@ fn import_sheet_height(text: String) -> f32 {
     let flags = Flags::default();
     let quote = |_: &InstrumentId| None;
     let input = WatchlistSidebarInput {
+        keyboard: false,
         volume: &|_| None,
         fundamentals: &|_| None,
         today: crate::model::chart::events::new_york(0).0,
@@ -193,6 +194,7 @@ fn the_import_box_takes_a_click_below_its_text_and_typing() {
     let flags = Flags::default();
     let quote = |_: &InstrumentId| None;
     let input = WatchlistSidebarInput {
+        keyboard: false,
         volume: &|_| None,
         fundamentals: &|_| None,
         today: crate::model::chart::events::new_york(0).0,
